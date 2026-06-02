@@ -1,0 +1,139 @@
+import { reduce } from "../core/loop";
+import { initialState } from "../core/state";
+import type { AgentEvent } from "../core/events";
+import type { NextStep } from "../core/next-step";
+import type { ModelResponse, Risk } from "../core/types";
+import { appendEvent } from "../sessions/store";
+import type { Json } from "../shared/json";
+import { toToolSchemas } from "./tool-schema";
+import type { RuntimeServices } from "./services";
+
+export interface TurnResult {
+  readonly ok: boolean;
+  readonly reply: string;
+  readonly steps: number;
+}
+
+const DEFAULT_MAX_STEPS = 50;
+
+function errMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Run one full turn: feed the user message into the pure reducer, then interpret
+ * each `NextStep` it returns by performing the corresponding I/O — calling the
+ * model, running tools (with risk-gated approval), and appending every step to
+ * the session log — until the turn responds, finishes, errors, or hits the step
+ * cap. Honest by construction: model and tool failures become results, never
+ * silent successes.
+ */
+export async function runTurn(
+  services: RuntimeServices,
+  sessionId: string,
+  userText: string,
+): Promise<TurnResult> {
+  const maxSteps = services.maxSteps ?? DEFAULT_MAX_STEPS;
+  const approve = services.approve ?? (() => false); // default deny: consent is required, not assumed
+  const toolSchemas = toToolSchemas(services.registry.list());
+
+  const log = (kind: string, data: Json): Promise<unknown> =>
+    appendEvent(services.sessionsDir, sessionId, { kind, data });
+
+  let state = initialState(services.systemPrompt);
+  await log("user_message", { text: userText });
+
+  let transition = reduce(state, { type: "user_message", text: userText });
+  state = transition.state;
+  let next: NextStep = transition.next;
+
+  for (let steps = 1; ; steps++) {
+    if (steps > maxSteps) {
+      await log("error", { message: "max steps exceeded", maxSteps });
+      return { ok: false, reply: "I stopped because this took too many steps without finishing.", steps };
+    }
+
+    const step = next;
+    switch (step.type) {
+      case "call_model": {
+        let response: ModelResponse;
+        try {
+          response = await services.provider.complete({ messages: step.messages, tools: toolSchemas });
+        } catch (err) {
+          const message = errMessage(err);
+          await log("error", { message });
+          return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps };
+        }
+        const risks: Record<string, Risk> = {};
+        for (const call of response.toolCalls) {
+          risks[call.id] = services.registry.riskOf(call.name);
+        }
+        await log("model_response", {
+          content: response.content,
+          toolCalls: response.toolCalls.map((c) => ({
+            id: c.id,
+            name: c.name,
+            arguments: c.arguments,
+          })),
+        });
+        const event: AgentEvent = { type: "model_response", response, risks };
+        transition = reduce(state, event);
+        state = transition.state;
+        next = transition.next;
+        break;
+      }
+
+      case "call_tool": {
+        await log("tool_call", {
+          id: step.call.id,
+          name: step.call.name,
+          arguments: step.call.arguments,
+        });
+        const tool = services.registry.get(step.call.name);
+        const result = tool
+          ? await tool.invoke(step.call.arguments, { root: services.workspaceRoot })
+          : { ok: false, content: `unknown tool: ${step.call.name}` };
+        await log("tool_result", {
+          id: step.call.id,
+          ok: result.ok,
+          content: result.content,
+          data: result.data ?? null,
+        });
+        transition = reduce(state, {
+          type: "tool_result",
+          callId: step.call.id,
+          toolName: step.call.name,
+          ok: result.ok,
+          content: result.content,
+        });
+        state = transition.state;
+        next = transition.next;
+        break;
+      }
+
+      case "await_approval": {
+        const decision = (await approve(step.call, step.risk)) ? "approve" : "deny";
+        await log("approval", { id: step.call.id, risk: step.risk, decision });
+        transition = reduce(state, { type: "approval", callId: step.call.id, decision });
+        state = transition.state;
+        next = transition.next;
+        break;
+      }
+
+      case "respond": {
+        await log("assistant_message", { text: step.text });
+        return { ok: true, reply: step.text, steps };
+      }
+
+      case "done": {
+        await log("done", { reason: step.reason });
+        return { ok: true, reply: "", steps };
+      }
+
+      default: {
+        const exhaustive: never = step;
+        throw new Error(`unhandled step ${JSON.stringify(exhaustive)}`);
+      }
+    }
+  }
+}

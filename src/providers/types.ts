@@ -1,0 +1,26 @@
+import type { Json } from "../shared/json";
+import type { Message, ModelResponse } from "../core/types";
+
+/** A tool described to the model: name, prose description, and JSON-Schema parameters. */
+export interface ToolSchema {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: Json;
+}
+
+/** Everything a model needs to choose the next step: the transcript and the available tools. */
+export interface CompletionRequest {
+  readonly messages: readonly Message[];
+  readonly tools: readonly ToolSchema[];
+}
+
+/**
+ * The provider-neutral seam. The whole product talks to models through this and
+ * only this. `id` is an adapter identifier ("scripted", "openai-compatible") —
+ * never a model brand surfaced to the core. Adapters live here; the core never
+ * imports them.
+ */
+export interface ModelProvider {
+  readonly id: string;
+  complete(request: CompletionRequest): Promise<ModelResponse>;
+}

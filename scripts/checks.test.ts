@@ -1,0 +1,65 @@
+import { test, expect, describe } from "bun:test";
+import {
+  countLines,
+  scanProviderNames,
+  extractImportSpecs,
+  checkFileSize,
+  checkCorePurity,
+  checkWired,
+  checkDispatcher,
+  checkDecisionLock,
+  allChecks,
+} from "./lib/checks";
+
+describe("immune system / pure detection logic", () => {
+  test("countLines counts newline-separated lines", () => {
+    expect(countLines("a\nb\nc")).toBe(3);
+    expect(countLines("")).toBe(1);
+  });
+
+  test("scanProviderNames flags whole-word brand names and ignores clean text", () => {
+    expect(scanProviderNames("we call the OpenAI endpoint")).toEqual(["openai"]);
+    expect(scanProviderNames("anthropic and claude both")).toEqual(["anthropic", "claude"]);
+    expect(scanProviderNames("a provider-neutral interface")).toEqual([]);
+  });
+
+  test("extractImportSpecs finds import, export-from, and side-effect specifiers", () => {
+    const text = [
+      'import { a } from "./a";',
+      'import type { B } from "../b";',
+      'export { c } from "./c";',
+      'import "./side-effect";',
+      'import { z } from "zod";',
+    ].join("\n");
+    expect(extractImportSpecs(text).sort()).toEqual(
+      ["../b", "./a", "./c", "./side-effect", "zod"].sort(),
+    );
+  });
+});
+
+describe("immune system / checks satisfiable now", () => {
+  test("no source file exceeds the line budget", () => {
+    expect(checkFileSize().violations).toEqual([]);
+  });
+
+  test("core/ names no provider", () => {
+    expect(checkCorePurity().violations).toEqual([]);
+  });
+
+  test("the committed generated dispatcher is current", () => {
+    expect(checkDispatcher().violations).toEqual([]);
+  });
+
+  test("every locked decision's guard script exists", () => {
+    expect(checkDecisionLock().violations).toEqual([]);
+  });
+
+  test("no orphan modules — every module is wired", () => {
+    expect(checkWired().violations).toEqual([]);
+  });
+
+  test("the whole immune system is green", () => {
+    const violations = allChecks().flatMap((c) => c.violations);
+    expect(violations).toEqual([]);
+  });
+});

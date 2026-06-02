@@ -1,0 +1,82 @@
+import { test, expect, describe } from "bun:test";
+import { openAICompatibleProvider } from "./openai-compatible";
+import type { CompletionRequest } from "./types";
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+describe("providers/openai-compatible", () => {
+  test("posts to /chat/completions with auth, model, messages, and tools", async () => {
+    let capturedUrl = "";
+    let capturedInit: RequestInit | undefined;
+    const fakeFetch = (async (url: unknown, init: unknown) => {
+      capturedUrl = String(url);
+      capturedInit = init as RequestInit;
+      return jsonResponse({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "sk-test", model: "gpt-x", fetchImpl: fakeFetch });
+    const req: CompletionRequest = {
+      messages: [{ role: "user", content: "hi" }],
+      tools: [{ name: "files.read", description: "d", parameters: { type: "object" } }],
+    };
+
+    expect(await provider.complete(req)).toEqual({ content: "ok", toolCalls: [] });
+    expect(capturedUrl).toBe("https://api.openai.com/v1/chat/completions");
+
+    const headers = capturedInit?.headers as Record<string, string>;
+    expect(headers["authorization"]).toBe("Bearer sk-test");
+
+    const body = JSON.parse(String(capturedInit?.body)) as {
+      model: string;
+      messages: unknown[];
+      tools: { function: { name: string } }[];
+      tool_choice: string;
+    };
+    expect(body.model).toBe("gpt-x");
+    expect(body.messages[0]).toEqual({ role: "user", content: "hi" });
+    expect(body.tools[0]?.function.name).toBe("files.read");
+    expect(body.tool_choice).toBe("auto");
+  });
+
+  test("respects a custom baseUrl and trims a trailing slash", async () => {
+    let url = "";
+    const fakeFetch = (async (u: unknown) => {
+      url = String(u);
+      return jsonResponse({ choices: [{ message: { content: "" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({
+      apiKey: "k",
+      model: "m",
+      baseUrl: "http://localhost:1234/v1/",
+      fetchImpl: fakeFetch,
+    });
+    await provider.complete({ messages: [], tools: [] });
+    expect(url).toBe("http://localhost:1234/v1/chat/completions");
+  });
+
+  test("throws a helpful error on a non-2xx response", async () => {
+    const fakeFetch = (async () =>
+      new Response("nope", { status: 401, statusText: "Unauthorized" })) as unknown as typeof fetch;
+    const provider = openAICompatibleProvider({ apiKey: "bad", model: "m", fetchImpl: fakeFetch });
+    await expect(provider.complete({ messages: [], tools: [] })).rejects.toThrow(/401/);
+  });
+
+  test("omits the tools fields when there are no tools", async () => {
+    let body: { tools?: unknown; tool_choice?: unknown } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
+    await provider.complete({ messages: [], tools: [] });
+    expect(body.tools).toBeUndefined();
+    expect(body.tool_choice).toBeUndefined();
+  });
+});

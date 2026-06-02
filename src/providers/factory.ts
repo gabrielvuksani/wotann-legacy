@@ -1,0 +1,28 @@
+import type { ModelResponse } from "../core/types";
+import type { ModelProvider } from "./types";
+import { scriptedProvider } from "./scripted";
+import { openAICompatibleProvider } from "./openai-compatible";
+
+/** The shape of a provider choice, resolved from config/env elsewhere. */
+export type ProviderConfig =
+  | { readonly kind: "scripted"; readonly replies: readonly ModelResponse[] }
+  | {
+      readonly kind: "openai-compatible";
+      readonly apiKey: string;
+      readonly model: string;
+      readonly baseUrl?: string;
+    };
+
+/** The single site that maps a configuration to a concrete provider instance. */
+export function createProvider(config: ProviderConfig): ModelProvider {
+  switch (config.kind) {
+    case "scripted":
+      return scriptedProvider(config.replies);
+    case "openai-compatible":
+      return openAICompatibleProvider(config);
+    default: {
+      const exhaustive: never = config;
+      throw new Error(`unknown provider config ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}

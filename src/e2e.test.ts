@@ -1,0 +1,54 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { buildServices, loadConfig } from "./index";
+import { dispatch } from "./rpc/dispatch";
+import { scriptedProvider } from "./providers/scripted";
+import { readEvents } from "./sessions/store";
+
+describe("end-to-end composition", () => {
+  let ws: string;
+
+  beforeEach(async () => {
+    ws = await mkdtemp(join(tmpdir(), "agentic-e2e-"));
+    await writeFile(join(ws, "notes.md"), "buy milk and eggs", "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(ws, { recursive: true, force: true });
+  });
+
+  test("buildServices wires a working agent that finds & summarizes via the RPC layer", async () => {
+    const config = loadConfig({ AGENT_WORKSPACE: ws, AGENT_HOME: join(ws, ".agent") }, ws);
+    const provider = scriptedProvider([
+      { content: "", toolCalls: [{ id: "c1", name: "files.search", arguments: { query: "notes" } }] },
+      { content: "", toolCalls: [{ id: "c2", name: "files.read", arguments: { path: "notes.md" } }] },
+      { content: "Your notes: buy milk and eggs.", toolCalls: [] },
+    ]);
+
+    const services = buildServices({ config, providerOverride: provider });
+    const res = await dispatch(
+      { id: 1, method: "chat.send", params: { sessionId: "e2e", text: "summarize my notes" } },
+      { services },
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    expect((res.result as { reply: string }).reply).toBe("Your notes: buy milk and eggs.");
+
+    const events = await readEvents(config.sessionsDir, "e2e");
+    const readBack = events.some(
+      (e) => e.kind === "tool_result" && (e.data as { content?: string }).content === "buy milk and eggs",
+    );
+    expect(readBack).toBe(true);
+  });
+
+  test("loadConfig selects a provider only when a key is present", () => {
+    expect(loadConfig({ OPENAI_API_KEY: "sk-x" }, "/tmp").provider).toMatchObject({
+      kind: "openai-compatible",
+    });
+    expect(loadConfig({}, "/tmp").provider).toBeNull();
+  });
+});

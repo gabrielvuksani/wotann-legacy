@@ -1,0 +1,82 @@
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import { sessionEventSchema } from "./types";
+import type { SessionEvent, SessionEventInput } from "./types";
+
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const FILE_SUFFIX = ".session.jsonl";
+
+/** Reject anything that could escape the sessions directory or break the filename. */
+export function validateSessionId(id: string): void {
+  if (!SESSION_ID_RE.test(id)) {
+    throw new Error(
+      `invalid sessionId ${JSON.stringify(id)} — allowed characters are [A-Za-z0-9_-], length 1-128`,
+    );
+  }
+}
+
+/** Absolute path to a session's log file. Validates the id first. */
+export function sessionPath(dir: string, id: string): string {
+  validateSessionId(id);
+  return join(dir, id + FILE_SUFFIX);
+}
+
+function isENOENT(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "ENOENT"
+  );
+}
+
+/** Read every event for a session in order. Unknown session -> empty list. */
+export async function readEvents(dir: string, id: string): Promise<SessionEvent[]> {
+  const path = sessionPath(dir, id);
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (err) {
+    if (isENOENT(err)) return [];
+    throw err;
+  }
+
+  const events: SessionEvent[] = [];
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i]?.trim() ?? "";
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error(`corrupt session log ${path}: line ${i + 1} is not valid JSON`);
+    }
+    events.push(sessionEventSchema.parse(parsed));
+  }
+  return events;
+}
+
+/**
+ * Append one event to a session's log and return the stored record. The log is
+ * strictly append-only: prior lines are never rewritten. `seq` is assigned as
+ * (current count + 1).
+ */
+export async function appendEvent(
+  dir: string,
+  id: string,
+  input: SessionEventInput,
+): Promise<SessionEvent> {
+  const path = sessionPath(dir, id);
+  const prior = await readEvents(dir, id);
+  const event: SessionEvent = {
+    seq: prior.length + 1,
+    at: input.at ?? new Date().toISOString(),
+    kind: input.kind,
+    data: input.data,
+  };
+  await mkdir(dirname(path), { recursive: true });
+  await appendFile(path, JSON.stringify(event) + "\n", "utf8");
+  return event;
+}

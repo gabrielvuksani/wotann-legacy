@@ -1,0 +1,183 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+
+import { runTurn } from "./driver";
+import type { RuntimeServices } from "./services";
+import { scriptedProvider } from "../providers/scripted";
+import type { ModelProvider } from "../providers/types";
+import type { ModelResponse } from "../core/types";
+import type { Json } from "../shared/json";
+import { defaultRegistry, createRegistry, defineTool } from "../tools/index";
+import { readEvents } from "../sessions/store";
+
+function call(id: string, name: string, args: Json = {}): ModelResponse {
+  return { content: "", toolCalls: [{ id, name, arguments: args }] };
+}
+
+describe("runtime/driver", () => {
+  let dir: string; // sessions dir
+  let ws: string; // workspace root
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-sess-"));
+    ws = await mkdtemp(join(tmpdir(), "agentic-ws-"));
+    await writeFile(join(ws, "notes.md"), "buy milk", "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+    await rm(ws, { recursive: true, force: true });
+  });
+
+  function services(provider: ModelProvider, extra: Partial<RuntimeServices> = {}): RuntimeServices {
+    return {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: ws,
+      ...extra,
+    };
+  }
+
+  test("drives a full find-and-summarize turn, running real tools and logging every step", async () => {
+    const provider = scriptedProvider([
+      call("c1", "files.search", { query: "notes" }),
+      call("c2", "files.read", { path: "notes.md" }),
+      { content: "Your notes say: buy milk.", toolCalls: [] },
+    ]);
+
+    const result = await runTurn(services(provider), "turn1", "Summarize my notes.");
+    expect(result.ok).toBe(true);
+    expect(result.reply).toBe("Your notes say: buy milk.");
+
+    // the driver fed real tool results back to the model
+    expect(provider.calls.length).toBe(3);
+    expect(provider.calls[1]?.messages.some((m) => m.role === "tool")).toBe(true);
+    expect(provider.calls[2]?.messages.filter((m) => m.role === "tool").length).toBe(2);
+
+    // the session log is the full audit trail, in order
+    const events = await readEvents(dir, "turn1");
+    expect(events.map((e) => e.kind)).toEqual([
+      "user_message",
+      "model_response",
+      "tool_call",
+      "tool_result",
+      "model_response",
+      "tool_call",
+      "tool_result",
+      "model_response",
+      "assistant_message",
+    ]);
+
+    // the read tool actually read the file from disk
+    const readResult = events.find(
+      (e) => e.kind === "tool_result" && typeof e.data === "object" && e.data !== null &&
+        "content" in e.data && (e.data as { content?: unknown }).content === "buy milk",
+    );
+    expect(readResult).toBeDefined();
+  });
+
+  test("an immediate final answer responds without running tools", async () => {
+    const provider = scriptedProvider([{ content: "Hi! How can I help?", toolCalls: [] }]);
+    const result = await runTurn(services(provider), "turn2", "hello");
+    expect(result.reply).toBe("Hi! How can I help?");
+    const kinds = (await readEvents(dir, "turn2")).map((e) => e.kind);
+    expect(kinds).toEqual(["user_message", "model_response", "assistant_message"]);
+  });
+
+  test("a tool failure is surfaced to the model, not hidden", async () => {
+    const provider = scriptedProvider([
+      call("c1", "files.read", { path: "../../../etc/passwd" }),
+      { content: "Sorry, I couldn't read that file.", toolCalls: [] },
+    ]);
+    const result = await runTurn(services(provider), "turn3", "read passwd");
+    expect(result.reply).toContain("couldn't read");
+
+    // the failure was logged and fed back to the model as a tool message
+    const events = await readEvents(dir, "turn3");
+    const failed = events.find((e) => e.kind === "tool_result");
+    expect((failed?.data as { ok?: boolean })?.ok).toBe(false);
+    const toolMsg = provider.calls[1]?.messages.find((m) => m.role === "tool");
+    expect(toolMsg && "ok" in toolMsg ? toolMsg.ok : true).toBe(false);
+  });
+
+  test("a non-safe tool is blocked by default (consent required)", async () => {
+    let ran = false;
+    const danger = defineTool({
+      name: "danger",
+      description: "does something irreversible",
+      risk: "destructive",
+      schema: z.object({}),
+      async run() {
+        ran = true;
+        return { ok: true, content: "did it" };
+      },
+    });
+    const provider = scriptedProvider([
+      call("c1", "danger"),
+      { content: "Understood, I won't.", toolCalls: [] },
+    ]);
+    const result = await runTurn(
+      services(provider, { registry: createRegistry([danger]) }),
+      "turn4",
+      "do the dangerous thing",
+    );
+    expect(result.reply).toContain("won't");
+    expect(ran).toBe(false);
+    const approval = (await readEvents(dir, "turn4")).find((e) => e.kind === "approval");
+    expect((approval?.data as { decision?: string })?.decision).toBe("deny");
+  });
+
+  test("a non-safe tool runs once approval is granted", async () => {
+    let ran = false;
+    const danger = defineTool({
+      name: "danger",
+      description: "does something irreversible",
+      risk: "destructive",
+      schema: z.object({}),
+      async run() {
+        ran = true;
+        return { ok: true, content: "did it" };
+      },
+    });
+    const provider = scriptedProvider([call("c1", "danger"), { content: "Done.", toolCalls: [] }]);
+    const result = await runTurn(
+      services(provider, { registry: createRegistry([danger]), approve: () => true }),
+      "turn5",
+      "go",
+    );
+    expect(result.reply).toBe("Done.");
+    expect(ran).toBe(true);
+  });
+
+  test("a model error ends the turn honestly", async () => {
+    const provider: ModelProvider = {
+      id: "boom",
+      async complete() {
+        throw new Error("network down");
+      },
+    };
+    const result = await runTurn(services(provider), "turn6", "hi");
+    expect(result.ok).toBe(false);
+    expect(result.reply).toContain("network down");
+    const err = (await readEvents(dir, "turn6")).find((e) => e.kind === "error");
+    expect(err).toBeDefined();
+  });
+
+  test("the step cap stops a runaway loop instead of hanging", async () => {
+    let n = 0;
+    const looper: ModelProvider = {
+      id: "loop",
+      async complete() {
+        n += 1;
+        return { content: "", toolCalls: [{ id: `c${n}`, name: "files.search", arguments: { query: "x" } }] };
+      },
+    };
+    const result = await runTurn(services(looper, { maxSteps: 4 }), "turn7", "loop forever");
+    expect(result.ok).toBe(false);
+    expect(result.reply).toContain("too many steps");
+  });
+});

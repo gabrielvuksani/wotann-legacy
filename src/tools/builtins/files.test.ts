@@ -1,0 +1,60 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { defaultRegistry } from "../index";
+
+const reg = defaultRegistry();
+const search = reg.get("files.search")!;
+const read = reg.get("files.read")!;
+
+describe("tools/builtins files.search + files.read", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "agentic-tools-"));
+    await writeFile(join(root, "notes.md"), "remember to buy milk", "utf8");
+    await mkdir(join(root, "sub"), { recursive: true });
+    await writeFile(join(root, "sub", "todo.txt"), "call the dentist tomorrow", "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("files.search matches by filename", async () => {
+    const res = await search.invoke({ query: "notes" }, { root });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("notes.md");
+  });
+
+  test("files.search matches by file content", async () => {
+    const res = await search.invoke({ query: "dentist" }, { root });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain(join("sub", "todo.txt"));
+  });
+
+  test("files.search reports no matches cleanly", async () => {
+    const res = await search.invoke({ query: "zzz-not-here" }, { root });
+    expect(res.ok).toBe(true);
+    expect(res.content.toLowerCase()).toContain("no files");
+  });
+
+  test("files.read reads a file's contents", async () => {
+    const res = await read.invoke({ path: "notes.md" }, { root });
+    expect(res.ok).toBe(true);
+    expect(res.content).toBe("remember to buy milk");
+  });
+
+  test("files.read refuses to escape the workspace", async () => {
+    const res = await read.invoke({ path: "../../../etc/passwd" }, { root });
+    expect(res.ok).toBe(false);
+    expect(res.content.toLowerCase()).toContain("escape");
+  });
+
+  test("files.read reports a missing file as a failure, not a crash", async () => {
+    const res = await read.invoke({ path: "ghost.txt" }, { root });
+    expect(res.ok).toBe(false);
+  });
+});

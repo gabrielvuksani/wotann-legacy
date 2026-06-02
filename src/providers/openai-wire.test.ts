@@ -1,0 +1,68 @@
+import { test, expect, describe } from "bun:test";
+import { toWireMessage, toWireTool, parseWireResponse } from "./openai-wire";
+
+describe("providers/openai-wire", () => {
+  test("maps system, user, and tool messages", () => {
+    expect(toWireMessage({ role: "system", content: "s" })).toEqual({ role: "system", content: "s" });
+    expect(toWireMessage({ role: "user", content: "u" })).toEqual({ role: "user", content: "u" });
+    expect(
+      toWireMessage({ role: "tool", toolCallId: "c1", toolName: "t", content: "r", ok: true }),
+    ).toEqual({ role: "tool", tool_call_id: "c1", content: "r" });
+  });
+
+  test("maps an assistant message with tool calls, stringifying arguments", () => {
+    expect(
+      toWireMessage({
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "c1", name: "files.read", arguments: { path: "a" } }],
+      }),
+    ).toEqual({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        { id: "c1", type: "function", function: { name: "files.read", arguments: '{"path":"a"}' } },
+      ],
+    });
+  });
+
+  test("maps a tool schema to an OpenAI function tool", () => {
+    expect(toWireTool({ name: "x", description: "d", parameters: { type: "object" } })).toEqual({
+      type: "function",
+      function: { name: "x", description: "d", parameters: { type: "object" } },
+    });
+  });
+
+  test("parses a plain content response", () => {
+    expect(parseWireResponse({ choices: [{ message: { content: "hi" } }] })).toEqual({
+      content: "hi",
+      toolCalls: [],
+    });
+  });
+
+  test("parses tool calls and JSON-decodes their arguments", () => {
+    const r = parseWireResponse({
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: [{ id: "c1", function: { name: "files.search", arguments: '{"query":"x"}' } }],
+          },
+        },
+      ],
+    });
+    expect(r.content).toBe("");
+    expect(r.toolCalls[0]).toEqual({ id: "c1", name: "files.search", arguments: { query: "x" } });
+  });
+
+  test("throws on a wholly malformed response", () => {
+    expect(() => parseWireResponse("not an object")).toThrow(/malformed/);
+  });
+
+  test("defaults malformed tool-call arguments to an empty object", () => {
+    const r = parseWireResponse({
+      choices: [{ message: { tool_calls: [{ id: "c1", function: { name: "t", arguments: "{bad" } }] } }],
+    });
+    expect(r.toolCalls[0]?.arguments).toEqual({});
+  });
+});

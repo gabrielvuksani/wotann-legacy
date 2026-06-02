@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Bun
+bun.lockb.bak
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Runtime state (machine-local; never committed)
+.agent/
+*.session.jsonl
+.agent-token
+
+# Secrets / local env
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log

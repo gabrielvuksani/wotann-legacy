@@ -1,0 +1,39 @@
+import type { z } from "zod";
+import type { Json } from "../shared/json";
+import type { Risk } from "../core/types";
+
+/** The outcome of running a tool. `content` is the text fed back to the model. */
+export interface ToolResult {
+  readonly ok: boolean;
+  readonly content: string;
+  /** Optional structured payload for provenance / the activity log. */
+  readonly data?: Json;
+}
+
+/** Ambient capabilities a tool is allowed to use. Filesystem tools are confined to `root`. */
+export interface ToolContext {
+  readonly root: string;
+}
+
+/** What an author provides to define a tool. `schema` validates the model's arguments. */
+export interface ToolSpec<A> {
+  readonly name: string;
+  readonly description: string;
+  readonly risk: Risk;
+  readonly schema: z.ZodType<A>;
+  run(args: A, ctx: ToolContext): Promise<ToolResult>;
+}
+
+/**
+ * A tool after registration: argument typing is erased to a uniform
+ * `invoke(rawArgs, ctx)` that validates, runs, and converts any failure into a
+ * `ToolResult` — so the driver can call any tool the same way and a tool can
+ * never throw across the boundary.
+ */
+export interface RegisteredTool {
+  readonly name: string;
+  readonly description: string;
+  readonly risk: Risk;
+  readonly schema: z.ZodType<unknown>;
+  invoke(rawArgs: Json, ctx: ToolContext): Promise<ToolResult>;
+}
