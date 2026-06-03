@@ -62,7 +62,13 @@ function demoProvider(message: string, workspace: string): ModelProvider {
 }
 
 /** The event kinds printStep actually renders — so the caller knows when to break a streamed line. */
-const PRINTED_STEP_KINDS: ReadonlySet<string> = new Set(["tool_call", "tool_result", "memory_captured", "error"]);
+const PRINTED_STEP_KINDS: ReadonlySet<string> = new Set([
+  "tool_call",
+  "tool_result",
+  "memory_captured",
+  "retry",
+  "error",
+]);
 
 /** Print one step to the terminal as it happens, so long turns show live progress. */
 function printStep(kind: string, data: Json): void {
@@ -76,6 +82,9 @@ function printStep(kind: string, data: Json): void {
   } else if (kind === "memory_captured") {
     const d = data as { text?: string };
     console.log(`  ✎ remembered: ${d.text ?? ""}`);
+  } else if (kind === "retry") {
+    const d = data as { attempt?: number; of?: number; message?: string };
+    console.log(`  ↻ transient error — retrying (${d.attempt ?? 1}/${d.of ?? 1}): ${(d.message ?? "").slice(0, 80)}`);
   } else if (kind === "error") {
     const d = data as { message?: string };
     console.log(`  ! ${d.message ?? "error"}`);

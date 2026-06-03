@@ -7,6 +7,7 @@ import { appendEvent } from "../sessions/store";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { toToolSchemas } from "./tool-schema";
+import { retriesFor, backoffMs } from "./retry";
 import type { RuntimeServices } from "./services";
 
 export interface TurnResult {
@@ -24,6 +25,8 @@ const DEFAULT_MAX_MODEL_CALLS = 100;
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Run one full turn: feed the user message into the pure reducer, then interpret
@@ -88,17 +91,27 @@ export async function runTurn(
             steps,
           };
         }
+        // Intelligently retry transient model failures (5xx, 429, network) with backoff;
+        // never retry auth or 4xx errors — the request itself is the problem there.
         let response: ModelResponse;
-        try {
-          response = await services.provider.complete(
-            { messages: step.messages, tools: toolSchemas },
-            { onDelta: services.onDelta },
-          );
-        } catch (err) {
-          const message = errMessage(err);
-          await log("error", { message });
-          const errorKind = err instanceof ProviderAuthError ? "auth" : "model";
-          return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps, errorKind };
+        for (let attempt = 0; ; attempt++) {
+          try {
+            response = await services.provider.complete(
+              { messages: step.messages, tools: toolSchemas },
+              { onDelta: services.onDelta },
+            );
+            break;
+          } catch (err) {
+            const message = errMessage(err);
+            const maxRetries = retriesFor(err);
+            if (attempt >= maxRetries) {
+              await log("error", { message });
+              const errorKind = err instanceof ProviderAuthError ? "auth" : "model";
+              return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps, errorKind };
+            }
+            await log("retry", { attempt: attempt + 1, of: maxRetries, message });
+            await sleep(backoffMs(attempt + 1));
+          }
         }
         const risks: Record<string, Risk> = {};
         for (const call of response.toolCalls) {

@@ -299,4 +299,36 @@ describe("runtime/driver", () => {
     }
     expect(wrote).toBe(false); // default-deny meant nothing was written
   });
+
+  test("a transient 503 is retried until it succeeds", async () => {
+    let calls = 0;
+    const flaky: ModelProvider = {
+      id: "flaky",
+      async complete() {
+        calls += 1;
+        if (calls < 2) throw new Error("subscription request failed: 503 Service Unavailable");
+        return { content: "finally through!", toolCalls: [] };
+      },
+    };
+    const kinds: string[] = [];
+    const result = await runTurn(services(flaky, { onEvent: (k) => kinds.push(k) }), "turnRetry", "hi");
+    expect(result.ok).toBe(true);
+    expect(result.reply).toBe("finally through!");
+    expect(calls).toBe(2); // one failure, one success
+    expect(kinds.filter((k) => k === "retry").length).toBe(1);
+  });
+
+  test("a non-retryable client error fails immediately without retrying", async () => {
+    let calls = 0;
+    const bad: ModelProvider = {
+      id: "bad",
+      async complete() {
+        calls += 1;
+        throw new Error("400 Bad Request: unknown model");
+      },
+    };
+    const result = await runTurn(services(bad), "turn400", "hi");
+    expect(result.ok).toBe(false);
+    expect(calls).toBe(1); // no wasted retries
+  });
 });
