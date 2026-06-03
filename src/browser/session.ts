@@ -260,14 +260,21 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return { url, title, snapshot: formatAxTree(ax.nodes ?? []), text };
   }
 
-  /** Resolve a target (role + name) to a backing DOM node, or throw a clear error. */
+  /**
+   * Resolve a target (role + name) to a backing DOM node, or throw a clear error. Retries
+   * a few times, re-fetching the accessibility tree each attempt: an element can render a
+   * beat late for reasons network-idle won't catch (CSS animations, deferred framework
+   * mounts, a tree that changed between snapshot and action). Cheap insurance against the
+   * single most common automation flake — "element not found" by a hair of timing.
+   */
   async function locate(c: CdpClient, sess: string, target: ElementTarget): Promise<number> {
-    const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
-    const node = findTarget(ax.nodes ?? [], target.role, target.name);
-    if (node === null || node.backendDOMNodeId === undefined) {
-      throw new Error(`could not find a ${target.role || "element"} named "${target.name}" on the page`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await sleep(250);
+      const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+      const node = findTarget(ax.nodes ?? [], target.role, target.name);
+      if (node !== null && node.backendDOMNodeId !== undefined) return node.backendDOMNodeId;
     }
-    return node.backendDOMNodeId;
+    throw new Error(`could not find a ${target.role || "element"} named "${target.name}" on the page`);
   }
 
   return {
