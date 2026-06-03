@@ -14,7 +14,7 @@ export interface TurnResult {
   readonly steps: number;
 }
 
-const DEFAULT_MAX_STEPS = 50;
+const DEFAULT_MAX_STEPS = 24;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -37,8 +37,10 @@ export async function runTurn(
   const approve = services.approve ?? (() => false); // default deny: consent is required, not assumed
   const toolSchemas = toToolSchemas(services.registry.list());
 
-  const log = (kind: string, data: Json): Promise<unknown> =>
-    appendEvent(services.sessionsDir, sessionId, { kind, data });
+  const log = async (kind: string, data: Json): Promise<void> => {
+    await appendEvent(services.sessionsDir, sessionId, { kind, data });
+    services.onEvent?.(kind, data);
+  };
 
   let state = initialState(services.systemPrompt);
   await log("user_message", { text: userText });

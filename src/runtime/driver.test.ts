@@ -180,4 +180,12 @@ describe("runtime/driver", () => {
     expect(result.ok).toBe(false);
     expect(result.reply).toContain("too many steps");
   });
+
+  test("onEvent streams each logged step as it happens (for live progress)", async () => {
+    const provider = scriptedProvider([{ content: "hi", toolCalls: [] }]);
+    const kinds: string[] = [];
+    const svc = services(provider, { onEvent: (k) => kinds.push(k) });
+    await runTurn(svc, "turnE", "hello");
+    expect(kinds).toEqual(["user_message", "model_response", "assistant_message"]);
+  });
 });

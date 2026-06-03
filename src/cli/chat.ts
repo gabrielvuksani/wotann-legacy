@@ -4,10 +4,9 @@ import { loadConfig } from "../config/config";
 import { buildServices } from "../index";
 import { runTurn } from "../runtime/driver";
 import { scriptedProvider } from "../providers/scripted";
-import { readEvents } from "../sessions/store";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
-import type { SessionEvent } from "../sessions/types";
+import type { Json } from "../shared/json";
 
 /** Skeleton CLI consent: deny non-safe actions by default (the v0 verbs are all safe). */
 function cliApprove(call: ToolCall, risk: Risk): boolean {
@@ -31,16 +30,18 @@ function demoProvider(message: string, workspace: string): ModelProvider {
   return scriptedProvider(plan);
 }
 
-function printActivity(events: readonly SessionEvent[]): void {
-  for (const e of events) {
-    if (e.kind === "tool_call") {
-      const d = e.data as { name?: string; arguments?: unknown };
-      console.log(`  → ${d.name ?? "?"}(${JSON.stringify(d.arguments ?? {})})`);
-    } else if (e.kind === "tool_result") {
-      const d = e.data as { ok?: boolean; content?: string };
-      const head = (d.content ?? "").split("\n")[0] ?? "";
-      console.log(`    ${d.ok ? "ok" : "x"} ${head.slice(0, 100)}`);
-    }
+/** Print one step to the terminal as it happens, so long turns show live progress. */
+function printStep(kind: string, data: Json): void {
+  if (kind === "tool_call") {
+    const d = data as { name?: string; arguments?: unknown };
+    console.log(`  → ${d.name ?? "?"}(${JSON.stringify(d.arguments ?? {})})`);
+  } else if (kind === "tool_result") {
+    const d = data as { ok?: boolean; content?: string };
+    const head = (d.content ?? "").split("\n")[0] ?? "";
+    console.log(`    ${d.ok ? "ok" : "x"} ${head.slice(0, 100)}`);
+  } else if (kind === "error") {
+    const d = data as { message?: string };
+    console.log(`  ! ${d.message ?? "error"}`);
   }
 }
 
@@ -67,13 +68,17 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const services = buildServices({ config, providerOverride, approve: cliApprove });
+  let eventCount = 0;
+  const onEvent = (kind: string, data: Json): void => {
+    eventCount += 1;
+    printStep(kind, data);
+  };
+
+  const services = { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent };
   const result = await runTurn(services, sessionId, message);
 
-  const events = await readEvents(config.sessionsDir, sessionId);
-  printActivity(events);
   console.log(`\n${result.reply || "(no reply)"}`);
-  console.log(`\n· ${events.length} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
+  console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
 }
 
 main().catch((err: unknown) => {

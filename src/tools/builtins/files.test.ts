@@ -8,6 +8,7 @@ import { defaultRegistry } from "../index";
 const reg = defaultRegistry();
 const search = reg.get("files_search")!;
 const read = reg.get("files_read")!;
+const list = reg.get("files_list")!;
 
 describe("tools/builtins files_search + files_read", () => {
   let root: string;
@@ -56,5 +57,15 @@ describe("tools/builtins files_search + files_read", () => {
   test("files_read reports a missing file as a failure, not a crash", async () => {
     const res = await read.invoke({ path: "ghost.txt" }, { root });
     expect(res.ok).toBe(false);
+  });
+
+  test("files_list returns files with byte sizes, largest first", async () => {
+    const res = await list.invoke({}, { root });
+    expect(res.ok).toBe(true);
+    const lines = res.content.split("\n");
+    // sub/todo.txt (25 bytes) is larger than notes.md (20 bytes), so it comes first
+    expect(lines[0]).toContain(join("sub", "todo.txt"));
+    expect(lines[0]).toMatch(/^\d+\t/); // "<bytes>\t<path>"
+    expect(res.content).toContain("notes.md");
   });
 });

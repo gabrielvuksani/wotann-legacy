@@ -1,4 +1,5 @@
 import type { Risk, ToolCall } from "../core/types";
+import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ToolRegistry } from "../tools/registry";
 
@@ -15,4 +16,6 @@ export interface RuntimeServices {
   readonly systemPrompt?: string;
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   readonly maxSteps?: number;
+  /** Called after each step is logged — lets a UI stream progress live. */
+  readonly onEvent?: (kind: string, data: Json) => void;
 }
