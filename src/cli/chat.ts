@@ -18,6 +18,7 @@ function describeCall(call: ToolCall): string {
   if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
   if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
   if (call.name === "browse_type") return `type into the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
   return `run ${call.name}`;
 }
 

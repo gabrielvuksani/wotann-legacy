@@ -101,7 +101,31 @@ export const browseType = defineTool({
   },
 });
 
-/** The browser toolset: read (safe) + click/type (caution, behind the consent gate). */
+/**
+ * `browse_press` — press a single key on the current page. The everyday use is Enter to
+ * submit a search or form after `browse_type` (many forms have no clickable button). Also
+ * `caution` (it can submit/navigate) — runs only after confirmation.
+ */
+export const browsePress = defineTool({
+  name: "browse_press",
+  description:
+    "Press a single key on the page the browser currently has open — most often Enter to submit a search " +
+    "or form after browse_type. Supported keys: Enter, Tab, Escape, Backspace, ArrowDown, ArrowUp. Returns " +
+    "the page afterward. Requires confirmation.",
+  risk: "caution",
+  schema: z.object({ key: z.string().min(1) }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.press(args.key);
+    return {
+      ok: true,
+      content: `Pressed ${args.key}. Now on ${view.url}\n\n${formatPage(view)}`,
+      data: { url: view.url },
+    };
+  },
+});
+
+/** The browser toolset: read (safe) + click/type/press (caution, behind the consent gate). */
 export function browserTools(): readonly RegisteredTool[] {
-  return [browseRead, browseClick, browseType];
+  return [browseRead, browseClick, browseType, browsePress];
 }

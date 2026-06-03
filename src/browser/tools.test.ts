@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { browseRead, browseClick, browseType, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browsePress, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 
 const fakeBrowser: BrowserSession = {
@@ -13,15 +13,19 @@ const fakeBrowser: BrowserSession = {
   async type(target, text) {
     return { url: "https://example.com/typed", title: "Typed", snapshot: `typed into ${target.name}`, text: `wrote ${text}` };
   },
+  async press(key) {
+    return { url: "https://example.com/pressed", title: "Pressed", snapshot: `pressed ${key}`, text: `after ${key}` };
+  },
   async close() {},
 };
 
 describe("browser/tools", () => {
-  test("registered: read (safe) + click/type (caution behind the consent gate)", () => {
+  test("registered: read (safe) + click/type/press (caution behind the consent gate)", () => {
     expect(browseRead.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
-    expect(browserTools().map((t) => t.name)).toEqual(["browse_read", "browse_click", "browse_type"]);
+    expect(browsePress.risk).toBe("caution");
+    expect(browserTools().map((t) => t.name)).toEqual(["browse_read", "browse_click", "browse_type", "browse_press"]);
   });
 
   test("browse_click calls the session and returns the resulting page", async () => {
@@ -38,9 +42,17 @@ describe("browser/tools", () => {
     expect(res.content).toContain("wrote bun");
   });
 
+  test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {
+    const res = await browsePress.invoke({ key: "Enter" }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Pressed Enter");
+    expect(res.content).toContain("after Enter");
+  });
+
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y" }, { root: "/" })).ok).toBe(false);
+    expect((await browsePress.invoke({ key: "Enter" }, { root: "/" })).ok).toBe(false);
   });
 
   test("blocks a URL whose site is not on the allowlist (default-deny, before navigating)", async () => {

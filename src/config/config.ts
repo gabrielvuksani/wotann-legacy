@@ -45,8 +45,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "You can also make changes — create or edit files with files_write (undo with files_restore). Changes ask " +
   "the user for confirmation, so say what you intend to do before doing it. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
-  "target elements by the exact role and name from that outline using browse_click and browse_type (these also " +
-  "ask for confirmation).";
+  "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
+  "a search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +
+  "These actions ask for confirmation, so say what you intend to do first.";
 
 /**
  * Provider selection lives here, not in core — this file may name providers.

@@ -6,6 +6,7 @@ import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter } from "./perception";
 import type { AxNode } from "./perception";
 import { allowsRequest } from "./allowlist";
+import { keyStroke, SUPPORTED_KEYS } from "./keys";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -29,6 +30,8 @@ export interface BrowserSession {
   click(target: ElementTarget): Promise<PageView>;
   /** Type text into an element; returns the resulting page state. */
   type(target: ElementTarget, text: string): Promise<PageView>;
+  /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
+  press(key: string): Promise<PageView>;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }
@@ -255,6 +258,30 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("DOM.focus", { backendNodeId }, sess);
       await c.send("Input.insertText", { text }, sess);
       await sleep(150); // brief settle for input handlers
+      return snapshot(c, sess);
+    },
+
+    async press(key: string): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const stroke = keyStroke(key);
+      if (stroke === null) {
+        throw new Error(`I don't know the key "${key}". I can press: ${SUPPORTED_KEYS.join(", ")}.`);
+      }
+      // Press whatever is focused (pair with browse_type, which focuses a field first).
+      const base = {
+        key: stroke.key,
+        code: stroke.code,
+        windowsVirtualKeyCode: stroke.windowsVirtualKeyCode,
+        nativeVirtualKeyCode: stroke.windowsVirtualKeyCode,
+      };
+      const loaded = c.waitForEvent("Page.loadEventFired", 1500); // Enter may submit a form / navigate
+      await c.send(
+        "Input.dispatchKeyEvent",
+        { type: "keyDown", ...base, ...(stroke.text !== undefined ? { text: stroke.text } : {}) },
+        sess,
+      );
+      await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, sess);
+      await loaded;
       return snapshot(c, sess);
     },
 
