@@ -63,6 +63,14 @@ export const browseClick = defineTool({
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.click({ role: args.role, name: args.name });
+    if (view.url.startsWith("chrome-error")) {
+      return {
+        ok: false,
+        content:
+          `Clicked ${args.role} "${args.name}", but it tried to navigate to a site that is not on the ` +
+          `allowed-sites list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
+      };
+    }
     return {
       ok: true,
       content: `Clicked ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,

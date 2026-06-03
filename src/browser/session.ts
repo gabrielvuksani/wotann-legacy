@@ -5,6 +5,7 @@ import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter } from "./perception";
 import type { AxNode } from "./perception";
+import { isAllowed } from "./allowlist";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -38,6 +39,8 @@ export interface BrowserOptions {
   readonly chromePath?: string;
   /** Headless hides the window; default is headed (watchable). Tests use headless. */
   readonly headless?: boolean;
+  /** Default-deny allowlist; navigations to off-allowlist hosts are blocked at the request layer. */
+  readonly allowlist?: readonly string[];
 }
 
 const CHROME_CANDIDATES: readonly string[] = [
@@ -153,6 +156,29 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Page.enable", {}, pageSession); // load events
       await c.send("DOM.enable", {}, pageSession); // box model + focus
       await c.send("Accessibility.enable", {}, pageSession); // the a11y tree
+
+      // Request-level allowlist: pause every top-level navigation and block off-allowlist
+      // hosts BEFORE they load — so a click that follows a malicious link cannot reach an
+      // off-list site. Enforced in code, where a prompt-injected model can't reason past it.
+      const allowlist = opts.allowlist ?? [];
+      const navSession = pageSession;
+      await c.send(
+        "Fetch.enable",
+        { patterns: [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" }] },
+        navSession,
+      );
+      c.on("Fetch.requestPaused", (p) => {
+        const params = p as { requestId?: string; request?: { url?: string } };
+        const requestId = params.requestId;
+        if (requestId === undefined) return;
+        const url = params.request?.url ?? "";
+        const isHttp = url.startsWith("http://") || url.startsWith("https://");
+        if (!isHttp || isAllowed(url, allowlist)) {
+          void c.send("Fetch.continueRequest", { requestId }, navSession);
+        } else {
+          void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, navSession);
+        }
+      });
     } catch (err) {
       p.kill(); // never orphan Chrome on a failed launch — the cause of the CLI hang
       proc = null;

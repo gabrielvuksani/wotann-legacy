@@ -37,6 +37,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     ? createBrowserSession({
         userDataDir: config.browserProfileDir,
         headless: config.browserHeadless,
+        allowlist: config.browserAllowlist,
         ...(config.chromePath !== undefined ? { chromePath: config.chromePath } : {}),
       })
     : undefined;

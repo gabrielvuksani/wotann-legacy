@@ -15,6 +15,7 @@ interface CdpMessage {
   readonly result?: unknown;
   readonly error?: { readonly message?: string };
   readonly method?: string;
+  readonly params?: unknown;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -29,6 +30,7 @@ export class CdpClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly eventWaiters = new Map<string, Set<(arrived: boolean) => void>>();
+  private readonly handlers = new Map<string, Set<(params: unknown) => void>>();
 
   constructor(
     private readonly socket: RawSocket,
@@ -44,7 +46,11 @@ export class CdpClient {
       return;
     }
     if (typeof msg.id !== "number") {
-      if (typeof msg.method === "string") this.fireEvent(msg.method); // a CDP event
+      if (typeof msg.method === "string") {
+        this.fireEvent(msg.method); // one-shot waiters
+        const hs = this.handlers.get(msg.method);
+        if (hs !== undefined) for (const h of [...hs]) h(msg.params); // persistent handlers
+      }
       return;
     }
     const p = this.pending.get(msg.id);
@@ -83,6 +89,13 @@ export class CdpClient {
       set.add(finish);
       this.eventWaiters.set(method, set);
     });
+  }
+
+  /** Subscribe to a CDP event (persistent); the handler receives the event params. */
+  on(method: string, handler: (params: unknown) => void): void {
+    const set = this.handlers.get(method) ?? new Set<(params: unknown) => void>();
+    set.add(handler);
+    this.handlers.set(method, set);
   }
 
   private fireEvent(method: string): void {
