@@ -15,13 +15,13 @@ describe("providers/openai-wire", () => {
       toWireMessage({
         role: "assistant",
         content: "",
-        toolCalls: [{ id: "c1", name: "files.read", arguments: { path: "a" } }],
+        toolCalls: [{ id: "c1", name: "files_read", arguments: { path: "a" } }],
       }),
     ).toEqual({
       role: "assistant",
       content: null,
       tool_calls: [
-        { id: "c1", type: "function", function: { name: "files.read", arguments: '{"path":"a"}' } },
+        { id: "c1", type: "function", function: { name: "files_read", arguments: '{"path":"a"}' } },
       ],
     });
   });
@@ -46,13 +46,13 @@ describe("providers/openai-wire", () => {
         {
           message: {
             content: null,
-            tool_calls: [{ id: "c1", function: { name: "files.search", arguments: '{"query":"x"}' } }],
+            tool_calls: [{ id: "c1", function: { name: "files_search", arguments: '{"query":"x"}' } }],
           },
         },
       ],
     });
     expect(r.content).toBe("");
-    expect(r.toolCalls[0]).toEqual({ id: "c1", name: "files.search", arguments: { query: "x" } });
+    expect(r.toolCalls[0]).toEqual({ id: "c1", name: "files_search", arguments: { query: "x" } });
   });
 
   test("throws on a wholly malformed response", () => {

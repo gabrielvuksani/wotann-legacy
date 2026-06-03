@@ -21,10 +21,13 @@ describe("end-to-end composition", () => {
   });
 
   test("buildServices wires a working agent that finds & summarizes via the RPC layer", async () => {
-    const config = loadConfig({ AGENT_WORKSPACE: ws, AGENT_HOME: join(ws, ".agent") }, ws);
+    const config = loadConfig(
+      { AGENT_WORKSPACE: ws, AGENT_HOME: join(ws, ".agent"), AGENT_CODEX_AUTH: "/nonexistent/codex.json" },
+      ws,
+    );
     const provider = scriptedProvider([
-      { content: "", toolCalls: [{ id: "c1", name: "files.search", arguments: { query: "notes" } }] },
-      { content: "", toolCalls: [{ id: "c2", name: "files.read", arguments: { path: "notes.md" } }] },
+      { content: "", toolCalls: [{ id: "c1", name: "files_search", arguments: { query: "notes" } }] },
+      { content: "", toolCalls: [{ id: "c2", name: "files_read", arguments: { path: "notes.md" } }] },
       { content: "Your notes: buy milk and eggs.", toolCalls: [] },
     ]);
 
@@ -45,10 +48,11 @@ describe("end-to-end composition", () => {
     expect(readBack).toBe(true);
   });
 
-  test("loadConfig selects a provider only when a key is present", () => {
-    expect(loadConfig({ OPENAI_API_KEY: "sk-x" }, "/tmp").provider).toMatchObject({
-      kind: "openai-compatible",
-    });
-    expect(loadConfig({}, "/tmp").provider).toBeNull();
+  test("loadConfig falls back to an API key, then null, when no Codex login is present", () => {
+    const noCodex = "/nonexistent/codex-auth.json";
+    expect(loadConfig({ OPENAI_API_KEY: "sk-x", AGENT_CODEX_AUTH: noCodex }, "/tmp").provider).toMatchObject(
+      { kind: "openai-compatible" },
+    );
+    expect(loadConfig({ AGENT_CODEX_AUTH: noCodex }, "/tmp").provider).toBeNull();
   });
 });

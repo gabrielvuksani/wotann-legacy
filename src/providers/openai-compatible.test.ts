@@ -22,7 +22,7 @@ describe("providers/openai-compatible", () => {
     const provider = openAICompatibleProvider({ apiKey: "sk-test", model: "gpt-x", fetchImpl: fakeFetch });
     const req: CompletionRequest = {
       messages: [{ role: "user", content: "hi" }],
-      tools: [{ name: "files.read", description: "d", parameters: { type: "object" } }],
+      tools: [{ name: "files_read", description: "d", parameters: { type: "object" } }],
     };
 
     expect(await provider.complete(req)).toEqual({ content: "ok", toolCalls: [] });
@@ -39,7 +39,7 @@ describe("providers/openai-compatible", () => {
     };
     expect(body.model).toBe("gpt-x");
     expect(body.messages[0]).toEqual({ role: "user", content: "hi" });
-    expect(body.tools[0]?.function.name).toBe("files.read");
+    expect(body.tools[0]?.function.name).toBe("files_read");
     expect(body.tool_choice).toBe("auto");
   });
 

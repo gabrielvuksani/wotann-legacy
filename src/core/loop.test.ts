@@ -44,7 +44,7 @@ describe("core/loop reducer", () => {
 
   test("a SAFE tool call runs immediately, no approval", () => {
     const s1 = reduce(initialState(), { type: "user_message", text: "find X" }).state;
-    const call = toolCall("c1", "files.search");
+    const call = toolCall("c1", "files_search");
     const { state, next } = reduce(s1, modelEvent(modelResponse("", [call]), { c1: "safe" }));
     expect(next).toEqual({ type: "call_tool", call });
     expect(state.status).toBe("awaiting_tools");
@@ -69,12 +69,12 @@ describe("core/loop reducer", () => {
 
   test("after a tool result with nothing pending, the model is called with the result appended", () => {
     let s: AgentState = reduce(initialState(), { type: "user_message", text: "find X" }).state;
-    const call = toolCall("c1", "files.search");
+    const call = toolCall("c1", "files_search");
     s = reduce(s, modelEvent(modelResponse("", [call]), { c1: "safe" })).state;
     const { state, next } = reduce(s, {
       type: "tool_result",
       callId: "c1",
-      toolName: "files.search",
+      toolName: "files_search",
       ok: true,
       content: "found: a.txt",
     });
@@ -89,15 +89,15 @@ describe("core/loop reducer", () => {
 
   test("two tool calls run one at a time, then the model is called", () => {
     let s = reduce(initialState(), { type: "user_message", text: "go" }).state;
-    const c1 = toolCall("c1", "files.search");
-    const c2 = toolCall("c2", "files.read");
+    const c1 = toolCall("c1", "files_search");
+    const c2 = toolCall("c2", "files_read");
     s = reduce(s, modelEvent(modelResponse("", [c1, c2]), { c1: "safe", c2: "safe" })).state;
 
-    const t1 = reduce(s, { type: "tool_result", callId: "c1", toolName: "files.search", ok: true, content: "a.txt" });
+    const t1 = reduce(s, { type: "tool_result", callId: "c1", toolName: "files_search", ok: true, content: "a.txt" });
     expect(t1.next).toEqual({ type: "call_tool", call: c2 }); // second call dispatched
     s = t1.state;
 
-    const t2 = reduce(s, { type: "tool_result", callId: "c2", toolName: "files.read", ok: true, content: "body" });
+    const t2 = reduce(s, { type: "tool_result", callId: "c2", toolName: "files_read", ok: true, content: "body" });
     expect(t2.next.type).toBe("call_model"); // both done -> back to the model
   });
 
@@ -127,24 +127,24 @@ describe("core/loop reducer", () => {
     s = step.state;
 
     // model decides to search (safe)
-    const search = toolCall("c1", "files.search", { query: "notes" });
+    const search = toolCall("c1", "files_search", { query: "notes" });
     step = reduce(s, modelEvent(modelResponse("", [search]), { c1: "safe" }));
     expect(step.next).toEqual({ type: "call_tool", call: search });
     s = step.state;
 
     // search result -> back to model
-    step = reduce(s, { type: "tool_result", callId: "c1", toolName: "files.search", ok: true, content: "notes.md" });
+    step = reduce(s, { type: "tool_result", callId: "c1", toolName: "files_search", ok: true, content: "notes.md" });
     expect(step.next.type).toBe("call_model");
     s = step.state;
 
     // model reads the file (safe)
-    const read = toolCall("c2", "files.read", { path: "notes.md" });
+    const read = toolCall("c2", "files_read", { path: "notes.md" });
     step = reduce(s, modelEvent(modelResponse("", [read]), { c2: "safe" }));
     expect(step.next).toEqual({ type: "call_tool", call: read });
     s = step.state;
 
     // read result -> back to model
-    step = reduce(s, { type: "tool_result", callId: "c2", toolName: "files.read", ok: true, content: "buy milk" });
+    step = reduce(s, { type: "tool_result", callId: "c2", toolName: "files_read", ok: true, content: "buy milk" });
     expect(step.next.type).toBe("call_model");
     s = step.state;
 
@@ -156,7 +156,7 @@ describe("core/loop reducer", () => {
 
   test("a tool_result that does not match the in-flight call is rejected", () => {
     let s = reduce(initialState(), { type: "user_message", text: "go" }).state;
-    const call = toolCall("c1", "files.search");
+    const call = toolCall("c1", "files_search");
     s = reduce(s, modelEvent(modelResponse("", [call]), { c1: "safe" })).state;
     expect(() =>
       reduce(s, { type: "tool_result", callId: "WRONG", toolName: "x", ok: true, content: "" }),

@@ -11,7 +11,7 @@ const DEFAULT_MAX_BYTES = 64 * 1024;
  * relative path. Read-only; output is byte-capped and confined to the workspace.
  */
 export const filesRead = defineTool({
-  name: "files.read",
+  name: "files_read",
   description: "Read a UTF-8 text file from the workspace by relative path. Read-only.",
   risk: "safe",
   schema: z.object({

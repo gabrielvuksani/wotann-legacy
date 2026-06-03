@@ -11,4 +11,10 @@ describe("providers/factory", () => {
       "openai-compatible",
     );
   });
+
+  test("creates a chatgpt-subscription provider", () => {
+    expect(
+      createProvider({ kind: "chatgpt-subscription", model: "gpt-5.5", authPath: "/tmp/x.json" }).id,
+    ).toBe("chatgpt-subscription");
+  });
 });

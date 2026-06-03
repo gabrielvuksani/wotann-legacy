@@ -1,0 +1,59 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { loadConfig } from "./config";
+
+describe("config/loadConfig provider resolution (subscription-first)", () => {
+  let dir: string;
+  let codexAuth: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-cfg-"));
+    codexAuth = join(dir, "auth.json");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function writeCodex(authMode: string): Promise<void> {
+    await writeFile(
+      codexAuth,
+      JSON.stringify({
+        auth_mode: authMode,
+        tokens: { access_token: "tok", account_id: "acct", refresh_token: "r" },
+      }),
+    );
+  }
+
+  test("prefers the ChatGPT subscription when a Codex login is present, even with an API key", async () => {
+    await writeCodex("chatgpt");
+    expect(loadConfig({ AGENT_CODEX_AUTH: codexAuth, OPENAI_API_KEY: "sk-x" }, "/tmp").provider).toEqual({
+      kind: "chatgpt-subscription",
+      model: "gpt-5.5",
+      authPath: codexAuth,
+    });
+  });
+
+  test("AGENT_MODEL overrides the subscription model", async () => {
+    await writeCodex("chatgpt");
+    expect(loadConfig({ AGENT_CODEX_AUTH: codexAuth, AGENT_MODEL: "gpt-5.4" }, "/tmp").provider).toMatchObject({
+      kind: "chatgpt-subscription",
+      model: "gpt-5.4",
+    });
+  });
+
+  test("falls back to the API key when Codex is in api-key mode", async () => {
+    await writeCodex("apikey");
+    expect(loadConfig({ AGENT_CODEX_AUTH: codexAuth, OPENAI_API_KEY: "sk-x" }, "/tmp").provider).toMatchObject({
+      kind: "openai-compatible",
+      apiKey: "sk-x",
+    });
+  });
+
+  test("returns null when neither a subscription nor a key is available", async () => {
+    expect(loadConfig({ AGENT_CODEX_AUTH: join(dir, "missing.json") }, "/tmp").provider).toBeNull();
+  });
+});

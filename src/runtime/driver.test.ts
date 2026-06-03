@@ -44,8 +44,8 @@ describe("runtime/driver", () => {
 
   test("drives a full find-and-summarize turn, running real tools and logging every step", async () => {
     const provider = scriptedProvider([
-      call("c1", "files.search", { query: "notes" }),
-      call("c2", "files.read", { path: "notes.md" }),
+      call("c1", "files_search", { query: "notes" }),
+      call("c2", "files_read", { path: "notes.md" }),
       { content: "Your notes say: buy milk.", toolCalls: [] },
     ]);
 
@@ -90,7 +90,7 @@ describe("runtime/driver", () => {
 
   test("a tool failure is surfaced to the model, not hidden", async () => {
     const provider = scriptedProvider([
-      call("c1", "files.read", { path: "../../../etc/passwd" }),
+      call("c1", "files_read", { path: "../../../etc/passwd" }),
       { content: "Sorry, I couldn't read that file.", toolCalls: [] },
     ]);
     const result = await runTurn(services(provider), "turn3", "read passwd");
@@ -173,7 +173,7 @@ describe("runtime/driver", () => {
       id: "loop",
       async complete() {
         n += 1;
-        return { content: "", toolCalls: [{ id: `c${n}`, name: "files.search", arguments: { query: "x" } }] };
+        return { content: "", toolCalls: [{ id: `c${n}`, name: "files_search", arguments: { query: "x" } }] };
       },
     };
     const result = await runTurn(services(looper, { maxSteps: 4 }), "turn7", "loop forever");

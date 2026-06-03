@@ -1,0 +1,79 @@
+import { test, expect, describe } from "bun:test";
+import { toResponsesInput, toResponsesTool, parseResponsesStream } from "./responses-wire";
+import type { Message } from "../core/types";
+
+function sse(...events: unknown[]): string {
+  return events.map((e) => `data: ${JSON.stringify(e)}`).join("\n\n") + "\n\n";
+}
+
+describe("providers/responses-wire", () => {
+  test("system messages become instructions; the rest become typed input items", () => {
+    const messages: Message[] = [
+      { role: "system", content: "Be helpful." },
+      { role: "user", content: "find notes" },
+      { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "files_search", arguments: { query: "n" } }] },
+      { role: "tool", toolCallId: "c1", toolName: "files_search", content: "notes.md", ok: true },
+      { role: "assistant", content: "Found it.", toolCalls: [] },
+    ];
+    const { instructions, input } = toResponsesInput(messages);
+    expect(instructions).toBe("Be helpful.");
+    expect(input).toEqual([
+      { type: "message", role: "user", content: [{ type: "input_text", text: "find notes" }] },
+      { type: "function_call", name: "files_search", arguments: '{"query":"n"}', call_id: "c1" },
+      { type: "function_call_output", call_id: "c1", output: "notes.md" },
+      { type: "message", role: "assistant", content: [{ type: "output_text", text: "Found it." }] },
+    ]);
+  });
+
+  test("tools are flat function definitions", () => {
+    expect(toResponsesTool({ name: "x", description: "d", parameters: { type: "object" } })).toEqual({
+      type: "function",
+      name: "x",
+      description: "d",
+      parameters: { type: "object" },
+    });
+  });
+
+  test("assembles assistant text from output_text deltas", () => {
+    const stream = sse(
+      { type: "response.created", response: { id: "r1" } },
+      { type: "response.output_text.delta", delta: "Hello " },
+      { type: "response.output_text.delta", delta: "world" },
+      { type: "response.completed", response: { id: "r1" } },
+    );
+    expect(parseResponsesStream(stream)).toEqual({ content: "Hello world", toolCalls: [] });
+  });
+
+  test("collects function calls and JSON-decodes their arguments", () => {
+    const stream = sse(
+      {
+        type: "response.output_item.done",
+        item: { type: "function_call", name: "files_read", arguments: JSON.stringify({ path: "a.md" }), call_id: "call_9" },
+      },
+      { type: "response.completed", response: { id: "r" } },
+    );
+    const out = parseResponsesStream(stream);
+    expect(out.toolCalls).toEqual([{ id: "call_9", name: "files_read", arguments: { path: "a.md" } }]);
+  });
+
+  test("falls back to the final message item when there are no text deltas", () => {
+    const stream = sse(
+      {
+        type: "response.output_item.done",
+        item: { type: "message", content: [{ type: "output_text", text: "from item" }] },
+      },
+      { type: "response.completed", response: { id: "r" } },
+    );
+    expect(parseResponsesStream(stream).content).toBe("from item");
+  });
+
+  test("throws on response.failed", () => {
+    const stream = sse({ type: "response.failed", response: { error: { message: "rate_limit_exceeded" } } });
+    expect(() => parseResponsesStream(stream)).toThrow(/rate_limit_exceeded/);
+  });
+
+  test("throws when the stream is truncated with no content", () => {
+    const stream = sse({ type: "response.created", response: { id: "r" } });
+    expect(() => parseResponsesStream(stream)).toThrow(/closed before response.completed/);
+  });
+});

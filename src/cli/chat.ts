@@ -18,10 +18,10 @@ function cliApprove(call: ToolCall, risk: Risk): boolean {
 function demoProvider(message: string, workspace: string): ModelProvider {
   const firstWord = message.split(/\s+/)[0] ?? "the";
   const plan: ModelResponse[] = [
-    { content: "", toolCalls: [{ id: "d1", name: "files.search", arguments: { query: firstWord } }] },
+    { content: "", toolCalls: [{ id: "d1", name: "files_search", arguments: { query: firstWord } }] },
     {
       content:
-        `[scripted demo] I ran a real tool call — files.search for "${firstWord}" in ${workspace} — and logged ` +
+        `[scripted demo] I ran a real tool call — files_search for "${firstWord}" in ${workspace} — and logged ` +
         `each step to the session. No model is connected, so this summary is canned: set OPENAI_API_KEY and drop ` +
         `--demo to use a real model.`,
       toolCalls: [],
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
     providerOverride = demoProvider(message, config.workspaceRoot);
   } else if (config.provider === null) {
     console.error(
-      `No model configured. Set OPENAI_API_KEY (or an OpenAI-compatible OPENAI_BASE_URL), or try:\n` +
+      `No model configured. Sign in with your ChatGPT plan (\`codex login\`), set OPENAI_API_KEY, or try:\n` +
         `  bun run cli --demo ${JSON.stringify(message)}`,
     );
     process.exit(1);

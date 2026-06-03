@@ -46,6 +46,19 @@ describe("tools/registry + define", () => {
     expect(() => createRegistry([echo, echo])).toThrow(/duplicate/);
   });
 
+  test("provider-illegal tool names (e.g. with a dot) are rejected at construction", () => {
+    const dotted = defineTool({
+      name: "files.search",
+      description: "illegal name",
+      risk: "safe",
+      schema: z.object({}),
+      async run() {
+        return { ok: true, content: "" };
+      },
+    });
+    expect(() => createRegistry([dotted])).toThrow(/invalid tool name/);
+  });
+
   test("invoke validates arguments at the boundary", async () => {
     const reg = createRegistry([echo]);
     const res = await reg.get("echo")!.invoke({ wrong: 1 }, ctx);

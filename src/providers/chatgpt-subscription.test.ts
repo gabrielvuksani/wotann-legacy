@@ -1,0 +1,140 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chatgptSubscriptionProvider } from "./chatgpt-subscription";
+import type { CompletionRequest } from "./types";
+
+const NOW = 1_800_000_000_000;
+const now = () => NOW;
+
+function b64url(obj: object): string {
+  return Buffer.from(JSON.stringify(obj)).toString("base64url");
+}
+function makeJwt(payload: object): string {
+  return `${b64url({ alg: "none" })}.${b64url(payload)}.sig`;
+}
+function sse(...events: unknown[]): string {
+  return events.map((e) => `data: ${JSON.stringify(e)}`).join("\n\n") + "\n\n";
+}
+
+const futureToken = makeJwt({ exp: Math.floor(NOW / 1000) + 3600 });
+
+interface FetchHandlers {
+  responses: (init: RequestInit) => Response;
+  refresh?: () => Response;
+}
+function makeFetch(handlers: FetchHandlers): typeof fetch {
+  return (async (u: unknown, init: unknown) => {
+    const url = String(u);
+    if (url.includes("oauth/token")) return handlers.refresh?.() ?? new Response("{}", { status: 200 });
+    if (url.includes("/responses")) return handlers.responses(init as RequestInit);
+    throw new Error(`unexpected url ${url}`);
+  }) as unknown as typeof fetch;
+}
+
+describe("providers/chatgpt-subscription", () => {
+  let dir: string;
+  let authPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-sub-"));
+    authPath = join(dir, "auth.json");
+    await writeFile(
+      authPath,
+      JSON.stringify({
+        auth_mode: "chatgpt",
+        OPENAI_API_KEY: null,
+        tokens: {
+          id_token: makeJwt({ sub: "u" }),
+          access_token: futureToken,
+          refresh_token: "refresh-123",
+          account_id: "acct-uuid-0000",
+        },
+        last_refresh: "2026-05-31T08:30:00.000Z",
+      }),
+    );
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("posts the Responses request with sub headers and maps the transcript", async () => {
+    let captured: RequestInit | undefined;
+    const fetchImpl = makeFetch({
+      responses: (init) => {
+        captured = init;
+        return new Response(
+          sse({ type: "response.output_text.delta", delta: "Hi there" }, { type: "response.completed", response: { id: "r" } }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    const req: CompletionRequest = {
+      messages: [
+        { role: "system", content: "sys" },
+        { role: "user", content: "hi" },
+      ],
+      tools: [{ name: "files_read", description: "d", parameters: { type: "object" } }],
+    };
+
+    expect(await provider.complete(req)).toEqual({ content: "Hi there", toolCalls: [] });
+
+    const headers = captured?.headers as Record<string, string>;
+    expect(headers["authorization"]).toBe(`Bearer ${futureToken}`);
+    expect(headers["chatgpt-account-id"]).toBe("acct-uuid-0000");
+    expect(headers["originator"]).toBe("codex_cli_rs");
+
+    const body = JSON.parse(String(captured?.body)) as {
+      model: string;
+      instructions: string;
+      input: unknown[];
+      tools: unknown[];
+      stream: boolean;
+      store: boolean;
+    };
+    expect(body.model).toBe("gpt-5.5");
+    expect(body.instructions).toBe("sys");
+    expect(body.input[0]).toEqual({ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] });
+    expect(body.tools[0]).toEqual({ type: "function", name: "files_read", description: "d", parameters: { type: "object" } });
+    expect(body.stream).toBe(true);
+    expect(body.store).toBe(false);
+  });
+
+  test("on a 401, forces a token refresh and retries once", async () => {
+    let responsesCalls = 0;
+    let refreshCalls = 0;
+    const newAccess = makeJwt({ exp: Math.floor(NOW / 1000) + 3600 });
+    const fetchImpl = makeFetch({
+      responses: () => {
+        responsesCalls += 1;
+        return responsesCalls === 1
+          ? new Response("unauthorized", { status: 401 })
+          : new Response(sse({ type: "response.output_text.delta", delta: "ok" }, { type: "response.completed", response: { id: "r" } }), { status: 200 });
+      },
+      refresh: () => {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: newAccess }), { status: 200 });
+      },
+    });
+
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    const out = await provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] });
+
+    expect(out.content).toBe("ok");
+    expect(responsesCalls).toBe(2);
+    expect(refreshCalls).toBe(1);
+  });
+
+  test("surfaces a non-401 error clearly", async () => {
+    const fetchImpl = makeFetch({
+      responses: () => new Response("boom", { status: 500, statusText: "Server Error" }),
+    });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    await expect(provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] })).rejects.toThrow(/500/);
+  });
+});

@@ -4,12 +4,12 @@ import { scriptedProvider } from "./scripted";
 describe("providers/scripted", () => {
   test("returns queued replies in order and records the requests", async () => {
     const p = scriptedProvider([
-      { content: "", toolCalls: [{ id: "c1", name: "files.search", arguments: {} }] },
+      { content: "", toolCalls: [{ id: "c1", name: "files_search", arguments: {} }] },
       { content: "done", toolCalls: [] },
     ]);
 
     const r1 = await p.complete({ messages: [], tools: [] });
-    expect(r1.toolCalls[0]?.name).toBe("files.search");
+    expect(r1.toolCalls[0]?.name).toBe("files_search");
 
     const r2 = await p.complete({ messages: [{ role: "user", content: "x" }], tools: [] });
     expect(r2.content).toBe("done");

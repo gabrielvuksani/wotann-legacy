@@ -15,7 +15,7 @@ const MAX_CONTENT_BYTES = 256 * 1024;
  * dirs, caps files visited and bytes read), so it is always `safe`.
  */
 export const filesSearch = defineTool({
-  name: "files.search",
+  name: "files_search",
   description:
     "Find files in the workspace whose path or text content contains the query " +
     "(case-insensitive). Read-only. Returns matching relative paths.",
