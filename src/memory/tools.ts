@@ -57,30 +57,27 @@ export const recallTool = defineTool({
 
 /**
  * `forget` — remove something the agent remembered, when the user asks. `safe`: it
- * is the user exercising control over their own memory. It searches by description,
- * removes the matches, and reports exactly what was forgotten (transparency).
+ * is the user exercising control over their own memory. It removes only the *single
+ * closest* matching memory and reports exactly what went (transparency). Precision
+ * over recall on purpose: deleting one memory the user didn't mean is a trust
+ * violation, so a broad description never sprays-deletes loosely-related memories.
+ * To remove several, the agent asks again per item.
  */
 export const forgetTool = defineTool({
   name: "forget",
   description:
-    "Forget something you remembered about the user, when they ask you to. Give a short description of what to " +
-    "forget; the closest matching memories are removed. Always tell the user exactly what you forgot.",
+    "Forget one thing you remembered about the user, when they ask you to. Describe the single memory to " +
+    "remove as specifically as you can; only the closest match is deleted (never loosely-related ones). " +
+    "Always tell the user exactly what you forgot. To remove several things, call this once per thing.",
   risk: "safe",
-  schema: z.object({
-    about: z.string().min(1),
-    limit: z.number().int().positive().max(10).optional(),
-  }),
+  schema: z.object({ about: z.string().min(1) }),
   async run(args, ctx) {
     const memory = ctx.memory;
     if (memory === undefined) return { ok: false, content: "Memory is not available right now." };
-    const matches = memory.search(args.about, args.limit ?? 3);
-    if (matches.length === 0) return { ok: true, content: `Nothing in memory matched "${args.about}".` };
-    const forgotten = matches.filter((m) => memory.forget(m.id));
-    return {
-      ok: true,
-      content: "Forgot:\n" + forgotten.map((m) => `- ${m.text}`).join("\n"),
-      data: { count: forgotten.length },
-    };
+    const target = memory.search(args.about, 1)[0]; // the single best match — never over-delete
+    if (target === undefined) return { ok: true, content: `Nothing in memory matched "${args.about}".` };
+    memory.forget(target.id);
+    return { ok: true, content: `Forgot: ${target.text}`, data: { id: target.id } };
   },
 });
 

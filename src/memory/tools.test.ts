@@ -44,6 +44,19 @@ describe("memory/tools", () => {
     expect(memory.all().length).toBe(1);
   });
 
+  test("forget removes ONLY the single best match, never loosely-related memories", async () => {
+    // Reproduces a live bug: forgetting the coffee note also deleted "name is Gabriel"
+    // because both share the word "Gabriel".
+    await rememberTool.invoke({ text: "Your name is Gabriel", kind: "profile" }, { root: dir, memory });
+    await rememberTool.invoke({ text: "Gabriel takes his coffee black", kind: "preference" }, { root: dir, memory });
+
+    const res = await forgetTool.invoke({ about: "Gabriel takes his coffee black" }, { root: dir, memory });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("coffee black"); // the intended one is gone
+    expect(memory.all().length).toBe(1); // exactly one removed
+    expect(memory.profile().some((r) => r.text.includes("name is Gabriel"))).toBe(true); // the name survives
+  });
+
   test("remember persists a fact that recall can then find", async () => {
     const saved = await rememberTool.invoke({ text: "Your sister's birthday is June 5" }, { root: dir, memory });
     expect(saved.ok).toBe(true);

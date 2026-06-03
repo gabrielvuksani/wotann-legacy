@@ -54,6 +54,9 @@ function demoProvider(message: string, workspace: string): ModelProvider {
   return scriptedProvider(plan);
 }
 
+/** The event kinds printStep actually renders — so the caller knows when to break a streamed line. */
+const PRINTED_STEP_KINDS: ReadonlySet<string> = new Set(["tool_call", "tool_result", "memory_captured", "error"]);
+
 /** Print one step to the terminal as it happens, so long turns show live progress. */
 function printStep(kind: string, data: Json): void {
   if (kind === "tool_call") {
@@ -169,14 +172,21 @@ async function main(): Promise<void> {
 
   let eventCount = 0;
   let streamedChars = 0;
+  let midLine = false; // true when streamed answer text left the cursor mid-line
   const onEvent = (kind: string, data: Json): void => {
     eventCount += 1;
+    // Don't let a step trace collide with answer text the model streamed before acting.
+    if (midLine && PRINTED_STEP_KINDS.has(kind)) {
+      process.stdout.write("\n");
+      midLine = false;
+    }
     printStep(kind, data);
   };
   const onDelta = (text: string): void => {
     if (streamedChars === 0) process.stdout.write("\n"); // separate the answer from the step trace
     streamedChars += text.length;
     process.stdout.write(text);
+    midLine = !text.endsWith("\n");
   };
 
   let result = await runTurn(
