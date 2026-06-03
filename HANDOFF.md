@@ -1,6 +1,6 @@
 # HANDOFF — Personal AI Agent (implementation continuation)
 
-**Date:** 2026-06-02 · **Status:** Walking skeleton BUILT + a working, live-verified ChatGPT-subscription model path (auto-login + real-time streaming). 9 commits on `main`, **141 tests green**, `bun run verify` clean, working tree clean.
+**Date:** 2026-06-02 · **Status:** Walking skeleton + **the brain** BUILT — durable memory (on by default) and the personality triad, **proven end-to-end** (a fact saved in one conversation is recalled in a separate later one). 11 commits on `main`, **178 tests green**, `bun run verify` clean, working tree clean. Latest: `7c15f6e` (the brain).
 
 ---
 
@@ -28,6 +28,7 @@ The last several sessions added a real model path (ChatGPT subscription) so it c
 
 - **`docs/handoffs/2026-06-02-research-and-design.md`** — the PRIOR audited handoff (READ IT): the vision correction, the four adoption wins, the MXC/OpenShell substrate pivot, §10 brutal gaps, the FACT-RELIABILITY rule, and the build-safe-next-step that produced the skeleton.
 - **`docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md`** — the v1 build-from spec (greenfield spine + wotann port plan + the §5 build order).
+- **`docs/superpowers/specs/2026-06-02-brain-memory-persona-design.md`** — the brain design (memory + persona), grounded in the wotann recon; the corrected 3-layer model, the scope (in/out), the integration seam, and the recon-derived port order.
 - **`docs/research/2026-06-02-corrected-strategy.md`** — strategy (personal-agent market, differentiation, risks). Facts verification-gated.
 - **`README.md`** + **`DECISIONS.lock.md`** — the code's own layout + the locked, machine-enforced invariants.
 - **Auto-memory** (`~/.claude/projects/-Users-gabrielvuksani-Projects-agentic-agent/memory/`): `project-north-star.md`, `project-walking-skeleton-built.md`, `project-model-access-constraint.md`, `feedback-remove-obstructing-hooks.md`, `MEMORY.md`.
@@ -57,7 +58,12 @@ Clean Bun + TypeScript (strict), zero god-files, immune system from commit #1. L
 ## 6. THE V1 BUILD ORDER — the actual roadmap (v1 spec §5)
 
 - ✅ **Step 1 — Walking skeleton (DONE):** spine + immune system + one reversible verb (find & summarize), end-to-end, plus the real-model path.
-- ▶️ **Step 2 — PORT THE BRAIN (do this next):** durable **memory on by default** (wotann's 4-layer: working → block "what I know about *you*" → active recall → SQLite+FTS5+vector; one `buildMemoryContext()` site) + the **personality triad** (identity/soul/persona loader + prompt engine) + the provider **fallback chain** (preferred→paid→free/local, never a dead end). Mine wotann's ~90 `memory/` files and the `providers/`/`identity/` modules — prove portability by spikes/tests, do NOT assume the "85%" number. Outcome: a companion that remembers you, on any model.
+- 🟡 **Step 2 — PORT THE BRAIN (memory + persona DONE; fallback chain remains):**
+  - ✅ **durable memory on by default** — `src/memory/`: a thin `bun:sqlite`+FTS5 store (remember/search/profile/forget), a **pure** `buildMemoryContext(profile, recalled)`, and model-driven `remember`/`recall` tools. On by default; `AGENT_MEMORY=off` opts out.
+  - ✅ **the personality triad** — `src/persona/`: `Persona { identity, soul, voice }` value type + **pure** `renderPersona` + warm for-everyone defaults + a `persona.json` loader (safe fallback). Composed per-turn in `src/runtime/brain.ts` and fed the existing `systemPrompt` seam — **the pure core never changed.**
+  - Built with TDD; **proven end-to-end** (fact saved in conversation A, recalled in a separate conversation B). Spec: `docs/superpowers/specs/2026-06-02-brain-memory-persona-design.md`.
+  - Recon corrected the myth: the real wotann pipeline is **3 layers** (blocks → folded files → recall), not 4; coupling was minimal (~70/80 leaf), so the 4,665-line `store.ts` was **re-derived thin (~110 lines)**, not ported. Vectors/KG/rerank are deferred behind `MemoryStore.search()`.
+  - ▶️ **Remaining for Step 2:** the provider **fallback chain** (preferred→paid→free/local, never a dead end). Mind the standing guardrail — do **not** over-polish provider plumbing; scope it tight (a composite provider that tries the next on `ProviderAuthError`). Also nice-to-have: a `forget` tool (store already supports it), and model-assisted capture.
 - **Step 3 — PORT THE HANDS:** computer-use — **browser CU first** (cross-platform, visible cursor, covers a huge share of grandpa tasks), then the deep-desktop 4-layer engine (API→A11y→Vision→Text) — plus the **sandbox** and the **trust UX** (preview→confirm→undo, second-model Verify surfaced as confidence, always-visible Activity log, one-tap kill switch, approval-by-reversibility). This is where the agent gets real *action* verbs (today's tools are read-only). Ride the OS substrate (MXC/Virtualization.framework/Agent Workspaces) — do not build a cross-platform sandbox as the moat.
 - **Step 4 — CROSS-PLATFORM:** Windows daemon target + **iOS thin client** (PWA → Capacitor) + the **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; the daemon already enforces loopback-bind + 32-byte token + Host/Origin allowlist) + the **watchable sandbox** per OS (the agent works in its own visible-cursor space while you keep your screen).
 - **Step 5 — BREADTH:** voice (push-to-talk + duplex) + skills (consume MCP + SKILL.md, progressive disclosure) + the **proactive iOS Home** (HeroAsk, WhereYouLeftOff, ProactiveCardDeck, MorningBriefing, FloatingAsk, Widgets/Watch/CarPlay).
@@ -88,8 +94,9 @@ Lead persona (tech-comfortable-bridge vs straight-to-non-technical) · brand (ke
 ## 10. Verify / run
 
 ```sh
-bun run verify     # gen + strict typecheck + immune system + 141 tests (the full gate)
-bun run cli "..."  # subscription-first; auto-signs-you-in if needed; streams live
+bun run verify     # gen + strict typecheck + immune system + 178 tests (the full gate)
+bun run cli "..."  # subscription-first; auto-signs-you-in if needed; streams live; remembers you
+AGENT_MEMORY=off bun run cli "..."   # disable durable memory for a run (persona stays)
 AGENT_MODEL=gpt-5.4 AGENT_MAX_MODEL_CALLS=300 bun run cli "..."   # knobs
 OPENAI_API_KEY=sk-... bun run cli "..."   # API-key path (no revocation risk, heavy use)
 bun run cli --demo "..."   # keyless scripted demo
