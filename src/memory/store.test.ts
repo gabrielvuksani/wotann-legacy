@@ -55,6 +55,20 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(store.search("espresso").length).toBe(2);
   });
 
+  test("dedupes a near-duplicate: same kind + same meaningful words, different phrasing", () => {
+    // The model's phrasing vs the auto-capture backstop's phrasing of the same fact.
+    store.remember({ kind: "profile", text: "The user's name is Gabriel.", source: "model" });
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "capture" });
+    expect(store.profile().length).toBe(1); // one fact, kept once (the first)
+    expect(store.profile()[0]?.text).toBe("The user's name is Gabriel.");
+  });
+
+  test("does NOT merge distinct facts that merely share a word", () => {
+    store.remember({ kind: "fact", text: "my dentist is Dr Lee", source: "s" });
+    store.remember({ kind: "fact", text: "my doctor is Dr Lee", source: "s" });
+    expect(store.all().length).toBe(2);
+  });
+
   test("forget removes a memory and reports whether it existed", () => {
     const r = store.remember({ kind: "fact", text: "delete me please", source: "s" });
     expect(store.forget(r.id)).toBe(true);

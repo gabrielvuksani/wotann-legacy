@@ -71,7 +71,21 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
   "do", "does", "did", "have", "has", "had", "will", "would", "can", "could",
   "should", "about", "into", "over", "than", "then", "so", "but", "if", "not",
   "no", "yes", "there", "here",
+  // "user"/"users" carry no signal here — they are just how the model refers to the person.
+  "user", "users",
 ]);
+
+/** The meaningful tokens of a string: lowercased words, with stop words and single chars removed. */
+function meaningfulTokens(raw: string): string[] {
+  return (raw.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (term) => term.length >= 2 && !STOP_WORDS.has(term),
+  );
+}
+
+/** A normalized key for near-duplicate detection: the sorted set of meaningful tokens. */
+function tokenKey(raw: string): string {
+  return [...new Set(meaningfulTokens(raw))].sort().join(" ");
+}
 
 /**
  * Turn arbitrary user/model text into a safe FTS5 MATCH expression: the OR of its
@@ -81,9 +95,7 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
  * meaningful remains so the caller can skip the query entirely.
  */
 export function toMatchQuery(raw: string): string | null {
-  const terms = (raw.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
-    (term) => term.length >= 2 && !STOP_WORDS.has(term),
-  );
+  const terms = meaningfulTokens(raw);
   if (terms.length === 0) return null;
   return [...new Set(terms)].slice(0, 32).join(" OR ");
 }
@@ -131,6 +143,16 @@ export function openMemoryStore(path: string): MemoryStore {
       if (dup !== null) {
         const existing = getById.get(dup.id);
         if (existing !== null) return toRecord(existing);
+      }
+      // Near-duplicate: same kind + identical meaningful-token set is the same fact in
+      // different words (e.g. the model's "The user's name is Gabriel." vs the
+      // auto-capture backstop's "Your name is Gabriel"). Keep the one already stored.
+      const key = tokenKey(input.text);
+      const match = toMatchQuery(input.text);
+      if (key.length > 0 && match !== null) {
+        for (const row of searchStmt.all(match, 8)) {
+          if (row.kind === input.kind && tokenKey(row.text) === key) return toRecord(row);
+        }
       }
       const record: MemoryRecord = {
         id: randomUUID(),
