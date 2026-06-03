@@ -60,13 +60,37 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
   const adapt = (ws: WebSocket): RawSocket => ({ send: (s) => ws.send(s), close: () => ws.close() });
 
+  /** Connect to the CDP WebSocket, retrying — DevToolsActivePort appears slightly before the ws server is ready. */
+  async function connectWebSocket(url: string): Promise<WebSocket> {
+    let lastErr: Error | null = null;
+    for (let i = 0; i < 25; i++) {
+      const ws = new WebSocket(url);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          ws.onopen = () => resolve();
+          ws.onerror = () => reject(new Error("connect failed"));
+        });
+        return ws;
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+        await sleep(150);
+      }
+    }
+    throw lastErr ?? new Error("could not connect to Chrome over CDP");
+  }
+
   async function launch(): Promise<void> {
     const chrome = findChrome(opts.chromePath);
     if (chrome === null) {
       throw new Error("Google Chrome was not found. Install Chrome, or set AGENT_CHROME_PATH.");
     }
     mkdirSync(opts.userDataDir, { recursive: true });
-    proc = Bun.spawn(
+    const p = Bun.spawn(
       [
         chrome,
         ...(opts.headless === true ? ["--headless=new"] : []),
@@ -79,39 +103,43 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       ],
       { stdout: "ignore", stderr: "ignore" },
     );
-
-    // Chrome writes its chosen port + ws path to DevToolsActivePort once it's ready.
-    const portFile = join(opts.userDataDir, "DevToolsActivePort");
-    let port = "";
-    let wsPath = "";
-    for (let i = 0; i < 100; i++) {
-      if (existsSync(portFile)) {
-        const parts = readFileSync(portFile, "utf8").split("\n");
-        port = parts[0] ?? "";
-        wsPath = parts[1] ?? "";
-        if (port.length > 0) break;
+    proc = p;
+    try {
+      // Chrome writes its chosen port + ws path to DevToolsActivePort once it's ready.
+      const portFile = join(opts.userDataDir, "DevToolsActivePort");
+      let port = "";
+      let wsPath = "";
+      for (let i = 0; i < 100; i++) {
+        if (existsSync(portFile)) {
+          const parts = readFileSync(portFile, "utf8").split("\n");
+          port = parts[0] ?? "";
+          wsPath = parts[1] ?? "";
+          if (port.length > 0) break;
+        }
+        await sleep(100);
       }
-      await sleep(100);
+      if (port.length === 0) throw new Error("Chrome did not expose a DevTools port in time.");
+
+      const ws = await connectWebSocket(`ws://127.0.0.1:${port}${wsPath}`);
+      const c = new CdpClient(adapt(ws));
+      ws.onmessage = (e: MessageEvent) => c.receive(String(e.data));
+      ws.onclose = () => c.fail(new Error("Chrome closed the connection"));
+      client = c;
+
+      const target = await c.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+      const attached = await c.send<{ sessionId: string }>("Target.attachToTarget", {
+        targetId: target.targetId,
+        flatten: true,
+      });
+      pageSession = attached.sessionId;
+      await c.send("Page.enable", {}, pageSession);
+    } catch (err) {
+      p.kill(); // never orphan Chrome on a failed launch — the cause of the CLI hang
+      proc = null;
+      client = null;
+      pageSession = null;
+      throw err;
     }
-    if (port.length === 0) throw new Error("Chrome did not expose a DevTools port in time.");
-
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error("could not connect to Chrome over CDP"));
-    });
-    const c = new CdpClient(adapt(ws));
-    ws.onmessage = (e: MessageEvent) => c.receive(String(e.data));
-    ws.onclose = () => c.fail(new Error("Chrome closed the connection"));
-    client = c;
-
-    const target = await c.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
-    const attached = await c.send<{ sessionId: string }>("Target.attachToTarget", {
-      targetId: target.targetId,
-      flatten: true,
-    });
-    pageSession = attached.sessionId;
-    await c.send("Page.enable", {}, pageSession);
   }
 
   async function evalString(c: CdpClient, sess: string, expression: string): Promise<string> {
@@ -142,8 +170,16 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     },
 
     async close(): Promise<void> {
-      client?.close();
-      proc?.kill();
+      try {
+        client?.close();
+      } catch {
+        /* ignore */
+      }
+      try {
+        proc?.kill();
+      } catch {
+        /* ignore */
+      }
       client = null;
       proc = null;
       pageSession = null;
