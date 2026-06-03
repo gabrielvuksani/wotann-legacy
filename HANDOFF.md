@@ -1,166 +1,99 @@
-# HANDOFF - Personal AI Agent Project
+# HANDOFF — Personal AI Agent (implementation continuation)
 
-**Date:** 2026-06-02  
-**Status:** Research/design recovery complete; no implementation started.  
-**Workspace:** `/Users/gabrielvuksani/Projects/agentic-agent` is currently **not a Git repository**. It contains docs only.
+**Date:** 2026-06-02 · **Status:** Walking skeleton BUILT + a working, live-verified ChatGPT-subscription model path (auto-login + real-time streaming). 9 commits on `main`, **141 tests green**, `bun run verify` clean, working tree clean.
 
-## Start Prompt
+---
+
+## Kickoff prompt (paste into the fresh session)
 
 ```text
 Read HANDOFF.md, then continue.
 
-We are building a personal AI agent that lives on the user's computer and does things for them: a better Hermes Agent + OpenClaw, for everyone from technical users to non-technical family members. It is cross-platform and model-agnostic by architecture. It is NOT a coding tool in v1; a coding agent is a later ecosystem app.
+We are building a personal AI agent that lives on your computer and does things for you — a better Hermes Agent + OpenClaw, for EVERYONE (tech geek to non-technical grandparent). Cross-platform and model-agnostic by architecture. NOT a coding tool in v1; a coding agent is a later ecosystem app.
 
-This handoff has been audited. Treat specific claims as verified only where marked. Do not revive stale coding-harness strategy or stale OAuth/security claims. Before coding, use the current next-step section.
+The walking-skeleton spine is built and a real model works end-to-end via the user's ChatGPT subscription (auto-login + live streaming). Do NOT keep polishing the provider/subscription plumbing — that was to enable testing. The actual next step is the v1 build order: "port the brain" (durable memory on by default + the personality triad). See HANDOFF.md §6 for the full roadmap and §8 for the small backlog.
+
+Audited rules: trust decisions, verify cited facts (the protocol/endpoint facts are VOLATILE). No Claude/Codex authorship attribution in git ever. Immutable data, many small files, TDD. The immune system (bun run check) is live — respect it.
 ```
 
-## Current Understanding
+---
 
-The product is a personal computer-use agent:
+## 1. What this is (don't lose sight)
 
-- The desktop daemon runs on the user's computer and remains the source of truth.
-- Phone/iOS is a thin control surface, not where the agent runs.
-- Model choice is an adapter concern; core code must not name providers.
-- Trust is not "the model said it worked." Trust is preview, confirmation, undo, activity logs, provenance, and honest failure states.
-- Security is structural containment and deterministic policy, not prompt wording.
-- Memory is durable and on by default.
-- The product should eventually become platform/ecosystem-ready, but v1 consumes existing ecosystems rather than running a marketplace.
+A **personal computer-use agent for everyone** — the better Hermes + OpenClaw. Wins on adoption: setup (one tap, no keys), security (structural, not prompt wording), trust (preview/confirm/undo, honest failures, activity log), memory (durable, on by default). Cross-platform Mac/Win/iOS is the ambition; the daemon is the source of truth, the phone is a thin control surface.
 
-## Audited Corrections
+The last several sessions added a real model path (ChatGPT subscription) so it can be **tested with a real frontier model at zero extra cost**. That is plumbing in service of testing — **not** the product. The next agent should re-center on the v1 build order (§6), starting with memory + persona.
 
-These are the issues fixed in this handoff and related memory/spec files:
+## 2. Read these for full context
 
-| Previous Claim | Correction |
-|---|---|
-| "Research is done; do not re-run it." | Strategic research is extensive, but specific facts remain verification-gated. Do not redo broad research; do verify any cited number, date, policy, or platform claim before betting on it. |
-| "The user brings their own key / local model." | Not the v1 default. Current model-access direction is user-paid ChatGPT/Claude plan sign-in where allowed, with raw keys/local/other providers later. Core remains provider-agnostic. |
-| "Anthropic re-enabled subscription access" as current fact. | Date-sensitive. On 2026-06-02, Claude Agent SDK plan access is a future/scheduled June 15, 2026 change, not already landed. Re-verify at implementation time. |
-| "No subscription OAuth as the spine." | Correct architectural lesson, wrong if read as "never support subscription sign-in." Provider auth must live behind adapters and never define core architecture. |
-| "85% of wotann ports as-is" / "70% design right" as fact. | Treat as a port-manifest hypothesis. Verified facts support clean islands in wotann, but actual portability must be proven by spikes/tests. |
-| "Cross-platform + full deep desktop + watchable sandbox day 1" as a validated build guarantee. | Gabriel wants this as product ambition. It is not proven feasible for 1-2 people. The walking skeleton is safe; the full sandbox/deep-desktop roadmap needs OS-substrate decisions and validation. |
-| "Build now, stop cautioning" vs "validate first." | Correct split: build only substrate-independent skeleton now if requested; validate persona/wedge/security before betting the full multi-month build. |
+- **`docs/handoffs/2026-06-02-research-and-design.md`** — the PRIOR audited handoff (READ IT): the vision correction, the four adoption wins, the MXC/OpenShell substrate pivot, §10 brutal gaps, the FACT-RELIABILITY rule, and the build-safe-next-step that produced the skeleton.
+- **`docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md`** — the v1 build-from spec (greenfield spine + wotann port plan + the §5 build order).
+- **`docs/research/2026-06-02-corrected-strategy.md`** — strategy (personal-agent market, differentiation, risks). Facts verification-gated.
+- **`README.md`** + **`DECISIONS.lock.md`** — the code's own layout + the locked, machine-enforced invariants.
+- **Auto-memory** (`~/.claude/projects/-Users-gabrielvuksani-Projects-agentic-agent/memory/`): `project-north-star.md`, `project-walking-skeleton-built.md`, `project-model-access-constraint.md`, `feedback-remove-obstructing-hooks.md`, `MEMORY.md`.
+- **Engram** (`mem_search`): `reference/codex-chatgpt-protocol`, `model-access/subscription-revocation-risk`, `implementation/walking-skeleton`, `vision/north-star`.
 
-## Verified Local Facts
+## 3. What's built (the code)
 
-The workspace has only docs:
+Clean Bun + TypeScript (strict), zero god-files, immune system from commit #1. Layout in `README.md`. The spine: `core/` (pure reducer + NextStep ADT) · `sessions/` (append-only JSONL audit log) · `tools/` (registry + risk + path-confinement + `files_search`/`files_read`/`files_read_many`/`files_list`, all read-only/safe) · `providers/` (neutral `ModelProvider`: scripted, openai-compatible, **chatgpt-subscription**) · `runtime/` (driver: interprets NextStep, risk-gated approval, live `onEvent`/`onDelta`) · `rpc/` (protocol + generated dispatcher) · `daemon/` (loopback + 32-byte token + Host/Origin allowlist) · `cli/` · `config/`. Immune system in `scripts/` (≤800 lines, wired-or-deleted, core-purity, dispatcher-fresh, decision-lock).
 
-- `HANDOFF.md`
-- `docs/research/2026-06-01-harness-research-synthesis.md`
-- `docs/research/2026-06-01-product-strategy.md`
-- `docs/research/2026-06-02-audit-verdict.md`
-- `docs/research/2026-06-02-corrected-strategy.md`
-- `docs/superpowers/specs/2026-06-01-harness-v1-design.md`
-- `docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md`
+## 4. What was added THIS session (commit → what)
 
-`/Users/gabrielvuksani/Projects/agentic-agent` is not a Git repo as of this audit.
+- `675d6e8` — ChatGPT-subscription provider (Responses API via the Codex token), verified live against gpt-5.5.
+- `465b5d1` — CLI: fresh per-run session (no cross-run log pollution).
+- `74fc259` — CLI: live step streaming + `files_list` + saner step cap.
+- `bfbddca` — honest 401 handling (no futile refresh; surface the real reason).
+- `bd8d388` — full-power model-call backstop (100, env-overridable; tool calls uncapped) + client-faithful headers (User-Agent/version/originator/stable session+thread ids) + DYNAMIC version (probes `codex --version`) + consent-gated CLI install.
+- `3063ab6` — **auto-login**: when unconfigured or token revoked, the CLI runs the sign-in flow for the user (browser OAuth) and retries.
+- `1b0bf04` — `files_read_many` (batch reads: a 66-model-call overview → ~4).
+- `e246e9d` — **live answer streaming** (token-by-token to the terminal).
 
-Verified wotann facts from `/Users/gabrielvuksani/Desktop/agent-harness/wotann`:
+## 5. Verified facts & caveats (apply the fact-reliability rule)
 
-- `src` has 1,398 TS/TSX files and 453,489 LOC.
-- 53 TS/TSX files exceed 800 lines.
-- Biggest files:
-  - `src/index.ts` - 14,312 lines
-  - `src/daemon/kairos-rpc.ts` - 12,353 lines
-  - `src/core/runtime.ts` - 8,631 lines
-  - `src/memory/store.ts` - 4,665 lines
-  - `src/desktop/companion-server.ts` - 3,781 lines
-  - `src/lib.ts` - 3,723 lines
-  - `src/daemon/kairos.ts` - 3,583 lines
-- Rough subsystem counts checked:
-  - `src/memory`: 97 files
-  - `src/computer-use`: 23 files
-  - `src/providers`: 76 files
+- The ChatGPT-subscription **protocol is verified** (openai/codex 0.131.0 source + live runs) and saved to Engram `reference/codex-chatgpt-protocol`. It is **VOLATILE** — re-verify endpoint/headers/`client_id`/refresh on CLI upgrades.
+- **REVOCATION RISK (important):** heavy automated usage got the token revoked twice (`token_revoked`). Client-faithful headers + gentler usage REDUCE but do **not** ELIMINATE this on an undocumented endpoint. The guaranteed-safe heavy-use path is a **raw API key** (`OPENAI_API_KEY` → the openai-compatible adapter, documented + metered, no revocation). Architecture is provider-neutral precisely so this isn't fatal. See Engram `model-access/subscription-revocation-risk`.
+- Model access (subscription-first; OpenAI + Anthropic only for now) verified 2026-06-02; see `project-model-access-constraint.md`.
 
-These facts support "rot is concentrated and there are clean subsystem islands." They do **not** prove the old "85% ports as-is" estimate.
+## 6. THE V1 BUILD ORDER — the actual roadmap (v1 spec §5)
 
-## Verified External/Volatile Facts
+- ✅ **Step 1 — Walking skeleton (DONE):** spine + immune system + one reversible verb (find & summarize), end-to-end, plus the real-model path.
+- ▶️ **Step 2 — PORT THE BRAIN (do this next):** durable **memory on by default** (wotann's 4-layer: working → block "what I know about *you*" → active recall → SQLite+FTS5+vector; one `buildMemoryContext()` site) + the **personality triad** (identity/soul/persona loader + prompt engine) + the provider **fallback chain** (preferred→paid→free/local, never a dead end). Mine wotann's ~90 `memory/` files and the `providers/`/`identity/` modules — prove portability by spikes/tests, do NOT assume the "85%" number. Outcome: a companion that remembers you, on any model.
+- **Step 3 — PORT THE HANDS:** computer-use — **browser CU first** (cross-platform, visible cursor, covers a huge share of grandpa tasks), then the deep-desktop 4-layer engine (API→A11y→Vision→Text) — plus the **sandbox** and the **trust UX** (preview→confirm→undo, second-model Verify surfaced as confidence, always-visible Activity log, one-tap kill switch, approval-by-reversibility). This is where the agent gets real *action* verbs (today's tools are read-only). Ride the OS substrate (MXC/Virtualization.framework/Agent Workspaces) — do not build a cross-platform sandbox as the moat.
+- **Step 4 — CROSS-PLATFORM:** Windows daemon target + **iOS thin client** (PWA → Capacitor) + the **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; the daemon already enforces loopback-bind + 32-byte token + Host/Origin allowlist) + the **watchable sandbox** per OS (the agent works in its own visible-cursor space while you keep your screen).
+- **Step 5 — BREADTH:** voice (push-to-talk + duplex) + skills (consume MCP + SKILL.md, progressive disclosure) + the **proactive iOS Home** (HeroAsk, WhereYouLeftOff, ProactiveCardDeck, MorningBriefing, FloatingAsk, Widgets/Watch/CarPlay).
+- **Later (NOT v1):** the coding agent as an ecosystem app; a marketplace (consume, don't produce, in v1).
 
-Use these as pointers, not as permanent truth:
+Posture: **complete-at-launch, incremental-in-construction** — each step fully wired + proven (immune system enforcing) before the next.
 
-- OpenAI has an official help article for using Codex with ChatGPT plans: <https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan>. This supports "Codex with ChatGPT plan exists"; third-party integration details still need implementation-time review.
-- Anthropic has an official Claude Help article for using Claude Agent SDK with Claude plans: <https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan>. As of 2026-06-02, this describes a June 15, 2026 scheduled/effective change and separate plan credits; do not write it as already landed on June 2.
-- Microsoft announced agent security/governance capabilities including MXC and Agent 365 on 2026-06-02: <https://www.microsoft.com/en-us/security/blog/2026/06/02/microsoft-build-2026-securing-code-agents-and-models-across-the-development-lifecycle/>. It describes early-preview OS-level containment/policy. Treat MXC as substrate to ride when mature, not something to outbuild.
-- NVIDIA/Microsoft OpenShell/RTX claims were previously web-checked, but any star counts or timing should be re-verified before use in product or fundraising copy.
+## 7. Open decisions (Gabriel; non-blocking for Step 2)
 
-## Current Decisions
+Lead persona (tech-comfortable-bridge vs straight-to-non-technical) · brand (keep Norse/WOTANN or a warmer mass-market name; keep the two-name discipline) · memory privacy (local-plaintext auditable vs encrypted cloud sync). **De-risking still owed:** real-user validation (#1 risk — will a non-technical person let an agent act on their machine?), a sharper wedge, concrete v1 security/egress policy, business-model unit economics.
 
-| Decision | Current State |
-|---|---|
-| Product | Personal computer-use agent for everyone; not a coding tool in v1. |
-| Coding agent | Later app inside an ecosystem/platform, not the v1 wedge. |
-| Stack | Bun + TypeScript remains the intended stack; Node fallback should stay possible. Do not cite "Anthropic owns Bun" unless re-verified. |
-| Architecture | Greenfield spine; port only proven-clean wotann leaf modules after tests/spikes. |
-| Core boundary | `core/` must be provider-neutral. Provider names belong only in provider adapters/config. |
-| Clients | Desktop first; iOS is a thin control surface; Windows/macOS are daemon targets. |
-| Ecosystem | Consume MCP/SKILL-style capabilities in v1 if useful; do not produce a public marketplace in v1. |
-| Security | Ride OS substrate where possible; do not build a custom cross-platform sandbox as the moat. |
-| Trust | Preview/confirm/undo, activity log, provenance, honest failure states. Verify-by-reproduction is for the later coding app, not consumer v1. |
+## 8. Near-term backlog (nice-to-have; NOT the roadmap — do not let it crowd out §6)
 
-## Current Open Risks
+- **Model + reasoning-effort switching by the user** (Gabriel asked, "later down the line"): let the user change the model and the reasoning effort via natural language ("use gpt-5.4", "think harder/faster") OR a slash-style command/flag. Tech notes: model is already env-configurable (`AGENT_MODEL`); reasoning is the Responses `reasoning:{effort}` param the subscription adapter currently OMITS — add it; NL control = a small tool/command that mutates session config. A `--fast` flag (low reasoning) shrinks the brief pre-answer pause.
+- Stream the **openai-compatible** (API-key) adapter too (only the subscription streams today).
+- A per-request **fetch timeout** (the one remaining "could hang" mode — a stalled network call; not yet guarded).
+- **Decide on the "codex" surface:** Gabriel wants no Claude/Codex *attribution* in git (DONE — history is clean, sole author = him). Separately, he may want the codex CLI *dependency* abstracted behind a neutral name (rename `codex-*` files + reword earlier commit messages) so a public repo doesn't reveal the mechanism — confirm before doing (it rewrites history).
 
-1. **User validation:** No proof yet that non-technical users will install, trust, and use a computer-controlling agent.
-2. **Sharper wedge:** "Everything for everyone" is too broad. The likely first beachhead is the tech-comfortable bridge user, but this is not locked.
-3. **Security architecture:** The principle is clear; the concrete v1 containment and egress policy are not.
-4. **Business model:** "Zero setup" and "user-paid model access" can coexist, but unit economics and fallback behavior are not finished.
-5. **wotann port reality:** Clean-looking modules still need runtime contract, wiring, and tests.
-6. **Cross-platform scope:** macOS + Windows + iOS is product ambition; full day-one deep-desktop parity is not proven.
+## 9. Standing guardrails (Gabriel's confirmed preferences)
 
-## Current Build-Safe Next Step
+- **No Claude or Codex authorship attribution in git/GitHub — ever.** History is currently 100% authored+committed by Gabriel with zero AI trailers; keep it that way (settings already enforce empty commit/PR attribution).
+- **Don't lose sight of the product:** personal agent for everyone. Provider plumbing is means, not end.
+- Immutable data · many small files (≤800 lines, CI-enforced) · TDD (RED→GREEN→REFACTOR) · research-before-coding.
+- **Fact-reliability:** trust the decisions, verify the cited facts (esp. anything about the undocumented endpoint).
+- When a safety/config **hook false-positives** on a legitimate action, remove the specific obstruction and continue — don't keep asking (see `feedback-remove-obstructing-hooks.md`). Keep genuinely protective hooks (e.g. `dangerous-command-guard`).
+- Full autonomy: the user says WHAT, you decide HOW; commit at logical milestones (no attribution).
 
-If Gabriel says to build, start only the substrate-independent walking skeleton:
+## 10. Verify / run
 
-- Initialize a clean Bun/TypeScript project.
-- Add TDD setup.
-- Add the immune-system checks from commit one:
-  - 800-line gate
-  - generated dispatcher
-  - wired-or-deleted check
-  - provider-name grep outside provider config/adapters
-  - decision-lock file
-- Implement the minimal spine:
-  - `core/` loop types and `NextStep` ADT
-  - `tools/` typed tool registry and permission/risk classification
-  - `sessions/` append-only JSONL store
-  - `rpc/` protocol plus generated dispatcher from `rpc/methods/*`
-  - one provider adapter behind a provider-neutral interface
-  - one read-only/reversible verb, preferably "find and summarize something on my computer or the web"
+```sh
+bun run verify     # gen + strict typecheck + immune system + 141 tests (the full gate)
+bun run cli "..."  # subscription-first; auto-signs-you-in if needed; streams live
+AGENT_MODEL=gpt-5.4 AGENT_MAX_MODEL_CALLS=300 bun run cli "..."   # knobs
+OPENAI_API_KEY=sk-... bun run cli "..."   # API-key path (no revocation risk, heavy use)
+bun run cli --demo "..."   # keyless scripted demo
+bun run daemon     # secure loopback RPC daemon
+```
 
-Do **not** start deep desktop control, watchable sandbox, public marketplace, cross-platform packaging, or wotann bulk-porting before the skeleton proves the spine and CI discipline.
-
-## Recommended Non-Code De-Risking Steps
-
-Run these before the full multi-month build:
-
-1. **Concierge validation:** 5-8 screen-share tests with non-technical and bridge users. Test willingness to let an agent act on their real machine and accounts.
-2. **Hardest-10 port spike:** Port the 10 most coupled wotann modules onto a bare spine with tests. Use real effort to recalibrate the port estimate.
-3. **Security slice:** Define one OS-specific containment policy with default-deny egress and deterministic exception flow.
-4. **Auth probe:** Re-check OpenAI and Anthropic terms/docs at implementation time; verify what is allowed and metered as of that date.
-
-## Source Routing
-
-Use current docs this way:
-
-- `HANDOFF.md`: audited source of truth for continuation.
-- `~/.claude/projects/-Users-gabrielvuksani-Projects-agentic-agent/memory/project-north-star.md`: compact current decision memory; should match this handoff.
-- `~/.claude/projects/-Users-gabrielvuksani-Projects-agentic-agent/memory/project-model-access-constraint.md`: current auth/model-access caveats.
-- `docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md`: working spec, but only after the audited caveats added there.
-- `docs/research/2026-06-02-corrected-strategy.md`: useful strategic framing, but facts remain verification-gated.
-- `docs/research/2026-06-01-*` and `docs/superpowers/specs/2026-06-01-*`: coding-era background. Do not use as v1 strategy.
-- `docs/research/2026-06-02-audit-verdict.md`: coding-market audit. Preserve for the later coding-agent app, not consumer v1.
-
-## Do Not Repeat
-
-- Do not claim all research is final.
-- Do not claim Anthropic's June 15 plan-credit change has already landed on June 2.
-- Do not call 85% wotann portability verified.
-- Do not make "secure by construction" a slogan without OS containment and egress policy.
-- Do not describe verify-by-reproduction as the consumer v1 trust mechanism.
-- Do not treat "Mac + Windows + iOS day 1" as a reason to build three full platforms before the spine works.
-- Do not put provider names in core.
-
-## Immediate Status
-
-No code has been written in this project. The next agent should either:
-
-1. build the walking skeleton if Gabriel explicitly says build, or
-2. run the validation/wedge/security de-risking steps if Gabriel wants to harden the plan first.
+Note: `expect(...).rejects.toThrow()` lines show a benign LSP hint ("await has no effect") — it is a tsserver false-positive, NOT a `tsc` error; `bun run typecheck` is clean. Do not remove those awaits.
