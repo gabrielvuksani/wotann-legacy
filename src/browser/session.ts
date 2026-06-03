@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { CdpClient } from "./cdp";
@@ -90,6 +90,14 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       throw new Error("Google Chrome was not found. Install Chrome, or set AGENT_CHROME_PATH.");
     }
     mkdirSync(opts.userDataDir, { recursive: true });
+    // A reused profile may still hold a DevToolsActivePort from a previous (killed)
+    // run, pointing at a now-dead port. Remove it so the poll below waits for THIS
+    // Chrome to publish its fresh port instead of connecting to the stale one.
+    try {
+      unlinkSync(join(opts.userDataDir, "DevToolsActivePort"));
+    } catch {
+      /* no stale file — fine */
+    }
     const p = Bun.spawn(
       [
         chrome,
