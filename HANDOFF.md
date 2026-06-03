@@ -2,12 +2,13 @@
 
 **Date:** 2026-06-03 · **Status:** A real, usable personal computer-use agent. It
 **remembers you** (durable memory + persona), **edits your files** reversibly, and
-**operates its own browser** — reading, clicking, and typing on live sites — all
-contained at the request layer, behind a preview→confirm→undo consent gate, and it
-**retries transient model failures** intelligently. Provider-neutral spine, live
-immune system. **31 commits on `main`, sole-authored by Gabriel Vuksani (zero AI
-attribution), 246 tests green, `bun run verify` clean, working tree clean.** Latest:
-`2b99a24`. Read this whole file before doing anything.
+**operates its own browser** — reading, clicking, and typing on live sites — where
+**every request is gated by a full default-deny egress firewall** at the request layer,
+all behind a preview→confirm→undo consent gate, and it **retries transient model
+failures** intelligently. Provider-neutral spine, live immune system. **34 commits on
+`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 250 tests green,
+`bun run verify` clean, working tree clean.** Latest feature: `85ceef4` (full
+default-deny browser egress). Read this whole file before doing anything.
 
 ---
 
@@ -131,7 +132,14 @@ lifecycle fixes: `032be6b` URL normalization, `06cbc8e` retry-connect/no-orphan/
 
 **This session — resilience:** `69cb4d2` intelligent retry of transient model errors.
 
-(Plus doc/handoff commits: `0a94b8a 82f97d7 486f412 196d0bf 7a16764 b842c02 00877cb 2b99a24`.)
+**This session — containment hardening:** `85ceef4` full default-deny browser egress —
+every request (navigations AND subresources: scripts/images/XHR/fetch/beacons) gated by
+the allowlist at the CDP Fetch layer, closing the data-exfiltration channel that
+navigation-only gating left open. Pure `allowsRequest` predicate; proven live with a
+two-hostname loopback spike (allowlisted subresource flows, off-list beacon severed,
+page still renders).
+
+(Plus doc/handoff commits: `0a94b8a 82f97d7 486f412 196d0bf 7a16764 b842c02 00877cb 2b99a24 0dc3266`.)
 
 ## 5. THE V1 BUILD ORDER — the full roadmap (with status)
 
@@ -164,19 +172,27 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
   - ✅ request-level allowlist on **click-navigation** (CDP Fetch blocks off-allowlist top-level
     navigations BEFORE they load; `browse_click` reports the block).
   - ✅ intelligent model **retry** (transient 5xx/429/network with backoff; never auth/4xx).
+  - ✅ **full default-deny egress** (`85ceef4`) — every request (navigations AND subresources:
+    scripts/images/XHR/fetch/beacons) is gated by the allowlist at the CDP Fetch layer, closing
+    the data-exfiltration channel that navigation-only gating left open. Pure `allowsRequest`
+    (http(s)→must be allowlisted; `about:`/`blob:`/`data:` pass as harmless page-internals; every
+    other scheme default-denied). Perception is the a11y tree + text (never screenshots), so
+    blocking third-party images/fonts costs zero perception — it only severs the exfil path.
+    Proven live with a two-host loopback spike (allowlisted subresource flows, off-list beacon
+    blocked, page still renders). **Residual (unproven, see §9):** CDP Fetch may not pause
+    WebSocket upgrades, and WebRTC can bypass the HTTP layer entirely — `ws:`/`wss:` are denied by
+    the predicate but not yet verified at the wire; WebRTC is unaddressed.
   - ▶️ **OPEN, in priority order:**
-    1. **Full-egress default-deny** — gate subresource fetch/XHR too, not just navigations
-       (today only top-level Document navigations are intercepted). Break-risk; do carefully
-       (allow the current page's own origin + maybe a curated CDN set; this is the deepest
-       containment and the research's #1 control).
-    2. **Robustness for real sites** — multi-tab, iframes, shadow DOM, retry-on-stale-locator,
+    1. **Robustness for real sites** — multi-tab, iframes, shadow DOM, retry-on-stale-locator,
        `wait_for(networkidle)` not just load. This is where `playwright-core` would earn its
        weight (adopt it behind the `BrowserSession` port; with `channel:'chrome'` it downloads no
-       browser binary; mind Bun's flaky `connectOverCDP` — pass the resolved `ws://` URL).
-    3. **A `press_key`/Enter verb** (submit a form without a button), and a `scroll`/`wait_for` verb.
-    4. **The trust-UX surface** — always-visible Activity log, one-tap kill switch, a second-model
+       browser binary; mind Bun's flaky `connectOverCDP` — pass the resolved `ws://` URL). **Note:**
+       whatever drives the browser, preserve the full default-deny egress gate (route through CDP
+       Fetch or an equivalent request interceptor — don't regress containment for convenience).
+    2. **A `press_key`/Enter verb** (submit a form without a button), and a `scroll`/`wait_for` verb.
+    3. **The trust-UX surface** — always-visible Activity log, one-tap kill switch, a second-model
        "Verify" surfaced as confidence (the research's recommendation), undo for browser actions.
-    5. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
+    4. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
        covers most "grandpa tasks." Ride the OS substrate (MXC/Virtualization.framework/Agent
        Workspaces); do NOT build a cross-platform sandbox as the moat.
   - **Ceiling honesty (from the research):** ~70–75% on reads/research, ~45–50% on unattended
@@ -202,30 +218,34 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
 
 ## 6. WHERE TO NEXT (pick one — recommendations in order)
 
-The agent is genuinely capable and at a clean milestone. Viable directions:
+✅ **Done since this list was written (was #1): harden browser egress (full default-deny)** —
+shipped in `85ceef4` (see §5 Step 3). The data-exfiltration vector navigation-gating left open is
+closed and proven live. One residual remains (WebSocket/WebRTC — see §9); fold it into a robustness
+pass, not a separate effort.
 
-1. **Harden browser egress (full default-deny)** — *highest security value, on-theme.* Extend the
-   Fetch interception from navigations to ALL requests (XHR/fetch/subresources), allowing the page's
-   own origin + the allowlist. This closes the data-exfiltration vector that navigation-gating alone
-   leaves open. Medium effort, break-risk — test carefully on real sites. (Step 3 item #1.)
+The agent is genuinely capable and at a clean milestone. Remaining viable directions:
+
+1. **Browser robustness for real sites** — *highest product value for "it actually works."* Multi-tab,
+   iframes, shadow DOM, stale-locator retry, `wait_for(networkidle)` waits, a `press_key`/Enter verb.
+   Likely the moment to adopt `playwright-core` behind the `BrowserSession` port — **keep the full
+   default-deny egress gate intact through its request interceptor.** Also the place to close the
+   WS/WebRTC egress residual. (Step 3 items #1–#2.)
 2. **Finish Step 2 — the provider fallback chain** — *small, completes a step.* Composite provider:
    subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope;
    mind the don't-over-polish-plumbing guardrail. Now smaller because retry already exists.
-3. **Browser robustness for real sites** — *highest product value for "it actually works."* Multi-tab,
-   iframes, stale-locator retry, networkidle waits, a `press_key`/Enter verb. Likely the moment to
-   adopt `playwright-core` behind the `BrowserSession` port. (Step 3 items #2–#3.)
-4. **Step 4 — start cross-platform** — *biggest strategic leap.* Make the daemon stream + consent-over-RPC
+3. **Step 4 — start cross-platform** — *biggest strategic leap.* Make the daemon stream + consent-over-RPC
    first (Step 4 bullet 1–2), then a thin iOS/desktop client. The backend is ready; this is where
    "for everyone, on your phone" becomes real.
-5. **The trust-UX surface** — Activity log + kill switch + browser-action undo + second-model Verify.
+4. **The trust-UX surface** — Activity log + kill switch + browser-action undo + second-model Verify.
    Strengthens the #1 adoption story (trust) and is needed before real-user validation.
-6. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
+5. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
    adapter, a per-request fetch timeout.
-7. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
+6. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
    person let an agent act on their machine?). Concierge tests, a sharper wedge. See §8.
 
-**My recommendation:** if continuing to build, **#1 (harden egress)** then **#3 (browser robustness)** —
-they make the most-used capability both safer and more reliable. **#4 (cross-platform)** is the bigger
+**My recommendation:** if continuing to build, **#1 (browser robustness)** — make the most-used
+capability actually work on messy real sites (and close the WS/WebRTC egress residual there), likely by
+adopting `playwright-core` behind the `BrowserSession` port. **#3 (cross-platform)** is the bigger
 strategic bet when ready. But it's Gabriel's call; this is a strong place to pause too.
 
 ## 7. Backlog (smaller items that arose — NOT the roadmap; don't let them crowd out §5/§6)
@@ -245,6 +265,9 @@ strategic bet when ready. But it's Gabriel's call; this is a strong place to pau
   Gabriel may want the codex CLI *dependency* abstracted behind a neutral name (rename `codex-*` files
   + reword earlier commit messages) so a public repo doesn't reveal the mechanism — confirm first (it
   rewrites history).
+- **Close the WS/WebRTC egress residual** (from the egress hardening, §9): spike whether CDP Fetch pauses
+  WebSocket (`ws:`/`wss:`) upgrades — if not, intercept/deny WS another way; disable WebRTC on the
+  dedicated profile (it bypasses the HTTP layer entirely). Do it in the browser-robustness pass.
 - **Browser nice-to-haves:** report which blocked domain a click hit (today generic); show a thumbnail/
   screenshot in the activity log; a `browse_back` verb; persist a per-user allowlist in `persona.json`/config.
 
@@ -273,6 +296,16 @@ strategic bet when ready. But it's Gabriel's call; this is a strong place to pau
   hijacked by prompt injection; Operator's isolated model is the safe one), the a11y-first perception
   consensus, and the Bun+CDP gotchas are well-sourced in the browser spec + Engram — but re-verify
   Playwright/Chrome version behaviors and benchmark numbers at build time.
+- **Browser egress containment — verified live, with a known residual** (`85ceef4`): proven with a
+  loopback two-host spike — an off-allowlist `<img>` beacon was blocked at the CDP Fetch layer while an
+  allowlisted same-origin subresource still loaded and the page rendered. **Verified:** HTTP(S)
+  subresources (scripts/images/XHR/fetch/beacons) to off-allowlist hosts are blocked before they leave
+  the machine. **NOT verified / residual:** whether CDP Fetch actually pauses **WebSocket** (`ws:`/`wss:`)
+  upgrade handshakes — the `allowsRequest` predicate *denies* them, but wire-level interception is
+  unproven; and **WebRTC** data channels can open peer connections that bypass the HTTP layer entirely
+  (unaddressed). A determined prompt-injected page could still attempt WS/WebRTC exfil. Close this in the
+  robustness pass: verify WS interception with a spike, and consider disabling WebRTC (Chrome flag /
+  `WebRTCIPHandlingPolicy`) on the dedicated profile.
 - **Model access** (subscription-first; OpenAI + Anthropic plan paths only for now) verified 2026-06-02;
   the Anthropic plan-credit path was scheduled June 15, 2026 — re-check. See `project-model-access-constraint.md`.
 
@@ -308,7 +341,9 @@ bun run daemon                    # secure loopback RPC daemon
 # Knobs (env):
 AGENT_MEMORY=off                  # disable durable memory (persona stays)
 AGENT_BROWSER=off                 # disable the browser; AGENT_BROWSER_HEADLESS=1 hides the window
-AGENT_BROWSER_ALLOWLIST="a.com,b.com"   # sites the browser may visit (default-deny; wikipedia/example allowed)
+AGENT_BROWSER_ALLOWLIST="a.com,b.com"   # sites the browser may visit + load ANY subresource from (default-deny
+                                        #   at the request layer; off-list CDN assets are blocked — add their host;
+                                        #   wikipedia/example allowed by default)
 AGENT_CHROME_PATH=/path/to/chrome       # explicit Chrome (else auto-detected)
 AGENT_MODEL=gpt-5.4  AGENT_MAX_MODEL_CALLS=300          # model + the runaway backstop
 OPENAI_API_KEY=sk-...             # API-key path (no revocation/outage risk, heavy use)
