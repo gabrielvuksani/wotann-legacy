@@ -2,6 +2,7 @@ import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 
 import { openMemoryStore, toMatchQuery } from "./store";
 import type { MemoryStore } from "./types";
@@ -67,6 +68,33 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     store.remember({ kind: "fact", text: "my dentist is Dr Lee", source: "s" });
     store.remember({ kind: "fact", text: "my doctor is Dr Lee", source: "s" });
     expect(store.all().length).toBe(2);
+  });
+
+  test("compacts pre-existing near-duplicates on open (self-heals data from before dedup)", () => {
+    const path = join(dir, "legacy.db");
+    const s = openMemoryStore(path);
+    s.remember({ kind: "profile", text: "The user's name is Gabriel.", source: "old" });
+    s.close();
+
+    // Inject a near-duplicate by raw SQL, as a pre-dedup build would have left behind.
+    const raw = new Database(path);
+    raw.run("INSERT INTO memories (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)", [
+      "dup-1",
+      "profile",
+      "Your name is Gabriel",
+      "old",
+      "2099-01-01T00:00:00.000Z",
+    ]);
+    raw.close();
+
+    // Reopening triggers compaction.
+    const healed = openMemoryStore(path);
+    try {
+      expect(healed.profile().length).toBe(1);
+      expect(healed.profile()[0]?.text).toBe("The user's name is Gabriel."); // the oldest is kept
+    } finally {
+      healed.close();
+    }
   });
 
   test("forget removes a memory and reports whether it existed", () => {
