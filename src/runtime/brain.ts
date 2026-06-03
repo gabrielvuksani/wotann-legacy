@@ -7,7 +7,8 @@ import type { Persona } from "../persona/types";
 const MEMORY_INSTRUCTION =
   "You have a durable memory of this user across conversations. When you learn something worth keeping — " +
   "their name, preferences, important dates, or ongoing projects — save it with the remember tool; use the " +
-  "recall tool to look things up before saying you do not know.";
+  "recall tool to look things up before saying you do not know; and use the forget tool when they ask you to " +
+  "forget something.";
 
 /**
  * Build the per-turn system prompt: the persona fragment, the operational

@@ -3,6 +3,7 @@ import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
+import type { CapturedMemory } from "../memory/capture";
 
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
@@ -23,6 +24,12 @@ export interface RuntimeServices {
   readonly composeSystemPrompt?: (userText: string) => string | Promise<string>;
   /** Durable memory, when enabled. Handed to memory-aware tools via `ToolContext`. */
   readonly memory?: MemoryStore;
+  /**
+   * Deterministically extract durable facts from a finished turn's user message — a
+   * backstop for when the model does not call `remember`. Pure (no I/O); the driver
+   * writes the results to `memory` and logs them. No-op unless `memory` is also set.
+   */
+  readonly captureMemory?: (userText: string) => readonly CapturedMemory[];
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;

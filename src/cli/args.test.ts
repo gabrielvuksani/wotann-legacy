@@ -33,4 +33,9 @@ describe("cli/args parseArgs", () => {
   test("empty argv yields an empty message", () => {
     expect(parseArgs([]).message).toBe("");
   });
+
+  test("--memories is parsed and absent otherwise", () => {
+    expect(parseArgs(["--memories"]).memories).toBe(true);
+    expect(parseArgs(["hi"]).memories).toBeUndefined();
+  });
 });

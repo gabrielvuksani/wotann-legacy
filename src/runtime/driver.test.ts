@@ -15,6 +15,7 @@ import { defaultRegistry, createRegistry, defineTool } from "../tools/index";
 import { readEvents } from "../sessions/store";
 import { openMemoryStore } from "../memory/store";
 import { memoryTools } from "../memory/tools";
+import { extractMemories } from "../memory/capture";
 import { composeSystemPrompt } from "./brain";
 import { DEFAULT_PERSONA } from "../persona/defaults";
 
@@ -250,6 +251,20 @@ describe("runtime/driver", () => {
       const result = await runTurn(svc, "turnWrite", "remember I like espresso");
       expect(result.ok).toBe(true);
       expect(memory.search("espresso").length).toBe(1); // the tool actually persisted it
+    } finally {
+      memory.close();
+    }
+  });
+
+  test("auto-capture saves an explicit 'remember …' at turn's end even if the model doesn't", async () => {
+    const memory = openMemoryStore(join(dir, "mem-capture.db"));
+    try {
+      const provider = scriptedProvider([{ content: "Sure.", toolCalls: [] }]); // no remember tool call
+      const kinds: string[] = [];
+      const svc = services(provider, { memory, captureMemory: extractMemories, onEvent: (k) => kinds.push(k) });
+      await runTurn(svc, "turnCapture", "Please remember that my anniversary is June 10");
+      expect(memory.search("anniversary").length).toBe(1); // backstop caught it
+      expect(kinds).toContain("memory_captured"); // and it was logged, not silent
     } finally {
       memory.close();
     }

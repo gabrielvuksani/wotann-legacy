@@ -2,7 +2,7 @@ import { createProvider } from "./providers/factory";
 import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
 import { createRegistry, defaultTools } from "./tools/index";
-import { openMemoryStore, memoryTools } from "./memory";
+import { openMemoryStore, memoryTools, extractMemories } from "./memory";
 import { loadPersona } from "./persona";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
@@ -42,6 +42,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     workspaceRoot: config.workspaceRoot,
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     memory,
+    captureMemory: extractMemories,
     approve: opts.approve,
     maxModelCalls: config.maxModelCalls,
   };

@@ -1,0 +1,49 @@
+import { test, expect, describe } from "bun:test";
+
+import { extractMemories } from "./capture";
+
+describe("memory/capture extractMemories", () => {
+  test("captures an explicit 'remember that ...' request as a fact", () => {
+    expect(extractMemories("Please remember that my dentist is Dr. Smith")).toContainEqual({
+      kind: "fact",
+      text: "my dentist is Dr. Smith",
+    });
+  });
+
+  test("captures 'remember to ...' too", () => {
+    expect(extractMemories("remember to renew the passport")).toContainEqual({
+      kind: "fact",
+      text: "renew the passport",
+    });
+  });
+
+  test("captures a clear name statement as profile", () => {
+    expect(extractMemories("Hi, my name is Gabriel and nice to meet you")).toContainEqual({
+      kind: "profile",
+      text: "Your name is Gabriel",
+    });
+  });
+
+  test("captures a location statement as profile", () => {
+    expect(extractMemories("I live in Brooklyn these days")).toContainEqual({
+      kind: "profile",
+      text: "You live in Brooklyn",
+    });
+  });
+
+  test("does NOT invent memories from fuzzy or rhetorical text (no false positives)", () => {
+    expect(extractMemories("I like to think about the weather sometimes")).toEqual([]);
+    expect(extractMemories("what do you know about me?")).toEqual([]);
+    expect(extractMemories("remember when we talked earlier?")).toEqual([]); // 'remember when' is rhetorical
+    expect(extractMemories("can you remember things?")).toEqual([]);
+  });
+
+  test("a trailing 'remember that.' with nothing to capture yields nothing", () => {
+    expect(extractMemories("I take my coffee black. Please remember that.")).toEqual([]);
+  });
+
+  test("is conservative: at most one per rule, deduped", () => {
+    const out = extractMemories("My name is Gabriel. My name is Gabriel.");
+    expect(out.filter((m) => m.kind === "profile").length).toBe(1);
+  });
+});

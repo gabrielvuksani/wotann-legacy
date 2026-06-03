@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { rememberTool, recallTool, memoryTools } from "./tools";
+import { rememberTool, recallTool, forgetTool, memoryTools } from "./tools";
 import { openMemoryStore } from "./store";
 import type { MemoryStore } from "./types";
 
@@ -21,10 +21,27 @@ describe("memory/tools", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  test("both tools are safe (touching the user's own memory needs no confirmation)", () => {
+  test("the memory tools are all safe (touching the user's own memory needs no confirmation)", () => {
     expect(rememberTool.risk).toBe("safe");
     expect(recallTool.risk).toBe("safe");
-    expect(memoryTools().map((t) => t.name)).toEqual(["remember", "recall"]);
+    expect(forgetTool.risk).toBe("safe");
+    expect(memoryTools().map((t) => t.name)).toEqual(["remember", "recall", "forget"]);
+  });
+
+  test("forget removes a matching memory and reports exactly what it forgot", async () => {
+    await rememberTool.invoke({ text: "You take your coffee black", kind: "preference" }, { root: dir, memory });
+    const res = await forgetTool.invoke({ about: "coffee" }, { root: dir, memory });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("coffee black");
+    expect(memory.search("coffee").length).toBe(0); // actually gone
+  });
+
+  test("forget with no match reports cleanly and deletes nothing", async () => {
+    await rememberTool.invoke({ text: "You take your coffee black", kind: "preference" }, { root: dir, memory });
+    const res = await forgetTool.invoke({ about: "nonexistent topic zzz" }, { root: dir, memory });
+    expect(res.ok).toBe(true);
+    expect(res.content.toLowerCase()).toContain("nothing");
+    expect(memory.all().length).toBe(1);
   });
 
   test("remember persists a fact that recall can then find", async () => {

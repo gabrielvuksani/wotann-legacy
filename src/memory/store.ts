@@ -120,6 +120,10 @@ export function openMemoryStore(path: string): MemoryStore {
       WHERE kind IN (${PROFILE_PLACEHOLDERS})
       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
   );
+  const allStmt = db.query<Row, [number]>(
+    `SELECT id, kind, text, source, created_at FROM memories
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+  );
 
   return {
     remember(input: MemoryInput): MemoryRecord {
@@ -147,6 +151,10 @@ export function openMemoryStore(path: string): MemoryStore {
 
     profile(limit = DEFAULT_PROFILE_LIMIT): readonly MemoryRecord[] {
       return profileStmt.all(...PROFILE_KINDS, limit).map(toRecord);
+    },
+
+    all(limit = 200): readonly MemoryRecord[] {
+      return allStmt.all(limit).map(toRecord);
     },
 
     forget(id: string): boolean {

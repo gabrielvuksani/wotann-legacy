@@ -55,7 +55,36 @@ export const recallTool = defineTool({
   },
 });
 
+/**
+ * `forget` — remove something the agent remembered, when the user asks. `safe`: it
+ * is the user exercising control over their own memory. It searches by description,
+ * removes the matches, and reports exactly what was forgotten (transparency).
+ */
+export const forgetTool = defineTool({
+  name: "forget",
+  description:
+    "Forget something you remembered about the user, when they ask you to. Give a short description of what to " +
+    "forget; the closest matching memories are removed. Always tell the user exactly what you forgot.",
+  risk: "safe",
+  schema: z.object({
+    about: z.string().min(1),
+    limit: z.number().int().positive().max(10).optional(),
+  }),
+  async run(args, ctx) {
+    const memory = ctx.memory;
+    if (memory === undefined) return { ok: false, content: "Memory is not available right now." };
+    const matches = memory.search(args.about, args.limit ?? 3);
+    if (matches.length === 0) return { ok: true, content: `Nothing in memory matched "${args.about}".` };
+    const forgotten = matches.filter((m) => memory.forget(m.id));
+    return {
+      ok: true,
+      content: "Forgot:\n" + forgotten.map((m) => `- ${m.text}`).join("\n"),
+      data: { count: forgotten.length },
+    };
+  },
+});
+
 /** The memory toolset, added to the registry when memory is wired. */
 export function memoryTools(): readonly RegisteredTool[] {
-  return [rememberTool, recallTool];
+  return [rememberTool, recallTool, forgetTool];
 }

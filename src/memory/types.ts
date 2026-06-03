@@ -40,6 +40,8 @@ export interface MemoryStore {
   search(query: string, limit?: number): readonly MemoryRecord[];
   /** The always-loaded profile block (the `PROFILE_KINDS`), most recent first. */
   profile(limit?: number): readonly MemoryRecord[];
+  /** Every memory, most recent first — for a "what do you remember about me" view. */
+  all(limit?: number): readonly MemoryRecord[];
   /** Delete a memory by id; returns whether something was removed. */
   forget(id: string): boolean;
   /** Release the underlying database handle. */

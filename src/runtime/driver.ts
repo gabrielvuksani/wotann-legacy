@@ -47,6 +47,19 @@ export async function runTurn(
     services.onEvent?.(kind, data);
   };
 
+  // Backstop capture: at turn's end, deterministically save any durable fact the user
+  // stated (e.g. an explicit "remember …") that the model may not have saved itself.
+  // Logged like any other step — never a silent write.
+  const captureMemories = async (): Promise<void> => {
+    const memory = services.memory;
+    const capture = services.captureMemory;
+    if (memory === undefined || capture === undefined) return;
+    for (const candidate of capture(userText)) {
+      const saved = memory.remember({ ...candidate, source: sessionId });
+      await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
+    }
+  };
+
   // The system prompt may be composed per-turn (persona + memory recalled for this
   // message); otherwise fall back to the static one. The pure core sees only the result.
   const systemPrompt = services.composeSystemPrompt
@@ -149,11 +162,13 @@ export async function runTurn(
 
       case "respond": {
         await log("assistant_message", { text: step.text });
+        await captureMemories();
         return { ok: true, reply: step.text, steps };
       }
 
       case "done": {
         await log("done", { reason: step.reason });
+        await captureMemories();
         return { ok: true, reply: "", steps };
       }
 

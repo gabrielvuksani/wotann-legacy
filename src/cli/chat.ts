@@ -6,6 +6,7 @@ import { buildServices } from "../index";
 import { runTurn } from "../runtime/driver";
 import { scriptedProvider } from "../providers/scripted";
 import { isCodexCliAvailable, runCodexLogin, installCodexCli } from "../providers/codex-login";
+import { openMemoryStore } from "../memory";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
@@ -41,9 +42,28 @@ function printStep(kind: string, data: Json): void {
     const d = data as { ok?: boolean; content?: string };
     const head = (d.content ?? "").split("\n")[0] ?? "";
     console.log(`    ${d.ok ? "ok" : "x"} ${head.slice(0, 100)}`);
+  } else if (kind === "memory_captured") {
+    const d = data as { text?: string };
+    console.log(`  ✎ remembered: ${d.text ?? ""}`);
   } else if (kind === "error") {
     const d = data as { message?: string };
     console.log(`  ! ${d.message ?? "error"}`);
+  }
+}
+
+/** `--memories`: show the user exactly what the agent has stored about them, then exit. */
+function printMemories(memoryPath: string): void {
+  const store = openMemoryStore(memoryPath);
+  try {
+    const all = store.all();
+    if (all.length === 0) {
+      console.log("I don't have any memories about you yet.");
+      return;
+    }
+    console.log(`Here's what I remember about you (${all.length}):\n`);
+    for (const m of all) console.log(`  • [${m.kind}] ${m.text}`);
+  } finally {
+    store.close();
   }
 }
 
@@ -104,13 +124,19 @@ async function signInOrExit(): Promise<AppConfig> {
 }
 
 async function main(): Promise<void> {
-  const { demo, sessionArg, message } = parseArgs(process.argv.slice(2));
+  const { demo, memories, sessionArg, message } = parseArgs(process.argv.slice(2));
+  let config = loadConfig(process.env, process.cwd());
+
+  if (memories) {
+    printMemories(config.memoryPath);
+    return;
+  }
+
   if (message.length === 0) {
-    console.error('usage: bun run cli [--demo] [--session <id>] "your message"');
+    console.error('usage: bun run cli [--demo] [--session <id>] "your message"   |   bun run cli --memories');
     process.exit(1);
   }
 
-  let config = loadConfig(process.env, process.cwd());
   const sessionId = sessionArg ?? `cli-${Date.now()}`;
 
   let providerOverride: ModelProvider | undefined;

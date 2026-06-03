@@ -62,6 +62,13 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(store.forget("nonexistent")).toBe(false);
   });
 
+  test("all() returns every memory regardless of kind, newest first", () => {
+    store.remember({ kind: "profile", text: "older", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
+    store.remember({ kind: "episode", text: "newer", source: "s", createdAt: "2026-02-01T00:00:00.000Z" });
+    const all = store.all();
+    expect(all.map((r) => r.text)).toEqual(["newer", "older"]);
+  });
+
   test("a query full of FTS5 operators does not throw — it searches the words", () => {
     store.remember({ kind: "fact", text: "the meeting is on Tuesday", source: "s" });
     const hits = store.search('"meeting" AND (Tuesday OR *');
