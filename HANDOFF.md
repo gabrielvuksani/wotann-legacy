@@ -1,6 +1,6 @@
 # HANDOFF — Personal AI Agent (implementation continuation)
 
-**Date:** 2026-06-02 · **Status:** Walking skeleton + **the brain** BUILT — durable memory (on by default) and the personality triad, **proven end-to-end** (a fact saved in one conversation is recalled in a separate later one). 11 commits on `main`, **178 tests green**, `bun run verify` clean, working tree clean. Latest: `7c15f6e` (the brain).
+**Date:** 2026-06-02 · **Status:** Walking skeleton + **the brain** (durable memory + persona, deepened with forget / automatic capture / a `--memories` view) + **the first hands** (a reversible `files_write`/`files_restore` action verb behind a real preview→confirm→undo consent gate) — all built, wired, and **proven end-to-end**. 14 commits on `main`, **197 tests green**, `bun run verify` clean, working tree clean. Latest: `d92ae76`.
 
 ---
 
@@ -49,6 +49,12 @@ Clean Bun + TypeScript (strict), zero god-files, immune system from commit #1. L
 - `1b0bf04` — `files_read_many` (batch reads: a 66-model-call overview → ~4).
 - `e246e9d` — **live answer streaming** (token-by-token to the terminal).
 
+**Then (the brain + hands session — current):**
+- `7c15f6e` — **the brain**: durable memory on by default (`src/memory/`) + the persona triad (`src/persona/`); pure core untouched.
+- `b9ef6a9` — **deepened the brain**: `forget` tool, deterministic automatic capture, `bun run cli --memories` view.
+- `d92ae76` — **the first hands**: `files_write`/`files_restore` (caution, backup-before-overwrite undo) + a real CLI preview→confirm consent gate.
+- (plus `0a94b8a`, `82f97d7`, and this update — docs/handoff refreshes.)
+
 ## 5. Verified facts & caveats (apply the fact-reliability rule)
 
 - The ChatGPT-subscription **protocol is verified** (openai/codex 0.131.0 source + live runs) and saved to Engram `reference/codex-chatgpt-protocol`. It is **VOLATILE** — re-verify endpoint/headers/`client_id`/refresh on CLI upgrades.
@@ -63,8 +69,11 @@ Clean Bun + TypeScript (strict), zero god-files, immune system from commit #1. L
   - ✅ **the personality triad** — `src/persona/`: `Persona { identity, soul, voice }` value type + **pure** `renderPersona` + warm for-everyone defaults + a `persona.json` loader (safe fallback). Composed per-turn in `src/runtime/brain.ts` and fed the existing `systemPrompt` seam — **the pure core never changed.**
   - Built with TDD; **proven end-to-end** (fact saved in conversation A, recalled in a separate conversation B). Spec: `docs/superpowers/specs/2026-06-02-brain-memory-persona-design.md`.
   - Recon corrected the myth: the real wotann pipeline is **3 layers** (blocks → folded files → recall), not 4; coupling was minimal (~70/80 leaf), so the 4,665-line `store.ts` was **re-derived thin (~110 lines)**, not ported. Vectors/KG/rerank are deferred behind `MemoryStore.search()`.
-  - ▶️ **Remaining for Step 2:** the provider **fallback chain** (preferred→paid→free/local, never a dead end). Mind the standing guardrail — do **not** over-polish provider plumbing; scope it tight (a composite provider that tries the next on `ProviderAuthError`). Also nice-to-have: a `forget` tool (store already supports it), and model-assisted capture.
-- **Step 3 — PORT THE HANDS:** computer-use — **browser CU first** (cross-platform, visible cursor, covers a huge share of grandpa tasks), then the deep-desktop 4-layer engine (API→A11y→Vision→Text) — plus the **sandbox** and the **trust UX** (preview→confirm→undo, second-model Verify surfaced as confidence, always-visible Activity log, one-tap kill switch, approval-by-reversibility). This is where the agent gets real *action* verbs (today's tools are read-only). Ride the OS substrate (MXC/Virtualization.framework/Agent Workspaces) — do not build a cross-platform sandbox as the moat.
+  - ✅ **deepened (this session):** a `forget` tool (memory self-management), deterministic **automatic capture** (an explicit "remember …", or a clear name/location, is never lost even if the model doesn't call the tool — high-precision, never invents), and a `bun run cli --memories` transparency view (`MemoryStore.all()`).
+  - ▶️ **Remaining for Step 2:** the provider **fallback chain** (preferred→paid→free/local, never a dead end). Mind the standing guardrail — do **not** over-polish provider plumbing; scope it tight (a composite provider that tries the next on `ProviderAuthError`).
+- 🟡 **Step 3 — PORT THE HANDS (first action verb DONE; deep computer-use remains):**
+  - ✅ **the first reversible action verb + trust UX (this session):** `files_write`/`files_restore` (`caution`-risk, path-confined, single-level backup-before-overwrite undo under `.agent/.trash`) finally exercise the risk-gated approval path that existed since commit #1. The CLI consent gate now **previews + confirms** (was always-deny). Proven: create→overwrite→undo through the gate; approved writes hit disk, denied ones never do. `src/tools/builtins/files-write.ts`.
+  - ▶️ **Remaining:** deep computer-use — **browser CU first** (cross-platform, visible cursor, covers a huge share of grandpa tasks), then the deep-desktop 4-layer engine (API→A11y→Vision→Text) — plus the **sandbox**, second-model Verify-as-confidence, always-visible Activity log, one-tap kill switch. Ride the OS substrate (MXC/Virtualization.framework/Agent Workspaces) — do not build a cross-platform sandbox as the moat.
 - **Step 4 — CROSS-PLATFORM:** Windows daemon target + **iOS thin client** (PWA → Capacitor) + the **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; the daemon already enforces loopback-bind + 32-byte token + Host/Origin allowlist) + the **watchable sandbox** per OS (the agent works in its own visible-cursor space while you keep your screen).
 - **Step 5 — BREADTH:** voice (push-to-talk + duplex) + skills (consume MCP + SKILL.md, progressive disclosure) + the **proactive iOS Home** (HeroAsk, WhereYouLeftOff, ProactiveCardDeck, MorningBriefing, FloatingAsk, Widgets/Watch/CarPlay).
 - **Later (NOT v1):** the coding agent as an ecosystem app; a marketplace (consume, don't produce, in v1).
@@ -94,8 +103,9 @@ Lead persona (tech-comfortable-bridge vs straight-to-non-technical) · brand (ke
 ## 10. Verify / run
 
 ```sh
-bun run verify     # gen + strict typecheck + immune system + 178 tests (the full gate)
-bun run cli "..."  # subscription-first; auto-signs-you-in if needed; streams live; remembers you
+bun run verify     # gen + strict typecheck + immune system + 197 tests (the full gate)
+bun run cli "..."  # subscription-first; auto-signs-you-in if needed; streams live; remembers you; can write files (with confirmation)
+bun run cli --memories   # show exactly what the agent remembers about you, then exit
 AGENT_MEMORY=off bun run cli "..."   # disable durable memory for a run (persona stays)
 AGENT_MODEL=gpt-5.4 AGENT_MAX_MODEL_CALLS=300 bun run cli "..."   # knobs
 OPENAI_API_KEY=sk-... bun run cli "..."   # API-key path (no revocation risk, heavy use)
