@@ -3,6 +3,7 @@ import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
 import { createRegistry, defaultTools } from "./tools/index";
 import { openMemoryStore, memoryTools, extractMemories } from "./memory";
+import { createBrowserSession, browserTools } from "./browser";
 import { loadPersona } from "./persona";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
@@ -32,9 +33,18 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
   const { config } = opts;
   const persona = loadPersona(config.personaPath);
   const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
-  const registry = memory
-    ? createRegistry([...defaultTools(), ...memoryTools()])
-    : createRegistry(defaultTools());
+  const browser = config.browserEnabled
+    ? createBrowserSession({
+        userDataDir: config.browserProfileDir,
+        headless: config.browserHeadless,
+        ...(config.chromePath !== undefined ? { chromePath: config.chromePath } : {}),
+      })
+    : undefined;
+  const registry = createRegistry([
+    ...defaultTools(),
+    ...(memory ? memoryTools() : []),
+    ...(browser ? browserTools() : []),
+  ]);
   return {
     provider: opts.providerOverride ?? providerFrom(config.provider),
     registry,
@@ -43,6 +53,8 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     memory,
     captureMemory: extractMemories,
+    browser,
+    browserAllowlist: config.browserAllowlist,
     approve: opts.approve,
     maxModelCalls: config.maxModelCalls,
   };

@@ -189,32 +189,31 @@ async function main(): Promise<void> {
     midLine = !text.endsWith("\n");
   };
 
-  let result = await runTurn(
-    { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent, onDelta },
-    sessionId,
-    message,
-  );
+  let services = buildServices({ config, providerOverride, approve: cliApprove });
+  try {
+    let result = await runTurn({ ...services, onEvent, onDelta }, sessionId, message);
 
-  // Reactive re-login: if the subscription token was revoked mid-turn, re-auth and retry once.
-  if (!demo && result.errorKind === "auth") {
-    console.log("\nYour ChatGPT login was revoked or replaced. Let's sign in again...\n");
-    if (await runCodexLogin()) {
-      config = loadConfig(process.env, process.cwd());
-      result = await runTurn(
-        { ...buildServices({ config, approve: cliApprove }), onEvent, onDelta },
-        sessionId,
-        message,
-      );
+    // Reactive re-login: if the subscription token was revoked mid-turn, re-auth and retry once.
+    if (!demo && result.errorKind === "auth") {
+      console.log("\nYour ChatGPT login was revoked or replaced. Let's sign in again...\n");
+      if (await runCodexLogin()) {
+        await services.browser?.close();
+        config = loadConfig(process.env, process.cwd());
+        services = buildServices({ config, approve: cliApprove });
+        result = await runTurn({ ...services, onEvent, onDelta }, sessionId, message);
+      }
     }
-  }
 
-  // If the answer streamed live it's already on screen; just close the line. Otherwise print it.
-  if (streamedChars > 0) {
-    process.stdout.write("\n");
-  } else {
-    console.log(`\n${result.reply || "(no reply)"}`);
+    // If the answer streamed live it's already on screen; just close the line. Otherwise print it.
+    if (streamedChars > 0) {
+      process.stdout.write("\n");
+    } else {
+      console.log(`\n${result.reply || "(no reply)"}`);
+    }
+    console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
+  } finally {
+    await services.browser?.close(); // stop Chrome (no-op if it never launched)
   }
-  console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
 }
 
 main().catch((err: unknown) => {

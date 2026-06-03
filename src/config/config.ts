@@ -5,6 +5,9 @@ import { defaultCodexAuthPath, hasCodexSubscription } from "../providers/codex-a
 /** Environment source (e.g. process.env). Read by key; only known keys are used. */
 export type Env = Record<string, string | undefined>;
 
+/** A small, read-friendly default allowlist so the browser is testable out of the box. */
+const DEFAULT_BROWSER_ALLOWLIST: readonly string[] = ["example.com", "wikipedia.org", "en.wikipedia.org"];
+
 export interface AppConfig {
   /** null when no model is configured (the CLI can still run a labeled --demo). */
   readonly provider: ProviderConfig | null;
@@ -19,6 +22,16 @@ export interface AppConfig {
   readonly memoryPath: string;
   /** Optional persona override file; absent/malformed falls back to the default persona. */
   readonly personaPath: string;
+  /** Whether the browser capability is available (Chrome launches lazily on first use). */
+  readonly browserEnabled: boolean;
+  /** Default-deny site allowlist enforced before any browser navigation. */
+  readonly browserAllowlist: readonly string[];
+  /** Dedicated browser profile dir — its own logins, never the user's real Chrome profile. */
+  readonly browserProfileDir: string;
+  /** Headless hides the window (tests); default is headed/watchable. */
+  readonly browserHeadless: boolean;
+  /** Optional explicit Chrome path; auto-detected when absent. */
+  readonly chromePath?: string;
   readonly port: number;
   readonly allowedOrigins: readonly string[];
   /** Safety backstop on model round-trips (NOT tool calls). High by default; env-overridable. */
@@ -67,6 +80,10 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
   const port = env["AGENT_PORT"];
   const origins = env["AGENT_ALLOWED_ORIGINS"];
   const maxModelCalls = env["AGENT_MAX_MODEL_CALLS"];
+  const allowlistEnv = env["AGENT_BROWSER_ALLOWLIST"];
+  const browserAllowlist = allowlistEnv
+    ? allowlistEnv.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
+    : DEFAULT_BROWSER_ALLOWLIST;
   return {
     provider: resolveProvider(env),
     workspaceRoot,
@@ -76,8 +93,13 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     memoryEnabled: env["AGENT_MEMORY"] !== "off",
     memoryPath: join(home, "memory.db"),
     personaPath: join(home, "persona.json"),
+    browserEnabled: env["AGENT_BROWSER"] !== "off",
+    browserAllowlist,
+    browserProfileDir: join(home, "browser-profile"),
+    browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
     ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),
+    ...(env["AGENT_CHROME_PATH"] ? { chromePath: env["AGENT_CHROME_PATH"] } : {}),
   };
 }

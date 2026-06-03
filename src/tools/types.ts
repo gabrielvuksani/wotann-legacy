@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Json } from "../shared/json";
 import type { Risk } from "../core/types";
 import type { MemoryStore } from "../memory/types";
+import type { BrowserSession } from "../browser/session";
 
 /** The outcome of running a tool. `content` is the text fed back to the model. */
 export interface ToolResult {
@@ -18,6 +19,10 @@ export interface ToolContext {
   readonly memory?: MemoryStore;
   /** The current session id, for memory provenance (which conversation taught a fact). */
   readonly sessionId?: string;
+  /** The browser capability, when wired — the `browse_read` tool uses it. */
+  readonly browser?: BrowserSession;
+  /** The default-deny site allowlist the browser tools enforce before navigating. */
+  readonly allowlist?: readonly string[];
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

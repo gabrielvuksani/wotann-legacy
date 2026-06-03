@@ -4,6 +4,7 @@ import type { ModelProvider } from "../providers/types";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
 import type { CapturedMemory } from "../memory/capture";
+import type { BrowserSession } from "../browser/session";
 
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
@@ -30,6 +31,10 @@ export interface RuntimeServices {
    * writes the results to `memory` and logs them. No-op unless `memory` is also set.
    */
   readonly captureMemory?: (userText: string) => readonly CapturedMemory[];
+  /** The browser capability, when enabled — handed to browser tools via `ToolContext`. */
+  readonly browser?: BrowserSession;
+  /** The default-deny site allowlist the browser tools enforce before navigating. */
+  readonly browserAllowlist?: readonly string[];
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;

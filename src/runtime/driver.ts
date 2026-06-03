@@ -131,6 +131,8 @@ export async function runTurn(
               root: services.workspaceRoot,
               memory: services.memory,
               sessionId,
+              browser: services.browser,
+              allowlist: services.browserAllowlist,
             })
           : { ok: false, content: `unknown tool: ${step.call.name}` };
         await log("tool_result", {
