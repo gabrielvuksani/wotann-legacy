@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { isAllowed, webHost, normalizeUrl } from "./allowlist";
+import { isAllowed, allowsRequest, webHost, normalizeUrl } from "./allowlist";
 
 const LIST = ["example.com", "wikipedia.org"];
 
@@ -47,5 +47,36 @@ describe("browser/allowlist", () => {
   test("a bare allowlisted host is permitted once normalized", () => {
     expect(isAllowed(normalizeUrl("wikipedia.org/wiki/X"), LIST)).toBe(true);
     expect(isAllowed(normalizeUrl("file:///etc/passwd"), LIST)).toBe(false);
+  });
+});
+
+describe("browser/allowlist allowsRequest (the request-layer egress rule)", () => {
+  test("permits a web request to an allowlisted host (page + its own subresources)", () => {
+    expect(allowsRequest("https://en.wikipedia.org/w/load.php", LIST)).toBe(true);
+    expect(allowsRequest("http://example.com/app.js", LIST)).toBe(true);
+  });
+
+  test("blocks a web request to an off-allowlist host — the exfiltration vector", () => {
+    // An <img>/fetch/XHR/beacon to a third-party host is the data-egress channel
+    // that navigation-only gating left open. Default-deny closes it.
+    expect(allowsRequest("https://evil.test/?steal=secret", LIST)).toBe(false);
+    expect(allowsRequest("http://localhost:9999/beacon.png", LIST)).toBe(false);
+    expect(allowsRequest("https://example.com/x", [])).toBe(false); // empty list allows nothing
+  });
+
+  test("passes harmless page-internal schemes (about:, blob:, data:) — no remote egress", () => {
+    expect(allowsRequest("about:blank", LIST)).toBe(true);
+    expect(allowsRequest("about:srcdoc", LIST)).toBe(true);
+    expect(allowsRequest("blob:https://example.com/0b1e-uuid", LIST)).toBe(true);
+    expect(allowsRequest("data:image/png;base64,AAAA", LIST)).toBe(true);
+  });
+
+  test("default-denies every other scheme (file:, ftp:, ws:, chrome-extension:)", () => {
+    expect(allowsRequest("file:///etc/passwd", LIST)).toBe(false);
+    expect(allowsRequest("ftp://example.com/x", LIST)).toBe(false);
+    expect(allowsRequest("ws://evil.test/socket", LIST)).toBe(false);
+    expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false);
+    expect(allowsRequest("chrome-extension://abcdef/page.html", LIST)).toBe(false);
+    expect(allowsRequest("garbage", LIST)).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter } from "./perception";
 import type { AxNode } from "./perception";
-import { isAllowed } from "./allowlist";
+import { allowsRequest } from "./allowlist";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -157,26 +157,30 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("DOM.enable", {}, pageSession); // box model + focus
       await c.send("Accessibility.enable", {}, pageSession); // the a11y tree
 
-      // Request-level allowlist: pause every top-level navigation and block off-allowlist
-      // hosts BEFORE they load — so a click that follows a malicious link cannot reach an
-      // off-list site. Enforced in code, where a prompt-injected model can't reason past it.
+      // Full default-deny egress: pause EVERY request — navigations AND subresources
+      // (scripts, images, XHR, fetch, beacons) — and block any to an off-allowlist host
+      // BEFORE it leaves the machine. Navigation-gating alone left a data-exfiltration
+      // channel open (a prompt-injected page could beacon stolen data out through an
+      // <img> or fetch); gating all requests closes it. Enforced in code, where a
+      // prompt-injected model can't reason past it. The agent perceives pages via the
+      // accessibility tree + text (never screenshots), so blocking third-party images
+      // and fonts costs it no perception — it only loses the exfil path.
       const allowlist = opts.allowlist ?? [];
-      const navSession = pageSession;
+      const egressSession = pageSession;
       await c.send(
         "Fetch.enable",
-        { patterns: [{ urlPattern: "*", resourceType: "Document", requestStage: "Request" }] },
-        navSession,
+        { patterns: [{ urlPattern: "*", requestStage: "Request" }] },
+        egressSession,
       );
       c.on("Fetch.requestPaused", (p) => {
         const params = p as { requestId?: string; request?: { url?: string } };
         const requestId = params.requestId;
         if (requestId === undefined) return;
         const url = params.request?.url ?? "";
-        const isHttp = url.startsWith("http://") || url.startsWith("https://");
-        if (!isHttp || isAllowed(url, allowlist)) {
-          void c.send("Fetch.continueRequest", { requestId }, navSession);
+        if (allowsRequest(url, allowlist)) {
+          void c.send("Fetch.continueRequest", { requestId }, egressSession);
         } else {
-          void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, navSession);
+          void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, egressSession);
         }
       });
     } catch (err) {

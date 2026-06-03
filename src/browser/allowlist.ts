@@ -45,3 +45,23 @@ export function isAllowed(url: string, allowlist: readonly string[]): boolean {
   if (host === null) return false;
   return allowlist.some((entry) => matchesHost(host, entry));
 }
+
+/**
+ * Page-internal schemes that carry no remote egress: inline data, in-memory blobs,
+ * and the browser's own `about:` pages. A subresource on one of these never leaves
+ * the machine, so it's safe to pass even though it isn't an allowlisted host.
+ */
+const INTERNAL_SCHEMES: readonly string[] = ["about:", "blob:", "data:"];
+
+/**
+ * The request-layer egress rule, applied to EVERY request the page makes — not just
+ * top-level navigations. A web (`http`/`https`) request must hit an allowlisted host;
+ * a page-internal scheme passes; everything else (`file:`, `ftp:`, `ws:`/`wss:`,
+ * extensions, junk) is default-denied. This is what closes the data-exfiltration
+ * channel a prompt-injected page would otherwise reach through an `<img>`, `fetch`,
+ * XHR, or beacon to a third-party host.
+ */
+export function allowsRequest(url: string, allowlist: readonly string[]): boolean {
+  if (url.startsWith("http://") || url.startsWith("https://")) return isAllowed(url, allowlist);
+  return INTERNAL_SCHEMES.some((scheme) => url.startsWith(scheme));
+}
