@@ -5,15 +5,19 @@ import { filesSearch } from "./builtins/files-search";
 import { filesRead } from "./builtins/files-read";
 import { filesReadMany } from "./builtins/files-read-many";
 import { filesList } from "./builtins/files-list";
+import { filesWrite, filesRestore } from "./builtins/files-write";
 
 export { createRegistry } from "./registry";
 export { defineTool } from "./define";
 export type { ToolRegistry } from "./registry";
 export type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types";
 
-/** The read-only find-and-summarize verbs available by default. */
+/**
+ * The default toolset: the read-only find-and-summarize verbs plus the first
+ * reversible *action* verbs (write/restore, gated by confirmation).
+ */
 export function defaultTools(): readonly RegisteredTool[] {
-  return [filesSearch, filesRead, filesReadMany, filesList];
+  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore];
 }
 
 /** A registry of just the default toolset (no memory tools). */

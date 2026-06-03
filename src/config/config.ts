@@ -28,7 +28,9 @@ export interface AppConfig {
 export const DEFAULT_SYSTEM_PROMPT =
   "Work from facts: use your tools to find and read what you need before answering, and cite what you used. " +
   "Never say you did something you did not actually do, and say plainly when you are unsure. When you need " +
-  "several files, read them together in one files_read_many call instead of many separate reads.";
+  "several files, read them together in one files_read_many call instead of many separate reads. " +
+  "You can also make changes — create or edit files with files_write (undo with files_restore). Changes ask " +
+  "the user for confirmation, so say what you intend to do before doing it.";
 
 /**
  * Provider selection lives here, not in core — this file may name providers.

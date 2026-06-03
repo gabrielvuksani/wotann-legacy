@@ -11,10 +11,31 @@ import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 
-/** Skeleton CLI consent: deny non-safe actions by default (the v0 verbs are all safe). */
-function cliApprove(call: ToolCall, risk: Risk): boolean {
-  console.log(`[approval] ${call.name} (${risk}) needs confirmation — denied by default in the skeleton CLI.`);
-  return false;
+/** Describe a consequential action in plain language for the confirmation prompt. */
+function describeCall(call: ToolCall): string {
+  const a = call.arguments as Record<string, unknown>;
+  if (call.name === "files_write") return `write to "${String(a["path"])}"`;
+  if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
+  return `run ${call.name}`;
+}
+
+/** Show a short preview of what a consequential action will do (e.g. the content to write). */
+function previewCall(call: ToolCall): void {
+  const content = (call.arguments as Record<string, unknown>)["content"];
+  if (call.name === "files_write" && typeof content === "string") {
+    const lines = content.split("\n");
+    console.log("   ┌─ preview ─");
+    for (const line of lines.slice(0, 12)) console.log(`   │ ${line.slice(0, 100)}`);
+    if (lines.length > 12) console.log(`   │ …(+${lines.length - 12} more lines)`);
+    console.log("   └─");
+  }
+}
+
+/** The trust gate: preview a consequential action and ask the user to confirm it. */
+async function cliApprove(call: ToolCall, risk: Risk): Promise<boolean> {
+  console.log(`\n⚠  The agent wants to ${describeCall(call)}  (${risk}).`);
+  previewCall(call);
+  return confirmYesNo("Allow it?");
 }
 
 /** A scripted, query-aware demo: runs a real tool call, with an honestly-canned summary. */

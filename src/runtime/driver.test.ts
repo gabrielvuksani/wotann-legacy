@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import { readEvents } from "../sessions/store";
 import { openMemoryStore } from "../memory/store";
 import { memoryTools } from "../memory/tools";
 import { extractMemories } from "../memory/capture";
+import { filesWrite } from "../tools/builtins/files-write";
 import { composeSystemPrompt } from "./brain";
 import { DEFAULT_PERSONA } from "../persona/defaults";
 
@@ -268,5 +269,34 @@ describe("runtime/driver", () => {
     } finally {
       memory.close();
     }
+  });
+
+  test("an APPROVED files_write actually writes to disk, gated by the approval step", async () => {
+    const provider = scriptedProvider([
+      call("c1", "files_write", { path: "out.txt", content: "hello from the agent" }),
+      { content: "Done — I wrote it.", toolCalls: [] },
+    ]);
+    const svc = services(provider, { registry: createRegistry([filesWrite]), approve: () => true });
+    const result = await runTurn(svc, "turnWriteOk", "write a file");
+    expect(result.ok).toBe(true);
+    expect(await readFile(join(ws, "out.txt"), "utf8")).toBe("hello from the agent");
+    const approval = (await readEvents(dir, "turnWriteOk")).find((e) => e.kind === "approval");
+    expect((approval?.data as { decision?: string })?.decision).toBe("approve");
+  });
+
+  test("a DENIED files_write never touches the disk", async () => {
+    const provider = scriptedProvider([
+      call("c1", "files_write", { path: "nope.txt", content: "should not exist" }),
+      { content: "Okay, I won't.", toolCalls: [] },
+    ]);
+    const svc = services(provider, { registry: createRegistry([filesWrite]), approve: () => false });
+    await runTurn(svc, "turnWriteDeny", "write a file");
+    let wrote = true;
+    try {
+      await readFile(join(ws, "nope.txt"), "utf8");
+    } catch {
+      wrote = false;
+    }
+    expect(wrote).toBe(false); // default-deny meant nothing was written
   });
 });
