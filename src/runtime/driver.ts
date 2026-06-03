@@ -14,7 +14,7 @@ export interface TurnResult {
   readonly steps: number;
 }
 
-const DEFAULT_MAX_STEPS = 24;
+const DEFAULT_MAX_MODEL_CALLS = 16;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -33,7 +33,7 @@ export async function runTurn(
   sessionId: string,
   userText: string,
 ): Promise<TurnResult> {
-  const maxSteps = services.maxSteps ?? DEFAULT_MAX_STEPS;
+  const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
   const approve = services.approve ?? (() => false); // default deny: consent is required, not assumed
   const toolSchemas = toToolSchemas(services.registry.list());
 
@@ -49,15 +49,22 @@ export async function runTurn(
   state = transition.state;
   let next: NextStep = transition.next;
 
-  for (let steps = 1; ; steps++) {
-    if (steps > maxSteps) {
-      await log("error", { message: "max steps exceeded", maxSteps });
-      return { ok: false, reply: "I stopped because this took too many steps without finishing.", steps };
-    }
-
+  let steps = 0;
+  let modelCalls = 0;
+  for (;;) {
+    steps += 1;
     const step = next;
     switch (step.type) {
       case "call_model": {
+        modelCalls += 1;
+        if (modelCalls > maxModelCalls) {
+          await log("error", { message: "max model calls exceeded", maxModelCalls });
+          return {
+            ok: false,
+            reply: `I stopped after ${maxModelCalls} model calls without finishing — try a narrower question, or raise the limit.`,
+            steps,
+          };
+        }
         let response: ModelResponse;
         try {
           response = await services.provider.complete({ messages: step.messages, tools: toolSchemas });

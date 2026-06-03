@@ -176,9 +176,9 @@ describe("runtime/driver", () => {
         return { content: "", toolCalls: [{ id: `c${n}`, name: "files_search", arguments: { query: "x" } }] };
       },
     };
-    const result = await runTurn(services(looper, { maxSteps: 4 }), "turn7", "loop forever");
+    const result = await runTurn(services(looper, { maxModelCalls: 3 }), "turn7", "loop forever");
     expect(result.ok).toBe(false);
-    expect(result.reply).toContain("too many steps");
+    expect(result.reply).toMatch(/model calls/);
   });
 
   test("onEvent streams each logged step as it happens (for live progress)", async () => {

@@ -105,29 +105,57 @@ describe("providers/chatgpt-subscription", () => {
     expect(body.store).toBe(false);
   });
 
-  test("on a 401, forces a token refresh and retries once", async () => {
-    let responsesCalls = 0;
+  test("a 401 surfaces the server's reason and a re-login hint, without blindly refreshing", async () => {
     let refreshCalls = 0;
-    const newAccess = makeJwt({ exp: Math.floor(NOW / 1000) + 3600 });
     const fetchImpl = makeFetch({
-      responses: () => {
-        responsesCalls += 1;
-        return responsesCalls === 1
-          ? new Response("unauthorized", { status: 401 })
-          : new Response(sse({ type: "response.output_text.delta", delta: "ok" }, { type: "response.completed", response: { id: "r" } }), { status: 200 });
-      },
+      responses: () =>
+        new Response(
+          JSON.stringify({ error: { code: "token_revoked", message: "invalidated oauth token" } }),
+          { status: 401 },
+        ),
       refresh: () => {
         refreshCalls += 1;
-        return new Response(JSON.stringify({ access_token: newAccess }), { status: 200 });
+        return new Response(JSON.stringify({ access_token: "x" }), { status: 200 });
       },
     });
-
     const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
-    const out = await provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] });
+    await expect(
+      provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] }),
+    ).rejects.toThrow(/token_revoked[\s\S]*codex login/);
+    expect(refreshCalls).toBe(0); // a valid-but-rejected token is not refreshed
+  });
 
-    expect(out.content).toBe("ok");
-    expect(responsesCalls).toBe(2);
-    expect(refreshCalls).toBe(1);
+  test("proactively refreshes an expired token before sending the request", async () => {
+    const expired = makeJwt({ exp: Math.floor(NOW / 1000) - 10 });
+    await writeFile(
+      authPath,
+      JSON.stringify({
+        auth_mode: "chatgpt",
+        tokens: {
+          id_token: makeJwt({ sub: "u" }),
+          access_token: expired,
+          refresh_token: "r",
+          account_id: "acct-uuid-0000",
+        },
+        last_refresh: "2026-05-31T08:30:00.000Z",
+      }),
+    );
+    const newAccess = makeJwt({ exp: Math.floor(NOW / 1000) + 3600 });
+    let usedAuth = "";
+    const fetchImpl = makeFetch({
+      refresh: () => new Response(JSON.stringify({ access_token: newAccess }), { status: 200 }),
+      responses: (init) => {
+        usedAuth = (init.headers as Record<string, string>)["authorization"] ?? "";
+        return new Response(
+          sse({ type: "response.output_text.delta", delta: "hi" }, { type: "response.completed", response: { id: "r" } }),
+          { status: 200 },
+        );
+      },
+    });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    const out = await provider.complete({ messages: [{ role: "user", content: "x" }], tools: [] });
+    expect(out.content).toBe("hi");
+    expect(usedAuth).toBe(`Bearer ${newAccess}`); // used the proactively-refreshed token
   });
 
   test("surfaces a non-401 error clearly", async () => {

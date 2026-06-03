@@ -15,7 +15,8 @@ export interface RuntimeServices {
   readonly workspaceRoot: string;
   readonly systemPrompt?: string;
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
-  readonly maxSteps?: number;
+  /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
+  readonly maxModelCalls?: number;
   /** Called after each step is logged — lets a UI stream progress live. */
   readonly onEvent?: (kind: string, data: Json) => void;
 }
