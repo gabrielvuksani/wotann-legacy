@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { parseArgs } from "./args";
 import { loadConfig } from "../config/config";
 import { buildServices } from "../index";
 import { runTurn } from "../runtime/driver";
@@ -44,16 +45,16 @@ function printActivity(events: readonly SessionEvent[]): void {
 }
 
 async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
-  const demo = argv.includes("--demo");
-  const message = argv.filter((a) => !a.startsWith("--")).join(" ").trim();
+  const { demo, sessionArg, message } = parseArgs(process.argv.slice(2));
   if (message.length === 0) {
-    console.error('usage: bun run cli [--demo] "your message"');
+    console.error('usage: bun run cli [--demo] [--session <id>] "your message"');
     process.exit(1);
   }
 
   const config = loadConfig(process.env, process.cwd());
-  const sessionId = "cli";
+  // Fresh session per run by default — each invocation is its own clean audit
+  // trail. Pass --session <id> to reuse/inspect a specific one.
+  const sessionId = sessionArg ?? `cli-${Date.now()}`;
 
   let providerOverride: ModelProvider | undefined;
   if (demo) {
