@@ -125,7 +125,42 @@ export const browsePress = defineTool({
   },
 });
 
-/** The browser toolset: read (safe) + click/type/press (caution, behind the consent gate). */
+/**
+ * `browse_scroll` — scroll the current page to reveal or load more content (infinite feeds,
+ * lazy images). `safe`: it changes only what's visible/loaded, not any state, so no confirmation.
+ */
+export const browseScroll = defineTool({
+  name: "browse_scroll",
+  description:
+    "Scroll the page the browser currently has open to reveal or load more content (for example an " +
+    "infinite-scroll feed). Direction is 'down' (default) or 'up'. Read-only; returns the page afterward.",
+  risk: "safe",
+  schema: z.object({ direction: z.enum(["up", "down"]).optional() }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const direction = args.direction ?? "down";
+    const view = await ctx.browser.scroll(direction);
+    return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url } };
+  },
+});
+
+/**
+ * `browse_back` — go back to the previous page (undo the last navigation). `safe`: it's the
+ * browser's own back button, the natural undo for a wrong turn while browsing.
+ */
+export const browseBack = defineTool({
+  name: "browse_back",
+  description: "Go back to the previous page in the browser (undo the last navigation). Returns the page afterward.",
+  risk: "safe",
+  schema: z.object({}),
+  async run(_args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.back();
+    return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
+  },
+});
+
+/** The browser toolset: read/scroll/back (safe) + click/type/press (caution, behind the consent gate). */
 export function browserTools(): readonly RegisteredTool[] {
-  return [browseRead, browseClick, browseType, browsePress];
+  return [browseRead, browseClick, browseType, browsePress, browseScroll, browseBack];
 }

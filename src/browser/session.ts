@@ -22,6 +22,9 @@ export interface ElementTarget {
   readonly name: string;
 }
 
+/** Which way `scroll` moves the page. */
+export type ScrollDirection = "up" | "down";
+
 /** The browser capability the shell hands to tools. Stateful I/O — lives outside core. */
 export interface BrowserSession {
   /** Navigate to a URL (allowlist is enforced by the caller) and read the page. */
@@ -32,6 +35,10 @@ export interface BrowserSession {
   type(target: ElementTarget, text: string): Promise<PageView>;
   /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
   press(key: string): Promise<PageView>;
+  /** Scroll the current page (loads lazy/infinite content); returns the resulting page. */
+  scroll(direction: ScrollDirection): Promise<PageView>;
+  /** Go back to the previous page (undo a navigation); returns the resulting page. */
+  back(): Promise<PageView>;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }
@@ -403,6 +410,23 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, sess);
       await loaded;
       await waitForNetworkIdle(500, 2000); // a submit may fetch results; let them arrive
+      return snapshot(c);
+    },
+
+    async scroll(direction: ScrollDirection): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const dy = direction === "up" ? -800 : 800; // roughly a viewport; negative scrolls up
+      await c.send("Runtime.evaluate", { expression: `window.scrollBy(0, ${dy})` }, sess);
+      await waitForNetworkIdle(500, 2000); // lazy / infinite-scroll content loads as you scroll
+      return snapshot(c);
+    },
+
+    async back(): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const loaded = c.waitForEvent("Page.loadEventFired", 3000); // back usually reloads the prior page
+      await c.send("Runtime.evaluate", { expression: "history.back()" }, sess);
+      await loaded;
+      await waitForNetworkIdle(500, 2000);
       return snapshot(c);
     },
 

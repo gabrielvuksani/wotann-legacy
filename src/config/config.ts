@@ -47,7 +47,8 @@ export const DEFAULT_SYSTEM_PROMPT =
   "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
   "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
   "a search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +
-  "These actions ask for confirmation, so say what you intend to do first.";
+  "These actions ask for confirmation, so say what you intend to do first. Use browse_scroll to load more " +
+  "content (infinite feeds) and browse_back to return to the previous page.";
 
 /**
  * Provider selection lives here, not in core — this file may name providers.

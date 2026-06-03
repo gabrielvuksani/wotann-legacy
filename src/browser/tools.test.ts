@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { browseRead, browseClick, browseType, browsePress, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 
 const fakeBrowser: BrowserSession = {
@@ -16,16 +16,31 @@ const fakeBrowser: BrowserSession = {
   async press(key) {
     return { url: "https://example.com/pressed", title: "Pressed", snapshot: `pressed ${key}`, text: `after ${key}` };
   },
+  async scroll(direction) {
+    return { url: "https://example.com/scrolled", title: "Scrolled", snapshot: `scrolled ${direction}`, text: "more content" };
+  },
+  async back() {
+    return { url: "https://example.com/prev", title: "Prev", snapshot: "previous page", text: "back content" };
+  },
   async close() {},
 };
 
 describe("browser/tools", () => {
-  test("registered: read (safe) + click/type/press (caution behind the consent gate)", () => {
+  test("registered: read/scroll/back (safe) + click/type/press (caution behind the consent gate)", () => {
     expect(browseRead.risk).toBe("safe");
+    expect(browseScroll.risk).toBe("safe");
+    expect(browseBack.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
-    expect(browserTools().map((t) => t.name)).toEqual(["browse_read", "browse_click", "browse_type", "browse_press"]);
+    expect(browserTools().map((t) => t.name)).toEqual([
+      "browse_read",
+      "browse_click",
+      "browse_type",
+      "browse_press",
+      "browse_scroll",
+      "browse_back",
+    ]);
   });
 
   test("browse_click calls the session and returns the resulting page", async () => {
@@ -49,10 +64,28 @@ describe("browser/tools", () => {
     expect(res.content).toContain("after Enter");
   });
 
+  test("browse_scroll (safe) scrolls the page; direction defaults to down", async () => {
+    const down = await browseScroll.invoke({ direction: "down" }, { root: "/", browser: fakeBrowser });
+    expect(down.ok).toBe(true);
+    expect(down.content).toContain("Scrolled down");
+    expect(down.content).toContain("more content");
+    const dflt = await browseScroll.invoke({}, { root: "/", browser: fakeBrowser }); // no direction → down
+    expect(dflt.content).toContain("Scrolled down");
+  });
+
+  test("browse_back (safe) goes back to the previous page", async () => {
+    const res = await browseBack.invoke({}, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Went back");
+    expect(res.content).toContain("back content");
+  });
+
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y" }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter" }, { root: "/" })).ok).toBe(false);
+    expect((await browseScroll.invoke({}, { root: "/" })).ok).toBe(false);
+    expect((await browseBack.invoke({}, { root: "/" })).ok).toBe(false);
   });
 
   test("blocks a URL whose site is not on the allowlist (default-deny, before navigating)", async () => {
