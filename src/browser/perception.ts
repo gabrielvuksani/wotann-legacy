@@ -86,3 +86,23 @@ export function formatAxTree(nodes: readonly AxNode[]): string {
   if (lines.length >= MAX_LINES) lines.push("  …(outline truncated)");
   return lines.join("\n");
 }
+
+/**
+ * Combine the main page's outline with the outlines of its child frames into one
+ * perception block. Cross-origin iframes render out-of-process, so their accessibility
+ * trees come from separate CDP sessions; each is appended under an `[iframe N]` marker
+ * (indented) so the model can see — and target by role+name — elements inside frames.
+ * Pure: strings in, string out. Empty frame outlines are dropped.
+ */
+export function stitchOutline(main: string, frames: readonly string[]): string {
+  const kept = frames.filter((f) => f.trim().length > 0);
+  if (kept.length === 0) return main;
+  const blocks = kept.map((frame, i) => {
+    const indented = frame
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join("\n");
+    return `- [iframe ${i + 1}]\n${indented}`;
+  });
+  return [main, ...blocks].join("\n");
+}

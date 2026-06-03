@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
-import { formatAxTree, findTarget, boxCenter } from "./perception";
+import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
 import type { AxNode } from "./perception";
 import { allowsRequest } from "./allowlist";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
@@ -72,8 +72,17 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   let proc: Bun.Subprocess | null = null;
   let client: CdpClient | null = null;
-  let pageSession: string | null = null;
-  const inflight = new Set<string>(); // request ids currently in flight → network-idle detection
+  // Target topology (multi-tab + out-of-process iframes). Auto-attach gives every page,
+  // every cross-origin frame, and every new tab its own CDP session; we track them here.
+  const pages: string[] = []; //          page session ids in attach order; the current page is the newest
+  const frames = new Set<string>(); //    live iframe (OOPIF) session ids — the current page's frames
+  const ready = new Map<string, Promise<void>>(); // per-session: domains enabled + egress gated
+  let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
+  const inflight = new Set<string>(); //   request ids in flight (all sessions) → network-idle detection
+  const allowlist = opts.allowlist ?? [];
+
+  /** The page the agent is currently working on — the most recently opened tab. */
+  const current = (): string | null => pages.at(-1) ?? null;
 
   const adapt = (ws: WebSocket): RawSocket => ({ send: (s) => ws.send(s), close: () => ws.close() });
 
@@ -99,6 +108,29 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       }
     }
     throw lastErr ?? new Error("could not connect to Chrome over CDP");
+  }
+
+  /** Send a command, ignoring failure — for best-effort domain setup on a fresh target. */
+  async function trySend(c: CdpClient, method: string, params: Record<string, unknown>, sessionId: string): Promise<void> {
+    try {
+      await c.send(method, params, sessionId);
+    } catch {
+      /* a domain a particular target type doesn't support — fine to skip */
+    }
+  }
+
+  /**
+   * Enable the domains we drive on a freshly-attached target, and gate its egress. Applied to
+   * EVERY page and frame session — so a new tab or a cross-origin iframe is contained by the
+   * same default-deny request firewall as the main page, never left ungated.
+   */
+  async function setupSession(c: CdpClient, sessionId: string): Promise<void> {
+    await trySend(c, "Page.enable", {}, sessionId); //          load events
+    await trySend(c, "DOM.enable", {}, sessionId); //           box model + focus
+    await trySend(c, "Accessibility.enable", {}, sessionId); // the a11y tree (perception)
+    await trySend(c, "Network.enable", {}, sessionId); //       request lifecycle → network-idle
+    await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress
+    await trySend(c, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId); // nested frames
   }
 
   async function launch(): Promise<void> {
@@ -151,21 +183,23 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       ws.onclose = () => c.fail(new Error("Chrome closed the connection"));
       client = c;
 
-      const target = await c.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
-      const attached = await c.send<{ sessionId: string }>("Target.attachToTarget", {
-        targetId: target.targetId,
-        flatten: true,
+      // One global egress handler for EVERY target: a paused request is continued or failed on
+      // the exact session that paused it (flatten mode tags each event with its sessionId). Full
+      // default-deny — navigations AND subresources (scripts/images/XHR/fetch/beacons) to an
+      // off-allowlist host are blocked before they leave the machine. The agent perceives pages
+      // via the a11y tree + text (never screenshots), so blocking third-party images costs no
+      // perception — it only severs the exfil path. Applies to new tabs and cross-origin frames too.
+      c.on("Fetch.requestPaused", (params, sessionId) => {
+        const p = params as { requestId?: string; request?: { url?: string } };
+        if (p.requestId === undefined || sessionId === undefined) return;
+        const url = p.request?.url ?? "";
+        if (allowsRequest(url, allowlist)) void c.send("Fetch.continueRequest", { requestId: p.requestId }, sessionId);
+        else void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId);
       });
-      pageSession = attached.sessionId;
-      await c.send("Page.enable", {}, pageSession); // load events
-      await c.send("DOM.enable", {}, pageSession); // box model + focus
-      await c.send("Accessibility.enable", {}, pageSession); // the a11y tree
-      await c.send("Network.enable", {}, pageSession); // request lifecycle → network-idle
 
-      // Track in-flight requests so actions can wait for the network to settle — modern
-      // JS sites finish rendering AFTER the load event. A request blocked by the egress
-      // gate (below) fires requestWillBeSent then loadingFailed, so it nets out and never
-      // wedges idle detection.
+      // Network-idle tracking across ALL targets (page + frames + tabs share one in-flight set),
+      // so actions can wait for JS-driven content to settle before snapshotting. A request the
+      // egress gate blocks fires requestWillBeSent then loadingFailed, so it nets out cleanly.
       inflight.clear();
       c.on("Network.requestWillBeSent", (p) => {
         const id = (p as { requestId?: string }).requestId;
@@ -178,37 +212,47 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       c.on("Network.loadingFinished", settleRequest);
       c.on("Network.loadingFailed", settleRequest);
 
-      // Full default-deny egress: pause EVERY request — navigations AND subresources
-      // (scripts, images, XHR, fetch, beacons) — and block any to an off-allowlist host
-      // BEFORE it leaves the machine. Navigation-gating alone left a data-exfiltration
-      // channel open (a prompt-injected page could beacon stolen data out through an
-      // <img> or fetch); gating all requests closes it. Enforced in code, where a
-      // prompt-injected model can't reason past it. The agent perceives pages via the
-      // accessibility tree + text (never screenshots), so blocking third-party images
-      // and fonts costs it no perception — it only loses the exfil path.
-      const allowlist = opts.allowlist ?? [];
-      const egressSession = pageSession;
-      await c.send(
-        "Fetch.enable",
-        { patterns: [{ urlPattern: "*", requestStage: "Request" }] },
-        egressSession,
-      );
-      c.on("Fetch.requestPaused", (p) => {
-        const params = p as { requestId?: string; request?: { url?: string } };
-        const requestId = params.requestId;
-        if (requestId === undefined) return;
-        const url = params.request?.url ?? "";
-        if (allowsRequest(url, allowlist)) {
-          void c.send("Fetch.continueRequest", { requestId }, egressSession);
-        } else {
-          void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, egressSession);
+      // Topology: with browser-level auto-attach, every page, every out-of-process iframe, and
+      // every new tab announces itself here with its own session. Set each up (domains + egress)
+      // and record it; the current page is always the newest one. Detaches clean up the maps.
+      c.on("Target.attachedToTarget", (params) => {
+        const info = params as { sessionId?: string; targetInfo?: { type?: string } };
+        const sid = info.sessionId;
+        if (sid === undefined) return;
+        if (info.targetInfo?.type === "page") {
+          pages.push(sid);
+          ready.set(sid, setupSession(c, sid));
+        } else if (info.targetInfo?.type === "iframe") {
+          frames.add(sid);
+          ready.set(sid, setupSession(c, sid));
         }
       });
+      c.on("Target.detachedFromTarget", (params) => {
+        const sid = (params as { sessionId?: string }).sessionId;
+        if (sid === undefined) return;
+        const i = pages.indexOf(sid);
+        if (i >= 0) pages.splice(i, 1);
+        frames.delete(sid);
+        ready.delete(sid);
+        if (lastActed === sid) lastActed = null;
+      });
+
+      // Turn on auto-attach (flatten), then wait for the initial tab to attach + finish setup.
+      await c.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+      for (let i = 0; i < 100 && current() === null; i++) await sleep(20);
+      if (current() === null) await c.send("Target.createTarget", { url: "about:blank" }); // fallback: open one
+      for (let i = 0; i < 100 && current() === null; i++) await sleep(20);
+      const first = current();
+      if (first === null) throw new Error("the browser did not open a page in time.");
+      await ready.get(first); // domains enabled + egress gated on the first page
     } catch (err) {
       p.kill(); // never orphan Chrome on a failed launch — the cause of the CLI hang
       proc = null;
       client = null;
-      pageSession = null;
+      pages.length = 0;
+      frames.clear();
+      ready.clear();
+      lastActed = null;
       throw err;
     }
   }
@@ -222,11 +266,13 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return r.result?.value ?? "";
   }
 
-  /** Lazily start Chrome and return the live client + page session. */
+  /** Lazily start Chrome and return the live client + current page session (domains ready). */
   async function ensure(): Promise<{ c: CdpClient; sess: string }> {
-    if (client === null || pageSession === null) await launch();
-    if (client === null || pageSession === null) throw new Error("the browser failed to start");
-    return { c: client, sess: pageSession };
+    if (client === null) await launch();
+    const cur = current();
+    if (client === null || cur === null) throw new Error("the browser failed to start");
+    await ready.get(cur); // domains enabled + egress gated before we use it
+    return { c: client, sess: cur };
   }
 
   /**
@@ -251,28 +297,50 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     }
   }
 
-  /** Read the current page: url, title, accessibility outline, visible text. */
-  async function snapshot(c: CdpClient, sess: string): Promise<PageView> {
+  /** Read the current page: url/title/text + a stitched outline (main frame + child frames). */
+  async function snapshot(c: CdpClient): Promise<PageView> {
+    const sess = current();
+    if (sess === null) throw new Error("no page is open");
+    await ready.get(sess);
     const url = await evalString(c, sess, "location.href");
     const title = await evalString(c, sess, "document.title");
     const text = await evalString(c, sess, "document.body ? document.body.innerText : ''");
-    const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
-    return { url, title, snapshot: formatAxTree(ax.nodes ?? []), text };
+    const mainAx = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+    // Cross-origin iframes are separate sessions; read each and stitch it into the outline.
+    const frameOutlines: string[] = [];
+    for (const frameSess of [...frames]) {
+      try {
+        await ready.get(frameSess);
+        const fax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, frameSess);
+        frameOutlines.push(formatAxTree(fax.nodes ?? []));
+      } catch {
+        /* a frame can detach mid-read — skip it */
+      }
+    }
+    return { url, title, snapshot: stitchOutline(formatAxTree(mainAx.nodes ?? []), frameOutlines), text };
   }
 
   /**
-   * Resolve a target (role + name) to a backing DOM node, or throw a clear error. Retries
-   * a few times, re-fetching the accessibility tree each attempt: an element can render a
-   * beat late for reasons network-idle won't catch (CSS animations, deferred framework
-   * mounts, a tree that changed between snapshot and action). Cheap insurance against the
-   * single most common automation flake — "element not found" by a hair of timing.
+   * Resolve a target (role + name) to the session + backing DOM node that owns it, or throw.
+   * Searches the current page AND its child frames — an element may live inside a cross-origin
+   * iframe, which is a separate session. Retries a few times, re-fetching the trees each
+   * attempt: an element can render a beat late for reasons network-idle won't catch (animations,
+   * deferred mounts). Cheap insurance against the most common flake — "element not found" by timing.
    */
-  async function locate(c: CdpClient, sess: string, target: ElementTarget): Promise<number> {
+  async function locate(c: CdpClient, target: ElementTarget): Promise<{ sess: string; backendNodeId: number }> {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await sleep(250);
-      const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
-      const node = findTarget(ax.nodes ?? [], target.role, target.name);
-      if (node !== null && node.backendDOMNodeId !== undefined) return node.backendDOMNodeId;
+      const cur = current();
+      if (cur === null) break;
+      for (const sess of [cur, ...frames]) {
+        try {
+          const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+          const node = findTarget(ax.nodes ?? [], target.role, target.name);
+          if (node !== null && node.backendDOMNodeId !== undefined) return { sess, backendNodeId: node.backendDOMNodeId };
+        } catch {
+          /* a frame can detach mid-search — skip it */
+        }
+      }
     }
     throw new Error(`could not find a ${target.role || "element"} named "${target.name}" on the page`);
   }
@@ -284,39 +352,42 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Page.navigate", { url }, sess);
       await loaded;
       await waitForNetworkIdle(500, 3000); // let JS-driven content settle before snapshotting
-      return snapshot(c, sess);
+      return snapshot(c);
     },
 
     async click(target: ElementTarget): Promise<PageView> {
-      const { c, sess } = await ensure();
-      const backendNodeId = await locate(c, sess, target);
+      const { c } = await ensure();
+      const { sess, backendNodeId } = await locate(c, target); // may be a frame's session
       await c.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sess);
       const box = await c.send<{ model: { content: number[] } }>("DOM.getBoxModel", { backendNodeId }, sess);
       const { x, y } = boxCenter(box.model.content);
-      const loaded = c.waitForEvent("Page.loadEventFired", 1500); // a click may navigate; register first
+      const loaded = c.waitForEvent("Page.loadEventFired", 1500); // a click may navigate or open a tab; register first
       await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sess);
       await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sess);
+      lastActed = sess;
       await loaded;
-      await waitForNetworkIdle(500, 2000); // a click may trigger an SPA update; let it settle
-      return snapshot(c, sess);
+      await waitForNetworkIdle(500, 2000); // navigation / new tab / SPA update — let it settle
+      return snapshot(c); // reads the current page — the new tab, if the click opened one
     },
 
     async type(target: ElementTarget, text: string): Promise<PageView> {
-      const { c, sess } = await ensure();
-      const backendNodeId = await locate(c, sess, target);
+      const { c } = await ensure();
+      const { sess, backendNodeId } = await locate(c, target);
       await c.send("DOM.focus", { backendNodeId }, sess);
       await c.send("Input.insertText", { text }, sess);
+      lastActed = sess;
       await sleep(150); // brief settle for input handlers
-      return snapshot(c, sess);
+      return snapshot(c);
     },
 
     async press(key: string): Promise<PageView> {
-      const { c, sess } = await ensure();
+      const { c } = await ensure();
       const stroke = keyStroke(key);
       if (stroke === null) {
         throw new Error(`I don't know the key "${key}". I can press: ${SUPPORTED_KEYS.join(", ")}.`);
       }
-      // Press whatever is focused (pair with browse_type, which focuses a field first).
+      const sess = lastActed ?? current(); // press where we last acted (e.g. the field we just typed in)
+      if (sess === null) throw new Error("no page is open");
       const base = {
         key: stroke.key,
         code: stroke.code,
@@ -332,7 +403,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, sess);
       await loaded;
       await waitForNetworkIdle(500, 2000); // a submit may fetch results; let them arrive
-      return snapshot(c, sess);
+      return snapshot(c);
     },
 
     async close(): Promise<void> {
@@ -348,7 +419,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       }
       client = null;
       proc = null;
-      pageSession = null;
+      pages.length = 0;
+      frames.clear();
+      ready.clear();
+      lastActed = null;
     },
   };
 }

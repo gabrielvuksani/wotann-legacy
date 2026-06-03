@@ -16,6 +16,8 @@ interface CdpMessage {
   readonly error?: { readonly message?: string };
   readonly method?: string;
   readonly params?: unknown;
+  /** In flatten mode every event carries the target session it came from. */
+  readonly sessionId?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -30,7 +32,7 @@ export class CdpClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly eventWaiters = new Map<string, Set<(arrived: boolean) => void>>();
-  private readonly handlers = new Map<string, Set<(params: unknown) => void>>();
+  private readonly handlers = new Map<string, Set<(params: unknown, sessionId?: string) => void>>();
 
   constructor(
     private readonly socket: RawSocket,
@@ -49,7 +51,7 @@ export class CdpClient {
       if (typeof msg.method === "string") {
         this.fireEvent(msg.method); // one-shot waiters
         const hs = this.handlers.get(msg.method);
-        if (hs !== undefined) for (const h of [...hs]) h(msg.params); // persistent handlers
+        if (hs !== undefined) for (const h of [...hs]) h(msg.params, msg.sessionId); // persistent handlers
       }
       return;
     }
@@ -91,9 +93,13 @@ export class CdpClient {
     });
   }
 
-  /** Subscribe to a CDP event (persistent); the handler receives the event params. */
-  on(method: string, handler: (params: unknown) => void): void {
-    const set = this.handlers.get(method) ?? new Set<(params: unknown) => void>();
+  /**
+   * Subscribe to a CDP event (persistent); the handler receives the event params and, in
+   * flatten mode, the originating target's `sessionId` — so a handler can reply on the
+   * exact session that emitted the event (e.g. continue/fail a paused request per-target).
+   */
+  on(method: string, handler: (params: unknown, sessionId?: string) => void): void {
+    const set = this.handlers.get(method) ?? new Set<(params: unknown, sessionId?: string) => void>();
     set.add(handler);
     this.handlers.set(method, set);
   }

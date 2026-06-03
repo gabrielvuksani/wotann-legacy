@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { formatAxTree, findTarget, boxCenter } from "./perception";
+import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
 import type { AxNode } from "./perception";
 
 const TARGETS: AxNode[] = [
@@ -91,5 +91,26 @@ describe("browser/perception findTarget", () => {
 describe("browser/perception boxCenter", () => {
   test("computes the center of a content quad", () => {
     expect(boxCenter([0, 0, 10, 0, 10, 10, 0, 10])).toEqual({ x: 5, y: 5 });
+  });
+});
+
+describe("browser/perception stitchOutline", () => {
+  test("returns the main outline unchanged when there are no frames", () => {
+    expect(stitchOutline("- RootWebArea \"P\"", [])).toBe('- RootWebArea "P"');
+  });
+
+  test("appends each frame's outline under an indented [iframe N] marker", () => {
+    const out = stitchOutline('- RootWebArea "Main"', ['- RootWebArea "Inner"\n  - button "Buy"']);
+    expect(out).toContain('- RootWebArea "Main"');
+    expect(out).toContain("- [iframe 1]");
+    expect(out).toContain('  - RootWebArea "Inner"'); // frame content indented under the marker
+    expect(out).toContain('    - button "Buy"');
+  });
+
+  test("numbers multiple frames and drops empty ones", () => {
+    const out = stitchOutline("main", ["", '- link "A"', "   "]);
+    expect(out).toContain("- [iframe 1]");
+    expect(out).not.toContain("- [iframe 2]"); // the two empty frames were dropped, leaving one
+    expect(out).toContain('  - link "A"');
   });
 });

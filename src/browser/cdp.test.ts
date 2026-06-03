@@ -72,4 +72,15 @@ describe("browser/cdp CdpClient", () => {
     expect(seen.length).toBe(1);
     expect(seen[0]?.requestId).toBe("r1");
   });
+
+  test("on() passes the event's sessionId (flatten mode) so a handler can reply per-target", () => {
+    const f = fake();
+    const c = new CdpClient(f.socket);
+    let gotSession: string | undefined = "unset";
+    c.on("Fetch.requestPaused", (_p, sessionId) => {
+      gotSession = sessionId;
+    });
+    c.receive(JSON.stringify({ method: "Fetch.requestPaused", sessionId: "frame-7", params: {} }));
+    expect(gotSession).toBe("frame-7");
+  });
 });
