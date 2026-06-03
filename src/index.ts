@@ -32,6 +32,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     workspaceRoot: opts.config.workspaceRoot,
     systemPrompt: opts.config.systemPrompt,
     approve: opts.approve,
+    maxModelCalls: opts.config.maxModelCalls,
   };
 }
 

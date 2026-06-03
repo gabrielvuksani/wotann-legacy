@@ -17,7 +17,9 @@ export interface TurnResult {
   readonly errorKind?: "auth" | "model";
 }
 
-const DEFAULT_MAX_MODEL_CALLS = 16;
+// High backstop against a genuine infinite loop (a bug, not a real task). Tool
+// calls are NOT limited; only model round-trips count. Override with AGENT_MAX_MODEL_CALLS.
+const DEFAULT_MAX_MODEL_CALLS = 100;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -64,7 +66,7 @@ export async function runTurn(
           await log("error", { message: "max model calls exceeded", maxModelCalls });
           return {
             ok: false,
-            reply: `I stopped after ${maxModelCalls} model calls without finishing — try a narrower question, or raise the limit.`,
+            reply: `I stopped after ${maxModelCalls} model calls (a safety backstop against runaway loops). Raise it with AGENT_MAX_MODEL_CALLS, or narrow the question.`,
             steps,
           };
         }

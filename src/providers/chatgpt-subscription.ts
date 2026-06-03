@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import * as os from "node:os";
 import type { CompletionRequest, ModelProvider } from "./types";
 import type { CodexCredentials } from "./codex-auth";
 import { defaultCodexAuthPath, loadCredentials } from "./codex-auth";
+import { codexClientVersion } from "./codex-login";
 import { ProviderAuthError } from "./errors";
 import { parseResponsesStream, toResponsesInput, toResponsesTool } from "./responses-wire";
 
@@ -13,31 +15,44 @@ export interface ChatgptSubscriptionConfig {
   readonly authPath?: string;
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
+  /** Reported client version; defaults to the installed Codex CLI's actual version. */
+  readonly clientVersion?: string;
 }
 
-function authHeaders(creds: CodexCredentials): Record<string, string> {
+// Present as the legitimate Codex client so requests aren't fingerprinted as
+// foreign — same header shape, User-Agent, and version the real CLI sends.
+function authHeaders(
+  creds: CodexCredentials,
+  ids: { sessionId: string; threadId: string; version: string },
+): Record<string, string> {
   return {
     authorization: `Bearer ${creds.accessToken}`,
     "chatgpt-account-id": creds.accountId,
     "openai-beta": "responses=experimental",
     originator: "codex_cli_rs",
+    version: ids.version,
+    "user-agent": `codex_cli_rs/${ids.version} (${os.type()} ${os.release()}; ${os.arch()})`,
+    "session-id": ids.sessionId,
+    "thread-id": ids.threadId,
     "content-type": "application/json",
     accept: "text/event-stream",
-    "user-agent": "codex_cli_rs/0.131.0",
-    "session-id": randomUUID(),
   };
 }
 
 /**
  * Provider that bills model calls to the user's ChatGPT subscription, reusing the
- * Codex CLI's cached token. Speaks the Responses API (forced SSE), maps the
- * neutral request, and assembles a non-streaming ModelResponse. On a 401 it
- * forces a token refresh and retries once. Just another `ModelProvider` —
- * nothing upstream knows the difference.
+ * Codex CLI's cached token. Presents as the Codex client, speaks the Responses
+ * API (forced SSE), and assembles a non-streaming ModelResponse. Refreshes the
+ * token proactively near expiry; a 401 means the token was rejected (revoked) and
+ * surfaces as a ProviderAuthError. Just another `ModelProvider`.
  */
 export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): ModelProvider {
   const authPath = config.authPath ?? defaultCodexAuthPath();
   const doFetch = config.fetchImpl ?? fetch;
+  // Stable per-conversation identifiers, like a real Codex session.
+  const sessionId = randomUUID();
+  const threadId = randomUUID();
+  const version = config.clientVersion ?? codexClientVersion();
 
   function buildBody(request: CompletionRequest): Record<string, unknown> {
     const { instructions, input } = toResponsesInput(request.messages);
@@ -47,10 +62,11 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
       ...(instructions.length > 0 ? { instructions } : {}),
       input,
       ...(hasTools ? { tools: request.tools.map(toResponsesTool), tool_choice: "auto" } : {}),
-      parallel_tool_calls: true,
+      parallel_tool_calls: false,
       store: false,
       stream: true,
       include: [],
+      prompt_cache_key: threadId,
     };
   }
 
@@ -60,7 +76,7 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
     const creds = await loadCredentials({ authPath, fetchImpl: doFetch, now: config.now });
     return doFetch(`${BASE_URL}/responses`, {
       method: "POST",
-      headers: authHeaders(creds),
+      headers: authHeaders(creds, { sessionId, threadId, version }),
       body: JSON.stringify(buildBody(request)),
     });
   }

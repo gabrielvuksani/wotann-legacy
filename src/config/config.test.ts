@@ -56,4 +56,9 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
   test("returns null when neither a subscription nor a key is available", async () => {
     expect(loadConfig({ AGENT_CODEX_AUTH: join(dir, "missing.json") }, "/tmp").provider).toBeNull();
   });
+
+  test("AGENT_MAX_MODEL_CALLS sets the (otherwise unset) model-call backstop", () => {
+    expect(loadConfig({ AGENT_CODEX_AUTH: "/nope", AGENT_MAX_MODEL_CALLS: "250" }, "/tmp").maxModelCalls).toBe(250);
+    expect(loadConfig({ AGENT_CODEX_AUTH: "/nope" }, "/tmp").maxModelCalls).toBeUndefined();
+  });
 });

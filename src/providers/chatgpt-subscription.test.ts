@@ -73,7 +73,7 @@ describe("providers/chatgpt-subscription", () => {
       },
     });
 
-    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now, clientVersion: "9.9.9" });
     const req: CompletionRequest = {
       messages: [
         { role: "system", content: "sys" },
@@ -88,6 +88,10 @@ describe("providers/chatgpt-subscription", () => {
     expect(headers["authorization"]).toBe(`Bearer ${futureToken}`);
     expect(headers["chatgpt-account-id"]).toBe("acct-uuid-0000");
     expect(headers["originator"]).toBe("codex_cli_rs");
+    expect(headers["version"]).toBe("9.9.9"); // reported version is dynamic, not hardcoded
+    expect(headers["user-agent"]).toContain("codex_cli_rs/9.9.9");
+    expect(headers["session-id"]).toBeTruthy();
+    expect(headers["thread-id"]).toBeTruthy();
 
     const body = JSON.parse(String(captured?.body)) as {
       model: string;

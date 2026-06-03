@@ -14,6 +14,8 @@ export interface AppConfig {
   readonly systemPrompt: string;
   readonly port: number;
   readonly allowedOrigins: readonly string[];
+  /** Safety backstop on model round-trips (NOT tool calls). High by default; env-overridable. */
+  readonly maxModelCalls?: number;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -55,6 +57,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
   const home = env["AGENT_HOME"] ?? join(workspaceRoot, ".agent");
   const port = env["AGENT_PORT"];
   const origins = env["AGENT_ALLOWED_ORIGINS"];
+  const maxModelCalls = env["AGENT_MAX_MODEL_CALLS"];
   return {
     provider: resolveProvider(env),
     workspaceRoot,
@@ -63,5 +66,6 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
+    ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),
   };
 }

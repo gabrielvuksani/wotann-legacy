@@ -33,6 +33,36 @@ export function isCodexCliAvailable(deps: CodexLoginDeps = {}): boolean {
   return (deps.locate ?? defaultLocate)("codex") !== null;
 }
 
+/** Extract a semver from `codex --version` output (e.g. "codex-cli 0.131.0" -> "0.131.0"). */
+export function parseCodexVersion(versionOutput: string): string | null {
+  const match = versionOutput.match(/(\d+\.\d+\.\d+)/);
+  return match ? (match[1] ?? null) : null;
+}
+
+let cachedVersion: string | undefined;
+
+/**
+ * The installed Codex CLI version (memoized), so requests report what the user
+ * actually runs rather than a hardcoded value that would drift on upgrades.
+ * Falls back to "0.0.0" only if the CLI can't be probed (in which case the
+ * subscription isn't usable anyway).
+ */
+export function codexClientVersion(): string {
+  if (cachedVersion !== undefined) return cachedVersion;
+  let version: string | null = null;
+  const codex = Bun.which("codex");
+  if (codex !== null) {
+    try {
+      const res = Bun.spawnSync([codex, "--version"]);
+      version = parseCodexVersion(`${res.stdout?.toString() ?? ""}${res.stderr?.toString() ?? ""}`);
+    } catch {
+      version = null;
+    }
+  }
+  cachedVersion = version ?? "0.0.0";
+  return cachedVersion;
+}
+
 /**
  * Run `codex login` interactively (inherited stdio, so the browser opens and the
  * user signs in). Returns true on success. Throws a helpful message if the CLI is
@@ -51,4 +81,25 @@ export async function runCodexLogin(
   const argv = opts.deviceAuth ? [codex, "login", "--device-auth"] : [codex, "login"];
   const code = await spawn(argv).exited;
   return code === 0;
+}
+
+/**
+ * Install the Codex CLI (the CALLER must obtain the user's consent first).
+ * Prefers Homebrew, then npm. Returns true on success. Onboarding will wrap this
+ * in a friendlier guided flow.
+ */
+export async function installCodexCli(deps: CodexLoginDeps = {}): Promise<boolean> {
+  const locate = deps.locate ?? defaultLocate;
+  const spawn = deps.spawn ?? defaultSpawn;
+  const brew = locate("brew");
+  if (brew !== null) {
+    return (await spawn([brew, "install", "codex"]).exited) === 0;
+  }
+  const npm = locate("npm");
+  if (npm !== null) {
+    return (await spawn([npm, "install", "-g", "@openai/codex"]).exited) === 0;
+  }
+  throw new Error(
+    "Couldn't find `brew` or `npm` to install the Codex CLI. Install it manually: https://github.com/openai/codex",
+  );
 }

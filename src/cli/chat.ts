@@ -5,7 +5,7 @@ import type { AppConfig } from "../config/config";
 import { buildServices } from "../index";
 import { runTurn } from "../runtime/driver";
 import { scriptedProvider } from "../providers/scripted";
-import { isCodexCliAvailable, runCodexLogin } from "../providers/codex-login";
+import { isCodexCliAvailable, runCodexLogin, installCodexCli } from "../providers/codex-login";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
@@ -47,16 +47,48 @@ function printStep(kind: string, data: Json): void {
   }
 }
 
-/** No model configured: sign in with ChatGPT via the Codex CLI, or guide the user. */
+/** Read one line from stdin (for consent prompts). */
+async function readLine(): Promise<string> {
+  const reader = Bun.stdin.stream().getReader();
+  try {
+    const { value } = await reader.read();
+    return value ? new TextDecoder().decode(value) : "";
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function confirmYesNo(question: string): Promise<boolean> {
+  process.stdout.write(`${question} [y/N] `);
+  return (await readLine()).trim().toLowerCase().startsWith("y");
+}
+
+/** No model configured: install the Codex CLI (with consent) if needed, then sign in. */
 async function signInOrExit(): Promise<AppConfig> {
   if (!isCodexCliAvailable()) {
-    console.error(
-      "No model configured. Sign in with your ChatGPT plan by installing the Codex CLI " +
-        "(`brew install codex` or `npm i -g @openai/codex`), or set OPENAI_API_KEY, or use --demo.",
+    const consent = await confirmYesNo(
+      "To sign in with your ChatGPT plan, the Codex CLI needs to be installed. Install it now?",
     );
-    process.exit(1);
+    if (!consent) {
+      console.error("Okay — install it yourself (`brew install codex` / `npm i -g @openai/codex`), set OPENAI_API_KEY, or use --demo.");
+      process.exit(1);
+    }
+    console.log("Installing the Codex CLI...\n");
+    let installed = false;
+    try {
+      installed = await installCodexCli();
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    }
+    if (!installed) {
+      console.error("Install didn't complete. Try manually: https://github.com/openai/codex");
+      process.exit(1);
+    }
+    console.log("Installed.\n");
   }
-  console.log("You're not signed in. Opening ChatGPT sign-in in your browser...\n");
+
+  console.log("Opening ChatGPT sign-in in your browser...\n");
   const ok = await runCodexLogin();
   if (!ok) {
     console.error("Sign-in didn't complete. Try `codex login` directly, or set OPENAI_API_KEY.");
