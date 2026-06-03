@@ -1,6 +1,6 @@
 # HANDOFF — Personal AI Agent (implementation continuation)
 
-**Date:** 2026-06-02 · **Status:** Walking skeleton + **the brain** (durable memory + persona, deepened with forget / automatic capture / a `--memories` view) + **the first hands** (a reversible `files_write`/`files_restore` action verb behind a real preview→confirm→undo consent gate) — all built, wired, and **proven end-to-end** (and **live-validated on real gpt-5.5** — which surfaced & fixed two dogfooding bugs: `forget` over-deletion and near-duplicate memories). 17 commits on `main`, **200 tests green**, `bun run verify` clean, working tree clean. Latest: `2d5ac06`.
+**Date:** 2026-06-02 · **Status:** Walking skeleton + **the brain** (durable memory + persona, deepened with forget / automatic capture / a `--memories` view) + **the first hands** (a reversible `files_write`/`files_restore` action verb behind a real preview→confirm→undo consent gate) — all built, wired, and **proven end-to-end** (and **live-validated on real gpt-5.5** — which surfaced & fixed three dogfooding bugs: `forget` over-deletion, near-duplicate memories, and self-healing of duplicates left by older builds). 19 commits on `main`, **201 tests green**, `bun run verify` clean, working tree clean. Latest: `1cb9ad4`.
 
 ---
 
