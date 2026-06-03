@@ -9,6 +9,7 @@ const reg = defaultRegistry();
 const search = reg.get("files_search")!;
 const read = reg.get("files_read")!;
 const list = reg.get("files_list")!;
+const readMany = reg.get("files_read_many")!;
 
 describe("tools/builtins files_search + files_read", () => {
   let root: string;
@@ -67,5 +68,21 @@ describe("tools/builtins files_search + files_read", () => {
     expect(lines[0]).toContain(join("sub", "todo.txt"));
     expect(lines[0]).toMatch(/^\d+\t/); // "<bytes>\t<path>"
     expect(res.content).toContain("notes.md");
+  });
+
+  test("files_read_many reads multiple files in one call", async () => {
+    const res = await readMany.invoke({ paths: ["notes.md", join("sub", "todo.txt")] }, { root });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("FILE: notes.md");
+    expect(res.content).toContain("remember to buy milk");
+    expect(res.content).toContain("call the dentist tomorrow");
+  });
+
+  test("files_read_many reports a bad path inline without failing the whole call", async () => {
+    const res = await readMany.invoke({ paths: ["notes.md", "../../../etc/passwd"] }, { root });
+    expect(res.ok).toBe(true); // partial success — the call itself didn't fail
+    expect(res.content).toContain("remember to buy milk"); // the good file still read
+    expect(res.content).toContain("ERROR"); // the bad path flagged inline
+    expect(res.content.toLowerCase()).toContain("escape"); // and confined (path guard ran)
   });
 });
