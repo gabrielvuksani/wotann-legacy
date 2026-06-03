@@ -73,6 +73,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   let proc: Bun.Subprocess | null = null;
   let client: CdpClient | null = null;
   let pageSession: string | null = null;
+  const inflight = new Set<string>(); // request ids currently in flight → network-idle detection
 
   const adapt = (ws: WebSocket): RawSocket => ({ send: (s) => ws.send(s), close: () => ws.close() });
 
@@ -159,6 +160,23 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Page.enable", {}, pageSession); // load events
       await c.send("DOM.enable", {}, pageSession); // box model + focus
       await c.send("Accessibility.enable", {}, pageSession); // the a11y tree
+      await c.send("Network.enable", {}, pageSession); // request lifecycle → network-idle
+
+      // Track in-flight requests so actions can wait for the network to settle — modern
+      // JS sites finish rendering AFTER the load event. A request blocked by the egress
+      // gate (below) fires requestWillBeSent then loadingFailed, so it nets out and never
+      // wedges idle detection.
+      inflight.clear();
+      c.on("Network.requestWillBeSent", (p) => {
+        const id = (p as { requestId?: string }).requestId;
+        if (id !== undefined) inflight.add(id);
+      });
+      const settleRequest = (p: unknown): void => {
+        const id = (p as { requestId?: string }).requestId;
+        if (id !== undefined) inflight.delete(id);
+      };
+      c.on("Network.loadingFinished", settleRequest);
+      c.on("Network.loadingFailed", settleRequest);
 
       // Full default-deny egress: pause EVERY request — navigations AND subresources
       // (scripts, images, XHR, fetch, beacons) — and block any to an off-allowlist host
@@ -211,6 +229,28 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return { c: client, sess: pageSession };
   }
 
+  /**
+   * Wait until no requests have been in flight for `idleMs`, capped at `timeoutMs`. This
+   * lets the page's JS-driven content settle before we snapshot it (the load event alone
+   * fires too early on modern sites). Polls cheaply; always settles, never hangs — a page
+   * that keeps a connection open (SSE/long-poll) just hits the cap and we proceed.
+   */
+  async function waitForNetworkIdle(idleMs: number, timeoutMs: number): Promise<void> {
+    const step = 50;
+    const idleNeeded = Math.ceil(idleMs / step);
+    const maxSteps = Math.ceil(timeoutMs / step);
+    let idleStreak = 0;
+    for (let i = 0; i < maxSteps; i++) {
+      if (inflight.size === 0) {
+        idleStreak += 1;
+        if (idleStreak >= idleNeeded) return;
+      } else {
+        idleStreak = 0;
+      }
+      await sleep(step);
+    }
+  }
+
   /** Read the current page: url, title, accessibility outline, visible text. */
   async function snapshot(c: CdpClient, sess: string): Promise<PageView> {
     const url = await evalString(c, sess, "location.href");
@@ -236,6 +276,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       const loaded = c.waitForEvent("Page.loadEventFired", 8000); // register BEFORE navigating (no missed event)
       await c.send("Page.navigate", { url }, sess);
       await loaded;
+      await waitForNetworkIdle(500, 3000); // let JS-driven content settle before snapshotting
       return snapshot(c, sess);
     },
 
@@ -249,6 +290,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sess);
       await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sess);
       await loaded;
+      await waitForNetworkIdle(500, 2000); // a click may trigger an SPA update; let it settle
       return snapshot(c, sess);
     },
 
@@ -282,6 +324,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       );
       await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base }, sess);
       await loaded;
+      await waitForNetworkIdle(500, 2000); // a submit may fetch results; let them arrive
       return snapshot(c, sess);
     },
 
