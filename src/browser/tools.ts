@@ -3,22 +3,32 @@ import { z } from "zod";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import { isAllowed, webHost, normalizeUrl } from "./allowlist";
+import type { PageView } from "./session";
 
 const MAX_TEXT = 8000;
 
+/** Format a page view (title + accessibility outline + visible text) for the model. */
+function formatPage(view: PageView): string {
+  const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n…[truncated]` : view.text;
+  return (
+    `# ${view.title || view.url}\n\n` +
+    `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
+    `## Visible text\n${text}`
+  );
+}
+
 /**
- * `browse_read` — the first browser verb: open a page in the agent's own browser and
- * read it. `safe` (read-only: no clicks, no typing). The site must be on the allowlist,
- * which is enforced here in deterministic code *before* navigation — so a prompt-injected
- * model can't reach an off-allowlist site. Click/type land later as `caution` verbs on
- * the existing consent gate.
+ * `browse_read` — the read verb: open a page in the agent's own browser and read it.
+ * `safe` (no clicks, no typing). The site must be on the allowlist, enforced here in
+ * deterministic code *before* navigation — so a prompt-injected model can't reach an
+ * off-allowlist site.
  */
 export const browseRead = defineTool({
   name: "browse_read",
   description:
     "Open a web page in your browser and read it. Returns the page title, an accessibility " +
-    "outline of its headings, links, buttons, and fields, and its visible text. Read-only — it " +
-    "does not click or type. The page's site must be on the allowed-sites list.",
+    "outline of its headings, links, buttons, and fields, and its visible text. Read-only. " +
+    "The page's site must be on the allowed-sites list.",
   risk: "safe",
   schema: z.object({ url: z.string().min(1) }),
   async run(args, ctx) {
@@ -33,19 +43,57 @@ export const browseRead = defineTool({
       };
     }
     const view = await browser.read(url);
-    const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n…[truncated]` : view.text;
+    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title } };
+  },
+});
+
+/**
+ * `browse_click` — click an element on the current page, found by accessibility role +
+ * name from the latest outline. `caution`: it changes page state, so it runs only after
+ * the user confirms. Returns the resulting page so the model can verify the effect.
+ */
+export const browseClick = defineTool({
+  name: "browse_click",
+  description:
+    "Click an element on the page the browser currently has open, identified by its accessibility role and " +
+    "name from the latest browse_read outline (for example role 'button', name 'Sign in'). Returns the page " +
+    "after the click. Requires the user's confirmation — say what you intend to click first.",
+  risk: "caution",
+  schema: z.object({ role: z.string().min(1), name: z.string().min(1) }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.click({ role: args.role, name: args.name });
     return {
       ok: true,
-      content:
-        `# ${view.title || view.url}\n\n` +
-        `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
-        `## Visible text\n${text}`,
-      data: { url: view.url, title: view.title },
+      content: `Clicked ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
+      data: { url: view.url },
     };
   },
 });
 
-/** The browser toolset, added to the registry when a browser is wired. */
+/**
+ * `browse_type` — type text into a field on the current page, found by role + name.
+ * Also `caution` (it enters data) — runs only after confirmation.
+ */
+export const browseType = defineTool({
+  name: "browse_type",
+  description:
+    "Type text into a field on the page the browser currently has open, identified by its accessibility role " +
+    "and name (for example role 'textbox', name 'Search'). Returns the page afterward. Requires confirmation.",
+  risk: "caution",
+  schema: z.object({ role: z.string().min(1), name: z.string().min(1), text: z.string() }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text);
+    return {
+      ok: true,
+      content: `Typed into ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
+      data: { url: view.url },
+    };
+  },
+});
+
+/** The browser toolset: read (safe) + click/type (caution, behind the consent gate). */
 export function browserTools(): readonly RegisteredTool[] {
-  return [browseRead];
+  return [browseRead, browseClick, browseType];
 }

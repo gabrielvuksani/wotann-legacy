@@ -43,7 +43,10 @@ export const DEFAULT_SYSTEM_PROMPT =
   "Never say you did something you did not actually do, and say plainly when you are unsure. When you need " +
   "several files, read them together in one files_read_many call instead of many separate reads. " +
   "You can also make changes — create or edit files with files_write (undo with files_restore). Changes ask " +
-  "the user for confirmation, so say what you intend to do before doing it.";
+  "the user for confirmation, so say what you intend to do before doing it. " +
+  "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
+  "target elements by the exact role and name from that outline using browse_click and browse_type (these also " +
+  "ask for confirmation).";
 
 /**
  * Provider selection lives here, not in core — this file may name providers.

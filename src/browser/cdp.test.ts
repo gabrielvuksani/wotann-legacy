@@ -47,4 +47,18 @@ describe("browser/cdp CdpClient", () => {
     c.close();
     await expect(p).rejects.toThrow(/closed/);
   });
+
+  test("waitForEvent resolves true when the event arrives", async () => {
+    const f = fake();
+    const c = new CdpClient(f.socket);
+    const p = c.waitForEvent("Page.loadEventFired", 1000);
+    c.receive(JSON.stringify({ method: "Page.loadEventFired", params: {} }));
+    expect(await p).toBe(true);
+  });
+
+  test("waitForEvent resolves false on timeout (settle, never rejects)", async () => {
+    const f = fake();
+    const c = new CdpClient(f.socket);
+    expect(await c.waitForEvent("Never.fires", 20)).toBe(false);
+  });
 });

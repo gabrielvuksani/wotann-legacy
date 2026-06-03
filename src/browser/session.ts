@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
-import { formatAxTree } from "./perception";
+import { formatAxTree, findTarget, boxCenter } from "./perception";
 import type { AxNode } from "./perception";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
@@ -14,10 +14,20 @@ export interface PageView {
   readonly text: string; // visible text
 }
 
+/** An element to act on, by its accessibility role + name (as seen in the snapshot). */
+export interface ElementTarget {
+  readonly role: string;
+  readonly name: string;
+}
+
 /** The browser capability the shell hands to tools. Stateful I/O — lives outside core. */
 export interface BrowserSession {
   /** Navigate to a URL (allowlist is enforced by the caller) and read the page. */
   read(url: string): Promise<PageView>;
+  /** Click an element; returns the resulting page state. */
+  click(target: ElementTarget): Promise<PageView>;
+  /** Type text into an element; returns the resulting page state. */
+  type(target: ElementTarget, text: string): Promise<PageView>;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }
@@ -140,7 +150,9 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         flatten: true,
       });
       pageSession = attached.sessionId;
-      await c.send("Page.enable", {}, pageSession);
+      await c.send("Page.enable", {}, pageSession); // load events
+      await c.send("DOM.enable", {}, pageSession); // box model + focus
+      await c.send("Accessibility.enable", {}, pageSession); // the a11y tree
     } catch (err) {
       p.kill(); // never orphan Chrome on a failed launch — the cause of the CLI hang
       proc = null;
@@ -159,22 +171,61 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return r.result?.value ?? "";
   }
 
+  /** Lazily start Chrome and return the live client + page session. */
+  async function ensure(): Promise<{ c: CdpClient; sess: string }> {
+    if (client === null || pageSession === null) await launch();
+    if (client === null || pageSession === null) throw new Error("the browser failed to start");
+    return { c: client, sess: pageSession };
+  }
+
+  /** Read the current page: url, title, accessibility outline, visible text. */
+  async function snapshot(c: CdpClient, sess: string): Promise<PageView> {
+    const url = await evalString(c, sess, "location.href");
+    const title = await evalString(c, sess, "document.title");
+    const text = await evalString(c, sess, "document.body ? document.body.innerText : ''");
+    const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+    return { url, title, snapshot: formatAxTree(ax.nodes ?? []), text };
+  }
+
+  /** Resolve a target (role + name) to a backing DOM node, or throw a clear error. */
+  async function locate(c: CdpClient, sess: string, target: ElementTarget): Promise<number> {
+    const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+    const node = findTarget(ax.nodes ?? [], target.role, target.name);
+    if (node === null || node.backendDOMNodeId === undefined) {
+      throw new Error(`could not find a ${target.role || "element"} named "${target.name}" on the page`);
+    }
+    return node.backendDOMNodeId;
+  }
+
   return {
     async read(url: string): Promise<PageView> {
-      if (client === null || pageSession === null) await launch();
-      const c = client;
-      const sess = pageSession;
-      if (c === null || sess === null) throw new Error("the browser failed to start");
-
+      const { c, sess } = await ensure();
+      const loaded = c.waitForEvent("Page.loadEventFired", 8000); // register BEFORE navigating (no missed event)
       await c.send("Page.navigate", { url }, sess);
-      await sleep(1200); // crude settle; a wait_for(load) arrives with the action verbs
+      await loaded;
+      return snapshot(c, sess);
+    },
 
-      const title = await evalString(c, sess, "document.title");
-      const text = await evalString(c, sess, "document.body ? document.body.innerText : ''");
-      await c.send("Accessibility.enable", {}, sess);
-      const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
+    async click(target: ElementTarget): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const backendNodeId = await locate(c, sess, target);
+      await c.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sess);
+      const box = await c.send<{ model: { content: number[] } }>("DOM.getBoxModel", { backendNodeId }, sess);
+      const { x, y } = boxCenter(box.model.content);
+      const loaded = c.waitForEvent("Page.loadEventFired", 1500); // a click may navigate; register first
+      await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sess);
+      await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sess);
+      await loaded;
+      return snapshot(c, sess);
+    },
 
-      return { url, title, snapshot: formatAxTree(ax.nodes ?? []), text };
+    async type(target: ElementTarget, text: string): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const backendNodeId = await locate(c, sess, target);
+      await c.send("DOM.focus", { backendNodeId }, sess);
+      await c.send("Input.insertText", { text }, sess);
+      await sleep(150); // brief settle for input handlers
+      return snapshot(c, sess);
     },
 
     async close(): Promise<void> {

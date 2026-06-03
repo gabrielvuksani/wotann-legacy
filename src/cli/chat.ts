@@ -16,18 +16,25 @@ function describeCall(call: ToolCall): string {
   const a = call.arguments as Record<string, unknown>;
   if (call.name === "files_write") return `write to "${String(a["path"])}"`;
   if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
+  if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  if (call.name === "browse_type") return `type into the ${String(a["role"])} "${String(a["name"])}" on the page`;
   return `run ${call.name}`;
 }
 
-/** Show a short preview of what a consequential action will do (e.g. the content to write). */
+/** Show a short preview of what a consequential action will do (e.g. the content to write/type). */
 function previewCall(call: ToolCall): void {
-  const content = (call.arguments as Record<string, unknown>)["content"];
+  const a = call.arguments as Record<string, unknown>;
+  const content = a["content"];
   if (call.name === "files_write" && typeof content === "string") {
     const lines = content.split("\n");
     console.log("   ┌─ preview ─");
     for (const line of lines.slice(0, 12)) console.log(`   │ ${line.slice(0, 100)}`);
     if (lines.length > 12) console.log(`   │ …(+${lines.length - 12} more lines)`);
     console.log("   └─");
+  }
+  const text = a["text"];
+  if (call.name === "browse_type" && typeof text === "string") {
+    console.log(`   ┌─ text to type ─\n   │ ${text.slice(0, 200)}\n   └─`);
   }
 }
 

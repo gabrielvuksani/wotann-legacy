@@ -5,6 +5,37 @@ export interface AxNode {
   readonly name?: { readonly value?: string };
   readonly childIds?: readonly string[];
   readonly ignored?: boolean;
+  /** The backing DOM node — present for real elements; needed to click/type. */
+  readonly backendDOMNodeId?: number;
+}
+
+/**
+ * Find the accessibility node a model is targeting by its role + accessible name (as
+ * it appeared in the snapshot). Pure. Only nodes with a real `backendDOMNodeId` are
+ * candidates (they can actually be clicked/typed). Role must match (case-insensitive)
+ * when given; name matches exactly first, then by substring — both case-insensitive.
+ * Returns the first match in tree order, or null.
+ */
+export function findTarget(nodes: readonly AxNode[], role: string, name: string): AxNode | null {
+  const wantRole = role.trim().toLowerCase();
+  const wantName = name.trim().toLowerCase();
+  const candidates = nodes.filter(
+    (n) =>
+      n.backendDOMNodeId !== undefined &&
+      n.ignored !== true &&
+      (wantRole === "" || (n.role?.value ?? "").toLowerCase() === wantRole),
+  );
+  const exact = candidates.find((n) => (n.name?.value ?? "").trim().toLowerCase() === wantName);
+  if (exact !== undefined) return exact;
+  return candidates.find((n) => (n.name?.value ?? "").toLowerCase().includes(wantName)) ?? null;
+}
+
+/** The center (x, y) of a CDP box-model `content` quad [x1,y1,x2,y2,x3,y3,x4,y4]. */
+export function boxCenter(quad: readonly number[]): { readonly x: number; readonly y: number } {
+  return {
+    x: ((quad[0] ?? 0) + (quad[2] ?? 0) + (quad[4] ?? 0) + (quad[6] ?? 0)) / 4,
+    y: ((quad[1] ?? 0) + (quad[3] ?? 0) + (quad[5] ?? 0) + (quad[7] ?? 0)) / 4,
+  };
 }
 
 // Roles that carry no structural signal on their own — their text is captured by the

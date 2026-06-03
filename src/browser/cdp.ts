@@ -14,6 +14,7 @@ interface CdpMessage {
   readonly id?: number;
   readonly result?: unknown;
   readonly error?: { readonly message?: string };
+  readonly method?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -27,6 +28,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 export class CdpClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private readonly eventWaiters = new Map<string, Set<(arrived: boolean) => void>>();
 
   constructor(
     private readonly socket: RawSocket,
@@ -41,7 +43,10 @@ export class CdpClient {
     } catch {
       return;
     }
-    if (typeof msg.id !== "number") return; // a CDP event, not a command reply
+    if (typeof msg.id !== "number") {
+      if (typeof msg.method === "string") this.fireEvent(msg.method); // a CDP event
+      return;
+    }
     const p = this.pending.get(msg.id);
     if (p === undefined) return;
     this.pending.delete(msg.id);
@@ -62,6 +67,30 @@ export class CdpClient {
     });
   }
 
+  /** Resolve true when a CDP event named `method` arrives, false on timeout. Never rejects (settle). */
+  waitForEvent(method: string, timeoutMs: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (arrived: boolean): void => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.eventWaiters.get(method)?.delete(finish);
+        resolve(arrived);
+      };
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      const set = this.eventWaiters.get(method) ?? new Set<(arrived: boolean) => void>();
+      set.add(finish);
+      this.eventWaiters.set(method, set);
+    });
+  }
+
+  private fireEvent(method: string): void {
+    const set = this.eventWaiters.get(method);
+    if (set === undefined) return;
+    for (const finish of [...set]) finish(true);
+  }
+
   /** Reject everything in flight (e.g. the socket closed under us). */
   fail(error: Error): void {
     for (const p of this.pending.values()) {
@@ -69,6 +98,8 @@ export class CdpClient {
       p.reject(error);
     }
     this.pending.clear();
+    for (const set of this.eventWaiters.values()) for (const finish of [...set]) finish(false);
+    this.eventWaiters.clear();
   }
 
   close(): void {
