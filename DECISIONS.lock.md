@@ -54,3 +54,11 @@ is data, not a hand-maintained switch statement.
   are assembled into the system prompt inside `src/runtime/`. The pure core never
   imports them — it only ever receives the resulting string. Recall is FTS5 today; a
   vector backend can slot in behind `MemoryStore.search()` without touching a caller.
+- **Browser actions are contained, not trusted.** Browser computer-use (`src/browser/`)
+  runs in the agent's *own* dedicated Chrome profile (its own authorized logins; never
+  the user's real browser window/profile), driven over raw CDP. A **default-deny domain
+  allowlist is enforced in deterministic code before navigation** — a prompt-injected
+  model cannot reach an off-allowlist site, and `file:`/`data:` schemes are refused.
+  Perception is the accessibility tree, not screenshots; reads are `safe`, state-changing
+  actions are `caution` behind the consent gate. (The 2026 evidence is one-sided that
+  acting in the user's real browser is the prompt-injection trap; containment is the moat.)
