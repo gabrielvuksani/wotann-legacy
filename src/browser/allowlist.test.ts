@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { isAllowed, webHost } from "./allowlist";
+import { isAllowed, webHost, normalizeUrl } from "./allowlist";
 
 const LIST = ["example.com", "wikipedia.org"];
 
@@ -36,5 +36,16 @@ describe("browser/allowlist", () => {
 
   test("webHost lowercases and extracts the host", () => {
     expect(webHost("https://EN.Wikipedia.ORG/x")).toBe("en.wikipedia.org");
+  });
+
+  test("normalizeUrl adds https:// to a bare host but leaves real URLs (and schemes) alone", () => {
+    expect(normalizeUrl("en.wikipedia.org/wiki/Bun")).toBe("https://en.wikipedia.org/wiki/Bun");
+    expect(normalizeUrl("https://example.com/x")).toBe("https://example.com/x");
+    expect(normalizeUrl("file:///etc/passwd")).toBe("file:///etc/passwd"); // preserved -> isAllowed still refuses it
+  });
+
+  test("a bare allowlisted host is permitted once normalized", () => {
+    expect(isAllowed(normalizeUrl("wikipedia.org/wiki/X"), LIST)).toBe(true);
+    expect(isAllowed(normalizeUrl("file:///etc/passwd"), LIST)).toBe(false);
   });
 });

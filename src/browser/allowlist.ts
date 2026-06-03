@@ -24,6 +24,21 @@ export function webHost(url: string): string | null {
   return parsed.hostname.toLowerCase();
 }
 
+/**
+ * Ensure a URL has a scheme. Models (and people) often emit a bare host like
+ * "en.wikipedia.org/wiki/Bun"; we default it to https. A string that already parses
+ * (including `file:`/`data:`, which `isAllowed` then refuses) is left untouched.
+ */
+export function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    new URL(trimmed);
+    return trimmed;
+  } catch {
+    return `https://${trimmed}`;
+  }
+}
+
 /** Whether the agent may navigate to `url` given the allowlist. Default-deny. */
 export function isAllowed(url: string, allowlist: readonly string[]): boolean {
   const host = webHost(url);

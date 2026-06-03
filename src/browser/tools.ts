@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
-import { isAllowed, webHost } from "./allowlist";
+import { isAllowed, webHost, normalizeUrl } from "./allowlist";
 
 const MAX_TEXT = 8000;
 
@@ -24,14 +24,15 @@ export const browseRead = defineTool({
   async run(args, ctx) {
     const browser = ctx.browser;
     if (browser === undefined) return { ok: false, content: "The browser isn't available right now." };
-    if (!isAllowed(args.url, ctx.allowlist ?? [])) {
-      const host = webHost(args.url) ?? args.url;
+    const url = normalizeUrl(args.url);
+    if (!isAllowed(url, ctx.allowlist ?? [])) {
+      const host = webHost(url) ?? url;
       return {
         ok: false,
         content: `Blocked: ${host} is not on the allowed-sites list. Ask the user to allow it (AGENT_BROWSER_ALLOWLIST).`,
       };
     }
-    const view = await browser.read(args.url);
+    const view = await browser.read(url);
     const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n…[truncated]` : view.text;
     return {
       ok: true,
