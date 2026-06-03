@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Json } from "../shared/json";
 import type { Risk } from "../core/types";
+import type { MemoryStore } from "../memory/types";
 
 /** The outcome of running a tool. `content` is the text fed back to the model. */
 export interface ToolResult {
@@ -13,6 +14,10 @@ export interface ToolResult {
 /** Ambient capabilities a tool is allowed to use. Filesystem tools are confined to `root`. */
 export interface ToolContext {
   readonly root: string;
+  /** Durable memory, when wired — the `remember`/`recall` tools use it. */
+  readonly memory?: MemoryStore;
+  /** The current session id, for memory provenance (which conversation taught a fact). */
+  readonly sessionId?: string;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

@@ -5,13 +5,16 @@ everyone, from the technical user to a non-technical family member. Cross-platfo
 and **model-agnostic by construction**. Trust and security are structural
 guarantees, not prompt wording.
 
-> **Status:** walking skeleton (v0.0.1). This is the clean greenfield *spine* — the
+> **Status:** walking skeleton + the brain (v0.0.1). The clean greenfield *spine* —
 > agent loop, typed tool registry, durable sessions, a generated RPC dispatcher, a
-> provider-neutral model interface, a secure loopback daemon, and one reversible
-> verb (*find & summarize on your computer*), end-to-end — with a structural
-> immune system wired in from commit #1. Deep-desktop control, the watchable
-> sandbox, cross-platform clients, and the proactive iOS surface come later, as
-> plugins on this spine. See `docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md`.
+> provider-neutral model interface, a secure loopback daemon, and one reversible verb
+> (*find & summarize on your computer*) — plus **durable memory that's on by default**
+> (bun:sqlite + FTS5: it remembers you across conversations) and a **configurable
+> persona**, end-to-end, with a structural immune system wired in from commit #1.
+> Computer-use (the *hands*), the watchable sandbox, cross-platform clients, and the
+> proactive iOS surface come later, as plugins on this spine. See
+> `docs/superpowers/specs/2026-06-02-personal-agent-v1-design.md` and
+> `docs/superpowers/specs/2026-06-02-brain-memory-persona-design.md`.
 
 ## The spine at a glance
 
@@ -19,9 +22,11 @@ guarantees, not prompt wording.
 src/
   core/        functional core — pure agent loop, NextStep ADT, neutral domain types
   tools/       typed tool registry, deterministic risk + path-confinement guards
+  memory/      durable memory (bun:sqlite + FTS5): store, pure recall builder, remember/recall tools
+  persona/     the personality triad (identity · soul · voice): value type + pure renderer + loader
   sessions/    append-only JSONL event log (source of truth + audit trail)
-  providers/   provider-neutral ModelProvider interface + adapters (scripted, openai-compatible)
-  runtime/     imperative shell — interprets NextStep, calls the model/tools, persists
+  providers/   provider-neutral ModelProvider interface + adapters (scripted, openai-compatible, chatgpt-subscription)
+  runtime/     imperative shell — interprets NextStep, composes persona+memory into the prompt, calls model/tools, persists
   rpc/         protocol + GENERATED dispatcher (router is data, never hand-grown)
   daemon/      loopback-only HTTP server, 32-byte token, Host/Origin allowlist
   cli/         the desktop chat client (skeleton channel)

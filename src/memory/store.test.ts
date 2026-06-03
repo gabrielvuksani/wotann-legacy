@@ -1,0 +1,88 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { openMemoryStore, toMatchQuery } from "./store";
+import type { MemoryStore } from "./types";
+
+describe("memory/store (bun:sqlite + FTS5)", () => {
+  let dir: string;
+  let store: MemoryStore;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-mem-"));
+    store = openMemoryStore(join(dir, "memory.db"));
+  });
+
+  afterEach(async () => {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("remembers and finds a fact by full-text search", () => {
+    store.remember({ kind: "fact", text: "Renew the passport before the Italy trip", source: "s1" });
+    const hits = store.search("passport");
+    expect(hits.length).toBe(1);
+    expect(hits[0]?.text).toContain("passport");
+  });
+
+  test("search ranks the relevant memory first", () => {
+    store.remember({ kind: "fact", text: "I like espresso in the morning", source: "s" });
+    store.remember({ kind: "fact", text: "The car is due for service", source: "s" });
+    const hits = store.search("espresso coffee");
+    expect(hits[0]?.text).toContain("espresso");
+  });
+
+  test("profile() returns only the always-loaded kinds", () => {
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
+    store.remember({ kind: "preference", text: "You prefer immutable data", source: "s" });
+    store.remember({ kind: "episode", text: "We fixed a bug yesterday", source: "s" });
+    const kinds = store.profile().map((r) => r.kind).sort();
+    expect(kinds).toEqual(["preference", "profile"]);
+  });
+
+  test("dedupes an identical (kind, text) memory", () => {
+    const a = store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s1" });
+    const b = store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s2" });
+    expect(b.id).toBe(a.id);
+    expect(store.profile().length).toBe(1);
+  });
+
+  test("the same text under a different kind is a distinct memory", () => {
+    store.remember({ kind: "fact", text: "espresso", source: "s" });
+    store.remember({ kind: "preference", text: "espresso", source: "s" });
+    expect(store.search("espresso").length).toBe(2);
+  });
+
+  test("forget removes a memory and reports whether it existed", () => {
+    const r = store.remember({ kind: "fact", text: "delete me please", source: "s" });
+    expect(store.forget(r.id)).toBe(true);
+    expect(store.search("delete").length).toBe(0);
+    expect(store.forget("nonexistent")).toBe(false);
+  });
+
+  test("a query full of FTS5 operators does not throw — it searches the words", () => {
+    store.remember({ kind: "fact", text: "the meeting is on Tuesday", source: "s" });
+    const hits = store.search('"meeting" AND (Tuesday OR *');
+    expect(hits.length).toBe(1);
+  });
+
+  test("an empty / punctuation-only query returns nothing rather than erroring", () => {
+    store.remember({ kind: "fact", text: "something", source: "s" });
+    expect(store.search("   !!!  ").length).toBe(0);
+    expect(toMatchQuery("   !!!  ")).toBe(null);
+  });
+
+  test("memory persists across reopen (durable on disk)", () => {
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
+    store.close();
+    const reopened = openMemoryStore(join(dir, "memory.db"));
+    try {
+      expect(reopened.profile().length).toBe(1);
+      expect(reopened.search("Gabriel").length).toBe(1);
+    } finally {
+      reopened.close();
+    }
+  });
+});

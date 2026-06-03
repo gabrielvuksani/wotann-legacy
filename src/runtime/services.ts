@@ -2,6 +2,7 @@ import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ToolRegistry } from "../tools/registry";
+import type { MemoryStore } from "../memory/types";
 
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
@@ -13,7 +14,15 @@ export interface RuntimeServices {
   readonly registry: ToolRegistry;
   readonly sessionsDir: string;
   readonly workspaceRoot: string;
+  /** Static system prompt. Used only when `composeSystemPrompt` is absent. */
   readonly systemPrompt?: string;
+  /**
+   * Build the system prompt for each turn from the user's message — persona +
+   * operational instructions + recalled memory. Takes precedence over `systemPrompt`.
+   */
+  readonly composeSystemPrompt?: (userText: string) => string | Promise<string>;
+  /** Durable memory, when enabled. Handed to memory-aware tools via `ToolContext`. */
+  readonly memory?: MemoryStore;
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;

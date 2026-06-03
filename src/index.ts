@@ -1,7 +1,10 @@
 import { createProvider } from "./providers/factory";
 import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
-import { defaultRegistry } from "./tools/index";
+import { createRegistry, defaultTools } from "./tools/index";
+import { openMemoryStore, memoryTools } from "./memory";
+import { loadPersona } from "./persona";
+import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
 import type { AppConfig } from "./config/config";
 
@@ -21,18 +24,26 @@ function providerFrom(config: ProviderConfig | null): ModelProvider {
 
 /**
  * The composition root: assemble the wired runtime services from configuration.
- * This is the one site where the chosen provider, the default toolset, and the
- * workspace/session locations come together. The core never sees any of it.
+ * The one site where the chosen provider, the toolset, durable memory, and the
+ * persona come together. The core never sees any of it. Memory is on by default;
+ * `AGENT_MEMORY=off` yields a persona-only prompt and the read-only toolset.
  */
 export function buildServices(opts: BuildOptions): RuntimeServices {
+  const { config } = opts;
+  const persona = loadPersona(config.personaPath);
+  const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
+  const registry = memory
+    ? createRegistry([...defaultTools(), ...memoryTools()])
+    : createRegistry(defaultTools());
   return {
-    provider: opts.providerOverride ?? providerFrom(opts.config.provider),
-    registry: defaultRegistry(),
-    sessionsDir: opts.config.sessionsDir,
-    workspaceRoot: opts.config.workspaceRoot,
-    systemPrompt: opts.config.systemPrompt,
+    provider: opts.providerOverride ?? providerFrom(config.provider),
+    registry,
+    sessionsDir: config.sessionsDir,
+    workspaceRoot: config.workspaceRoot,
+    composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
+    memory,
     approve: opts.approve,
-    maxModelCalls: opts.config.maxModelCalls,
+    maxModelCalls: config.maxModelCalls,
   };
 }
 

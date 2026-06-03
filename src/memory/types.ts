@@ -1,0 +1,47 @@
+/**
+ * What kind of thing a memory is. `profile` + `preference` are the stable
+ * "what I know about you" facts that are *always* loaded into context; `fact` +
+ * `episode` are recalled by relevance to the current message.
+ */
+export type MemoryKind = "profile" | "preference" | "fact" | "episode";
+
+/** The always-loaded kinds — the "what I know about you" block. */
+export const PROFILE_KINDS: readonly MemoryKind[] = ["profile", "preference"];
+
+/** One durable thing the agent knows about the user. Immutable. */
+export interface MemoryRecord {
+  readonly id: string;
+  readonly kind: MemoryKind;
+  /** One fact, phrased as a short statement about the user, e.g. "Your name is Gabriel". */
+  readonly text: string;
+  /** Where it came from — a session id, or "user"/"agent". Provenance for the audit trail. */
+  readonly source: string;
+  readonly createdAt: string; // ISO-8601
+}
+
+/** What a caller supplies to save a memory; `id`/`createdAt` are assigned by the store. */
+export interface MemoryInput {
+  readonly kind: MemoryKind;
+  readonly text: string;
+  readonly source: string;
+  /** Optional fixed timestamp (tests pass a stable value). */
+  readonly createdAt?: string;
+}
+
+/**
+ * The minimal durable-memory surface the shell depends on. Full-text (FTS5) today;
+ * a vector/embedding backend can slot in behind `search()` later without changing
+ * a single caller. Methods are synchronous — the underlying store (bun:sqlite) is.
+ */
+export interface MemoryStore {
+  /** Save a memory (deduped on normalized kind+text); returns the stored record. */
+  remember(input: MemoryInput): MemoryRecord;
+  /** Relevance-ranked recall for a free-text query (BM25). Safe against any input. */
+  search(query: string, limit?: number): readonly MemoryRecord[];
+  /** The always-loaded profile block (the `PROFILE_KINDS`), most recent first. */
+  profile(limit?: number): readonly MemoryRecord[];
+  /** Delete a memory by id; returns whether something was removed. */
+  forget(id: string): boolean;
+  /** Release the underlying database handle. */
+  close(): void;
+}

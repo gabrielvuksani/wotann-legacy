@@ -13,6 +13,10 @@ import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
 import { defaultRegistry, createRegistry, defineTool } from "../tools/index";
 import { readEvents } from "../sessions/store";
+import { openMemoryStore } from "../memory/store";
+import { memoryTools } from "../memory/tools";
+import { composeSystemPrompt } from "./brain";
+import { DEFAULT_PERSONA } from "../persona/defaults";
 
 function call(id: string, name: string, args: Json = {}): ModelResponse {
   return { content: "", toolCalls: [{ id, name, arguments: args }] };
@@ -216,5 +220,38 @@ describe("runtime/driver", () => {
     const result = await runTurn(services(provider), "turnAuth", "hi");
     expect(result.ok).toBe(false);
     expect(result.errorKind).toBe("auth");
+  });
+
+  test("composeSystemPrompt seeds the system message with memory recalled for this turn", async () => {
+    const memory = openMemoryStore(join(dir, "mem-seed.db"));
+    try {
+      memory.remember({ kind: "profile", text: "Your name is Gabriel", source: "seed" });
+      const provider = scriptedProvider([{ content: "Hi Gabriel!", toolCalls: [] }]);
+      const svc = services(provider, {
+        composeSystemPrompt: composeSystemPrompt(DEFAULT_PERSONA, "operational rules", memory),
+        memory,
+      });
+      await runTurn(svc, "turnSeed", "hello");
+      expect(provider.calls[0]?.messages[0]?.role).toBe("system");
+      expect(provider.calls[0]?.messages[0]?.content ?? "").toContain("Your name is Gabriel");
+    } finally {
+      memory.close();
+    }
+  });
+
+  test("a memory tool writes through the store wired in services (ctx.memory)", async () => {
+    const memory = openMemoryStore(join(dir, "mem-write.db"));
+    try {
+      const provider = scriptedProvider([
+        call("c1", "remember", { text: "You like espresso", kind: "preference" }),
+        { content: "Noted.", toolCalls: [] },
+      ]);
+      const svc = services(provider, { registry: createRegistry(memoryTools()), memory });
+      const result = await runTurn(svc, "turnWrite", "remember I like espresso");
+      expect(result.ok).toBe(true);
+      expect(memory.search("espresso").length).toBe(1); // the tool actually persisted it
+    } finally {
+      memory.close();
+    }
   });
 });

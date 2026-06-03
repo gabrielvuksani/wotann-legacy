@@ -11,7 +11,14 @@ export interface AppConfig {
   readonly workspaceRoot: string;
   readonly sessionsDir: string;
   readonly tokenPath: string;
+  /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
+  /** Durable memory on by default; `AGENT_MEMORY=off` opts out. */
+  readonly memoryEnabled: boolean;
+  /** SQLite file backing durable memory. */
+  readonly memoryPath: string;
+  /** Optional persona override file; absent/malformed falls back to the default persona. */
+  readonly personaPath: string;
   readonly port: number;
   readonly allowedOrigins: readonly string[];
   /** Safety backstop on model round-trips (NOT tool calls). High by default; env-overridable. */
@@ -19,10 +26,9 @@ export interface AppConfig {
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
-  "You are a personal assistant that lives on the user's computer and helps with everyday tasks. " +
-  "You can find and read files in the user's workspace using the provided tools. Gather facts with " +
-  "tools before answering, cite the files you used, and never claim you did something you did not do. " +
-  "When you need several files, read them together in one files_read_many call instead of many separate reads.";
+  "Work from facts: use your tools to find and read what you need before answering, and cite what you used. " +
+  "Never say you did something you did not actually do, and say plainly when you are unsure. When you need " +
+  "several files, read them together in one files_read_many call instead of many separate reads.";
 
 /**
  * Provider selection lives here, not in core — this file may name providers.
@@ -65,6 +71,9 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     sessionsDir: join(home, "sessions"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
+    memoryEnabled: env["AGENT_MEMORY"] !== "off",
+    memoryPath: join(home, "memory.db"),
+    personaPath: join(home, "persona.json"),
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
     ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),

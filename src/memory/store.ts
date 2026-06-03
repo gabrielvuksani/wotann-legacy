@@ -1,0 +1,162 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+
+import { PROFILE_KINDS } from "./types";
+import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore } from "./types";
+
+const DEFAULT_SEARCH_LIMIT = 6;
+const DEFAULT_PROFILE_LIMIT = 24;
+
+/**
+ * Schema: a normal `memories` table (the source of truth, with a real primary key
+ * for dedupe + provenance) and an external-content FTS5 index kept in sync by
+ * triggers. This is the textbook SQLite full-text pattern — re-derived thin, instead
+ * of porting wotann's 4,665-line monolith, while satisfying the same search surface.
+ */
+const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS memories (
+     id TEXT PRIMARY KEY,
+     kind TEXT NOT NULL,
+     text TEXT NOT NULL,
+     source TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS memories_kind ON memories(kind, created_at)`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
+     text, content='memories', content_rowid='rowid', tokenize='porter unicode61'
+   )`,
+  `CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
+     INSERT INTO memories_fts(rowid, text) VALUES (new.rowid, new.text);
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
+     INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memories BEGIN
+     INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+     INSERT INTO memories_fts(rowid, text) VALUES (new.rowid, new.text);
+   END`,
+];
+
+interface Row {
+  readonly id: string;
+  readonly kind: string;
+  readonly text: string;
+  readonly source: string;
+  readonly created_at: string;
+}
+
+function toRecord(row: Row): MemoryRecord {
+  return {
+    id: row.id,
+    kind: row.kind as MemoryKind,
+    text: row.text,
+    source: row.source,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * Common function words carry no recall signal. Including them would make almost
+ * every message match almost every memory (everything contains "the"), so we drop
+ * them — together with single characters — before building the query.
+ */
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  "the", "a", "an", "and", "or", "of", "to", "in", "on", "at", "by", "for", "with",
+  "from", "as", "is", "are", "was", "were", "be", "been", "being", "am",
+  "i", "you", "your", "my", "me", "it", "its", "this", "that", "these", "those",
+  "we", "they", "he", "she", "him", "her",
+  "what", "which", "who", "whom", "when", "where", "why", "how",
+  "do", "does", "did", "have", "has", "had", "will", "would", "can", "could",
+  "should", "about", "into", "over", "than", "then", "so", "but", "if", "not",
+  "no", "yes", "there", "here",
+]);
+
+/**
+ * Turn arbitrary user/model text into a safe FTS5 MATCH expression: the OR of its
+ * meaningful word tokens (stop words and single characters removed). This both
+ * neutralises FTS5 operator characters (`"`, `*`, `(`, `:`…) that would otherwise
+ * raise `fts5: syntax error`, and keeps recall relevant. Returns null when nothing
+ * meaningful remains so the caller can skip the query entirely.
+ */
+export function toMatchQuery(raw: string): string | null {
+  const terms = (raw.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
+    (term) => term.length >= 2 && !STOP_WORDS.has(term),
+  );
+  if (terms.length === 0) return null;
+  return [...new Set(terms)].slice(0, 32).join(" OR ");
+}
+
+const PROFILE_PLACEHOLDERS = PROFILE_KINDS.map(() => "?").join(", ");
+
+/** Open (creating if needed) a durable memory store backed by a SQLite file. */
+export function openMemoryStore(path: string): MemoryStore {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path);
+  db.run("PRAGMA journal_mode = WAL");
+  db.run("PRAGMA busy_timeout = 5000");
+  for (const stmt of SCHEMA_STATEMENTS) db.run(stmt);
+
+  const findDup = db.query<{ id: string }, [string, string]>(
+    "SELECT id FROM memories WHERE kind = ? AND text = ? LIMIT 1",
+  );
+  const getById = db.query<Row, [string]>(
+    "SELECT id, kind, text, source, created_at FROM memories WHERE id = ?",
+  );
+  const insert = db.query<Row, [string, string, string, string, string]>(
+    "INSERT INTO memories (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)",
+  );
+  const exists = db.query<{ one: number }, [string]>("SELECT 1 AS one FROM memories WHERE id = ? LIMIT 1");
+  const remove = db.query<Row, [string]>("DELETE FROM memories WHERE id = ?");
+  const searchStmt = db.query<Row, [string, number]>(
+    `SELECT m.id, m.kind, m.text, m.source, m.created_at
+       FROM memories_fts f JOIN memories m ON m.rowid = f.rowid
+      WHERE memories_fts MATCH ?
+      ORDER BY bm25(memories_fts) LIMIT ?`,
+  );
+  const profileStmt = db.query<Row, (string | number)[]>(
+    `SELECT id, kind, text, source, created_at FROM memories
+      WHERE kind IN (${PROFILE_PLACEHOLDERS})
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+  );
+
+  return {
+    remember(input: MemoryInput): MemoryRecord {
+      const dup = findDup.get(input.kind, input.text);
+      if (dup !== null) {
+        const existing = getById.get(dup.id);
+        if (existing !== null) return toRecord(existing);
+      }
+      const record: MemoryRecord = {
+        id: randomUUID(),
+        kind: input.kind,
+        text: input.text,
+        source: input.source,
+        createdAt: input.createdAt ?? new Date().toISOString(),
+      };
+      insert.run(record.id, record.kind, record.text, record.source, record.createdAt);
+      return record;
+    },
+
+    search(query: string, limit = DEFAULT_SEARCH_LIMIT): readonly MemoryRecord[] {
+      const match = toMatchQuery(query);
+      if (match === null) return [];
+      return searchStmt.all(match, limit).map(toRecord);
+    },
+
+    profile(limit = DEFAULT_PROFILE_LIMIT): readonly MemoryRecord[] {
+      return profileStmt.all(...PROFILE_KINDS, limit).map(toRecord);
+    },
+
+    forget(id: string): boolean {
+      if (exists.get(id) === null) return false;
+      remove.run(id);
+      return true;
+    },
+
+    close(): void {
+      db.close();
+    },
+  };
+}

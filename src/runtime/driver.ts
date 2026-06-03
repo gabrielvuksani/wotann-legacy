@@ -47,7 +47,12 @@ export async function runTurn(
     services.onEvent?.(kind, data);
   };
 
-  let state = initialState(services.systemPrompt);
+  // The system prompt may be composed per-turn (persona + memory recalled for this
+  // message); otherwise fall back to the static one. The pure core sees only the result.
+  const systemPrompt = services.composeSystemPrompt
+    ? await services.composeSystemPrompt(userText)
+    : services.systemPrompt;
+  let state = initialState(systemPrompt);
   await log("user_message", { text: userText });
 
   let transition = reduce(state, { type: "user_message", text: userText });
@@ -109,7 +114,11 @@ export async function runTurn(
         });
         const tool = services.registry.get(step.call.name);
         const result = tool
-          ? await tool.invoke(step.call.arguments, { root: services.workspaceRoot })
+          ? await tool.invoke(step.call.arguments, {
+              root: services.workspaceRoot,
+              memory: services.memory,
+              sessionId,
+            })
           : { ok: false, content: `unknown tool: ${step.call.name}` };
         await log("tool_result", {
           id: step.call.id,

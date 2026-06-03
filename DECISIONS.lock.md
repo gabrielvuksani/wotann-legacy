@@ -49,3 +49,8 @@ is data, not a hand-maintained switch statement.
   predecessors.
 - **Immutability.** Domain data is `readonly`; updates return new values. Enforced by
   `strict` + `readonly` types and reviewed in code, not mutated in place.
+- **Memory & persona are shell-side.** Durable memory (`src/memory/`) and the persona
+  triad (`src/persona/`) are imperative-shell concerns: they do I/O (SQLite, disk) and
+  are assembled into the system prompt inside `src/runtime/`. The pure core never
+  imports them — it only ever receives the resulting string. Recall is FTS5 today; a
+  vector backend can slot in behind `MemoryStore.search()` without touching a caller.
