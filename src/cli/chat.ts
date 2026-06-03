@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { parseArgs } from "./args";
 import { loadConfig } from "../config/config";
+import type { AppConfig } from "../config/config";
 import { buildServices } from "../index";
 import { runTurn } from "../runtime/driver";
 import { scriptedProvider } from "../providers/scripted";
+import { isCodexCliAvailable, runCodexLogin } from "../providers/codex-login";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
@@ -45,6 +47,30 @@ function printStep(kind: string, data: Json): void {
   }
 }
 
+/** No model configured: sign in with ChatGPT via the Codex CLI, or guide the user. */
+async function signInOrExit(): Promise<AppConfig> {
+  if (!isCodexCliAvailable()) {
+    console.error(
+      "No model configured. Sign in with your ChatGPT plan by installing the Codex CLI " +
+        "(`brew install codex` or `npm i -g @openai/codex`), or set OPENAI_API_KEY, or use --demo.",
+    );
+    process.exit(1);
+  }
+  console.log("You're not signed in. Opening ChatGPT sign-in in your browser...\n");
+  const ok = await runCodexLogin();
+  if (!ok) {
+    console.error("Sign-in didn't complete. Try `codex login` directly, or set OPENAI_API_KEY.");
+    process.exit(1);
+  }
+  const next = loadConfig(process.env, process.cwd());
+  if (next.provider === null) {
+    console.error("Still not signed in. Please try again, or set OPENAI_API_KEY.");
+    process.exit(1);
+  }
+  console.log("Signed in. Continuing...\n");
+  return next;
+}
+
 async function main(): Promise<void> {
   const { demo, sessionArg, message } = parseArgs(process.argv.slice(2));
   if (message.length === 0) {
@@ -52,20 +78,14 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const config = loadConfig(process.env, process.cwd());
-  // Fresh session per run by default — each invocation is its own clean audit
-  // trail. Pass --session <id> to reuse/inspect a specific one.
+  let config = loadConfig(process.env, process.cwd());
   const sessionId = sessionArg ?? `cli-${Date.now()}`;
 
   let providerOverride: ModelProvider | undefined;
   if (demo) {
     providerOverride = demoProvider(message, config.workspaceRoot);
   } else if (config.provider === null) {
-    console.error(
-      `No model configured. Sign in with your ChatGPT plan (\`codex login\`), set OPENAI_API_KEY, or try:\n` +
-        `  bun run cli --demo ${JSON.stringify(message)}`,
-    );
-    process.exit(1);
+    config = await signInOrExit(); // we log you in
   }
 
   let eventCount = 0;
@@ -74,8 +94,24 @@ async function main(): Promise<void> {
     printStep(kind, data);
   };
 
-  const services = { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent };
-  const result = await runTurn(services, sessionId, message);
+  let result = await runTurn(
+    { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent },
+    sessionId,
+    message,
+  );
+
+  // Reactive re-login: if the subscription token was revoked mid-turn, re-auth and retry once.
+  if (!demo && result.errorKind === "auth") {
+    console.log("\nYour ChatGPT login was revoked or replaced. Let's sign in again...\n");
+    if (await runCodexLogin()) {
+      config = loadConfig(process.env, process.cwd());
+      result = await runTurn(
+        { ...buildServices({ config, approve: cliApprove }), onEvent },
+        sessionId,
+        message,
+      );
+    }
+  }
 
   console.log(`\n${result.reply || "(no reply)"}`);
   console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);

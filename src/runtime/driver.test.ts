@@ -7,6 +7,7 @@ import { z } from "zod";
 import { runTurn } from "./driver";
 import type { RuntimeServices } from "./services";
 import { scriptedProvider } from "../providers/scripted";
+import { ProviderAuthError } from "../providers/errors";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
@@ -187,5 +188,17 @@ describe("runtime/driver", () => {
     const svc = services(provider, { onEvent: (k) => kinds.push(k) });
     await runTurn(svc, "turnE", "hello");
     expect(kinds).toEqual(["user_message", "model_response", "assistant_message"]);
+  });
+
+  test("a provider auth error is tagged errorKind=auth so the client can re-login", async () => {
+    const provider: ModelProvider = {
+      id: "revoked",
+      async complete() {
+        throw new ProviderAuthError("token revoked — run codex login");
+      },
+    };
+    const result = await runTurn(services(provider), "turnAuth", "hi");
+    expect(result.ok).toBe(false);
+    expect(result.errorKind).toBe("auth");
   });
 });

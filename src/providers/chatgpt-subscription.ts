@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CompletionRequest, ModelProvider } from "./types";
 import type { CodexCredentials } from "./codex-auth";
 import { defaultCodexAuthPath, loadCredentials } from "./codex-auth";
+import { ProviderAuthError } from "./errors";
 import { parseResponsesStream, toResponsesInput, toResponsesTool } from "./responses-wire";
 
 const BASE_URL = "https://chatgpt.com/backend-api/codex";
@@ -74,7 +75,7 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
       if (res.status === 401) {
         // The token was rejected despite being structurally valid (revoked /
         // replaced / blocked). Refreshing won't help — re-auth is the only fix.
-        throw new Error(
+        throw new ProviderAuthError(
           `ChatGPT auth rejected (401 — ${serverError(detail)}). Your Codex login was revoked or replaced; ` +
             `run \`codex login\` to re-authenticate.`,
         );

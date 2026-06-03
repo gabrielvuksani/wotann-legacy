@@ -4,6 +4,7 @@ import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
 import type { ModelResponse, Risk } from "../core/types";
 import { appendEvent } from "../sessions/store";
+import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { toToolSchemas } from "./tool-schema";
 import type { RuntimeServices } from "./services";
@@ -12,6 +13,8 @@ export interface TurnResult {
   readonly ok: boolean;
   readonly reply: string;
   readonly steps: number;
+  /** Set when the turn ended in an error, so a client can react (e.g. re-login on "auth"). */
+  readonly errorKind?: "auth" | "model";
 }
 
 const DEFAULT_MAX_MODEL_CALLS = 16;
@@ -71,7 +74,8 @@ export async function runTurn(
         } catch (err) {
           const message = errMessage(err);
           await log("error", { message });
-          return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps };
+          const errorKind = err instanceof ProviderAuthError ? "auth" : "model";
+          return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps, errorKind };
         }
         const risks: Record<string, Risk> = {};
         for (const call of response.toolCalls) {
