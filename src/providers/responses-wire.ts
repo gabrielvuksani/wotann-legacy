@@ -97,63 +97,122 @@ function messageText(content: { type?: string; text?: string }[] | undefined): s
 }
 
 /**
- * Consume a Responses API SSE stream and assemble a single ModelResponse:
- * accumulate `output_text.delta` for the answer, collect `function_call` items
- * from `output_item.done`, stop at `response.completed`. Fails loudly on
- * `response.failed`/`incomplete` or a truncated stream.
+ * A streaming-capable accumulator over Responses SSE event payloads: collect
+ * `output_text.delta` for the answer (and fire `onDelta` live), gather
+ * `function_call` items from `output_item.done`, stop at `response.completed`.
  */
-export function parseResponsesStream(sse: string): ModelResponse {
+interface ResponsesAccumulator {
+  push(payload: string): void;
+  result(): ModelResponse;
+}
+
+function createAccumulator(onDelta?: (text: string) => void): ResponsesAccumulator {
   const textParts: string[] = [];
   let messageFallback = "";
   const toolCalls: ToolCall[] = [];
   let completed = false;
+  let failure: string | null = null;
 
-  for (const line of sse.split("\n")) {
-    const trimmed = line.trimStart();
-    if (!trimmed.startsWith("data:")) continue;
-    const payload = trimmed.slice("data:".length).trim();
-    if (payload.length === 0 || payload === "[DONE]") continue;
-
-    let raw: unknown;
-    try {
-      raw = JSON.parse(payload);
-    } catch {
-      continue;
-    }
-    const parsed = eventSchema.safeParse(raw);
-    if (!parsed.success) continue;
-    const ev = parsed.data;
-
-    switch (ev.type) {
-      case "response.output_text.delta":
-        if (ev.delta !== undefined) textParts.push(ev.delta);
-        break;
-      case "response.output_item.done":
-        if (ev.item?.type === "function_call") {
-          toolCalls.push({
-            id: ev.item.call_id ?? `call_${toolCalls.length}`,
-            name: ev.item.name ?? "",
-            arguments: parseArgs(ev.item.arguments),
-          });
-        } else if (ev.item?.type === "message") {
-          messageFallback += messageText(ev.item.content);
-        }
-        break;
-      case "response.completed":
-        completed = true;
-        break;
-      case "response.failed":
-      case "response.incomplete": {
-        const reason = ev.response?.error?.message ?? ev.incomplete_details?.reason ?? "model response failed";
-        throw new Error(`subscription model error: ${reason}`);
+  return {
+    push(payload: string): void {
+      if (payload.length === 0 || payload === "[DONE]") return;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(payload);
+      } catch {
+        return;
       }
-      default:
-        break;
-    }
-  }
+      const parsed = eventSchema.safeParse(raw);
+      if (!parsed.success) return;
+      const ev = parsed.data;
+      switch (ev.type) {
+        case "response.output_text.delta":
+          if (ev.delta !== undefined) {
+            textParts.push(ev.delta);
+            onDelta?.(ev.delta);
+          }
+          break;
+        case "response.output_item.done":
+          if (ev.item?.type === "function_call") {
+            toolCalls.push({
+              id: ev.item.call_id ?? `call_${toolCalls.length}`,
+              name: ev.item.name ?? "",
+              arguments: parseArgs(ev.item.arguments),
+            });
+          } else if (ev.item?.type === "message") {
+            messageFallback += messageText(ev.item.content);
+          }
+          break;
+        case "response.completed":
+          completed = true;
+          break;
+        case "response.failed":
+        case "response.incomplete":
+          failure = ev.response?.error?.message ?? ev.incomplete_details?.reason ?? "model response failed";
+          break;
+        default:
+          break;
+      }
+    },
+    result(): ModelResponse {
+      if (failure !== null) throw new Error(`subscription model error: ${failure}`);
+      if (!completed && textParts.length === 0 && toolCalls.length === 0 && messageFallback.length === 0) {
+        throw new Error("subscription stream closed before response.completed with no content");
+      }
+      return { content: textParts.length > 0 ? textParts.join("") : messageFallback, toolCalls };
+    },
+  };
+}
 
-  if (!completed && textParts.length === 0 && toolCalls.length === 0 && messageFallback.length === 0) {
-    throw new Error("subscription stream closed before response.completed with no content");
+/** The SSE `data:` payload of a line, or null if it isn't a data line. */
+function dataPayload(line: string): string | null {
+  const trimmed = line.trimStart();
+  return trimmed.startsWith("data:") ? trimmed.slice("data:".length).trim() : null;
+}
+
+/** Parse a complete SSE string into a ModelResponse, firing `onDelta` per text delta. */
+export function parseResponsesStream(sse: string, onDelta?: (text: string) => void): ModelResponse {
+  const acc = createAccumulator(onDelta);
+  for (const line of sse.split("\n")) {
+    const payload = dataPayload(line);
+    if (payload !== null) acc.push(payload);
   }
-  return { content: textParts.length > 0 ? textParts.join("") : messageFallback, toolCalls };
+  return acc.result();
+}
+
+/**
+ * Consume an SSE response body INCREMENTALLY — firing `onDelta` as answer text
+ * arrives (live streaming) — and return the assembled ModelResponse. Falls back
+ * to buffering if the response has no readable body.
+ */
+export async function consumeResponsesStream(
+  response: Response,
+  onDelta?: (text: string) => void,
+): Promise<ModelResponse> {
+  const body = response.body;
+  if (body === null) {
+    return parseResponsesStream(await response.text(), onDelta);
+  }
+  const acc = createAccumulator(onDelta);
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const payload = dataPayload(buffer.slice(0, nl));
+        if (payload !== null) acc.push(payload);
+        buffer = buffer.slice(nl + 1);
+      }
+    }
+    const payload = dataPayload(buffer);
+    if (payload !== null) acc.push(payload);
+  } finally {
+    reader.releaseLock();
+  }
+  return acc.result();
 }

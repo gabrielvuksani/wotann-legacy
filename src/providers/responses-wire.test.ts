@@ -1,5 +1,10 @@
 import { test, expect, describe } from "bun:test";
-import { toResponsesInput, toResponsesTool, parseResponsesStream } from "./responses-wire";
+import {
+  toResponsesInput,
+  toResponsesTool,
+  parseResponsesStream,
+  consumeResponsesStream,
+} from "./responses-wire";
 import type { Message } from "../core/types";
 
 function sse(...events: unknown[]): string {
@@ -75,5 +80,28 @@ describe("providers/responses-wire", () => {
   test("throws when the stream is truncated with no content", () => {
     const stream = sse({ type: "response.created", response: { id: "r" } });
     expect(() => parseResponsesStream(stream)).toThrow(/closed before response.completed/);
+  });
+
+  test("parseResponsesStream fires onDelta for each text delta", () => {
+    const stream = sse(
+      { type: "response.output_text.delta", delta: "a" },
+      { type: "response.output_text.delta", delta: "b" },
+      { type: "response.completed", response: { id: "r" } },
+    );
+    const chunks: string[] = [];
+    parseResponsesStream(stream, (t) => chunks.push(t));
+    expect(chunks).toEqual(["a", "b"]);
+  });
+
+  test("consumeResponsesStream streams deltas live and returns the assembled response", async () => {
+    const stream = sse(
+      { type: "response.output_text.delta", delta: "Hel" },
+      { type: "response.output_text.delta", delta: "lo" },
+      { type: "response.completed", response: { id: "r" } },
+    );
+    const chunks: string[] = [];
+    const res = await consumeResponsesStream(new Response(stream), (t) => chunks.push(t));
+    expect(chunks).toEqual(["Hel", "lo"]);
+    expect(res).toEqual({ content: "Hello", toolCalls: [] });
   });
 });

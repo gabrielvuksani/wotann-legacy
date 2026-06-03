@@ -72,7 +72,10 @@ export async function runTurn(
         }
         let response: ModelResponse;
         try {
-          response = await services.provider.complete({ messages: step.messages, tools: toolSchemas });
+          response = await services.provider.complete(
+            { messages: step.messages, tools: toolSchemas },
+            { onDelta: services.onDelta },
+          );
         } catch (err) {
           const message = errMessage(err);
           await log("error", { message });

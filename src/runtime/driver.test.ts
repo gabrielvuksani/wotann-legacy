@@ -190,6 +190,22 @@ describe("runtime/driver", () => {
     expect(kinds).toEqual(["user_message", "model_response", "assistant_message"]);
   });
 
+  test("the driver forwards onDelta to the provider for live answer streaming", async () => {
+    const provider: ModelProvider = {
+      id: "streamer",
+      async complete(_request, opts) {
+        opts?.onDelta?.("hi ");
+        opts?.onDelta?.("there");
+        return { content: "hi there", toolCalls: [] };
+      },
+    };
+    const deltas: string[] = [];
+    const svc = services(provider, { onDelta: (t) => deltas.push(t) });
+    const result = await runTurn(svc, "turnD", "x");
+    expect(deltas).toEqual(["hi ", "there"]);
+    expect(result.reply).toBe("hi there");
+  });
+
   test("a provider auth error is tagged errorKind=auth so the client can re-login", async () => {
     const provider: ModelProvider = {
       id: "revoked",

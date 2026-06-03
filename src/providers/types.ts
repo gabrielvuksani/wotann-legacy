@@ -14,6 +14,11 @@ export interface CompletionRequest {
   readonly tools: readonly ToolSchema[];
 }
 
+/** Optional per-call behavior, e.g. a sink for live answer-text streaming. */
+export interface CompletionOptions {
+  readonly onDelta?: (text: string) => void;
+}
+
 /**
  * The provider-neutral seam. The whole product talks to models through this and
  * only this. `id` is an adapter identifier ("scripted", "openai-compatible") —
@@ -22,5 +27,5 @@ export interface CompletionRequest {
  */
 export interface ModelProvider {
   readonly id: string;
-  complete(request: CompletionRequest): Promise<ModelResponse>;
+  complete(request: CompletionRequest, opts?: CompletionOptions): Promise<ModelResponse>;
 }

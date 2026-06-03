@@ -19,4 +19,6 @@ export interface RuntimeServices {
   readonly maxModelCalls?: number;
   /** Called after each step is logged — lets a UI stream progress live. */
   readonly onEvent?: (kind: string, data: Json) => void;
+  /** Called as answer text streams in from the model — for live, token-by-token output. */
+  readonly onDelta?: (text: string) => void;
 }

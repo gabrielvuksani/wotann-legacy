@@ -121,13 +121,19 @@ async function main(): Promise<void> {
   }
 
   let eventCount = 0;
+  let streamedChars = 0;
   const onEvent = (kind: string, data: Json): void => {
     eventCount += 1;
     printStep(kind, data);
   };
+  const onDelta = (text: string): void => {
+    if (streamedChars === 0) process.stdout.write("\n"); // separate the answer from the step trace
+    streamedChars += text.length;
+    process.stdout.write(text);
+  };
 
   let result = await runTurn(
-    { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent },
+    { ...buildServices({ config, providerOverride, approve: cliApprove }), onEvent, onDelta },
     sessionId,
     message,
   );
@@ -138,14 +144,19 @@ async function main(): Promise<void> {
     if (await runCodexLogin()) {
       config = loadConfig(process.env, process.cwd());
       result = await runTurn(
-        { ...buildServices({ config, approve: cliApprove }), onEvent },
+        { ...buildServices({ config, approve: cliApprove }), onEvent, onDelta },
         sessionId,
         message,
       );
     }
   }
 
-  console.log(`\n${result.reply || "(no reply)"}`);
+  // If the answer streamed live it's already on screen; just close the line. Otherwise print it.
+  if (streamedChars > 0) {
+    process.stdout.write("\n");
+  } else {
+    console.log(`\n${result.reply || "(no reply)"}`);
+  }
   console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
 }
 

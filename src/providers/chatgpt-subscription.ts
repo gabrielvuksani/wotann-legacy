@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import * as os from "node:os";
-import type { CompletionRequest, ModelProvider } from "./types";
+import type { CompletionOptions, CompletionRequest, ModelProvider } from "./types";
 import type { CodexCredentials } from "./codex-auth";
 import { defaultCodexAuthPath, loadCredentials } from "./codex-auth";
 import { codexClientVersion } from "./codex-login";
 import { ProviderAuthError } from "./errors";
-import { parseResponsesStream, toResponsesInput, toResponsesTool } from "./responses-wire";
+import { consumeResponsesStream, toResponsesInput, toResponsesTool } from "./responses-wire";
 
 const BASE_URL = "https://chatgpt.com/backend-api/codex";
 
@@ -83,9 +83,9 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
 
   return {
     id: "chatgpt-subscription",
-    async complete(request) {
+    async complete(request: CompletionRequest, opts?: CompletionOptions) {
       const res = await send(request);
-      if (res.ok) return parseResponsesStream(await res.text());
+      if (res.ok) return consumeResponsesStream(res, opts?.onDelta);
 
       const detail = (await res.text().catch(() => "")).slice(0, 800);
       if (res.status === 401) {
