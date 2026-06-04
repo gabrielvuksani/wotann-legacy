@@ -11,7 +11,7 @@ struct Composer: View {
     var onStop: (() -> Void)? = nil
 
     @State private var hover = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     private var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -19,27 +19,18 @@ struct Composer: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(placeholder, text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1...8)
-                .focused($focused)
-                .onKeyPress(phases: .down) { press in
-                    guard press.key == .return else { return .ignored }
-                    if press.modifiers.contains(.shift) { return .ignored } // Shift+Enter: new line
-                    if isRunning { return .handled } // while it works you stop it, not send again
-                    submit()
-                    return .handled
-                }
-                // Match the field's single-line height to the button so an empty box hugs one
-                // line and the content sits centered, rather than floating with dead space below.
-                .frame(minHeight: 24)
+            GrowingComposerField(
+                text: $text,
+                isFocused: $focused,
+                placeholder: placeholder,
+                onSubmit: { if !isRunning { submit() } } // while it works you stop it, not send again
+            )
+            .padding(.vertical, 4)
             actionButton
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .padding(.vertical, 6)
+        .padding(.vertical, 5)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)

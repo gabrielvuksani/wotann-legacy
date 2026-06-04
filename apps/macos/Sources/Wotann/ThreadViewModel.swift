@@ -27,6 +27,7 @@ final class AgentTurn: Identifiable {
     var steps: [TurnStep] = []
     var approval: PendingApproval?
     var finished = false
+    var stopped = false
     var failure: String?
 
     init(turnId: String) { self.turnId = turnId }
@@ -138,11 +139,12 @@ final class ThreadViewModel: Identifiable {
     }
 
     // Stop the running turn. The daemon aborts it between steps (and denies any approval it is
-    // parked on) and emits a final done frame, which clears isRunning; we clear it optimistically
-    // too so the button flips back the instant you press stop.
+    // parked on) and emits a final done frame, which is what clears isRunning. We deliberately do
+    // NOT clear it here: the turn keeps running until the daemon actually unwinds (a browse step
+    // can take a moment), so the button stays a stop button until it has genuinely stopped, rather
+    // than flipping back to send while the agent is still working.
     func cancel() {
         guard isRunning else { return }
-        isRunning = false
         Task { [weak self] in
             guard let self else { return }
             try? await self.client.cancel(sessionId: self.sessionId)
@@ -180,7 +182,10 @@ final class ThreadViewModel: Identifiable {
         case "event":
             handleStep(turnId: turnId, data: data)
         case "done":
-            turn(turnId)?.finished = true
+            if let turn = turn(turnId) {
+                turn.finished = true
+                if (data["stopped"] as? Bool) == true { turn.stopped = true }
+            }
             isRunning = false
         case "error":
             turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."

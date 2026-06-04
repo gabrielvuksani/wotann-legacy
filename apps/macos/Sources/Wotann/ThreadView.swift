@@ -142,6 +142,12 @@ private struct AgentTurnView: View {
                 }
             }
 
+            if turn.stopped {
+                Text("Stopped")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink3)
+            }
+
             if let failure = turn.failure {
                 Text(failure)
                     .font(.footnote)
