@@ -15,8 +15,11 @@ multi-tab, cross-origin iframes), egress containment, and trust-UX (activity log
 kill switch). **Step 4 (cross-platform) has begun: the daemon's full streaming + consent + kill-switch
 surface is now exposed over RPC** — a persistent SSE event channel (`GET /events`), fire-and-forget
 `chat.send`, `chat.approve`, and `chat.cancel` — server side DONE + tested end-to-end through the real
-HTTP daemon (`ba2b81e`); the remaining Step 4 work is a thin client + relay. **56 commits on `main`,
-sole-authored by Gabriel Vuksani (zero AI attribution), 304 tests green, `bun run verify` clean, working
+HTTP daemon (`ba2b81e`), AND a **remote CLI client now drives it** (`bun run cli:remote`, `2300cf1`) —
+proven live across two OS processes on the real ChatGPT plan (a real turn: connect → send → gpt-5.5 →
+files_read → streamed answer → clean exit). The whole wire is dogfoodable today; a phone/desktop client +
+relay remain. **58 commits on `main`,
+sole-authored by Gabriel Vuksani (zero AI attribution), 309 tests green, `bun run verify` clean, working
 tree clean.** Dogfooding caught + fixed four seam bugs: `5c01c33` Verify crying wolf, `9b0d949`
 headed-mode typing (focus emulation), `dfbde6f` crash-on-detached-session + orphaned-profile
 auto-recovery. Read this whole file first.
@@ -44,10 +47,10 @@ and the git history has ZERO AI attribution — keep it that way.
 NEXT STEP (Gabriel's plan): Step 4 — CROSS-PLATFORM, continued. The daemon's STREAMING + CONSENT +
 KILL-SWITCH are now exposed over RPC (server side DONE, `ba2b81e`): a persistent SSE channel
 (`GET /events?session=`), fire-and-forget `chat.send` (returns {turnId}; the reply + all events stream
-on the channel), `chat.approve`, `chat.cancel`. NEXT: a thin client that DRIVES that surface — the
-lowest-risk proof is a remote CLI client (talks RPC instead of in-process `runTurn`, reusing the
-existing printStep/cliApprove/Ctrl-C UX) so the whole wire is dogfoodable, then iOS/desktop (PWA →
-Capacitor) + the relay (Cloudflare Tunnel / Tailscale). See §5 Step 4 + §6 #1. (Or do whatever the
+on the channel), `chat.approve`, `chat.cancel`. The remote CLI client is DONE (`bun run cli:remote`,
+`2300cf1`) and proven live on the real ChatGPT plan, so the whole wire is dogfoodable today. NEXT: the
+phone/desktop client (iOS PWA → Capacitor) + the relay (Cloudflare Tunnel / Tailscale) — port
+`src/cli/daemon-client.ts` as the client logic. See §5 Step 4 + §6 #1. (Or do whatever the
 user names instead.) Standing rules: trust the decisions, VERIFY cited facts (browser/protocol facts
 are volatile), immutable data, many small files (≤800 lines, CI-enforced), TDD, research-before-coding,
 spike risky integrations + prove features live before claiming done. The user says WHAT; you decide HOW.
@@ -194,6 +197,15 @@ throwaway end-to-end SSE+consent+abort spike proved the primitives — including
 consent is invisible to the driver's loop-top abort check), then TDD'd: the `sse` frame encoder, the
 `turns` hub, the two methods, the `/events` route.
 
+**This session — the remote CLI client (Step 4, client side):** `2300cf1` `bun run cli:remote "..."`
+drives the agent over the daemon's RPC + SSE channel instead of in-process — `src/cli/daemon-client.ts`
+(thin `send`/`approve`/`cancel`/`watch` client + a pure `parseSse`, the inverse of `sseFrame`),
+`src/cli/remote.ts` (the entry), and `src/cli/render.ts` + `src/cli/consent.ts` extracted from `chat.ts`
+so both clients share the exact rendering + consent UX. Also fixed a latent bug: `bun run daemon` pointed
+at the export-only `server.ts` (a silent no-op) → now `src/daemon/main.ts`. Proven live across two OS
+processes on the real ChatGPT plan (a real `files_read`+summary turn) + an integration test through the
+client lib.
+
 (Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0 58ec76f`.)
 
 ## 5. THE V1 BUILD ORDER — the full roadmap (with status)
@@ -293,15 +305,36 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
       against the abort signal — so cancel unwinds a turn parked on consent). Proven end-to-end through
       the real HTTP daemon in `src/daemon/streaming.test.ts` (stream + consent-gated real file write +
       cancel + channel auth).
-  - ▶️ **NEXT — a thin client that DRIVES the surface.** Lowest-risk first: a **remote CLI client**
-    (talks RPC instead of calling in-process `runTurn`; reuses `printStep`/`cliApprove`/the Ctrl-C
-    kill switch from `src/cli/chat.ts`) → makes the whole wire dogfoodable from a real separate client
-    process, with no web/Origin/EventSource decisions. Then the **iOS thin client** (PWA → Capacitor) +
-    the **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; daemon already enforces
+  - ✅ **remote CLI client DONE** (`2300cf1`) — `bun run cli:remote "..."` drives the agent over the
+    daemon's RPC + SSE channel instead of in-process: opens `/events`, sends `chat.send`, renders the
+    live stream with the in-process CLI's exact `printStep`, answers consent with `cliApprove` →
+    `chat.approve`, and turns Ctrl-C into `chat.cancel`. `src/cli/daemon-client.ts` is the reusable
+    client (`send`/`approve`/`cancel`/`watch` + a pure `parseSse` decoder — the inverse of `sseFrame`);
+    `src/cli/render.ts` + `src/cli/consent.ts` are the rendering/consent extracted from `chat.ts` (now
+    shared by both). Proven live across two OS processes on the real ChatGPT plan (connect → send →
+    gpt-5.5 → files_read → streamed answer → clean exit). (Also fixed: `bun run daemon` pointed at the
+    export-only `server.ts` — a silent no-op; now `src/daemon/main.ts`, the real entry.)
+  - ▶️ **NEXT — the phone/desktop client + relay.** The **iOS thin client** (PWA → Capacitor) + the
+    **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; daemon already enforces
     loopback-bind + 32-byte token + Host/Origin allowlist) + the **Windows daemon target** + the
-    **watchable sandbox** per OS. (Web-client auth bootstrap, browser Origin policy, and
-    EventSource-vs-fetch are the design questions to settle when the *web* surface starts; the remote
-    CLI sidesteps all three.)
+    **watchable sandbox** per OS. `src/cli/daemon-client.ts` is the exact client logic to port. The
+    *web* surface still has to settle auth bootstrap, browser Origin policy, and EventSource-vs-fetch
+    (the remote CLI sidesteps all three by being a native client; clients must use header-capable
+    streaming fetch, not the bare `EventSource` API).
+    - **DESIGN BAR (Gabriel, locked): the apps must be STUNNING.** Top-tier, premium consumer UX —
+      **design-led, not a dev-tool aesthetic**. This is the adoption play (for everyone, incl. non-technical
+      family): the polish is what earns trust and delight. Build the client **design-first** (use the design
+      skills — `frontend-design`, `ui-ux-pro-max`, `epic-design`, motion/interaction quality), with the
+      Step 5 proactive iOS Home (HeroAsk / WhereYouLeftOff / MorningBriefing) as the showcase surface.
+      Applies to BOTH iOS + desktop. (Architecturally the client stays a pure RPC control surface — all
+      agent logic lives on the daemon, `daemon-client.ts` is the client brain — which keeps it portable +
+      secure + model-agnostic. That's a property, not the headline. The headline is STUNNING.)
+    - **DISTRIBUTION (Gabriel, confirmed): a paid Apple Developer account is coming.** → the **macOS app
+      will be code-signed + notarized** (a real distributable, not a dev build) and the **iOS app will ship
+      on the App Store**. Implication for the architecture: the iOS app is a *thin remote control* for the
+      daemon running on the user's Mac/PC (over the relay) — it does NOT do computer-use itself, which keeps
+      it App-Store-reviewable; the signed macOS app can be the daemon host + a beautiful local UI. Plan the
+      relay + onboarding with App Store review + notarization in mind from the start.
   - **Known edges (now, see §7):** one active turn per session (a new `chat.send` replaces the slot);
     a turn parked on consent whose client disconnects without approving/cancelling hangs (needs an
     approval timeout or disconnect→cancel); a late-joining subscriber can catch up via `session.history`
