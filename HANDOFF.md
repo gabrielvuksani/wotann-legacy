@@ -5,11 +5,14 @@
 **operates its own browser robustly on real sites** — reading, clicking, typing,
 submitting forms (Enter), scrolling, going back, **following new tabs**, and **acting
 inside cross-origin iframes** — where **every request, on every tab and frame, is gated
-by a full default-deny egress firewall**, all behind a preview→confirm→undo consent gate,
-and it **retries transient model failures** intelligently. Provider-neutral spine, live
-immune system. **40 commits on `main`, sole-authored by Gabriel Vuksani (zero AI
-attribution), 262 tests green, `bun run verify` clean, working tree clean.** Latest:
-`ddf1233` multi-tab + OOPIF iframes · `af579c1` scroll + browse_back. Read this whole file first.
+by a full default-deny egress firewall**, all behind a preview→confirm→undo consent gate.
+It also carries a **full trust-UX surface**: an auditable **activity log**, **undo** for
+browser actions, a **second-model Verify** pass (confidence against silent failure), and a
+**graceful kill switch** (Ctrl-C, no orphaned browser); plus **intelligent retry** of
+transient model failures. Provider-neutral spine, live immune system. **45 commits on
+`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 285 tests green,
+`bun run verify` clean, working tree clean.** Latest: `16bbb8a` activity log · `58547db`
+browse_undo · `8b57fba` Verify · `435239c` kill switch. Read this whole file first.
 
 ---
 
@@ -95,13 +98,14 @@ src/
              per-session egress + network-idle), perception (pure a11y-tree → outline; findTarget;
              boxCenter; stitchOutline for frames), allowlist (pure, default-deny; allowsRequest egress
              rule), keys (pure keymap), tools (browse_read/scroll/back safe; click/type/press caution)
-  sessions/  append-only JSONL event log (source of truth + audit trail)
-  providers/ neutral ModelProvider: scripted, openai-compatible, chatgpt-subscription, + factory
-  runtime/   driver (interprets NextStep, risk-gated approval, live onEvent/onDelta, intelligent
-             retry), brain (composeSystemPrompt = persona + operational + memory), retry (pure classifier)
+  sessions/  append-only JSONL event log (source of truth + audit trail); activity (pure formatActivity → the --activity record)
+  providers/ neutral ModelProvider: scripted, openai-compatible, chatgpt-subscription, + factory (signal forwarded to fetch = kill switch)
+  runtime/   driver (interprets NextStep, risk-gated approval, live onEvent/onDelta, intelligent retry,
+             second-model verify, kill-switch abort), brain (composeSystemPrompt = persona + operational +
+             memory), retry (pure classifier), verify (pure verdict builder/parser)
   rpc/       protocol + GENERATED dispatcher (router is data); methods health/chat.send/session.history
   daemon/    loopback-only HTTP server, 32-byte token, Host/Origin allowlist
-  cli/       the desktop chat client (args, chat) — streaming, consent prompts, --memories
+  cli/       the desktop chat client (args, chat) — streaming, consent prompts, --memories, --activity, Ctrl-C kill switch
   config/    provider selection + workspace/paths (the only place that names providers)
 scripts/     the immune system: file-size, wired-or-deleted, core-purity, dispatcher-fresh, decision-lock
 ```
@@ -156,7 +160,15 @@ Each proven live with headless loopback spikes — including a 6-check spike tha
 cross-origin iframe, clicks a button inside it, follows a new tab, and blocks an off-allowlist
 frame on a fresh session.
 
-(Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0`.)
+**This session — the trust-UX surface (COMPLETE):** `16bbb8a` activity log (`--activity` — a pure,
+human-readable record of every action from the append-only session log; consequential actions marked;
+summary tally) · `58547db` `browse_undo` (per-session pre-action URL stack; multi-level; restores the
+page before the last click/type/press) · `8b57fba` second-model **Verify** (a fresh verifier call judges
+the answer against what was actually done → verified/unverified/contradicted + confidence; fail-safe to
+unverified; `AGENT_VERIFY=off`) · `435239c` **kill switch** (AbortSignal through `runTurn`; stops cleanly
+between steps + cancels the in-flight model call; Ctrl-C = graceful-then-force; no orphaned browser).
+
+(Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0 58ec76f`.)
 
 ## 5. THE V1 BUILD ORDER — the full roadmap (with status)
 
@@ -218,12 +230,14 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     handling: the flattened a11y tree already includes it. Proven live (6-check spike).
   - ✅ **scroll + browse_back** (`af579c1`) — `browse_scroll` (lazy/infinite content) + `browse_back`
     (navigation undo); both `safe`, both wait for network-idle. Proven live.
+  - ✅ **the trust-UX surface (COMPLETE)** — auditable **activity log** (`--activity`, pure `formatActivity`
+    over the session log), **browse_undo** (multi-level action undo), second-model **Verify** (`runtime/verify`;
+    fail-safe; `AGENT_VERIFY=off`), and a graceful **kill switch** (AbortSignal → clean stop + browser cleanup;
+    Ctrl-C graceful-then-force). Proven live + unit/integration tests. See §4 timeline.
   - ▶️ **OPEN (small / later):**
-    1. **The trust-UX surface** — always-visible Activity log, one-tap kill switch, a second-model
-       "Verify" surfaced as confidence, undo for browser actions. (**Gabriel's chosen NEXT area.**)
-    2. **WS/WebRTC egress residual** (§9) — verify CDP Fetch pauses WebSocket upgrades; disable WebRTC
+    1. **WS/WebRTC egress residual** (§9) — verify CDP Fetch pauses WebSocket upgrades; disable WebRTC
        on the dedicated profile. The one known gap in otherwise-complete containment.
-    3. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
+    2. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
        covers most "grandpa tasks." Ride the OS substrate; do NOT build a cross-platform sandbox as the moat.
     - **Note:** stayed raw-CDP throughout (zero-dep; egress proven in CDP Fetch; avoids Bun's flaky
       `connectOverCDP`). `playwright-core` remains the documented upgrade IF deeper frame/locator
@@ -251,40 +265,37 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
 
 ## 6. WHERE TO NEXT (pick one — recommendations in order)
 
-✅ **Done since this list was written:** **(1) full default-deny browser egress** (`85ceef4`) and
-**(2) the ENTIRE browser-robustness pass** — `browse_press`, network-idle waits, stale-locator retry,
-**multi-tab**, **out-of-process iframes** (perceive + act + per-session egress), shadow DOM,
-`browse_scroll`, `browse_back` (`8bcba96 c8dbf90 791af17 ddf1233 af579c1`; see §5 Step 3). All proven
-live. The browser is now genuinely robust on real sites and contained across every tab and frame. One
-containment residual remains (WebSocket/WebRTC — §9).
+✅ **Done since this list was written:** **(1) full default-deny browser egress** (`85ceef4`), **(2) the
+ENTIRE browser-robustness pass** (press, network-idle, stale-locator retry, multi-tab, OOPIF iframes,
+shadow DOM, scroll, back — `8bcba96 c8dbf90 791af17 ddf1233 af579c1`), and **(3) the FULL trust-UX
+surface** — activity log, browse_undo, second-model Verify, kill switch (`16bbb8a 58547db 8b57fba
+435239c`). All proven live. The agent is now genuinely robust on real sites, contained across every tab
+and frame, and **honest + interruptible**. One containment residual remains (WebSocket/WebRTC — §9).
 
 The agent is at a strong, clean milestone. Remaining viable directions:
 
-1. **The trust-UX surface** — *Gabriel's chosen NEXT area.* Always-visible Activity log, one-tap kill
-   switch, undo for browser actions, a second-model "Verify" surfaced as confidence. Strengthens the #1
-   adoption story (trust) and is needed before any real non-technical-user validation. Build on what
-   exists: the session JSONL is already an audit trail for the Activity log; `files_restore` is the
-   file-undo precedent; `browse_back` is the browser-undo precedent.
+1. **Step 4 — start cross-platform** — *Gabriel's chosen NEXT, and the biggest strategic leap.* Make the
+   daemon's `chat.send` **stream** over RPC and turn **consent into an RPC request** (Step 4 bullets 1–2),
+   then a thin iOS/desktop client. The daemon/RPC backend is already built; the kill switch's abort should
+   become an RPC request too (noted at commit `435239c`). This is where "for everyone, on your phone" gets real.
 2. **Finish Step 2 — the provider fallback chain** — *small, completes a step.* Composite provider:
-   subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope;
-   mind the don't-over-polish-plumbing guardrail. Smaller now that retry exists.
-3. **Step 4 — start cross-platform** — *biggest strategic leap.* Make the daemon stream + consent-over-RPC
-   first (Step 4 bullet 1–2), then a thin iOS/desktop client. The backend is ready; this is where
-   "for everyone, on your phone" becomes real.
-4. **Close the WS/WebRTC egress residual** (§9) — small, on-theme security finish to the browser pass.
-5. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
+   subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope; mind the
+   don't-over-polish-plumbing guardrail. Smaller now that retry exists.
+3. **Close the WS/WebRTC egress residual** (§9) — small, on-theme security finish to the browser pass.
+4. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
    adapter, a per-request fetch timeout.
-6. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
+5. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
    person let an agent act on their machine?). Concierge tests, a sharper wedge. See §8.
 
-**Current plan (Gabriel's call):** **#1 (trust-UX) → then cross-platform (#3)** — trust-UX makes the
-now-capable, contained agent safe to put in front of a real person; cross-platform then takes it to the
-phone. Egress + the full browser-robustness pass are done.
+**Current plan (Gabriel's call):** **cross-platform (#1) next** — the agent is now capable, contained,
+honest, and interruptible; the remaining v1 leap is getting it onto the phone (daemon-stream +
+consent-over-RPC → iOS/desktop client). Egress, the full browser-robustness pass, and the full trust-UX
+surface are all done.
 
 ## 7. Backlog (smaller items that arose — NOT the roadmap; don't let them crowd out §5/§6)
 
 - **Model + reasoning-effort switching by the user** (Gabriel asked, "later down the line"): let the
-  user change model + reasoning effort via natural language ("use gpt-5.4", "think harder/faster") OR a
+  user change model + reasoning effort via natural language ("use a different model", "think harder/faster") OR a
   command/flag. Model is already env-configurable (`AGENT_MODEL`); reasoning is the Responses
   `reasoning:{effort}` param the subscription adapter currently OMITS — add it; NL control = a small
   tool/command mutating session config. A `--fast` flag (low reasoning) shrinks the pre-answer pause.
@@ -301,8 +312,8 @@ phone. Egress + the full browser-robustness pass are done.
 - **Close the WS/WebRTC egress residual** (from the egress hardening, §9): spike whether CDP Fetch pauses
   WebSocket (`ws:`/`wss:`) upgrades — if not, intercept/deny WS another way; disable WebRTC on the
   dedicated profile (it bypasses the HTTP layer entirely). Do it in the browser-robustness pass.
-- **Browser nice-to-haves:** report which blocked domain a click hit (today generic); show a thumbnail/
-  screenshot in the activity log; a `browse_back` verb; persist a per-user allowlist in `persona.json`/config.
+- **Browser nice-to-haves:** report which blocked domain a click hit (today generic); a "switch to tab N"
+  verb (today the agent follows the newest tab); persist a per-user allowlist in `persona.json`/config.
 
 ## 8. Open product decisions (Gabriel's — not code-blocking)
 
@@ -362,24 +373,26 @@ phone. Egress + the full browser-robustness pass are done.
 ## 11. Verify / run
 
 ```sh
-bun run verify     # gen + strict typecheck + immune system + 246 tests (the full gate)
+bun run verify     # gen + strict typecheck + immune system + 285 tests (the full gate)
 
-bun run cli "..."  # subscription-first; auto-signs-you-in; streams live; remembers you;
-                   #   writes files + reads/clicks/types the web (with confirmation + allowlist);
-                   #   retries transient model errors
+bun run cli "..."  # subscription-first; auto-signs-you-in; streams live; remembers you; writes files +
+                   #   reads/clicks/types/scrolls the web (confirmation + allowlist); verifies its own
+                   #   answer; retries transient errors; Ctrl-C stops it gracefully (no orphaned browser)
 bun run cli "Read en.wikipedia.org/wiki/Bun_(software) and summarize it"   # browser-read (own Chrome window)
 bun run cli --memories            # show exactly what the agent remembers about you, then exit
+bun run cli --activity [--session <id>]   # show what the agent DID (a session, or the latest), then exit
 bun run cli --demo "..."          # keyless scripted demo (no model)
 bun run daemon                    # secure loopback RPC daemon
 
 # Knobs (env):
 AGENT_MEMORY=off                  # disable durable memory (persona stays)
+AGENT_VERIFY=off                  # disable second-model answer verification (on by default; +1 call per tool-turn)
 AGENT_BROWSER=off                 # disable the browser; AGENT_BROWSER_HEADLESS=1 hides the window
 AGENT_BROWSER_ALLOWLIST="a.com,b.com"   # sites the browser may visit + load ANY subresource from (default-deny
                                         #   at the request layer; off-list CDN assets are blocked — add their host;
                                         #   wikipedia/example allowed by default)
 AGENT_CHROME_PATH=/path/to/chrome       # explicit Chrome (else auto-detected)
-AGENT_MODEL=gpt-5.4  AGENT_MAX_MODEL_CALLS=300          # model + the runaway backstop
+AGENT_MODEL=gpt-5.5  AGENT_MAX_MODEL_CALLS=300          # model (gpt-5.5 is the default) + the runaway backstop
 OPENAI_API_KEY=sk-...             # API-key path (no revocation/outage risk, heavy use)
 AGENT_WORKSPACE=/path  AGENT_HOME=/path/.agent          # where it reads/writes + stores state
 ```
