@@ -29,3 +29,6 @@ build/
 /HANDOFF.md
 /docs/
 /DECISIONS.lock.md
+
+# Local design mockups (exploration, not shipped)
+apps/macos/design/
