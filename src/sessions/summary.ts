@@ -1,0 +1,88 @@
+import { readdir } from "node:fs/promises";
+
+import { readEvents } from "./store";
+import { eventText } from "./payload";
+import type { SessionEvent } from "./types";
+
+const FILE_SUFFIX = ".session.jsonl";
+const MAX_LEN = 200;
+
+/** A one-line description of a session, for a conversation list or a pick-up card. */
+export interface SessionSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly preview: string;
+  readonly messageCount: number;
+  readonly lastActivity: string;
+}
+
+/** Collapse whitespace to single spaces, trim, and bound the length so payloads stay small. */
+function oneLine(text: string): string {
+  const collapsed = text.replace(/\s+/g, " ").trim();
+  return collapsed.length > MAX_LEN ? collapsed.slice(0, MAX_LEN) : collapsed;
+}
+
+/**
+ * Derive a session's summary from its event log (pure). The title is the first thing the user
+ * said, the preview is the most recent message either way, and the count is how many turns the
+ * user took. An empty log has no summary.
+ */
+export function summarizeEvents(id: string, events: readonly SessionEvent[]): SessionSummary | null {
+  if (events.length === 0) return null;
+  let title = "";
+  let preview = "";
+  let messageCount = 0;
+  for (const event of events) {
+    const text = eventText(event.data);
+    if (text === null) continue;
+    if (event.kind === "user_message") {
+      messageCount += 1;
+      if (title === "") title = text;
+      preview = text;
+    } else if (event.kind === "assistant_message") {
+      preview = text;
+    }
+  }
+  return {
+    id,
+    title: oneLine(title) || "(untitled)",
+    preview: oneLine(preview),
+    messageCount,
+    lastActivity: events[events.length - 1]!.at,
+  };
+}
+
+function isMissing(err: unknown): boolean {
+  return (
+    typeof err === "object" && err !== null && "code" in err &&
+    (err as { code?: unknown }).code === "ENOENT"
+  );
+}
+
+/**
+ * Summarize every session in a directory, newest activity first. A missing directory lists
+ * nothing; empty logs and non-session files are skipped, and a single unreadable log never
+ * breaks the whole list.
+ */
+export async function listSessionSummaries(dir: string): Promise<SessionSummary[]> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    if (isMissing(err)) return [];
+    throw err;
+  }
+  const summaries: SessionSummary[] = [];
+  for (const name of names) {
+    if (!name.endsWith(FILE_SUFFIX)) continue;
+    const id = name.slice(0, -FILE_SUFFIX.length);
+    try {
+      const summary = summarizeEvents(id, await readEvents(dir, id));
+      if (summary !== null) summaries.push(summary);
+    } catch {
+      continue; // a malformed or oddly-named log should not sink the rest
+    }
+  }
+  summaries.sort((a, b) => (a.lastActivity < b.lastActivity ? 1 : a.lastActivity > b.lastActivity ? -1 : 0));
+  return summaries;
+}

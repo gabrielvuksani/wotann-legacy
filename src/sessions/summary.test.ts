@@ -1,0 +1,80 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { summarizeEvents, listSessionSummaries } from "./summary";
+import type { SessionEvent } from "./types";
+import type { Json } from "../shared/json";
+
+function ev(seq: number, at: string, kind: string, data: Json): SessionEvent {
+  return { seq, at, kind, data };
+}
+
+describe("sessions/summary", () => {
+  describe("summarizeEvents", () => {
+    test("an empty log has no summary", () => {
+      expect(summarizeEvents("s1", [])).toBeNull();
+    });
+
+    test("title is the first user message, preview is the latest message, count is the turns", () => {
+      const s = summarizeEvents("s1", [
+        ev(1, "t1", "user_message", { text: "Plan my trip to Lisbon" }),
+        ev(2, "t2", "assistant_message", { text: "Sure, when are you going?" }),
+        ev(3, "t3", "user_message", { text: "Next weekend" }),
+        ev(4, "t4", "assistant_message", { text: "I found four quiet hotels." }),
+      ]);
+      expect(s).toEqual({
+        id: "s1",
+        title: "Plan my trip to Lisbon",
+        preview: "I found four quiet hotels.",
+        messageCount: 2,
+        lastActivity: "t4",
+      });
+    });
+
+    test("a multi-line title is collapsed to a single line", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "line one\n\nline two   with   spaces" })]);
+      expect(s?.title).toBe("line one line two with spaces");
+    });
+
+    test("a session with only a user message previews that message", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "hello" })]);
+      expect(s?.preview).toBe("hello");
+      expect(s?.messageCount).toBe(1);
+    });
+  });
+
+  describe("listSessionSummaries", () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), "agentic-summ-"));
+    });
+    afterEach(async () => {
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    test("a missing directory lists nothing", async () => {
+      expect(await listSessionSummaries(join(dir, "nope"))).toEqual([]);
+    });
+
+    test("lists every session, newest first, skipping empties and non-session files", async () => {
+      await writeFile(
+        join(dir, "old.session.jsonl"),
+        JSON.stringify(ev(1, "2026-06-01T00:00:00.000Z", "user_message", { text: "the older chat" })) + "\n",
+        "utf8",
+      );
+      await writeFile(
+        join(dir, "new.session.jsonl"),
+        JSON.stringify(ev(1, "2026-06-04T00:00:00.000Z", "user_message", { text: "the newer chat" })) + "\n",
+        "utf8",
+      );
+      await writeFile(join(dir, "blank.session.jsonl"), "", "utf8");
+      await writeFile(join(dir, "notes.txt"), "ignore me", "utf8");
+
+      const list = await listSessionSummaries(dir);
+      expect(list.map((s) => s.id)).toEqual(["new", "old"]);
+      expect(list[0]?.title).toBe("the newer chat");
+    });
+  });
+});

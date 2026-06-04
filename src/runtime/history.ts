@@ -1,5 +1,6 @@
 import type { Message } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
+import { eventText } from "../sessions/payload";
 
 /**
  * Rebuild the conversation transcript from a session's append-only log, so a new turn starts
@@ -15,7 +16,7 @@ import type { SessionEvent } from "../sessions/types";
 export function conversationFromEvents(events: readonly SessionEvent[]): Message[] {
   const messages: Message[] = [];
   for (const event of events) {
-    const text = textOf(event.data);
+    const text = eventText(event.data);
     if (text === null) continue;
     if (event.kind === "user_message") {
       messages.push({ role: "user", content: text });
@@ -24,11 +25,4 @@ export function conversationFromEvents(events: readonly SessionEvent[]): Message
     }
   }
   return messages;
-}
-
-/** The `text` field of a log entry's payload, when it is a plain object carrying a string text. */
-function textOf(data: SessionEvent["data"]): string | null {
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-  const text = (data as { text?: unknown }).text;
-  return typeof text === "string" ? text : null;
 }

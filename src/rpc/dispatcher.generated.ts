@@ -6,6 +6,7 @@ import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
 import { method as health } from "./methods/health";
 import { method as sessionHistory } from "./methods/session-history";
+import { method as sessionsList } from "./methods/sessions-list";
 
 export const methods: readonly RegisteredMethod[] = [
   chatApprove,
@@ -13,4 +14,5 @@ export const methods: readonly RegisteredMethod[] = [
   chatSend,
   health,
   sessionHistory,
+  sessionsList,
 ];
