@@ -43,9 +43,11 @@ const page = (): string =>
     </script>
   </body></html>`;
 
+// A FIXED port so the printed commands are stable copy-paste (no substitution). Override with
+// PLAYGROUND_PORT=<n> if 7878 is taken.
 const server = Bun.serve({
   hostname: "127.0.0.1",
-  port: 0,
+  port: Number(process.env["PLAYGROUND_PORT"] ?? 7878),
   fetch(req) {
     const u = new URL(req.url);
     switch (u.pathname) {
@@ -73,7 +75,7 @@ const server = Bun.serve({
     }
   },
 });
-port = server.port ?? 0;
+port = server.port ?? 7878;
 
 const base = `http://127.0.0.1:${port}/`;
 const env = `AGENT_BROWSER_ALLOWLIST="127.0.0.1,localhost"`;
