@@ -10,6 +10,8 @@ final class AppModel {
     var connectionError: String?
     var openThread: ThreadViewModel?
     var sessions: [SessionSummary] = []
+    var projects: [Project] = []
+    var collapsedProjects: Set<String> = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
 
@@ -71,6 +73,85 @@ final class AppModel {
             let list = (try? await client.listSessions()) ?? []
             self.sessions = list
         }
+    }
+
+    // Everything the projects-first sidebar shows: the projects and every conversation (grouped by
+    // project, with loose chats on their own). Called when the shell appears and on refresh.
+    func refreshShell() {
+        refreshSessions()
+        refreshProjects()
+    }
+
+    func refreshProjects() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.listProjects()) ?? []
+            self.projects = list
+        }
+    }
+
+    // Create a project from a name, then refresh so it appears in the sidebar.
+    func createProject(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.createProject(name: trimmed)
+            self?.refreshProjects()
+        }
+    }
+
+    // Persist a new sidebar order (drag to reorder). The daemon returns the canonical ordering.
+    func reorderProjects(_ orderedIds: [String]) {
+        guard let client else { return }
+        Task { [weak self] in
+            let updated = (try? await client.reorderProjects(orderedIds: orderedIds)) ?? []
+            if !updated.isEmpty { self?.projects = updated }
+        }
+    }
+
+    func toggleProject(_ id: String) {
+        if collapsedProjects.contains(id) { collapsedProjects.remove(id) } else { collapsedProjects.insert(id) }
+    }
+
+    // Drag-reorder: move one project to just before another, updating the sidebar immediately and
+    // persisting the new order (the daemon returns the canonical ordering).
+    func moveProject(_ draggedId: String, before targetId: String) {
+        var ordered = projects
+        guard let from = ordered.firstIndex(where: { $0.id == draggedId }) else { return }
+        let dragged = ordered.remove(at: from)
+        guard let insertAt = ordered.firstIndex(where: { $0.id == targetId }) else { return }
+        ordered.insert(dragged, at: insertAt)
+        projects = ordered
+        reorderProjects(ordered.map { $0.id })
+    }
+
+    // Start a fresh conversation, optionally filed under a project (the "+ new chat" controls). The
+    // session is assigned before the user types, so its first turn already carries the project's
+    // instructions. A nil projectId is a loose chat.
+    func newChat(projectId: String?) {
+        connectIfNeeded()
+        guard let client else { return }
+        let sessionId = "mac-\(UUID().uuidString)"
+        if let projectId {
+            Task { try? await client.assignSession(sessionId: sessionId, projectId: projectId) }
+        }
+        let thread = ThreadViewModel(title: "New conversation", sessionId: sessionId, client: client)
+        thread.startStream()
+        openThread = thread
+    }
+
+    // Conversations filed under a given project, newest first (sessions arrive pre-sorted).
+    func chats(in projectId: String) -> [SessionSummary] {
+        sessions.filter { $0.projectId == projectId }
+    }
+
+    // Conversations not filed under any project.
+    var looseChats: [SessionSummary] {
+        sessions.filter { $0.projectId == nil }
     }
 
     // Everything Today shows: recent conversations, anything parked needing your consent, and what

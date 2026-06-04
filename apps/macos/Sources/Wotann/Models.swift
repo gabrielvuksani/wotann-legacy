@@ -1,6 +1,37 @@
+import SwiftUI
 import Foundation
 
 // Plain value types for the surfaces. These are the shapes the daemon fills over the client.
+
+// A project (a context), as projects.list returns it: a name, a distinguishing color, optional
+// standing instructions, and for a code project a folder and branch. Drives the sidebar's project
+// blocks. The colored letter-tile is the name's first letter on the project's color.
+struct Project: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let colorHex: String
+    let instructions: String
+    let folder: String?
+    let branch: String?
+    let order: Int
+    let kind: String // "code" | "context"
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let name = json["name"] as? String else { return nil }
+        self.id = id
+        self.name = name
+        self.colorHex = json["color"] as? String ?? "#B0552F"
+        self.instructions = json["instructions"] as? String ?? ""
+        self.folder = (json["folder"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.branch = (json["branch"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.order = json["order"] as? Int ?? 0
+        self.kind = json["kind"] as? String ?? "context"
+    }
+
+    var color: Color { Color(hexString: colorHex) }
+    var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
+    var isCode: Bool { kind == "code" }
+}
 
 // One thing the agent did, as activity.recent returns it. Drives the Activity tab and Today's
 // "while you were away".
@@ -84,6 +115,7 @@ struct SessionSummary: Identifiable, Sendable {
     let preview: String
     let messageCount: Int
     let lastActivity: String // ISO-8601 from the daemon
+    let projectId: String? // which project this chat is filed under, or nil for a loose chat
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -93,5 +125,6 @@ struct SessionSummary: Identifiable, Sendable {
         self.preview = json["preview"] as? String ?? ""
         self.messageCount = json["messageCount"] as? Int ?? 0
         self.lastActivity = json["lastActivity"] as? String ?? ""
+        self.projectId = json["projectId"] as? String
     }
 }

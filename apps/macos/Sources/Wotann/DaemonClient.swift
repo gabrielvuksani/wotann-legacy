@@ -124,6 +124,40 @@ actor DaemonClient {
         return raw.compactMap { SessionSummary(json: $0) }
     }
 
+    // The user's projects, ascending by sidebar order, for the projects-first sidebar.
+    func listProjects() async throws -> [Project] {
+        let r = try await rpc("projects.list", [:])
+        let raw = r["projects"] as? [[String: Any]] ?? []
+        return raw.compactMap { Project(json: $0) }
+    }
+
+    // Create a project. Only the name is required; the daemon assigns a palette color when omitted.
+    @discardableResult
+    func createProject(name: String, color: String? = nil, instructions: String? = nil,
+                       folder: String? = nil, branch: String? = nil) async throws -> Project? {
+        var params: [String: Any] = ["name": name]
+        if let color { params["color"] = color }
+        if let instructions { params["instructions"] = instructions }
+        if let folder { params["folder"] = folder }
+        if let branch { params["branch"] = branch }
+        let r = try await rpc("projects.create", params)
+        guard let p = r["project"] as? [String: Any] else { return nil }
+        return Project(json: p)
+    }
+
+    // Reorder the sidebar from a sequence of project ids; returns the new full ordering.
+    @discardableResult
+    func reorderProjects(orderedIds: [String]) async throws -> [Project] {
+        let r = try await rpc("projects.reorder", ["orderedIds": orderedIds])
+        let raw = r["projects"] as? [[String: Any]] ?? []
+        return raw.compactMap { Project(json: $0) }
+    }
+
+    // File a session under a project, or pass nil to clear it back to a loose chat.
+    func assignSession(sessionId: String, projectId: String?) async throws {
+        _ = try await rpc("session.assign", ["sessionId": sessionId, "projectId": projectId ?? NSNull()])
+    }
+
     // A past session's messages, projected to user/agent lines the thread can render. The raw
     // event decoding happens here, inside the actor, so only Sendable values cross out.
     func history(sessionId: String) async throws -> [HistoryMessage] {

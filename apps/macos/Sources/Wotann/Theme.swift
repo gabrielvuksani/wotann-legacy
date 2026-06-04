@@ -10,6 +10,12 @@ extension Color {
             opacity: opacity
         )
     }
+
+    // Parse a "#RRGGBB" string the daemon sends for a project color, falling back to clay.
+    init(hexString: String) {
+        let trimmed = hexString.hasPrefix("#") ? String(hexString.dropFirst()) : hexString
+        self.init(hex: UInt32(trimmed, radix: 16) ?? 0xB0552F)
+    }
 }
 
 // The restrained, warm, native palette chosen in the concept review: warm paper, ink
@@ -85,5 +91,27 @@ struct SectionLabel: View {
             .font(.system(size: 11, weight: .semibold))
             .tracking(0.7)
             .foregroundStyle(Theme.ink3)
+    }
+}
+
+// A calm placeholder for a surface that has nothing to show yet (an empty list, or a section not
+// built out). Same restrained language as the rest of the app.
+struct ComingSoon: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink2)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
