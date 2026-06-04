@@ -1,4 +1,11 @@
 import SwiftUI
+import AppKit
+
+// Copy a message to the system clipboard. Right-click any message to use it.
+private func copyToClipboard(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
 
 // One conversation. User messages on the right, the agent's live turn on the left with its
 // steps, streamed answer, and any consent gate rendered inline.
@@ -88,6 +95,8 @@ private struct EntryView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .background(Color(hex: 0xEFE9E1), in: RoundedRectangle(cornerRadius: 16))
+                    .textSelection(.enabled)
+                    .contextMenu { Button("Copy") { copyToClipboard(text) } }
             }
         case .agent(let turn):
             AgentTurnView(turn: turn, model: model)
@@ -122,6 +131,7 @@ private struct AgentTurnView: View {
                     .foregroundStyle(Theme.ink)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                    .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
             } else if turn.failure == nil && !turn.finished {
                 ThinkingDots()
             }
