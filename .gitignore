@@ -27,6 +27,7 @@ build/
 
 # Internal planning and handoff notes (kept out of the repo)
 /HANDOFF.md
+/task_plan.md
 /docs/
 /DECISIONS.lock.md
 
