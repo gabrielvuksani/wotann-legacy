@@ -95,6 +95,28 @@ final class ThreadViewModel: Identifiable {
         streamTask = nil
     }
 
+    // Load a past conversation's messages so reopening a session shows what was already said,
+    // before any new turn streams in. The daemon projects the log to plain user/agent lines.
+    func loadHistory() {
+        Task { [weak self] in
+            guard let self else { return }
+            guard let past = try? await self.client.history(sessionId: self.sessionId), !past.isEmpty else { return }
+            var built: [ThreadEntry] = []
+            for message in past {
+                switch message.role {
+                case .user:
+                    built.append(.user(UUID(), message.text))
+                case .agent:
+                    let turn = AgentTurn(turnId: "past-\(UUID().uuidString)")
+                    turn.answer = message.text
+                    turn.finished = true
+                    built.append(.agent(turn))
+                }
+            }
+            self.entries = built + self.entries
+        }
+    }
+
     func send(_ text: String) {
         entries.append(.user(UUID(), text))
         isRunning = true

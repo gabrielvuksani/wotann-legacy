@@ -31,13 +31,29 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            Sidebar(selection: $section)
-                .navigationSplitViewColumnWidth(224)
+            Sidebar(selected: section) { picked in
+                section = picked
+                app.closeThread() // a sidebar tap always navigates, leaving any open conversation
+            }
+            .navigationSplitViewColumnWidth(224)
         } detail: {
             if let thread = app.openThread {
                 ThreadView(model: thread, onClose: { app.closeThread() })
             } else {
-                TodayView(onAsk: { app.startConversation($0) })
+                switch section {
+                case .today:
+                    TodayView(onAsk: { app.startConversation($0) })
+                case .conversations:
+                    ConversationsView(
+                        sessions: app.sessions,
+                        onOpen: { app.openSession($0) },
+                        onRefresh: { app.refreshSessions() }
+                    )
+                case .memory:
+                    ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
+                case .activity:
+                    ComingSoonPage(title: "Activity", note: "A log of what Wotann did, across your conversations.")
+                }
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -46,14 +62,15 @@ struct RootView: View {
 }
 
 private struct Sidebar: View {
-    @Binding var selection: Section
+    let selected: Section
+    let onPick: (Section) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Section.allCases) { item in
-                    SidebarRow(item: item, isSelected: selection == item) {
-                        selection = item
+                    SidebarRow(item: item, isSelected: selected == item) {
+                        onPick(item)
                     }
                 }
             }
@@ -65,6 +82,28 @@ private struct Sidebar: View {
             SidebarFooter()
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+// A full-page wrapper around the ComingSoon card, for sidebar sections not built out yet.
+private struct ComingSoonPage: View {
+    let title: String
+    let note: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title)
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                ComingSoon(title: "Coming soon", note: note)
+            }
+            .padding(.horizontal, 40)
+            .padding(.top, 28)
+            .frame(maxWidth: 800, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .background(Theme.paper)
     }
 }
 

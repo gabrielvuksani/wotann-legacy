@@ -28,6 +28,14 @@ struct SendResult: Sendable {
     let reason: String?
 }
 
+// One past message from a session's log, projected to what the UI renders. Sendable so it can
+// cross from the client actor to the main actor (a raw decoded event dictionary could not).
+struct HistoryMessage: Sendable {
+    enum Role: Sendable { case user, agent }
+    let role: Role
+    let text: String
+}
+
 // Where to find a locally running daemon and its token. The token file is written by the
 // daemon (32 bytes as 64 hex chars); a client reads the same file. Defaults match the
 // daemon's own config: 127.0.0.1:7777 and <workspace>/.agent/token.
@@ -93,6 +101,28 @@ actor DaemonClient {
 
     func cancel(sessionId: String) async throws {
         _ = try await rpc("chat.cancel", ["sessionId": sessionId])
+    }
+
+    // Every session, newest activity first, for the Conversations list and Today.
+    func listSessions() async throws -> [SessionSummary] {
+        let r = try await rpc("sessions.list", [:])
+        let raw = r["sessions"] as? [[String: Any]] ?? []
+        return raw.compactMap { SessionSummary(json: $0) }
+    }
+
+    // A past session's messages, projected to user/agent lines the thread can render. The raw
+    // event decoding happens here, inside the actor, so only Sendable values cross out.
+    func history(sessionId: String) async throws -> [HistoryMessage] {
+        let r = try await rpc("session.history", ["sessionId": sessionId])
+        let events = r["events"] as? [[String: Any]] ?? []
+        return events.compactMap { event in
+            guard let kind = event["kind"] as? String,
+                  let data = event["data"] as? [String: Any],
+                  let text = data["text"] as? String else { return nil }
+            if kind == "user_message" { return HistoryMessage(role: .user, text: text) }
+            if kind == "assistant_message" { return HistoryMessage(role: .agent, text: text) }
+            return nil
+        }
     }
 
     // Open the session's event channel and yield decoded frames until the stream ends or the

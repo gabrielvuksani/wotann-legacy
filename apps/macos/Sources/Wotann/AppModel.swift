@@ -9,6 +9,7 @@ final class AppModel {
     var client: DaemonClient?
     var connectionError: String?
     var openThread: ThreadViewModel?
+    var sessions: [SessionSummary] = []
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -36,6 +37,27 @@ final class AppModel {
         thread.startStream()
         thread.send(trimmed)
         openThread = thread
+    }
+
+    // Reopen a past conversation: load its messages, then subscribe for any new turns.
+    func openSession(_ summary: SessionSummary) {
+        connectIfNeeded()
+        guard let client else { return }
+        let thread = ThreadViewModel(title: summary.title, sessionId: summary.id, client: client)
+        thread.loadHistory()
+        thread.startStream()
+        openThread = thread
+    }
+
+    // Pull the list of past conversations for the Conversations surface.
+    func refreshSessions() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.listSessions()) ?? []
+            self.sessions = list
+        }
     }
 
     func closeThread() {
