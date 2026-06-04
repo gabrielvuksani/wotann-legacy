@@ -363,6 +363,33 @@ describe("runtime/driver", () => {
     expect(provider.calls.length).toBe(1); // no extra verify call
   });
 
+  test("the kill switch (AbortSignal) halts the turn cleanly between steps", async () => {
+    const provider = scriptedProvider([call("c1", "files_search", { query: "x" }), { content: "done", toolCalls: [] }]);
+    const controller = new AbortController();
+    controller.abort(); // already aborted → the driver stops before doing anything
+    const result = await runTurn(services(provider, { signal: controller.signal }), "turnStop", "go");
+    expect(result.stopped).toBe(true);
+    expect(result.ok).toBe(false);
+    expect(provider.calls.length).toBe(0); // never even reached the model
+    expect((await readEvents(dir, "turnStop")).map((e) => e.kind)).toContain("stopped");
+  });
+
+  test("an abort raised during the model call stops — it is not retried", async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const abortive: ModelProvider = {
+      id: "abortive",
+      async complete() {
+        calls += 1;
+        controller.abort(); // the user hit Ctrl-C mid-call
+        throw new Error("The operation was aborted");
+      },
+    };
+    const result = await runTurn(services(abortive, { signal: controller.signal }), "turnStop2", "go");
+    expect(result.stopped).toBe(true);
+    expect(calls).toBe(1); // stopped, not retried
+  });
+
   test("a verifier failure is reported as unverified, never a false 'verified'", async () => {
     let n = 0;
     const provider: ModelProvider = {

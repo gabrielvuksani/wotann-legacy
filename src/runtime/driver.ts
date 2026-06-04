@@ -20,6 +20,8 @@ export interface TurnResult {
   readonly errorKind?: "auth" | "model";
   /** Present when second-model verification ran (turns that used tools, with verify enabled). */
   readonly verdict?: Verdict;
+  /** True when the kill switch (AbortSignal) halted the turn rather than it completing. */
+  readonly stopped?: boolean;
 }
 
 // High backstop against a genuine infinite loop (a bug, not a real task). Tool
@@ -77,10 +79,10 @@ export async function runTurn(
   const runVerification = async (answer: string): Promise<Verdict | undefined> => {
     if (services.verify !== true || actions.length === 0) return undefined;
     try {
-      const response = await services.provider.complete({
-        messages: buildVerifyMessages(userText, actions, answer),
-        tools: [],
-      });
+      const response = await services.provider.complete(
+        { messages: buildVerifyMessages(userText, actions, answer), tools: [] },
+        services.signal ? { signal: services.signal } : undefined,
+      );
       const verdict = parseVerdict(response.content);
       await log("verification", { verdict: verdict.verdict, confidence: verdict.confidence, note: verdict.note });
       return verdict;
@@ -103,9 +105,15 @@ export async function runTurn(
   state = transition.state;
   let next: NextStep = transition.next;
 
+  // The kill switch: returned to the caller so it can clean up (close the browser, report
+  // what was done) instead of being hard-killed mid-action.
+  const stopped = (reason: string): Promise<TurnResult> =>
+    log("stopped", { reason }).then(() => ({ ok: false, reply: "Stopped at your request.", steps, stopped: true }));
+
   let steps = 0;
   let modelCalls = 0;
   for (;;) {
+    if (services.signal?.aborted) return stopped("kill switch");
     steps += 1;
     const step = next;
     switch (step.type) {
@@ -126,10 +134,11 @@ export async function runTurn(
           try {
             response = await services.provider.complete(
               { messages: step.messages, tools: toolSchemas },
-              { onDelta: services.onDelta },
+              { onDelta: services.onDelta, ...(services.signal ? { signal: services.signal } : {}) },
             );
             break;
           } catch (err) {
+            if (services.signal?.aborted) return stopped("kill switch (during model call)");
             const message = errMessage(err);
             const maxRetries = retriesFor(err);
             if (attempt >= maxRetries) {

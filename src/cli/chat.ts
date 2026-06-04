@@ -236,29 +236,48 @@ async function main(): Promise<void> {
     midLine = !text.endsWith("\n");
   };
 
+  // The kill switch: Ctrl-C once stops the agent gracefully (it halts between steps and the
+  // browser is cleaned up below); Ctrl-C again force-quits. Without this, Ctrl-C would hard-kill
+  // mid-action and could orphan the Chrome subprocess.
+  const aborter = new AbortController();
+  let interrupts = 0;
+  const onSigint = (): void => {
+    interrupts += 1;
+    if (interrupts === 1) {
+      console.log("\n\n⏹  Stopping… (press Ctrl-C again to force-quit)");
+      aborter.abort();
+    } else {
+      process.exit(130);
+    }
+  };
+  process.on("SIGINT", onSigint);
+
   let services = buildServices({ config, providerOverride, approve: cliApprove });
   try {
-    let result = await runTurn({ ...services, onEvent, onDelta }, sessionId, message);
+    let result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
 
     // Reactive re-login: if the subscription token was revoked mid-turn, re-auth and retry once.
-    if (!demo && result.errorKind === "auth") {
+    if (!demo && !result.stopped && result.errorKind === "auth") {
       console.log("\nYour ChatGPT login was revoked or replaced. Let's sign in again...\n");
       if (await runCodexLogin()) {
         await services.browser?.close();
         config = loadConfig(process.env, process.cwd());
         services = buildServices({ config, approve: cliApprove });
-        result = await runTurn({ ...services, onEvent, onDelta }, sessionId, message);
+        result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
       }
     }
 
-    // If the answer streamed live it's already on screen; just close the line. Otherwise print it.
-    if (streamedChars > 0) {
+    if (result.stopped) {
+      console.log("\n⏹  Stopped. The agent halted between steps; cleaning up.");
+    } else if (streamedChars > 0) {
+      // The answer streamed live — it's already on screen; just close the line.
       process.stdout.write("\n");
     } else {
       console.log(`\n${result.reply || "(no reply)"}`);
     }
     console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
   } finally {
+    process.off("SIGINT", onSigint);
     await services.browser?.close(); // stop Chrome (no-op if it never launched)
   }
 }

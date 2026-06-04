@@ -48,4 +48,10 @@ export interface RuntimeServices {
   readonly onEvent?: (kind: string, data: Json) => void;
   /** Called as answer text streams in from the model — for live, token-by-token output. */
   readonly onDelta?: (text: string) => void;
+  /**
+   * The kill switch. When this aborts, the driver stops cleanly between steps (and cancels
+   * an in-flight model call), returning a partial result so the shell can clean up — instead
+   * of being hard-killed mid-action (which would orphan the browser).
+   */
+  readonly signal?: AbortSignal;
 }

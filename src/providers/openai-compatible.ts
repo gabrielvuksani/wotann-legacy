@@ -1,4 +1,4 @@
-import type { CompletionRequest, ModelProvider } from "./types";
+import type { CompletionOptions, CompletionRequest, ModelProvider } from "./types";
 import { parseWireResponse, toWireMessage, toWireTool } from "./openai-wire";
 
 export interface OpenAICompatibleConfig {
@@ -24,7 +24,7 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
 
   return {
     id: "openai-compatible",
-    async complete(request: CompletionRequest) {
+    async complete(request: CompletionRequest, opts?: CompletionOptions) {
       const hasTools = request.tools.length > 0;
       const body = {
         model: config.model,
@@ -41,6 +41,7 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           authorization: `Bearer ${config.apiKey}`,
         },
         body: JSON.stringify(body),
+        ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch — cancels an in-flight call
       });
 
       if (!response.ok) {

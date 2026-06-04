@@ -17,6 +17,8 @@ export interface CompletionRequest {
 /** Optional per-call behavior, e.g. a sink for live answer-text streaming. */
 export interface CompletionOptions {
   readonly onDelta?: (text: string) => void;
+  /** Cancels an in-flight request (the kill switch); adapters forward it to `fetch`. */
+  readonly signal?: AbortSignal;
 }
 
 /**

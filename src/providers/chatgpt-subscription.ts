@@ -70,7 +70,7 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
     };
   }
 
-  async function send(request: CompletionRequest): Promise<Response> {
+  async function send(request: CompletionRequest, signal?: AbortSignal): Promise<Response> {
     // loadCredentials refreshes proactively when the token is near expiry — that
     // is the only legitimate refresh point. A 401 here is NOT an expiry signal.
     const creds = await loadCredentials({ authPath, fetchImpl: doFetch, now: config.now });
@@ -78,13 +78,14 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
       method: "POST",
       headers: authHeaders(creds, { sessionId, threadId, version }),
       body: JSON.stringify(buildBody(request)),
+      ...(signal ? { signal } : {}), // the kill switch — cancels an in-flight model call
     });
   }
 
   return {
     id: "chatgpt-subscription",
     async complete(request: CompletionRequest, opts?: CompletionOptions) {
-      const res = await send(request);
+      const res = await send(request, opts?.signal);
       if (res.ok) return consumeResponsesStream(res, opts?.onDelta);
 
       const detail = (await res.text().catch(() => "")).slice(0, 800);
