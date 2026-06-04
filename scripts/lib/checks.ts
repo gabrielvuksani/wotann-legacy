@@ -94,7 +94,7 @@ export function checkCorePurity(): CheckResult {
   return { name: "core-purity", violations };
 }
 
-const ENTRY_POINTS = ["src/index.ts", "src/cli/chat.ts", "src/daemon/main.ts"].map((p) =>
+const ENTRY_POINTS = ["src/index.ts", "src/cli/chat.ts", "src/cli/remote.ts", "src/daemon/main.ts"].map((p) =>
   join(PROJECT_ROOT, p),
 );
 

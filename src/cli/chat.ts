@@ -9,44 +9,11 @@ import { isCodexCliAvailable, runCodexLogin, installCodexCli } from "../provider
 import { openMemoryStore } from "../memory";
 import { readEvents, latestSessionId } from "../sessions/store";
 import { formatActivity } from "../sessions/activity";
+import { printStep, PRINTED_STEP_KINDS } from "./render";
+import { cliApprove, confirmYesNo } from "./consent";
 import type { ModelProvider } from "../providers/types";
-import type { ModelResponse, Risk, ToolCall } from "../core/types";
+import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
-
-/** Describe a consequential action in plain language for the confirmation prompt. */
-function describeCall(call: ToolCall): string {
-  const a = call.arguments as Record<string, unknown>;
-  if (call.name === "files_write") return `write to "${String(a["path"])}"`;
-  if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
-  if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
-  if (call.name === "browse_type") return `type into the ${String(a["role"])} "${String(a["name"])}" on the page`;
-  if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
-  return `run ${call.name}`;
-}
-
-/** Show a short preview of what a consequential action will do (e.g. the content to write/type). */
-function previewCall(call: ToolCall): void {
-  const a = call.arguments as Record<string, unknown>;
-  const content = a["content"];
-  if (call.name === "files_write" && typeof content === "string") {
-    const lines = content.split("\n");
-    console.log("   ┌─ preview ─");
-    for (const line of lines.slice(0, 12)) console.log(`   │ ${line.slice(0, 100)}`);
-    if (lines.length > 12) console.log(`   │ …(+${lines.length - 12} more lines)`);
-    console.log("   └─");
-  }
-  const text = a["text"];
-  if (call.name === "browse_type" && typeof text === "string") {
-    console.log(`   ┌─ text to type ─\n   │ ${text.slice(0, 200)}\n   └─`);
-  }
-}
-
-/** The trust gate: preview a consequential action and ask the user to confirm it. */
-async function cliApprove(call: ToolCall, risk: Risk): Promise<boolean> {
-  console.log(`\n⚠  The agent wants to ${describeCall(call)}  (${risk}).`);
-  previewCall(call);
-  return confirmYesNo("Allow it?");
-}
 
 /** A scripted, query-aware demo: runs a real tool call, with an honestly-canned summary. */
 function demoProvider(message: string, workspace: string): ModelProvider {
@@ -62,41 +29,6 @@ function demoProvider(message: string, workspace: string): ModelProvider {
     },
   ];
   return scriptedProvider(plan);
-}
-
-/** The event kinds printStep actually renders — so the caller knows when to break a streamed line. */
-const PRINTED_STEP_KINDS: ReadonlySet<string> = new Set([
-  "tool_call",
-  "tool_result",
-  "memory_captured",
-  "retry",
-  "error",
-  "verification",
-]);
-
-/** Print one step to the terminal as it happens, so long turns show live progress. */
-function printStep(kind: string, data: Json): void {
-  if (kind === "tool_call") {
-    const d = data as { name?: string; arguments?: unknown };
-    console.log(`  → ${d.name ?? "?"}(${JSON.stringify(d.arguments ?? {})})`);
-  } else if (kind === "tool_result") {
-    const d = data as { ok?: boolean; content?: string };
-    const head = (d.content ?? "").split("\n")[0] ?? "";
-    console.log(`    ${d.ok ? "ok" : "x"} ${head.slice(0, 100)}`);
-  } else if (kind === "memory_captured") {
-    const d = data as { text?: string };
-    console.log(`  ✎ remembered: ${d.text ?? ""}`);
-  } else if (kind === "retry") {
-    const d = data as { attempt?: number; of?: number; message?: string };
-    console.log(`  ↻ transient error — retrying (${d.attempt ?? 1}/${d.of ?? 1}): ${(d.message ?? "").slice(0, 80)}`);
-  } else if (kind === "error") {
-    const d = data as { message?: string };
-    console.log(`  ! ${d.message ?? "error"}`);
-  } else if (kind === "verification") {
-    const d = data as { verdict?: string; confidence?: string; note?: string };
-    const mark = d.verdict === "verified" ? "✓" : d.verdict === "contradicted" ? "✗" : "⚠";
-    console.log(`  ${mark} ${d.verdict ?? "?"} (${d.confidence ?? "?"} confidence)${d.note ? ` — ${d.note}` : ""}`);
-  }
 }
 
 /** `--memories`: show the user exactly what the agent has stored about them, then exit. */
@@ -129,22 +61,6 @@ async function printActivity(sessionsDir: string, sessionArg: string | undefined
   }
   console.log(`Activity for session ${id}:\n`);
   console.log(formatActivity(events));
-}
-
-/** Read one line from stdin (for consent prompts). */
-async function readLine(): Promise<string> {
-  const reader = Bun.stdin.stream().getReader();
-  try {
-    const { value } = await reader.read();
-    return value ? new TextDecoder().decode(value) : "";
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-async function confirmYesNo(question: string): Promise<boolean> {
-  process.stdout.write(`${question} [y/N] `);
-  return (await readLine()).trim().toLowerCase().startsWith("y");
 }
 
 /** No model configured: install the Codex CLI (with consent) if needed, then sign in. */

@@ -98,7 +98,7 @@ export function createTurnHub(): TurnHub {
         const onAbort = (): void => finish(false); // cancel while awaiting consent → deny + unwind
         pending.set(call.id, finish);
         signal.addEventListener("abort", onAbort);
-        publish(sessionId, "approval_request", { callId: call.id, name: call.name, risk });
+        publish(sessionId, "approval_request", { callId: call.id, name: call.name, risk, arguments: call.arguments });
       });
 
     return {

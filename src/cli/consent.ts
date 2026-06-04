@@ -1,0 +1,54 @@
+import type { Risk, ToolCall } from "../core/types";
+
+/** Describe a consequential action in plain language for the confirmation prompt. */
+function describeCall(call: ToolCall): string {
+  const a = call.arguments as Record<string, unknown>;
+  if (call.name === "files_write") return `write to "${String(a["path"])}"`;
+  if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
+  if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  if (call.name === "browse_type") return `type into the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
+  return `run ${call.name}`;
+}
+
+/** Show a short preview of what a consequential action will do (e.g. the content to write/type). */
+function previewCall(call: ToolCall): void {
+  const a = call.arguments as Record<string, unknown>;
+  const content = a["content"];
+  if (call.name === "files_write" && typeof content === "string") {
+    const lines = content.split("\n");
+    console.log("   ┌─ preview ─");
+    for (const line of lines.slice(0, 12)) console.log(`   │ ${line.slice(0, 100)}`);
+    if (lines.length > 12) console.log(`   │ …(+${lines.length - 12} more lines)`);
+    console.log("   └─");
+  }
+  const text = a["text"];
+  if (call.name === "browse_type" && typeof text === "string") {
+    console.log(`   ┌─ text to type ─\n   │ ${text.slice(0, 200)}\n   └─`);
+  }
+}
+
+/** Read one line from stdin (for consent prompts). */
+async function readLine(): Promise<string> {
+  const reader = Bun.stdin.stream().getReader();
+  try {
+    const { value } = await reader.read();
+    return value ? new TextDecoder().decode(value) : "";
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function confirmYesNo(question: string): Promise<boolean> {
+  process.stdout.write(`${question} [y/N] `);
+  return (await readLine()).trim().toLowerCase().startsWith("y");
+}
+
+/** The trust gate: preview a consequential action and ask the user to confirm it. Shared by the
+ * in-process CLI and the remote client, so consent looks identical whether the turn runs here or
+ * in the daemon. */
+export async function cliApprove(call: ToolCall, risk: Risk): Promise<boolean> {
+  console.log(`\n⚠  The agent wants to ${describeCall(call)}  (${risk}).`);
+  previewCall(call);
+  return confirmYesNo("Allow it?");
+}

@@ -12,7 +12,8 @@
     "test": "bun test",
     "verify": "bun run gen && bun run typecheck && bun run check && bun test",
     "cli": "bun run src/cli/chat.ts",
-    "daemon": "bun run src/daemon/server.ts"
+    "cli:remote": "bun run src/cli/remote.ts",
+    "daemon": "bun run src/daemon/main.ts"
   },
   "dependencies": {
     "zod": "^3.23.8",
