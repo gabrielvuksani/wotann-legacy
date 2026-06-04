@@ -9,11 +9,12 @@ by a full default-deny egress firewall**, all behind a preview→confirm→undo 
 It also carries a **full trust-UX surface**: an auditable **activity log**, **undo** for
 browser actions, a **second-model Verify** pass (confidence against silent failure), and a
 **graceful kill switch** (Ctrl-C, no orphaned browser); plus **intelligent retry** of
-transient model failures. Provider-neutral spine, live immune system. **47 commits on
+transient model failures. Provider-neutral spine, live immune system. **51 commits on
 `main`, sole-authored by Gabriel Vuksani (zero AI attribution), 287 tests green,
 `bun run verify` clean, working tree clean.** Latest: trust-UX surface (`16bbb8a` activity ·
-`58547db` undo · `8b57fba` Verify · `435239c` kill switch), `5c01c33` Verify-evidence fix
-(dogfooding caught it crying wolf), `f03f51d` browser-test playground. Read this whole file first.
+`58547db` undo · `8b57fba` Verify · `435239c` kill switch); dogfood fixes — `5c01c33` Verify
+no longer cries wolf, `9b0d949` headed-mode typing (focus emulation); `f03f51d`/`089d8bf`
+watchable test playground. Read this whole file first.
 
 ---
 
@@ -422,6 +423,11 @@ AGENT_WORKSPACE=/path  AGENT_HOME=/path/.agent          # where it reads/writes 
   content comes via the a11y outline, not the main `innerText` (cross-origin `innerText` is inaccessible).
   Edge: if multiple tabs each had live frames, perception could include a background tab's frames — rare in
   agent flows; documented, not yet attributed via `Page.getFrameTree`.
+- **Headed-mode input needs focus emulation** (dogfood case, fixed `9b0d949`): synthetic CDP keyboard input
+  (`Input.insertText` + Enter) is silently dropped when a HEADED window lacks OS keyboard focus (the user is
+  in their terminal watching). `setupSession` now sets `Emulation.setFocusEmulationEnabled({enabled:true})` per
+  session so the page is treated as focused WITHOUT stealing OS focus. Headless is implicitly focused, so this
+  bug only shows headed — **test browser features in BOTH modes.** Clicks were unaffected (mouse needs no focus).
 - Concurrent CLI runs share one dedicated browser profile (`.agent/browser-profile/`, gitignored);
   the launch deletes a stale `DevToolsActivePort` but two simultaneous browser turns on one profile
   could still contend (one CLI at a time is the v1 assumption; the daemon keeps one session).
