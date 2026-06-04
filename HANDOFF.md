@@ -9,10 +9,11 @@ by a full default-deny egress firewall**, all behind a preview→confirm→undo 
 It also carries a **full trust-UX surface**: an auditable **activity log**, **undo** for
 browser actions, a **second-model Verify** pass (confidence against silent failure), and a
 **graceful kill switch** (Ctrl-C, no orphaned browser); plus **intelligent retry** of
-transient model failures. Provider-neutral spine, live immune system. **45 commits on
-`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 285 tests green,
-`bun run verify` clean, working tree clean.** Latest: `16bbb8a` activity log · `58547db`
-browse_undo · `8b57fba` Verify · `435239c` kill switch. Read this whole file first.
+transient model failures. Provider-neutral spine, live immune system. **47 commits on
+`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 287 tests green,
+`bun run verify` clean, working tree clean.** Latest: trust-UX surface (`16bbb8a` activity ·
+`58547db` undo · `8b57fba` Verify · `435239c` kill switch), `5c01c33` Verify-evidence fix
+(dogfooding caught it crying wolf), `f03f51d` browser-test playground. Read this whole file first.
 
 ---
 
@@ -314,6 +315,14 @@ surface are all done.
   dedicated profile (it bypasses the HTTP layer entirely). Do it in the browser-robustness pass.
 - **Browser nice-to-haves:** report which blocked domain a click hit (today generic); a "switch to tab N"
   verb (today the agent follows the newest tab); persist a per-user allowlist in `persona.json`/config.
+- **Undo a file CREATION** (found dogfooding): `files_restore` restores a prior version, but a freshly-created
+  file has none → "No backup found — nothing to undo." Honest, but "undo" of a create should arguably DELETE
+  the file. That's more destructive than a restore — **Gabriel's call** before implementing (file deletion via
+  "undo" could surprise). Today: `files_write` only backs up on OVERWRITE.
+- **Verify evidence is generous** (`5c01c33`): the verifier now gets `clip(result.content, 1000, 8000)` per
+  action (~9K chars on a big page read) so it can actually judge groundedness. More tokens per verify call —
+  fine for normal use, `AGENT_VERIFY=off` for heavy/quick sessions. A future refinement could send the visible
+  text preferentially instead of a head+tail of the whole result.
 
 ## 8. Open product decisions (Gabriel's — not code-blocking)
 
