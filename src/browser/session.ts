@@ -139,6 +139,9 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     await trySend(c, "DOM.enable", {}, sessionId); //           box model + focus
     await trySend(c, "Accessibility.enable", {}, sessionId); // the a11y tree (perception)
     await trySend(c, "Network.enable", {}, sessionId); //       request lifecycle → network-idle
+    // Treat the page as focused for synthetic input even when the OS window isn't — so typing
+    // and Enter work in HEADED (watchable) mode without yanking real focus from the user.
+    await trySend(c, "Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
     await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress
     await trySend(c, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId); // nested frames
   }
