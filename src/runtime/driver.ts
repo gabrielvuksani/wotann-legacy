@@ -7,6 +7,7 @@ import type { ModelResponse, Risk } from "../core/types";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
+import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../access/level";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
@@ -71,12 +72,23 @@ export async function runTurn(
   userText: string,
 ): Promise<TurnResult> {
   const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
-  const approve = services.approve ?? (() => false); // default deny: consent is required, not assumed
+  // Read the session's log up front: it drives the conversation replay, the project context, AND
+  // this conversation's access level (how much it may do on its own). The append-only log is the
+  // source of truth for all three.
+  const priorEvents = await readEvents(services.sessionsDir, sessionId);
+  const access = accessOfSession(priorEvents);
+  // Consent is governed by the access level: `ask` uses the real gate, `full` auto-approves
+  // in-sandbox actions, `read` denies them - but every level still prompts to open a new website, so
+  // the egress boundary is never crossed silently.
+  const baseApprove = services.approve ?? (() => false); // default deny: consent is required, not assumed
+  const approve = approverFor(access, baseApprove);
   // Turn an off-allowlist site into a consent prompt instead of a dead end: the browser tool calls
   // this, and on a yes the host is granted for the session. Routed through the same approval wire.
   const confirmSiteAccess = (host: string): Promise<boolean> =>
     Promise.resolve(approve({ id: randomUUID(), name: "open_website", arguments: { host } }, "caution"));
-  const toolSchemas = toToolSchemas(services.registry.list());
+  // Read-only conversations are offered only safe tools, so the model cannot even attempt a write or
+  // a web action; ask and full see the whole toolset (consent governs use).
+  const toolSchemas = toToolSchemas(services.registry.list().filter((tool) => toolAllowed(access, tool.risk)));
 
   const log = async (kind: string, data: Json): Promise<void> => {
     await appendEvent(services.sessionsDir, sessionId, { kind, data });
@@ -119,19 +131,19 @@ export async function runTurn(
     }
   };
 
-  // Read the session's log once: it yields both the replayed conversation (so the model has the
-  // context of earlier turns - without this a turn started blank and the agent forgot what was just
-  // said, "do the same" with no referent) and which project this chat belongs to (so the project's
-  // standing instructions can compose into the prompt). The append-only log is the source of truth.
-  const priorEvents = await readEvents(services.sessionsDir, sessionId);
+  // Replay the session's earlier turns so the model has the context of what was already said
+  // (without this a turn started blank and "do the same" had no referent).
   const history = conversationFromEvents(priorEvents);
   // The base system prompt may be composed per-turn (persona + memory recalled for this message);
   // otherwise fall back to the static one. Then, for a chat filed under a project, append that
-  // project's standing instructions. The pure core sees only the final string.
+  // project's standing instructions, and a note about this conversation's access level. The pure
+  // core sees only the final string.
   const basePrompt = services.composeSystemPrompt
     ? await services.composeSystemPrompt(userText)
     : services.systemPrompt;
-  const systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
+  let systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
+  const accessNote = renderAccessNote(access);
+  if (accessNote) systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${accessNote}` : accessNote;
   let state = initialState(systemPrompt, history);
   await log("user_message", { text: userText });
 

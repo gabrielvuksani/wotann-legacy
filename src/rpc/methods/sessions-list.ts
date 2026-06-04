@@ -16,6 +16,7 @@ export const method = defineMethod({
         messageCount: s.messageCount,
         lastActivity: s.lastActivity,
         projectId: s.projectId,
+        accessLevel: s.accessLevel,
       })),
     };
   },

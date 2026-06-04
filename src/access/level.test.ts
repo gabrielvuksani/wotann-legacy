@@ -1,0 +1,106 @@
+import { test, expect, describe } from "bun:test";
+
+import { accessOfSession, toolAllowed, approverFor, renderAccessNote, ACCESS_SET } from "./level";
+import type { SessionEvent } from "../sessions/types";
+import type { ToolCall } from "../core/types";
+
+let seq = 0;
+function ev(kind: string, data: SessionEvent["data"]): SessionEvent {
+  seq += 1;
+  return { seq, at: `2026-06-04T00:00:0${seq % 10}.000Z`, kind, data };
+}
+
+function call(name: string): ToolCall {
+  return { id: "c1", name, arguments: {} };
+}
+
+describe("access/level", () => {
+  describe("accessOfSession", () => {
+    test("defaults to ask with no access event", () => {
+      expect(accessOfSession([])).toBe("ask");
+      expect(accessOfSession([ev("user_message", { text: "hi" })])).toBe("ask");
+    });
+
+    test("the latest access_set wins", () => {
+      const events = [ev(ACCESS_SET, { level: "read" }), ev(ACCESS_SET, { level: "full" })];
+      expect(accessOfSession(events)).toBe("full");
+    });
+
+    test("a malformed or unknown level is ignored, keeping the prior valid one", () => {
+      const events = [ev(ACCESS_SET, { level: "read" }), ev(ACCESS_SET, { level: "bogus" })];
+      expect(accessOfSession(events)).toBe("read");
+    });
+  });
+
+  describe("toolAllowed", () => {
+    test("read-only exposes only safe tools", () => {
+      expect(toolAllowed("read", "safe")).toBe(true);
+      expect(toolAllowed("read", "caution")).toBe(false);
+      expect(toolAllowed("read", "destructive")).toBe(false);
+    });
+
+    test("ask and full expose every tool (consent governs use)", () => {
+      for (const risk of ["safe", "caution", "destructive"] as const) {
+        expect(toolAllowed("ask", risk)).toBe(true);
+        expect(toolAllowed("full", risk)).toBe(true);
+      }
+    });
+  });
+
+  describe("approverFor", () => {
+    test("full auto-approves an in-sandbox action without consulting the user", async () => {
+      let consulted = false;
+      const base = () => {
+        consulted = true;
+        return false;
+      };
+      const approve = approverFor("full", base);
+      expect(await approve(call("files_write"), "caution")).toBe(true);
+      expect(consulted).toBe(false);
+    });
+
+    test("full STILL prompts to open a new website (the egress boundary is never bypassed)", async () => {
+      let consulted = false;
+      const base = () => {
+        consulted = true;
+        return true;
+      };
+      const approve = approverFor("full", base);
+      expect(await approve(call("open_website"), "caution")).toBe(true);
+      expect(consulted).toBe(true);
+    });
+
+    test("read denies an in-sandbox non-safe action but still prompts to open a website", async () => {
+      let consulted = false;
+      const base = () => {
+        consulted = true;
+        return true;
+      };
+      const approve = approverFor("read", base);
+      expect(await approve(call("files_write"), "caution")).toBe(false);
+      expect(consulted).toBe(false);
+      expect(await approve(call("open_website"), "caution")).toBe(true);
+      expect(consulted).toBe(true);
+    });
+
+    test("ask delegates every decision to the base approver (the real consent gate)", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return true;
+      };
+      const approve = approverFor("ask", base);
+      await approve(call("files_write"), "caution");
+      await approve(call("open_website"), "caution");
+      expect(seen).toEqual(["files_write", "open_website"]);
+    });
+  });
+
+  describe("renderAccessNote", () => {
+    test("ask has no note; read and full each explain the bounds", () => {
+      expect(renderAccessNote("ask")).toBeNull();
+      expect(renderAccessNote("read")).toContain("read-only");
+      expect(renderAccessNote("full")).toContain("full access");
+    });
+  });
+});

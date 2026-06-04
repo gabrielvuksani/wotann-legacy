@@ -19,6 +19,7 @@ import { extractMemories } from "../memory/capture";
 import { filesWrite } from "../tools/builtins/files-write";
 import { composeSystemPrompt } from "./brain";
 import { DEFAULT_PERSONA } from "../persona/defaults";
+import { ACCESS_SET } from "../access/level";
 
 function call(id: string, name: string, args: Json = {}): ModelResponse {
   return { content: "", toolCalls: [{ id, name, arguments: args }] };
@@ -142,6 +143,67 @@ describe("runtime/driver", () => {
     const sys = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
     expect(sys).toBe("You are Wotann.");
     expect(asked).toBe(false); // no projectId in the log -> the resolver is never consulted
+  });
+
+  test("a read-only conversation is offered only safe tools and told it is read-only", async () => {
+    await appendEvent(dir, "turnReadTools", { kind: ACCESS_SET, data: { level: "read" } });
+    const peek = defineTool({
+      name: "peek",
+      description: "look at something",
+      risk: "safe",
+      schema: z.object({}),
+      async run() {
+        return { ok: true, content: "ok" };
+      },
+    });
+    const provider = scriptedProvider([{ content: "Looked.", toolCalls: [] }]);
+    const svc = services(provider, { registry: createRegistry([peek, filesWrite]), systemPrompt: "Base." });
+    await runTurn(svc, "turnReadTools", "look something up");
+    const toolNames = (provider.calls[0]?.tools ?? []).map((t) => t.name);
+    expect(toolNames).toContain("peek"); // safe tool stays
+    expect(toolNames).not.toContain("files_write"); // caution tool filtered out of the read-only toolset
+    const sys = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(sys).toContain("read-only");
+  });
+
+  test("a full-access conversation auto-approves an in-sandbox write without prompting", async () => {
+    await appendEvent(dir, "turnFull", { kind: ACCESS_SET, data: { level: "full" } });
+    let consulted = false;
+    const provider = scriptedProvider([
+      call("c1", "files_write", { path: "auto.txt", content: "no prompt needed" }),
+      { content: "Done.", toolCalls: [] },
+    ]);
+    const svc = services(provider, {
+      registry: createRegistry([filesWrite]),
+      approve: () => {
+        consulted = true;
+        return false; // would deny if it were ever asked
+      },
+    });
+    const result = await runTurn(svc, "turnFull", "write it");
+    expect(result.ok).toBe(true);
+    expect(consulted).toBe(false); // full access never asked
+    expect(await readFile(join(ws, "auto.txt"), "utf8")).toBe("no prompt needed");
+  });
+
+  test("a read-only conversation denies a write even if the model still attempts it", async () => {
+    await appendEvent(dir, "turnReadDeny", { kind: ACCESS_SET, data: { level: "read" } });
+    const provider = scriptedProvider([
+      call("c1", "files_write", { path: "blocked.txt", content: "should not exist" }),
+      { content: "I can't do that in read-only.", toolCalls: [] },
+    ]);
+    // The approver says yes, but read-only overrides it to a deny.
+    const svc = services(provider, { registry: createRegistry([filesWrite]), approve: () => true });
+    await runTurn(svc, "turnReadDeny", "write a file");
+    let wrote = true;
+    try {
+      await readFile(join(ws, "blocked.txt"), "utf8");
+    } catch {
+      wrote = false;
+    }
+    expect(wrote).toBe(false);
+    const approval = (await readEvents(dir, "turnReadDeny")).find((e) => e.kind === "approval");
+    expect((approval?.data as { decision?: string })?.decision).toBe("deny");
   });
 
   test("an immediate final answer responds without running tools", async () => {

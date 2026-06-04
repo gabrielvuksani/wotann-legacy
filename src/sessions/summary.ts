@@ -3,6 +3,8 @@ import { readdir } from "node:fs/promises";
 import { readEvents } from "./store";
 import { eventText } from "./payload";
 import { projectOfSession } from "../projects/assignment";
+import { accessOfSession } from "../access/level";
+import type { AccessLevel } from "../access/level";
 import type { SessionEvent } from "./types";
 
 const FILE_SUFFIX = ".session.jsonl";
@@ -17,6 +19,8 @@ export interface SessionSummary {
   readonly lastActivity: string;
   /** The project this chat is filed under, or null for a loose chat. Lets the sidebar group it. */
   readonly projectId: string | null;
+  /** How much this conversation may do on its own (Ask first / Read only / Full access). */
+  readonly accessLevel: AccessLevel;
 }
 
 /** Collapse whitespace to single spaces, trim, and bound the length so payloads stay small. */
@@ -53,6 +57,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
     messageCount,
     lastActivity: events[events.length - 1]!.at,
     projectId: projectOfSession(events),
+    accessLevel: accessOfSession(events),
   };
 }
 

@@ -31,7 +31,18 @@ describe("sessions/summary", () => {
         messageCount: 2,
         lastActivity: "t4",
         projectId: null,
+        accessLevel: "ask",
       });
+    });
+
+    test("carries the conversation's access level (defaulting to ask)", () => {
+      const ask = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "hi" })]);
+      expect(ask?.accessLevel).toBe("ask");
+      const read = summarizeEvents("s2", [
+        ev(1, "t1", "access_set", { level: "read" }),
+        ev(2, "t2", "user_message", { text: "look this up" }),
+      ]);
+      expect(read?.accessLevel).toBe("read");
     });
 
     test("carries the project a chat is filed under (latest project_assigned wins)", () => {

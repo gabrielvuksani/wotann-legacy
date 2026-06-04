@@ -65,6 +65,7 @@ describe("rpc/dispatch (generated router)", () => {
       "projects.list",
       "projects.reorder",
       "projects.update",
+      "session.access",
       "session.assign",
       "session.history",
       "sessions.list",

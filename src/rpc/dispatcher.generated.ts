@@ -11,6 +11,7 @@ import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
 import { method as projectsUpdate } from "./methods/projects-update";
+import { method as sessionAccess } from "./methods/session-access";
 import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionHistory } from "./methods/session-history";
 import { method as sessionsList } from "./methods/sessions-list";
@@ -26,6 +27,7 @@ export const methods: readonly RegisteredMethod[] = [
   projectsList,
   projectsReorder,
   projectsUpdate,
+  sessionAccess,
   sessionAssign,
   sessionHistory,
   sessionsList,
