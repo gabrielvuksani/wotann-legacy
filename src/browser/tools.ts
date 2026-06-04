@@ -9,7 +9,7 @@ const MAX_TEXT = 8000;
 
 /** Format a page view (title + accessibility outline + visible text) for the model. */
 function formatPage(view: PageView): string {
-  const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n…[truncated]` : view.text;
+  const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n...[truncated]` : view.text;
   return (
     `# ${view.title || view.url}\n\n` +
     `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
@@ -18,9 +18,9 @@ function formatPage(view: PageView): string {
 }
 
 /**
- * `browse_read` — the read verb: open a page in the agent's own browser and read it.
+ * `browse_read` - the read verb: open a page in the agent's own browser and read it.
  * `safe` (no clicks, no typing). The site must be on the allowlist, enforced here in
- * deterministic code *before* navigation — so a prompt-injected model can't reach an
+ * deterministic code *before* navigation - so a prompt-injected model can't reach an
  * off-allowlist site.
  */
 export const browseRead = defineTool({
@@ -48,7 +48,7 @@ export const browseRead = defineTool({
 });
 
 /**
- * `browse_click` — click an element on the current page, found by accessibility role +
+ * `browse_click` - click an element on the current page, found by accessibility role +
  * name from the latest outline. `caution`: it changes page state, so it runs only after
  * the user confirms. Returns the resulting page so the model can verify the effect.
  */
@@ -57,7 +57,7 @@ export const browseClick = defineTool({
   description:
     "Click an element on the page the browser currently has open, identified by its accessibility role and " +
     "name from the latest browse_read outline (for example role 'button', name 'Sign in'). Returns the page " +
-    "after the click. Requires the user's confirmation — say what you intend to click first.",
+    "after the click. Requires the user's confirmation - say what you intend to click first.",
   risk: "caution",
   schema: z.object({ role: z.string().min(1), name: z.string().min(1) }),
   async run(args, ctx) {
@@ -80,8 +80,8 @@ export const browseClick = defineTool({
 });
 
 /**
- * `browse_type` — type text into a field on the current page, found by role + name.
- * Also `caution` (it enters data) — runs only after confirmation.
+ * `browse_type` - type text into a field on the current page, found by role + name.
+ * Also `caution` (it enters data) - runs only after confirmation.
  */
 export const browseType = defineTool({
   name: "browse_type",
@@ -102,14 +102,14 @@ export const browseType = defineTool({
 });
 
 /**
- * `browse_press` — press a single key on the current page. The everyday use is Enter to
+ * `browse_press` - press a single key on the current page. The everyday use is Enter to
  * submit a search or form after `browse_type` (many forms have no clickable button). Also
- * `caution` (it can submit/navigate) — runs only after confirmation.
+ * `caution` (it can submit/navigate) - runs only after confirmation.
  */
 export const browsePress = defineTool({
   name: "browse_press",
   description:
-    "Press a single key on the page the browser currently has open — most often Enter to submit a search " +
+    "Press a single key on the page the browser currently has open - most often Enter to submit a search " +
     "or form after browse_type. Supported keys: Enter, Tab, Escape, Backspace, ArrowDown, ArrowUp. Returns " +
     "the page afterward. Requires confirmation.",
   risk: "caution",
@@ -126,7 +126,7 @@ export const browsePress = defineTool({
 });
 
 /**
- * `browse_scroll` — scroll the current page to reveal or load more content (infinite feeds,
+ * `browse_scroll` - scroll the current page to reveal or load more content (infinite feeds,
  * lazy images). `safe`: it changes only what's visible/loaded, not any state, so no confirmation.
  */
 export const browseScroll = defineTool({
@@ -145,7 +145,7 @@ export const browseScroll = defineTool({
 });
 
 /**
- * `browse_back` — go back to the previous page (undo the last navigation). `safe`: it's the
+ * `browse_back` - go back to the previous page (undo the last navigation). `safe`: it's the
  * browser's own back button, the natural undo for a wrong turn while browsing.
  */
 export const browseBack = defineTool({
@@ -161,15 +161,15 @@ export const browseBack = defineTool({
 });
 
 /**
- * `browse_undo` — undo the last click/type/press by returning to the page as it was just
+ * `browse_undo` - undo the last click/type/press by returning to the page as it was just
  * before it (re-navigates: clears an unsubmitted field, returns from a submitted form). `safe`
- * — it reverts rather than changes. Repeatable: each undo walks back one more action.
+ * - it reverts rather than changes. Repeatable: each undo walks back one more action.
  */
 export const browseUndo = defineTool({
   name: "browse_undo",
   description:
     "Undo your last browser action (click, type, or key press) by returning to the page as it was just " +
-    "before it. Repeatable — each call undoes one more action. Returns the page afterward.",
+    "before it. Repeatable - each call undoes one more action. Returns the page afterward.",
   risk: "safe",
   schema: z.object({}),
   async run(_args, ctx) {

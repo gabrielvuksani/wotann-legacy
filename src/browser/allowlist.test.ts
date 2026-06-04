@@ -56,7 +56,7 @@ describe("browser/allowlist allowsRequest (the request-layer egress rule)", () =
     expect(allowsRequest("http://example.com/app.js", LIST)).toBe(true);
   });
 
-  test("blocks a web request to an off-allowlist host — the exfiltration vector", () => {
+  test("blocks a web request to an off-allowlist host - the exfiltration vector", () => {
     // An <img>/fetch/XHR/beacon to a third-party host is the data-egress channel
     // that navigation-only gating left open. Default-deny closes it.
     expect(allowsRequest("https://evil.test/?steal=secret", LIST)).toBe(false);
@@ -64,7 +64,7 @@ describe("browser/allowlist allowsRequest (the request-layer egress rule)", () =
     expect(allowsRequest("https://example.com/x", [])).toBe(false); // empty list allows nothing
   });
 
-  test("passes harmless page-internal schemes (about:, blob:, data:) — no remote egress", () => {
+  test("passes harmless page-internal schemes (about:, blob:, data:) - no remote egress", () => {
     expect(allowsRequest("about:blank", LIST)).toBe(true);
     expect(allowsRequest("about:srcdoc", LIST)).toBe(true);
     expect(allowsRequest("blob:https://example.com/0b1e-uuid", LIST)).toBe(true);
@@ -78,10 +78,10 @@ describe("browser/allowlist allowsRequest (the request-layer egress rule)", () =
     expect(allowsRequest("garbage", LIST)).toBe(false);
   });
 
-  test("holds ws:/wss: to the same host allowlist as http (parity) — closes the socket exfil channel", () => {
-    expect(allowsRequest("wss://en.wikipedia.org/feed", LIST)).toBe(true); // allowlisted (subdomain) → ok
+  test("holds ws:/wss: to the same host allowlist as http (parity) - closes the socket exfil channel", () => {
+    expect(allowsRequest("wss://en.wikipedia.org/feed", LIST)).toBe(true); // allowlisted (subdomain) -> ok
     expect(allowsRequest("ws://example.com/live", LIST)).toBe(true);
-    expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false); // off-allowlist → blocked
+    expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false); // off-allowlist -> blocked
     expect(allowsRequest("ws://evil.test/socket", LIST)).toBe(false);
   });
 });

@@ -15,7 +15,7 @@ const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 /**
  * The one real model adapter in v0. Speaks the OpenAI chat-completions wire
  * format, which a large share of providers and local servers also speak. It is
- * just an adapter behind `ModelProvider` — the core never imports it, and
+ * just an adapter behind `ModelProvider` - the core never imports it, and
  * swapping it for another adapter changes nothing upstream.
  */
 export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelProvider {
@@ -41,7 +41,7 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           authorization: `Bearer ${config.apiKey}`,
         },
         body: JSON.stringify(body),
-        ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch — cancels an in-flight call
+        ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch - cancels an in-flight call
       });
 
       if (!response.ok) {

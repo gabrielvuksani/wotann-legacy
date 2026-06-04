@@ -80,7 +80,7 @@ describe("tools/builtins files_search + files_read", () => {
 
   test("files_read_many reports a bad path inline without failing the whole call", async () => {
     const res = await readMany.invoke({ paths: ["notes.md", "../../../etc/passwd"] }, { root });
-    expect(res.ok).toBe(true); // partial success — the call itself didn't fail
+    expect(res.ok).toBe(true); // partial success - the call itself didn't fail
     expect(res.content).toContain("remember to buy milk"); // the good file still read
     expect(res.content).toContain("ERROR"); // the bad path flagged inline
     expect(res.content.toLowerCase()).toContain("escape"); // and confined (path guard ran)

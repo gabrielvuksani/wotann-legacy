@@ -68,7 +68,7 @@ describe("browser/cdp CdpClient", () => {
     const seen: Array<{ requestId?: string }> = [];
     c.on("Fetch.requestPaused", (p) => seen.push(p as { requestId?: string }));
     c.receive(JSON.stringify({ method: "Fetch.requestPaused", params: { requestId: "r1", request: { url: "http://x/" } } }));
-    c.receive(JSON.stringify({ method: "Other.event", params: {} })); // not subscribed → ignored
+    c.receive(JSON.stringify({ method: "Other.event", params: {} })); // not subscribed -> ignored
     expect(seen.length).toBe(1);
     expect(seen[0]?.requestId).toBe("r1");
   });

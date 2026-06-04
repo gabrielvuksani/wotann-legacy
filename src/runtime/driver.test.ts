@@ -216,7 +216,7 @@ describe("runtime/driver", () => {
     const provider: ModelProvider = {
       id: "revoked",
       async complete() {
-        throw new ProviderAuthError("token revoked — run codex login");
+        throw new ProviderAuthError("token revoked - run codex login");
       },
     };
     const result = await runTurn(services(provider), "turnAuth", "hi");
@@ -257,7 +257,7 @@ describe("runtime/driver", () => {
     }
   });
 
-  test("auto-capture saves an explicit 'remember …' at turn's end even if the model doesn't", async () => {
+  test("auto-capture saves an explicit 'remember ...' at turn's end even if the model doesn't", async () => {
     const memory = openMemoryStore(join(dir, "mem-capture.db"));
     try {
       const provider = scriptedProvider([{ content: "Sure.", toolCalls: [] }]); // no remember tool call
@@ -274,7 +274,7 @@ describe("runtime/driver", () => {
   test("an APPROVED files_write actually writes to disk, gated by the approval step", async () => {
     const provider = scriptedProvider([
       call("c1", "files_write", { path: "out.txt", content: "hello from the agent" }),
-      { content: "Done — I wrote it.", toolCalls: [] },
+      { content: "Done - I wrote it.", toolCalls: [] },
     ]);
     const svc = services(provider, { registry: createRegistry([filesWrite]), approve: () => true });
     const result = await runTurn(svc, "turnWriteOk", "write a file");
@@ -366,7 +366,7 @@ describe("runtime/driver", () => {
   test("the kill switch (AbortSignal) halts the turn cleanly between steps", async () => {
     const provider = scriptedProvider([call("c1", "files_search", { query: "x" }), { content: "done", toolCalls: [] }]);
     const controller = new AbortController();
-    controller.abort(); // already aborted → the driver stops before doing anything
+    controller.abort(); // already aborted -> the driver stops before doing anything
     const result = await runTurn(services(provider, { signal: controller.signal }), "turnStop", "go");
     expect(result.stopped).toBe(true);
     expect(result.ok).toBe(false);
@@ -374,7 +374,7 @@ describe("runtime/driver", () => {
     expect((await readEvents(dir, "turnStop")).map((e) => e.kind)).toContain("stopped");
   });
 
-  test("an abort raised during the model call stops — it is not retried", async () => {
+  test("an abort raised during the model call stops - it is not retried", async () => {
     const controller = new AbortController();
     let calls = 0;
     const abortive: ModelProvider = {

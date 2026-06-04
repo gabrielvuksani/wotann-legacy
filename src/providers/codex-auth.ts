@@ -102,7 +102,7 @@ export async function refreshTokens(
   });
   if (!res.ok) {
     throw new Error(
-      `Codex token refresh failed (${res.status}). Your ChatGPT login may have expired — run \`codex login\` again.`,
+      `Codex token refresh failed (${res.status}). Your ChatGPT login may have expired - run \`codex login\` again.`,
     );
   }
   return refreshResultSchema.parse(await res.json());
@@ -139,7 +139,7 @@ export async function loadCredentials(opts: LoadCredentialsOptions): Promise<Cod
   try {
     rawObj = JSON.parse(await readFile(opts.authPath, "utf8"));
   } catch {
-    throw new Error(`could not read Codex credentials at ${opts.authPath} — run \`codex login\` first.`);
+    throw new Error(`could not read Codex credentials at ${opts.authPath} - run \`codex login\` first.`);
   }
   const parsed = authFileSchema.safeParse(rawObj);
   if (!parsed.success) {

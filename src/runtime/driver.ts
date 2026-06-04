@@ -36,9 +36,9 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 /**
  * Run one full turn: feed the user message into the pure reducer, then interpret
- * each `NextStep` it returns by performing the corresponding I/O — calling the
+ * each `NextStep` it returns by performing the corresponding I/O - calling the
  * model, running tools (with risk-gated approval), and appending every step to
- * the session log — until the turn responds, finishes, errors, or hits the step
+ * the session log - until the turn responds, finishes, errors, or hits the step
  * cap. Honest by construction: model and tool failures become results, never
  * silent successes.
  */
@@ -57,8 +57,8 @@ export async function runTurn(
   };
 
   // Backstop capture: at turn's end, deterministically save any durable fact the user
-  // stated (e.g. an explicit "remember …") that the model may not have saved itself.
-  // Logged like any other step — never a silent write.
+  // stated (e.g. an explicit "remember ...") that the model may not have saved itself.
+  // Logged like any other step - never a silent write.
   const captureMemories = async (): Promise<void> => {
     const memory = services.memory;
     const capture = services.captureMemory;
@@ -69,12 +69,12 @@ export async function runTurn(
     }
   };
 
-  // What the agent actually did this turn — the evidence the optional verifier checks against.
+  // What the agent actually did this turn - the evidence the optional verifier checks against.
   const actions: VerifyAction[] = [];
 
   // Anti-silent-failure: a second model checks the final answer against the actions taken,
   // surfacing a confidence verdict. Runs only when verify is enabled and tools were used. A
-  // verifier failure is reported as `unverified` — never a false "verified".
+  // verifier failure is reported as `unverified` - never a false "verified".
   const runVerification = async (answer: string): Promise<Verdict | undefined> => {
     if (services.verify !== true || actions.length === 0) return undefined;
     try {
@@ -127,7 +127,7 @@ export async function runTurn(
           };
         }
         // Intelligently retry transient model failures (5xx, 429, network) with backoff;
-        // never retry auth or 4xx errors — the request itself is the problem there.
+        // never retry auth or 4xx errors - the request itself is the problem there.
         let response: ModelResponse;
         for (let attempt = 0; ; attempt++) {
           try {
@@ -191,7 +191,7 @@ export async function runTurn(
           data: result.data ?? null,
         });
         // Give the verifier real evidence. A page read puts its structural outline up top and
-        // its visible TEXT at the bottom, so weight the tail heavily — that's where the actual
+        // its visible TEXT at the bottom, so weight the tail heavily - that's where the actual
         // content (the thing the answer is judged against) lives.
         actions.push({ name: step.call.name, ok: result.ok, detail: clip(result.content, 1000, 8000) });
         transition = reduce(state, {

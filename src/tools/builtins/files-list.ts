@@ -52,7 +52,7 @@ export const filesList = defineTool({
           const info = await stat(abs);
           files.push({ path: relative(base, abs), bytes: info.size });
         } catch {
-          // unreadable — skip
+          // unreadable - skip
         }
       }
     }

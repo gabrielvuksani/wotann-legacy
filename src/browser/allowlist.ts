@@ -1,5 +1,5 @@
 /**
- * Default-deny domain allowlist — the containment primitive for browser actions.
+ * Default-deny domain allowlist - the containment primitive for browser actions.
  * Enforced in deterministic code *before* navigation, so a prompt-injected model
  * cannot talk its way past it. Only http/https on an allowlisted host is permitted;
  * `file:`, `data:`, and every other scheme is refused outright (the `file://`
@@ -53,7 +53,7 @@ export function isAllowed(url: string, allowlist: readonly string[]): boolean {
  */
 const INTERNAL_SCHEMES: readonly string[] = ["about:", "blob:", "data:"];
 
-/** Whether a WebSocket (`ws:`/`wss:`) URL targets an allowlisted host — the same default-deny rule
+/** Whether a WebSocket (`ws:`/`wss:`) URL targets an allowlisted host - the same default-deny rule
  * as http(s). CDP Fetch doesn't reliably pause WebSocket upgrades, so the page-layer egress guard
  * (`egress-guard.ts`) enforces this too; keeping it here gives parity if Fetch *does* see the upgrade. */
 export function isAllowedSocket(url: string, allowlist: readonly string[]): boolean {
@@ -68,7 +68,7 @@ export function isAllowedSocket(url: string, allowlist: readonly string[]): bool
 }
 
 /**
- * The request-layer egress rule, applied to EVERY request the page makes — not just
+ * The request-layer egress rule, applied to EVERY request the page makes - not just
  * top-level navigations. A web (`http`/`https`) request must hit an allowlisted host;
  * a `ws:`/`wss:` socket is held to the same host allowlist; a page-internal scheme passes;
  * everything else (`file:`, `ftp:`, extensions, junk) is default-denied. This is what closes the

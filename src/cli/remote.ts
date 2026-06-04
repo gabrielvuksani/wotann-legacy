@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   let streamedChars = 0;
   let midLine = false; // true when streamed answer text left the cursor mid-line
 
-  // Ctrl-C is the kill switch — it unblocks a waiting consent prompt (→ deny) AND travels to the
+  // Ctrl-C is the kill switch - it unblocks a waiting consent prompt (-> deny) AND travels to the
   // daemon as chat.cancel (the turn runs there, not here). The turn then unwinds and the channel
   // delivers `done`, so this client exits 0 cleanly rather than being signal-killed. Press again to force-quit.
   const approvalAborter = new AbortController();
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
   const onSigint = (): void => {
     interrupts += 1;
     if (interrupts === 1) {
-      console.log("\n\n⏹  Stopping… (press Ctrl-C again to force-quit)");
+      console.log("\n\n⏹  Stopping... (press Ctrl-C again to force-quit)");
       approvalAborter.abort();
       void client.cancel(sessionId).catch(() => {});
     } else {
@@ -66,19 +66,19 @@ async function main(): Promise<void> {
     const turnId = (f.data as { turnId?: string }).turnId;
     switch (f.event) {
       case "ready": {
-        // The channel is live and subscribed — only now is it safe to send (so no event is missed).
+        // The channel is live and subscribed - only now is it safe to send (so no event is missed).
         const res = await client.send(sessionId, message);
         myTurnId = res.turnId ?? "";
         if (res.accepted === false) {
           console.log(`\n${res.reason ?? "The agent couldn't accept the message."}`);
           finish();
         } else if (res.queued) {
-          console.log("\n⏳ Queued — the agent is busy; this runs after the current turn finishes…");
+          console.log("\n⏳ Queued - the agent is busy; this runs after the current turn finishes...");
         }
         return;
       }
       case "event": {
-        if (turnId !== myTurnId) return; // another turn on this session — not ours
+        if (turnId !== myTurnId) return; // another turn on this session - not ours
         const d = f.data as { kind?: string; data?: Json };
         const kind = d.kind ?? "";
         eventCount += 1;

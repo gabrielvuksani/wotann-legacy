@@ -13,7 +13,7 @@ export function methodNames(): readonly string[] {
 }
 
 /**
- * Route one request to its method. Always resolves to an `RpcResponse` — unknown
+ * Route one request to its method. Always resolves to an `RpcResponse` - unknown
  * methods and thrown errors become structured failures, never crashes.
  */
 export async function dispatch(request: RpcRequest, ctx: RpcContext): Promise<RpcResponse> {

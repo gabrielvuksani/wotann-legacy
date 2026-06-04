@@ -20,7 +20,7 @@ function collectingSink(): { sink: EventSink; events: Array<{ event: string; dat
   return { sink, events, state };
 }
 
-describe("rpc/turns — the per-session event hub", () => {
+describe("rpc/turns - the per-session event hub", () => {
   test("publish fans out to every subscriber; unsubscribe stops delivery", () => {
     const hub = createTurnHub();
     const a = collectingSink();
@@ -60,7 +60,7 @@ describe("rpc/turns — the per-session event hub", () => {
   });
 });
 
-describe("rpc/turns — consent over RPC", () => {
+describe("rpc/turns - consent over RPC", () => {
   test("approve streams an approval_request, then resolveApproval settles it", async () => {
     const hub = createTurnHub();
     const a = collectingSink();
@@ -90,7 +90,7 @@ describe("rpc/turns — consent over RPC", () => {
   });
 });
 
-describe("rpc/turns — abort over RPC (the kill switch reaches a parked turn)", () => {
+describe("rpc/turns - abort over RPC (the kill switch reaches a parked turn)", () => {
   test("cancel denies a PENDING approval and aborts the turn signal", async () => {
     const hub = createTurnHub();
     const turn = hub.begin("s1");
@@ -98,7 +98,7 @@ describe("rpc/turns — abort over RPC (the kill switch reaches a parked turn)",
 
     expect(hub.cancel("s1")).toBe(true);
     expect(turn.signal.aborted).toBe(true);
-    expect(await decision).toBe(false); // denied → the turn will not perform the action
+    expect(await decision).toBe(false); // denied -> the turn will not perform the action
   });
 
   test("approve after cancel denies immediately (already-aborted turn)", async () => {
@@ -119,7 +119,7 @@ describe("rpc/turns — abort over RPC (the kill switch reaches a parked turn)",
   });
 });
 
-describe("rpc/turns — hardening (one turn per session, approval timeout)", () => {
+describe("rpc/turns - hardening (one turn per session, approval timeout)", () => {
   test("isActive reflects whether a turn is in progress", () => {
     const hub = createTurnHub();
     expect(hub.isActive("s1")).toBe(false);
@@ -144,7 +144,7 @@ describe("rpc/turns — hardening (one turn per session, approval timeout)", () 
   });
 });
 
-describe("rpc/turns — queue (chat-like ordering)", () => {
+describe("rpc/turns - queue (chat-like ordering)", () => {
   test("enqueue returns a stable turnId; dequeue is FIFO then null", () => {
     const hub = createTurnHub();
     const t1 = hub.enqueue("s1", "first");

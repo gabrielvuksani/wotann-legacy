@@ -6,7 +6,7 @@ import type { ToolSchema } from "./types";
 /**
  * Map a neutral transcript to the Responses API request fields. System messages
  * become the top-level `instructions`; everything else becomes typed `input`
- * items (message / function_call / function_call_output) — the Responses shape,
+ * items (message / function_call / function_call_output) - the Responses shape,
  * not chat/completions `messages`.
  */
 export function toResponsesInput(messages: readonly Message[]): {
@@ -181,8 +181,8 @@ export function parseResponsesStream(sse: string, onDelta?: (text: string) => vo
 }
 
 /**
- * Consume an SSE response body INCREMENTALLY — firing `onDelta` as answer text
- * arrives (live streaming) — and return the assembled ModelResponse. Falls back
+ * Consume an SSE response body INCREMENTALLY - firing `onDelta` as answer text
+ * arrives (live streaming) - and return the assembled ModelResponse. Falls back
  * to buffering if the response has no readable body.
  */
 export async function consumeResponsesStream(

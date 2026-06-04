@@ -10,7 +10,7 @@ function bullets(records: readonly MemoryRecord[]): string {
 /**
  * Assemble durable memory into one bounded `<memory>` block for the system prompt.
  *
- * Pure by design: it takes the already-selected records and returns text — no I/O,
+ * Pure by design: it takes the already-selected records and returns text - no I/O,
  * no store, no provider. (wotann's original called fs-backed `renderActiveBlocks()`
  * internally; here the blocks are an *input*, which is what makes this core-clean.)
  *

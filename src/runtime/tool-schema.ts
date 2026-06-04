@@ -5,7 +5,7 @@ import type { RegisteredTool } from "../tools/types";
 
 /**
  * Present the registry's tools to a model as JSON-Schema function definitions.
- * Each tool declares its arguments once, in zod; this derives the wire schema —
+ * Each tool declares its arguments once, in zod; this derives the wire schema -
  * a single source of truth, converted at the boundary.
  */
 export function toToolSchemas(tools: readonly RegisteredTool[]): ToolSchema[] {

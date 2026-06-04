@@ -1,7 +1,7 @@
 import type { ModelResponse, Risk } from "./types";
 
 /**
- * Inputs to the reducer — things that have happened, that the loop must react to.
+ * Inputs to the reducer - things that have happened, that the loop must react to.
  * The driver (imperative shell) produces these after performing I/O.
  *
  * `model_response` carries a `risks` map (toolCallId -> Risk) supplied by the

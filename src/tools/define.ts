@@ -7,7 +7,7 @@ import type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types"
  *  1. validates raw arguments against the schema (boundary validation),
  *  2. runs the tool, and
  *  3. converts any thrown error into `{ ok: false, content }`.
- * It therefore never throws — failures are values the model can read and react to.
+ * It therefore never throws - failures are values the model can read and react to.
  */
 export function defineTool<A>(spec: ToolSpec<A>): RegisteredTool {
   return {

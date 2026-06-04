@@ -17,7 +17,7 @@ async function pathExists(abs: string): Promise<boolean> {
   }
 }
 
-/** Where a file's backup lives — mirrors the confined relative path so there are no collisions. */
+/** Where a file's backup lives - mirrors the confined relative path so there are no collisions. */
 function backupFor(root: string, abs: string): string {
   return join(root, TRASH_SUBDIR, relative(root, abs));
 }
@@ -53,7 +53,7 @@ export const filesWrite = defineTool({
     return {
       ok: true,
       content: hadPrior
-        ? `Updated ${args.path} (${bytes} bytes). The previous version was backed up — undo with files_restore.`
+        ? `Updated ${args.path} (${bytes} bytes). The previous version was backed up - undo with files_restore.`
         : `Created ${args.path} (${bytes} bytes).`,
       data: { path: args.path, bytes, overwrote: hadPrior },
     };
@@ -62,7 +62,7 @@ export const filesWrite = defineTool({
 
 /**
  * Undo the last `files_write` to a file by restoring its backed-up previous version.
- * Also `caution` — it overwrites the file's current contents, so it confirms too.
+ * Also `caution` - it overwrites the file's current contents, so it confirms too.
  */
 export const filesRestore = defineTool({
   name: "files_restore",
@@ -74,7 +74,7 @@ export const filesRestore = defineTool({
     const abs = confinePath(ctx.root, args.path);
     const backup = backupFor(ctx.root, abs);
     if (!(await pathExists(backup))) {
-      return { ok: false, content: `No backup found for ${args.path} — nothing to undo.` };
+      return { ok: false, content: `No backup found for ${args.path} - nothing to undo.` };
     }
     await mkdir(dirname(abs), { recursive: true });
     await copyFile(backup, abs);

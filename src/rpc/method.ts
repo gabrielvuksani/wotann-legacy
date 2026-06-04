@@ -17,7 +17,7 @@ export interface RpcContext {
 
 /**
  * A method after registration: parameter typing is erased to a uniform
- * `invoke(rawParams, ctx)` that validates then runs — so the dispatcher holds a
+ * `invoke(rawParams, ctx)` that validates then runs - so the dispatcher holds a
  * homogeneous list and routing stays trivial.
  */
 export interface RegisteredMethod {

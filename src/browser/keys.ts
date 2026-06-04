@@ -1,7 +1,7 @@
 /**
  * The keys the agent can press, each mapped to the fields CDP's `Input.dispatchKeyEvent`
  * needs. Deliberately a small, curated set (default-deny, like the site allowlist): the
- * everyday verbs — submit a form (`Enter`), move between fields (`Tab`), dismiss
+ * everyday verbs - submit a form (`Enter`), move between fields (`Tab`), dismiss
  * (`Escape`), correct (`Backspace`), and walk a menu/autocomplete (`ArrowDown`/`Up`).
  * Pure data + a lookup; no I/O, so it's unit-tested without a browser.
  */
@@ -11,7 +11,7 @@ export interface KeyStroke {
   /** Physical key code, e.g. "Enter". */
   readonly code: string;
   readonly windowsVirtualKeyCode: number;
-  /** The character a keypress inserts, when any — Enter carries "\r", which submits forms. */
+  /** The character a keypress inserts, when any - Enter carries "\r", which submits forms. */
   readonly text?: string;
 }
 
@@ -31,5 +31,5 @@ export function keyStroke(name: string): KeyStroke | null {
   return BY_NAME.get(name.trim().toLowerCase()) ?? null;
 }
 
-/** The supported key names, in friendly form — for the tool schema/description and error messages. */
+/** The supported key names, in friendly form - for the tool schema/description and error messages. */
 export const SUPPORTED_KEYS: readonly string[] = STROKES.map((s) => s.key);

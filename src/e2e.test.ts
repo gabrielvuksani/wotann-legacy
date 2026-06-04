@@ -50,7 +50,7 @@ describe("end-to-end composition", () => {
     if (!res.ok) throw new Error("unreachable");
     expect((res.result as { accepted: boolean }).accepted).toBe(true);
 
-    // The reply now arrives on the channel (the turn ran in the background) — awaiting it also
+    // The reply now arrives on the channel (the turn ran in the background) - awaiting it also
     // guarantees the turn has settled before we read its event log below.
     expect((await done).reply).toBe("Your notes: buy milk and eggs.");
 

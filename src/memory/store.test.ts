@@ -111,7 +111,7 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(all.map((r) => r.text)).toEqual(["newer", "older"]);
   });
 
-  test("a query full of FTS5 operators does not throw — it searches the words", () => {
+  test("a query full of FTS5 operators does not throw - it searches the words", () => {
     store.remember({ kind: "fact", text: "the meeting is on Tuesday", source: "s" });
     const hits = store.search('"meeting" AND (Tuesday OR *');
     expect(hits.length).toBe(1);

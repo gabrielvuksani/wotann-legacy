@@ -15,7 +15,7 @@ import type { ModelProvider } from "../providers/types";
 
 const TOKEN = "a".repeat(64);
 
-/** A provider that asks to write a file (a caution action → consent), then streams an answer. */
+/** A provider that asks to write a file (a caution action -> consent), then streams an answer. */
 function consentProvider(): ModelProvider {
   let i = 0;
   return {
@@ -34,7 +34,7 @@ function consentProvider(): ModelProvider {
   };
 }
 
-/** A provider whose model call is slow AND honors the abort signal — so a cancel can interrupt it. */
+/** A provider whose model call is slow AND honors the abort signal - so a cancel can interrupt it. */
 function slowProvider(): ModelProvider {
   return {
     id: "test",
@@ -56,7 +56,7 @@ interface Frame {
   readonly data: Record<string, unknown>;
 }
 
-describe("daemon streaming — chat.send over SSE + consent/cancel over RPC", () => {
+describe("daemon streaming - chat.send over SSE + consent/cancel over RPC", () => {
   let dir: string;
   let ws: string;
   let daemon: RunningDaemon | undefined;
@@ -122,7 +122,7 @@ describe("daemon streaming — chat.send over SSE + consent/cancel over RPC", ()
         }
       }
     } catch {
-      /* the fetch was aborted to stop reading — expected */
+      /* the fetch was aborted to stop reading - expected */
     }
   }
 
@@ -151,7 +151,7 @@ describe("daemon streaming — chat.send over SSE + consent/cancel over RPC", ()
       stop.signal,
     );
 
-    await isReady; // channel is live + subscribed — now safe to send
+    await isReady; // channel is live + subscribed - now safe to send
     const sent = (await rpc(d, "chat.send", { sessionId: session, text: "write the file" })) as {
       result: { turnId: string; accepted: boolean };
     };

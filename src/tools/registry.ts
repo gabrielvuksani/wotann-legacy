@@ -18,7 +18,7 @@ export function createRegistry(tools: readonly RegisteredTool[]): ToolRegistry {
   for (const tool of tools) {
     if (!TOOL_NAME_RE.test(tool.name)) {
       throw new Error(
-        `invalid tool name ${JSON.stringify(tool.name)} — must match ${String(TOOL_NAME_RE)} (provider constraint: no dots)`,
+        `invalid tool name ${JSON.stringify(tool.name)} - must match ${String(TOOL_NAME_RE)} (provider constraint: no dots)`,
       );
     }
     if (map.has(tool.name)) {

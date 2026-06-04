@@ -3,7 +3,7 @@ import { buildServices } from "../index";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
 
-/** `bun run daemon` — start the loopback RPC daemon against a real model. */
+/** `bun run daemon` - start the loopback RPC daemon against a real model. */
 if (import.meta.main) {
   const config = loadConfig(process.env, process.cwd());
   if (config.provider === null) {

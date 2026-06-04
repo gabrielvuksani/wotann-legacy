@@ -1,6 +1,6 @@
 import type { SessionEvent } from "./types";
 
-/** Tools that change state on the machine or the web — the ones a user most wants to audit. */
+/** Tools that change state on the machine or the web - the ones a user most wants to audit. */
 const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "files_write",
   "files_restore",
@@ -27,7 +27,7 @@ function firstLine(s: string): string {
 }
 
 function truncate(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, n)}…` : s;
+  return s.length > n ? `${s.slice(0, n)}...` : s;
 }
 
 /** A short, past-tense description of what a tool call did, from its name + arguments. */
@@ -100,7 +100,7 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
 }
 
 /**
- * Render a session's append-only log into a human-readable record of what the agent DID —
+ * Render a session's append-only log into a human-readable record of what the agent DID -
  * the trust surface that lets a user audit actions on their machine. Pure: events in, text
  * out. Consequential (state-changing) actions are marked with `*`; each tool call shows its
  * outcome (ok / failed + why). Reads and searches are included but unmarked.
@@ -124,7 +124,7 @@ export function formatActivity(events: readonly SessionEvent[]): string {
       const res = results.get(String(d["id"] ?? ""));
       const outcome =
         res === undefined ? "(no result)" : res.ok ? "ok" : `failed: ${truncate(firstLine(res.content), 80)}`;
-      lines.push(`  ${CONSEQUENTIAL.has(name) ? "*" : " "} ${action} — ${outcome}`);
+      lines.push(`  ${CONSEQUENTIAL.has(name) ? "*" : " "} ${action} - ${outcome}`);
     } else if (e.kind === "memory_captured") {
       lines.push(`    ✎ remembered: ${truncate(String(d["text"] ?? ""), 100)}`);
     } else if (e.kind === "error") {

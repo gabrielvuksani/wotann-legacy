@@ -2,7 +2,7 @@ import type { Persona } from "./types";
 
 /**
  * The default personality: warm, plain-spoken, honest, for everyone. The `name` is
- * intentionally empty — the agent's brand is an open product decision; set it via a
+ * intentionally empty - the agent's brand is an open product decision; set it via a
  * `persona.json` override (see `loadPersona`) without touching code.
  */
 export const DEFAULT_PERSONA: Persona = {

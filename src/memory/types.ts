@@ -5,7 +5,7 @@
  */
 export type MemoryKind = "profile" | "preference" | "fact" | "episode";
 
-/** The always-loaded kinds — the "what I know about you" block. */
+/** The always-loaded kinds - the "what I know about you" block. */
 export const PROFILE_KINDS: readonly MemoryKind[] = ["profile", "preference"];
 
 /** One durable thing the agent knows about the user. Immutable. */
@@ -14,7 +14,7 @@ export interface MemoryRecord {
   readonly kind: MemoryKind;
   /** One fact, phrased as a short statement about the user, e.g. "Your name is Gabriel". */
   readonly text: string;
-  /** Where it came from — a session id, or "user"/"agent". Provenance for the audit trail. */
+  /** Where it came from - a session id, or "user"/"agent". Provenance for the audit trail. */
   readonly source: string;
   readonly createdAt: string; // ISO-8601
 }
@@ -31,7 +31,7 @@ export interface MemoryInput {
 /**
  * The minimal durable-memory surface the shell depends on. Full-text (FTS5) today;
  * a vector/embedding backend can slot in behind `search()` later without changing
- * a single caller. Methods are synchronous — the underlying store (bun:sqlite) is.
+ * a single caller. Methods are synchronous - the underlying store (bun:sqlite) is.
  */
 export interface MemoryStore {
   /** Save a memory (deduped on normalized kind+text); returns the stored record. */
@@ -40,7 +40,7 @@ export interface MemoryStore {
   search(query: string, limit?: number): readonly MemoryRecord[];
   /** The always-loaded profile block (the `PROFILE_KINDS`), most recent first. */
   profile(limit?: number): readonly MemoryRecord[];
-  /** Every memory, most recent first — for a "what do you remember about me" view. */
+  /** Every memory, most recent first - for a "what do you remember about me" view. */
   all(limit?: number): readonly MemoryRecord[];
   /** Delete a memory by id; returns whether something was removed. */
   forget(id: string): boolean;

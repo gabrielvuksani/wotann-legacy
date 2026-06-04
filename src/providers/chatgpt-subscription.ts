@@ -20,7 +20,7 @@ export interface ChatgptSubscriptionConfig {
 }
 
 // Present as the legitimate Codex client so requests aren't fingerprinted as
-// foreign — same header shape, User-Agent, and version the real CLI sends.
+// foreign - same header shape, User-Agent, and version the real CLI sends.
 function authHeaders(
   creds: CodexCredentials,
   ids: { sessionId: string; threadId: string; version: string },
@@ -71,14 +71,14 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
   }
 
   async function send(request: CompletionRequest, signal?: AbortSignal): Promise<Response> {
-    // loadCredentials refreshes proactively when the token is near expiry — that
+    // loadCredentials refreshes proactively when the token is near expiry - that
     // is the only legitimate refresh point. A 401 here is NOT an expiry signal.
     const creds = await loadCredentials({ authPath, fetchImpl: doFetch, now: config.now });
     return doFetch(`${BASE_URL}/responses`, {
       method: "POST",
       headers: authHeaders(creds, { sessionId, threadId, version }),
       body: JSON.stringify(buildBody(request)),
-      ...(signal ? { signal } : {}), // the kill switch — cancels an in-flight model call
+      ...(signal ? { signal } : {}), // the kill switch - cancels an in-flight model call
     });
   }
 
@@ -91,9 +91,9 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
       const detail = (await res.text().catch(() => "")).slice(0, 800);
       if (res.status === 401) {
         // The token was rejected despite being structurally valid (revoked /
-        // replaced / blocked). Refreshing won't help — re-auth is the only fix.
+        // replaced / blocked). Refreshing won't help - re-auth is the only fix.
         throw new ProviderAuthError(
-          `ChatGPT auth rejected (401 — ${serverError(detail)}). Your Codex login was revoked or replaced; ` +
+          `ChatGPT auth rejected (401 - ${serverError(detail)}). Your Codex login was revoked or replaced; ` +
             `run \`codex login\` to re-authenticate.`,
         );
       }

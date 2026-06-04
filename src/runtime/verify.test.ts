@@ -45,14 +45,14 @@ describe("runtime/verify parseVerdict", () => {
 
 describe("runtime/verify formatActionsForVerify", () => {
   const actions: VerifyAction[] = [
-    { name: "browse_read", ok: true, detail: "en.wikipedia.org/wiki/Bun → # Bun" },
-    { name: "files_write", ok: false, detail: "note.md → permission denied" },
+    { name: "browse_read", ok: true, detail: "en.wikipedia.org/wiki/Bun -> # Bun" },
+    { name: "files_write", ok: false, detail: "note.md -> permission denied" },
   ];
 
   test("numbers each action with its outcome", () => {
     const out = formatActionsForVerify(actions);
-    expect(out).toContain("1. browse_read → ok");
-    expect(out).toContain("2. files_write → FAILED");
+    expect(out).toContain("1. browse_read -> ok");
+    expect(out).toContain("2. files_write -> FAILED");
   });
 
   test("says so when no tools were used", () => {

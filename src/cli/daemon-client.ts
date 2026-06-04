@@ -7,7 +7,7 @@ export interface SseFrame {
 }
 
 /**
- * Pure SSE decoder — the inverse of `daemon/sse.ts`'s `sseFrame`. Splits an accumulated buffer
+ * Pure SSE decoder - the inverse of `daemon/sse.ts`'s `sseFrame`. Splits an accumulated buffer
  * into complete frames (each delimited by a blank line) plus the leftover partial, so a reader can
  * feed it `rest + nextChunk` on every chunk and never split a frame across reads.
  */

@@ -2,7 +2,7 @@
  * Server-Sent Events helpers. `sseFrame` is the pure wire encoder (unit-tested);
  * `sseResponse` wraps it in a streaming `text/event-stream` Response for the daemon's
  * `GET /events` channel. SSE (not WebSocket) because the channel is one-directional
- * server→client — the client talks back over ordinary `POST /rpc` — and it rides plain
+ * server->client - the client talks back over ordinary `POST /rpc` - and it rides plain
  * HTTP with no upgrade handshake, which keeps the loopback + token + Host/Origin gate
  * unchanged.
  */
@@ -34,7 +34,7 @@ export function sseResponse(onOpen: (sink: SseSink, onClose: (fn: () => void) =>
           try {
             controller.enqueue(encoder.encode(sseFrame(event, data)));
           } catch {
-            /* stream already closed — drop the event */
+            /* stream already closed - drop the event */
           }
         },
         close() {
@@ -48,7 +48,7 @@ export function sseResponse(onOpen: (sink: SseSink, onClose: (fn: () => void) =>
       onOpen(sink, (fn) => closers.push(fn));
     },
     cancel() {
-      for (const fn of closers) fn(); // client disconnected — run registered cleanups
+      for (const fn of closers) fn(); // client disconnected - run registered cleanups
       closers = [];
     },
   });

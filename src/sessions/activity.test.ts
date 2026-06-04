@@ -27,9 +27,9 @@ describe("sessions/activity formatActivity", () => {
   });
 
   test("renders each action in plain past tense with its outcome", () => {
-    expect(out).toContain("read https://en.wikipedia.org/wiki/Bun — ok");
-    expect(out).toContain("wrote note.md — ok");
-    expect(out).toContain('clicked button "Sign in" — failed: could not find a button');
+    expect(out).toContain("read https://en.wikipedia.org/wiki/Bun - ok");
+    expect(out).toContain("wrote note.md - ok");
+    expect(out).toContain('clicked button "Sign in" - failed: could not find a button');
   });
 
   test("marks consequential (state-changing) actions, leaves reads unmarked", () => {

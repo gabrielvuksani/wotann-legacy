@@ -23,7 +23,7 @@ export interface CompletionOptions {
 
 /**
  * The provider-neutral seam. The whole product talks to models through this and
- * only this. `id` is an adapter identifier ("scripted", "openai-compatible") —
+ * only this. `id` is an adapter identifier ("scripted", "openai-compatible") -
  * never a model brand surfaced to the core. Adapters live here; the core never
  * imports them.
  */

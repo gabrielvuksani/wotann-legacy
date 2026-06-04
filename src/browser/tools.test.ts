@@ -74,7 +74,7 @@ describe("browser/tools", () => {
     expect(down.ok).toBe(true);
     expect(down.content).toContain("Scrolled down");
     expect(down.content).toContain("more content");
-    const dflt = await browseScroll.invoke({}, { root: "/", browser: fakeBrowser }); // no direction → down
+    const dflt = await browseScroll.invoke({}, { root: "/", browser: fakeBrowser }); // no direction -> down
     expect(dflt.content).toContain("Scrolled down");
   });
 

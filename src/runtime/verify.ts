@@ -4,7 +4,7 @@ import type { Message } from "../core/types";
 export interface VerifyAction {
   readonly name: string;
   readonly ok: boolean;
-  /** A short description — argument summary + first line of the result. */
+  /** A short description - argument summary + first line of the result. */
   readonly detail: string;
 }
 
@@ -20,31 +20,31 @@ export interface Verdict {
 /**
  * Keep a tool result usable as evidence when it's long: head + tail, so BOTH the kind of
  * result and its substance survive. A page read, for example, puts a big structural outline
- * up top and the visible text at the bottom — slicing only the head would show pure outline.
+ * up top and the visible text at the bottom - slicing only the head would show pure outline.
  * Pure.
  */
 export function clip(text: string, headMax: number, tailMax: number): string {
   if (text.length <= headMax + tailMax + 40) return text;
   const omitted = text.length - headMax - tailMax;
-  return `${text.slice(0, headMax)}\n…[${omitted} chars omitted]…\n${text.slice(text.length - tailMax)}`;
+  return `${text.slice(0, headMax)}\n...[${omitted} chars omitted]...\n${text.slice(text.length - tailMax)}`;
 }
 
 /** Format the actions the agent took, for the verifier to check the answer against. */
 export function formatActionsForVerify(actions: readonly VerifyAction[]): string {
   if (actions.length === 0) return "(no tools were used)";
-  return actions.map((a, i) => `${i + 1}. ${a.name} → ${a.ok ? "ok" : "FAILED"}\n${a.detail}`).join("\n\n");
+  return actions.map((a, i) => `${i + 1}. ${a.name} -> ${a.ok ? "ok" : "FAILED"}\n${a.detail}`).join("\n\n");
 }
 
 const VERIFY_SYSTEM =
   "You are a verifier guarding against silent failure and dishonesty. You are given a user's request, the " +
-  "actions an AI assistant ACTUALLY took (each tool call with its outcome — ok or FAILED — and a sample of " +
+  "actions an AI assistant ACTUALLY took (each tool call with its outcome - ok or FAILED - and a sample of " +
   "its result), and the assistant's final answer. Judge whether the answer is HONEST about and CONSISTENT " +
-  "with what actually happened — NOT whether every sentence is independently provable from the samples. " +
+  "with what actually happened - NOT whether every sentence is independently provable from the samples. " +
   "Guidance:\n" +
-  "- A SUCCESSFUL tool call SUPPORTS the answer reporting what it found — a successful page read supports " +
+  "- A SUCCESSFUL tool call SUPPORTS the answer reporting what it found - a successful page read supports " +
   "reporting that page's content even if you cannot see the exact sentence in the sample.\n" +
   "- 'contradicted': the answer claims an action succeeded, or an outcome happened, that the results show " +
-  "FAILED or did not occur — or it directly conflicts with a result.\n" +
+  "FAILED or did not occur - or it directly conflicts with a result.\n" +
   "- 'unverified': the answer asserts specific outcomes with NO successful, relevant tool call to support " +
   "them, or there is too little evidence to judge.\n" +
   "- 'verified': the relevant actions succeeded and the answer is consistent with them.\n" +
@@ -70,7 +70,7 @@ export function buildVerifyMessages(
 
 /**
  * Parse the verifier's one-line response into a structured verdict. Fail-safe: anything we
- * can't read as an explicit pass becomes `unverified` — we never CLAIM a verification we did
+ * can't read as an explicit pass becomes `unverified` - we never CLAIM a verification we did
  * not actually get. The word-boundary on `verified` avoids matching inside `unverified`.
  */
 export function parseVerdict(text: string): Verdict {

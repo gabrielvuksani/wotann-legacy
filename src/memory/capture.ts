@@ -18,9 +18,9 @@ function tidy(s: string): string {
 }
 
 /**
- * High-precision rules only. We capture explicit "remember that/to …" requests and
- * unambiguous name/location statements — and deliberately nothing fuzzy. Inventing a
- * memory from "I like to think…" would erode trust faster than missing one does, and
+ * High-precision rules only. We capture explicit "remember that/to ..." requests and
+ * unambiguous name/location statements - and deliberately nothing fuzzy. Inventing a
+ * memory from "I like to think..." would erode trust faster than missing one does, and
  * the model's own `remember` tool already handles the softer cases.
  */
 const RULES: readonly Rule[] = [
@@ -35,7 +35,7 @@ const RULES: readonly Rule[] = [
     toText: (c) => `Your name is ${tidy(c)}`,
   },
   {
-    // Title-cased place name (1-3 words) so we stop at lowercase filler ("…these days").
+    // Title-cased place name (1-3 words) so we stop at lowercase filler ("...these days").
     re: /\b[Ii] (?:live|am based|reside) in\s+([A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+){0,2})/,
     kind: "profile",
     toText: (c) => `You live in ${tidy(c)}`,
@@ -43,7 +43,7 @@ const RULES: readonly Rule[] = [
 ];
 
 /**
- * Deterministically extract durable facts from a user message — a conservative
+ * Deterministically extract durable facts from a user message - a conservative
  * backstop so an explicit "remember X" (or a clear name/location) is never lost even
  * if the model neglects to call the remember tool. Pure: text in, candidates out;
  * the store dedupes against what the model may already have saved.

@@ -24,3 +24,8 @@ build/
 .vscode/
 .idea/
 *.log
+
+# Internal planning and handoff notes (kept out of the repo)
+/HANDOFF.md
+/docs/
+/DECISIONS.lock.md

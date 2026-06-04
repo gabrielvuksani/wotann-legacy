@@ -7,7 +7,6 @@ import {
   checkCorePurity,
   checkWired,
   checkDispatcher,
-  checkDecisionLock,
   allChecks,
 } from "./lib/checks";
 
@@ -50,11 +49,7 @@ describe("immune system / checks satisfiable now", () => {
     expect(checkDispatcher().violations).toEqual([]);
   });
 
-  test("every locked decision's guard script exists", () => {
-    expect(checkDecisionLock().violations).toEqual([]);
-  });
-
-  test("no orphan modules — every module is wired", () => {
+  test("no orphan modules, every module is wired", () => {
     expect(checkWired().violations).toEqual([]);
   });
 

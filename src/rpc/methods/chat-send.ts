@@ -5,7 +5,7 @@ import { runTurn } from "../../runtime/driver";
 
 /**
  * Begin a turn and run it in the background, streaming its progress (each tagged with the turnId) over
- * the session's channel. When it settles, pull the next QUEUED message for the session and run that —
+ * the session's channel. When it settles, pull the next QUEUED message for the session and run that -
  * so a session's messages process one at a time, in order, chat-style. Returns the turnId.
  */
 function startTurn(ctx: RpcContext, sessionId: string, text: string, turnId?: string): string {

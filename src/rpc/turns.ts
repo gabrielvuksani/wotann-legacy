@@ -3,7 +3,7 @@ import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 
 /**
- * A live one-directional sink the hub fans events to — kept transport-neutral on purpose
+ * A live one-directional sink the hub fans events to - kept transport-neutral on purpose
  * so the RPC layer never depends on a concrete transport. The daemon's SSE stream provides
  * one (structurally); a future WebSocket or stdio transport could provide another.
  */
@@ -27,7 +27,7 @@ export interface TurnWiring {
 
 /**
  * The per-session event hub: the small piece of state that lets one running turn span
- * three separate RPC interactions — the event subscription (subscribe/publish), the
+ * three separate RPC interactions - the event subscription (subscribe/publish), the
  * `chat.approve` reply (resolveApproval), and the `chat.cancel` request (cancel).
  *
  * Consent is made kill-switch-aware here, not in the pure core: a turn parked in
@@ -41,7 +41,7 @@ export interface TurnHub {
   /** Fan one named event out to every subscriber of a session. */
   publish(sessionId: string, event: string, data: unknown): void;
   /** Start a turn for a session; returns the callbacks + signal to feed `runTurn`. A turnId may be
-   * supplied (for a turn that was queued — so its id is stable from enqueue to run); else one is made. */
+   * supplied (for a turn that was queued - so its id is stable from enqueue to run); else one is made. */
   begin(sessionId: string, turnId?: string): TurnWiring;
   /** Settle a parked approval by callId. Returns whether one was waiting. */
   resolveApproval(callId: string, approved: boolean): boolean;
@@ -97,7 +97,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
     const approve = (call: ToolCall, risk: Risk): Promise<boolean> =>
       new Promise<boolean>((resolve) => {
         if (signal.aborted) {
-          resolve(false); // already cancelled — deny without asking
+          resolve(false); // already cancelled - deny without asking
           return;
         }
         let settled = false;
@@ -110,7 +110,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
           signal.removeEventListener("abort", onAbort);
           resolve(approved);
         };
-        const onAbort = (): void => finish(false); // cancel while awaiting consent → deny + unwind
+        const onAbort = (): void => finish(false); // cancel while awaiting consent -> deny + unwind
         timer = setTimeout(() => finish(false), approvalTimeoutMs); // a vanished client can't wedge the turn
         pending.set(call.id, finish);
         signal.addEventListener("abort", onAbort);
@@ -136,7 +136,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
   const cancel = (sessionId: string): boolean => {
     const aborter = active.get(sessionId);
     if (!aborter) return false;
-    aborter.abort(); // fires the abort listener on any parked approval → denies it → turn unwinds
+    aborter.abort(); // fires the abort listener on any parked approval -> denies it -> turn unwinds
     return true;
   };
 

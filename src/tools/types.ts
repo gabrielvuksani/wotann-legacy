@@ -15,11 +15,11 @@ export interface ToolResult {
 /** Ambient capabilities a tool is allowed to use. Filesystem tools are confined to `root`. */
 export interface ToolContext {
   readonly root: string;
-  /** Durable memory, when wired — the `remember`/`recall` tools use it. */
+  /** Durable memory, when wired - the `remember`/`recall` tools use it. */
   readonly memory?: MemoryStore;
   /** The current session id, for memory provenance (which conversation taught a fact). */
   readonly sessionId?: string;
-  /** The browser capability, when wired — the `browse_read` tool uses it. */
+  /** The browser capability, when wired - the `browse_read` tool uses it. */
   readonly browser?: BrowserSession;
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly allowlist?: readonly string[];
@@ -37,7 +37,7 @@ export interface ToolSpec<A> {
 /**
  * A tool after registration: argument typing is erased to a uniform
  * `invoke(rawArgs, ctx)` that validates, runs, and converts any failure into a
- * `ToolResult` — so the driver can call any tool the same way and a tool can
+ * `ToolResult` - so the driver can call any tool the same way and a tool can
  * never throw across the boundary.
  */
 export interface RegisteredTool {

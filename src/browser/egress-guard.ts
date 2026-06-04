@@ -1,5 +1,5 @@
 /**
- * The page-layer half of egress containment — for the two channels the CDP Fetch firewall can't
+ * The page-layer half of egress containment - for the two channels the CDP Fetch firewall can't
  * reach: WebSocket upgrades (Fetch doesn't reliably pause them) and WebRTC (peer-to-peer/UDP, entirely
  * below the HTTP layer). `egressGuardScript` builds a self-contained script injected at document-start
  * on EVERY page and frame (via `Page.addScriptToEvaluateOnNewDocument`), so it runs before any page
@@ -7,12 +7,12 @@
  *
  *  - `WebSocket` is wrapped to keep allowlist parity with HTTP: a socket to an allowlisted host is
  *    permitted, anything else throws. The host match mirrors `allowlist.ts` (exact host or subdomain).
- *  - `RTCPeerConnection` (and vendor-prefixed variants) are replaced with a throwing stub — WebRTC is
+ *  - `RTCPeerConnection` (and vendor-prefixed variants) are replaced with a throwing stub - WebRTC is
  *    disabled outright, since the agent never needs it and it can exfiltrate below the HTTP layer.
  */
 export function egressGuardScript(allowlist: readonly string[]): string {
   const allow = JSON.stringify(allowlist.map((entry) => entry.toLowerCase().trim()).filter((entry) => entry.length > 0));
-  // NB: kept as a single self-contained IIFE string — it runs in the page's realm, not ours.
+  // NB: kept as a single self-contained IIFE string - it runs in the page's realm, not ours.
   return `(function(){
   var ALLOW = ${allow};
   function hostAllowed(host){

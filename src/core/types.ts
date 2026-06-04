@@ -1,6 +1,6 @@
 import type { Json } from "../shared/json";
 
-/** Conversation roles. Provider-neutral — adapters map these to their own formats. */
+/** Conversation roles. Provider-neutral - adapters map these to their own formats. */
 export type Role = "system" | "user" | "assistant" | "tool";
 
 /**

@@ -1,10 +1,10 @@
-/** Who the agent is. `name` may be empty — the brand is an open product decision. */
+/** Who the agent is. `name` may be empty - the brand is an open product decision. */
 export interface Identity {
   readonly name: string;
   readonly role: string;
 }
 
-/** What the agent values — the principles that shape every reply. */
+/** What the agent values - the principles that shape every reply. */
 export interface Soul {
   readonly values: readonly string[];
 }

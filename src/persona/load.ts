@@ -29,7 +29,7 @@ function merge(base: Persona, patch: z.infer<typeof personaPatchSchema>): Person
 
 /**
  * Load the persona: the defaults, with any `persona.json` override deep-merged over
- * them. Missing or malformed files fall back to the defaults — a bad config must
+ * them. Missing or malformed files fall back to the defaults - a bad config must
  * never crash a turn (boundary validation via zod, failures handled as values).
  */
 export function loadPersona(path: string): Persona {

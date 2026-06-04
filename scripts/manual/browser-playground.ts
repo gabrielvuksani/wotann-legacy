@@ -1,4 +1,4 @@
-// Manual browser-test playground. NOT part of the build/tests — a watchable fixture for
+// Manual browser-test playground. NOT part of the build/tests - a watchable fixture for
 // dogfooding the agent's browser on a controlled page that exercises every capability,
 // including the ones real allowlisted sites can't easily reproduce (cross-origin iframes,
 // new-tab navigation). Run it, then paste one of the printed `bun run cli` commands into
@@ -7,7 +7,7 @@
 //   bun run scripts/manual/browser-playground.ts        (Ctrl-C to stop)
 //
 // It serves on 127.0.0.1; the embedded iframe is addressed as `localhost` so it is a genuine
-// cross-origin (out-of-process) frame — which is why the allowlist below names both.
+// cross-origin (out-of-process) frame - which is why the allowlist below names both.
 
 let port = 0;
 
@@ -20,7 +20,7 @@ const page = (): string =>
     <h1>Agent Playground</h1>
 
     <h2>1. Type + Enter (no submit button)</h2>
-    <form action="/results" method="GET"><input name="q" type="text" aria-label="Playground search" placeholder="search…"></form>
+    <form action="/results" method="GET"><input name="q" type="text" aria-label="Playground search" placeholder="search..."></form>
 
     <h2>2. A new tab (target=_blank)</h2>
     <a id="newtab" href="http://127.0.0.1:${port}/second" target="_blank">Open the second tab</a>
@@ -37,7 +37,7 @@ const page = (): string =>
     <script>
       addEventListener('scroll', function () {
         if (scrollY > 200 && !document.getElementById('lazy').textContent) {
-          document.getElementById('lazy').textContent = 'LAZY CONTENT LOADED — this text was injected after you scrolled.';
+          document.getElementById('lazy').textContent = 'LAZY CONTENT LOADED - this text was injected after you scrolled.';
         }
       });
     </script>

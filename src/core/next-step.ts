@@ -2,7 +2,7 @@ import type { Message, Risk, ToolCall } from "./types";
 
 /**
  * The single directive the reducer hands back to the driver: what to do next.
- * A closed ADT — the driver's interpreter must handle every variant, so a new
+ * A closed ADT - the driver's interpreter must handle every variant, so a new
  * kind of step can never be silently dropped.
  */
 export type NextStep =

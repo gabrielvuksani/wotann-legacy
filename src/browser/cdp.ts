@@ -1,4 +1,4 @@
-/** The minimal socket surface CdpClient needs — satisfied by Bun's native WebSocket. */
+/** The minimal socket surface CdpClient needs - satisfied by Bun's native WebSocket. */
 export interface RawSocket {
   send(data: string): void;
   close(): void;
@@ -24,7 +24,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 
 /**
  * A tiny Chrome DevTools Protocol client over a WebSocket: send a command, get its
- * `result` back, correlated by id; CDP events (no id) are ignored. Zero dependency —
+ * `result` back, correlated by id; CDP events (no id) are ignored. Zero dependency -
  * the real transport is Bun's native WebSocket, but the logic here (correlation,
  * timeouts, error mapping) is transport-agnostic and unit-tested with a fake socket.
  */
@@ -95,7 +95,7 @@ export class CdpClient {
 
   /**
    * Subscribe to a CDP event (persistent); the handler receives the event params and, in
-   * flatten mode, the originating target's `sessionId` — so a handler can reply on the
+   * flatten mode, the originating target's `sessionId` - so a handler can reply on the
    * exact session that emitted the event (e.g. continue/fail a paused request per-target).
    */
   on(method: string, handler: (params: unknown, sessionId?: string) => void): void {

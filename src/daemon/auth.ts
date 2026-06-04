@@ -34,7 +34,7 @@ function parseBearer(header: string | null): string | null {
  * Decide whether a request may proceed. Three independent checks, each defeating
  * a different attack: token (any unauthorized caller), host allowlist (DNS
  * rebinding), origin allowlist (cross-origin browser calls). A request with no
- * Origin is treated as a native client — but it still needs the token.
+ * Origin is treated as a native client - but it still needs the token.
  */
 export function checkAuth(input: AuthInput, config: AuthConfig): AuthResult {
   const bearer = parseBearer(input.authorization);

@@ -5,7 +5,7 @@ import type { RegisteredTool } from "../tools/types";
 import type { MemoryKind } from "./types";
 
 /**
- * `remember` — let the model save a durable fact about the user. `safe`: it only
+ * `remember` - let the model save a durable fact about the user. `safe`: it only
  * writes to the user's own local memory, so it needs no confirmation. The model is
  * told to use it for stable, worth-keeping things and to phrase them about the user.
  */
@@ -30,7 +30,7 @@ export const rememberTool = defineTool({
 });
 
 /**
- * `recall` — let the model search its durable memory on demand (the always-loaded
+ * `recall` - let the model search its durable memory on demand (the always-loaded
  * profile is injected automatically, but this digs for specifics). Also `safe`.
  */
 export const recallTool = defineTool({
@@ -56,7 +56,7 @@ export const recallTool = defineTool({
 });
 
 /**
- * `forget` — remove something the agent remembered, when the user asks. `safe`: it
+ * `forget` - remove something the agent remembered, when the user asks. `safe`: it
  * is the user exercising control over their own memory. It removes only the *single
  * closest* matching memory and reports exactly what went (transparency). Precision
  * over recall on purpose: deleting one memory the user didn't mean is a trust
@@ -74,7 +74,7 @@ export const forgetTool = defineTool({
   async run(args, ctx) {
     const memory = ctx.memory;
     if (memory === undefined) return { ok: false, content: "Memory is not available right now." };
-    const target = memory.search(args.about, 1)[0]; // the single best match — never over-delete
+    const target = memory.search(args.about, 1)[0]; // the single best match - never over-delete
     if (target === undefined) return { ok: true, content: `Nothing in memory matched "${args.about}".` };
     memory.forget(target.id);
     return { ok: true, content: `Forgot: ${target.text}`, data: { id: target.id } };

@@ -27,7 +27,7 @@ jobs:
       - name: Typecheck (strict)
         run: bun run typecheck
 
-      - name: Immune system (file-size, wired, core-purity, dispatcher, decision-lock)
+      - name: Structural checks (file size, wired, core purity, dispatcher)
         run: bun run check
 
       - name: Tests

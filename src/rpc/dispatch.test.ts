@@ -126,7 +126,7 @@ describe("rpc/dispatch (generated router)", () => {
     const firstId = (first.result as { turnId: string }).turnId;
     const secondId = (second.result as { turnId: string }).turnId;
 
-    release(); // first turn finishes → the queued one runs next
+    release(); // first turn finishes -> the queued one runs next
     await bothDone;
     expect(doneIds).toEqual([firstId, secondId]); // both ran, first then second
   });

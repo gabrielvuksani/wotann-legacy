@@ -25,7 +25,7 @@ export const filesRead = defineTool({
     const text = buf.subarray(0, maxBytes).toString("utf8");
     const truncated = buf.byteLength > maxBytes;
     const content = truncated
-      ? `${text}\n…[truncated ${buf.byteLength - maxBytes} more bytes]`
+      ? `${text}\n...[truncated ${buf.byteLength - maxBytes} more bytes]`
       : text;
     return {
       ok: true,

@@ -22,7 +22,7 @@ function demoProvider(message: string, workspace: string): ModelProvider {
     { content: "", toolCalls: [{ id: "d1", name: "files_search", arguments: { query: firstWord } }] },
     {
       content:
-        `[scripted demo] I ran a real tool call — files_search for "${firstWord}" in ${workspace} — and logged ` +
+        `[scripted demo] I ran a real tool call - files_search for "${firstWord}" in ${workspace} - and logged ` +
         `each step to the session. No model is connected, so this summary is canned: set OPENAI_API_KEY and drop ` +
         `--demo to use a real model.`,
       toolCalls: [],
@@ -51,7 +51,7 @@ function printMemories(memoryPath: string): void {
 async function printActivity(sessionsDir: string, sessionArg: string | undefined): Promise<void> {
   const id = sessionArg ?? (await latestSessionId(sessionsDir));
   if (id === null) {
-    console.log("No sessions yet — nothing to show.");
+    console.log("No sessions yet - nothing to show.");
     return;
   }
   const events = await readEvents(sessionsDir, id);
@@ -70,7 +70,7 @@ async function signInOrExit(): Promise<AppConfig> {
       "To sign in with your ChatGPT plan, the Codex CLI needs to be installed. Install it now?",
     );
     if (!consent) {
-      console.error("Okay — install it yourself (`brew install codex` / `npm i -g @openai/codex`), set OPENAI_API_KEY, or use --demo.");
+      console.error("Okay - install it yourself (`brew install codex` / `npm i -g @openai/codex`), set OPENAI_API_KEY, or use --demo.");
       process.exit(1);
     }
     console.log("Installing the Codex CLI...\n");
@@ -160,7 +160,7 @@ async function main(): Promise<void> {
   const onSigint = (): void => {
     interrupts += 1;
     if (interrupts === 1) {
-      console.log("\n\n⏹  Stopping… (press Ctrl-C again to force-quit)");
+      console.log("\n\n⏹  Stopping... (press Ctrl-C again to force-quit)");
       aborter.abort();
     } else {
       process.exit(130);
@@ -186,7 +186,7 @@ async function main(): Promise<void> {
     if (result.stopped) {
       console.log("\n⏹  Stopped. The agent halted between steps; cleaning up.");
     } else if (streamedChars > 0) {
-      // The answer streamed live — it's already on screen; just close the line.
+      // The answer streamed live - it's already on screen; just close the line.
       process.stdout.write("\n");
     } else {
       console.log(`\n${result.reply || "(no reply)"}`);

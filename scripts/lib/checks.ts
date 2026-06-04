@@ -88,7 +88,7 @@ export function checkCorePurity(): CheckResult {
   for (const file of walk(join(SRC, "core"))) {
     if (isTest(file)) continue;
     for (const name of scanProviderNames(readFileSync(file, "utf8"))) {
-      violations.push(`${rel(file)} names provider "${name}" — core must be provider-neutral`);
+      violations.push(`${rel(file)} names provider "${name}" - core must be provider-neutral`);
     }
   }
   return { name: "core-purity", violations };
@@ -120,7 +120,7 @@ export function checkWired(): CheckResult {
   const violations: string[] = [];
   for (const file of production) {
     if (isGenerated(file) || ENTRY_POINTS.includes(file)) continue;
-    if (!imported.has(file)) violations.push(`${rel(file)} is never imported — wire it or delete it`);
+    if (!imported.has(file)) violations.push(`${rel(file)} is never imported - wire it or delete it`);
   }
   return { name: "wired-or-deleted", violations };
 }
@@ -131,28 +131,8 @@ export function checkDispatcher(): CheckResult {
   const actual = existsSync(DISPATCHER_FILE) ? readFileSync(DISPATCHER_FILE, "utf8") : "";
   return {
     name: "dispatcher",
-    violations: expected === actual ? [] : ["src/rpc/dispatcher.generated.ts is stale — run `bun run gen`"],
+    violations: expected === actual ? [] : ["src/rpc/dispatcher.generated.ts is stale - run `bun run gen`"],
   };
-}
-
-/** The decision lock exists and every enforced-by names a guard script that exists. */
-export function checkDecisionLock(): CheckResult {
-  const violations: string[] = [];
-  const lockPath = join(PROJECT_ROOT, "DECISIONS.lock.md");
-  if (!existsSync(lockPath)) return { name: "decision-lock", violations: ["DECISIONS.lock.md is missing"] };
-
-  const text = readFileSync(lockPath, "utf8");
-  // Only the list-item directive form counts (so the word in prose, e.g. `enforced-by:`, is ignored).
-  const guards = [...text.matchAll(/^\s*-\s*enforced-by:\s*(\S+)/gm)]
-    .map((m) => m[1])
-    .filter((g): g is string => Boolean(g));
-  if (guards.length === 0) violations.push("DECISIONS.lock.md declares no enforced invariants");
-  for (const guard of guards) {
-    if (!existsSync(join(SCRIPTS, `${guard}.ts`))) {
-      violations.push(`DECISIONS.lock.md references missing guard: scripts/${guard}.ts`);
-    }
-  }
-  return { name: "decision-lock", violations };
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +140,7 @@ export function checkDecisionLock(): CheckResult {
 // ---------------------------------------------------------------------------
 
 export function allChecks(): CheckResult[] {
-  return [checkFileSize(), checkCorePurity(), checkWired(), checkDispatcher(), checkDecisionLock()];
+  return [checkFileSize(), checkCorePurity(), checkWired(), checkDispatcher()];
 }
 
 /** Print results; return the total violation count (0 = healthy). */

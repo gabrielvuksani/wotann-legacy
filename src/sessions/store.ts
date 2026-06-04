@@ -11,7 +11,7 @@ const FILE_SUFFIX = ".session.jsonl";
 export function validateSessionId(id: string): void {
   if (!SESSION_ID_RE.test(id)) {
     throw new Error(
-      `invalid sessionId ${JSON.stringify(id)} — allowed characters are [A-Za-z0-9_-], length 1-128`,
+      `invalid sessionId ${JSON.stringify(id)} - allowed characters are [A-Za-z0-9_-], length 1-128`,
     );
   }
 }

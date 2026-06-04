@@ -60,7 +60,7 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
 
-    // Auth gates EVERY route (token + Host + Origin), even the event stream — clients must use a
+    // Auth gates EVERY route (token + Host + Origin), even the event stream - clients must use a
     // header-capable streaming fetch, not the bare EventSource API (which can't set Authorization).
     const auth = authOf(req);
     if (!auth.ok) return json({ error: auth.reason }, auth.status);

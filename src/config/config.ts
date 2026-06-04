@@ -26,7 +26,7 @@ export interface AppConfig {
   readonly browserEnabled: boolean;
   /** Default-deny site allowlist enforced before any browser navigation. */
   readonly browserAllowlist: readonly string[];
-  /** Dedicated browser profile dir — its own logins, never the user's real Chrome profile. */
+  /** Dedicated browser profile dir - its own logins, never the user's real Chrome profile. */
   readonly browserProfileDir: string;
   /** Headless hides the window (tests); default is headed/watchable. */
   readonly browserHeadless: boolean;
@@ -44,7 +44,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "Work from facts: use your tools to find and read what you need before answering, and cite what you used. " +
   "Never say you did something you did not actually do, and say plainly when you are unsure. When you need " +
   "several files, read them together in one files_read_many call instead of many separate reads. " +
-  "You can also make changes — create or edit files with files_write (undo with files_restore). Changes ask " +
+  "You can also make changes - create or edit files with files_write (undo with files_restore). Changes ask " +
   "the user for confirmation, so say what you intend to do before doing it. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
   "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
@@ -54,7 +54,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "last click/type/press if it was a mistake.";
 
 /**
- * Provider selection lives here, not in core — this file may name providers.
+ * Provider selection lives here, not in core - this file may name providers.
  * Subscription-first: prefer the user's ChatGPT plan (via the Codex login) when
  * present, then a raw API key, then nothing.
  */

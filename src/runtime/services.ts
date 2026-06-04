@@ -9,7 +9,7 @@ import type { BrowserSession } from "../browser/session";
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
  * `provider` is already a chosen `ModelProvider`. `approve` is how the driver
- * obtains consent for non-safe actions — defaulting to deny when omitted.
+ * obtains consent for non-safe actions - defaulting to deny when omitted.
  */
 export interface RuntimeServices {
   readonly provider: ModelProvider;
@@ -19,19 +19,19 @@ export interface RuntimeServices {
   /** Static system prompt. Used only when `composeSystemPrompt` is absent. */
   readonly systemPrompt?: string;
   /**
-   * Build the system prompt for each turn from the user's message — persona +
+   * Build the system prompt for each turn from the user's message - persona +
    * operational instructions + recalled memory. Takes precedence over `systemPrompt`.
    */
   readonly composeSystemPrompt?: (userText: string) => string | Promise<string>;
   /** Durable memory, when enabled. Handed to memory-aware tools via `ToolContext`. */
   readonly memory?: MemoryStore;
   /**
-   * Deterministically extract durable facts from a finished turn's user message — a
+   * Deterministically extract durable facts from a finished turn's user message - a
    * backstop for when the model does not call `remember`. Pure (no I/O); the driver
    * writes the results to `memory` and logs them. No-op unless `memory` is also set.
    */
   readonly captureMemory?: (userText: string) => readonly CapturedMemory[];
-  /** The browser capability, when enabled — handed to browser tools via `ToolContext`. */
+  /** The browser capability, when enabled - handed to browser tools via `ToolContext`. */
   readonly browser?: BrowserSession;
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly browserAllowlist?: readonly string[];
@@ -44,13 +44,13 @@ export interface RuntimeServices {
   readonly verify?: boolean;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;
-  /** Called after each step is logged — lets a UI stream progress live. */
+  /** Called after each step is logged - lets a UI stream progress live. */
   readonly onEvent?: (kind: string, data: Json) => void;
-  /** Called as answer text streams in from the model — for live, token-by-token output. */
+  /** Called as answer text streams in from the model - for live, token-by-token output. */
   readonly onDelta?: (text: string) => void;
   /**
    * The kill switch. When this aborts, the driver stops cleanly between steps (and cancels
-   * an in-flight model call), returning a partial result so the shell can clean up — instead
+   * an in-flight model call), returning a partial result so the shell can clean up - instead
    * of being hard-killed mid-action (which would orphan the browser).
    */
   readonly signal?: AbortSignal;

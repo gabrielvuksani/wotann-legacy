@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineMethod } from "../method";
 
 /**
- * The kill switch over RPC. Aborts the session's active turn — it stops cleanly between steps,
+ * The kill switch over RPC. Aborts the session's active turn - it stops cleanly between steps,
  * cancels an in-flight model call, and denies any approval it was parked on (so a turn waiting
  * for consent also unwinds). `ok:false` means there was no active turn for that session.
  */

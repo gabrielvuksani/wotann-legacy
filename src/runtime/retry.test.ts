@@ -22,10 +22,10 @@ describe("runtime/retry retriesFor", () => {
   });
 
   test("does NOT retry auth errors (a retry can't fix a revoked token)", () => {
-    expect(retriesFor(new ProviderAuthError("token revoked — run codex login"))).toBe(0);
+    expect(retriesFor(new ProviderAuthError("token revoked - run codex login"))).toBe(0);
   });
 
-  test("does NOT retry client (4xx) errors — the request itself is the problem", () => {
+  test("does NOT retry client (4xx) errors - the request itself is the problem", () => {
     expect(retriesFor(new Error("400 Bad Request: unknown model"))).toBe(0);
     expect(retriesFor(new Error("404 Not Found"))).toBe(0);
     expect(retriesFor(new Error("422 Unprocessable Entity"))).toBe(0);

@@ -70,7 +70,7 @@ describe("cli/daemon-client against a real daemon", () => {
     await rm(ws, { recursive: true, force: true });
   });
 
-  test("drives a full turn end to end: ready → send → approve → done", async () => {
+  test("drives a full turn end to end: ready -> send -> approve -> done", async () => {
     const client = createDaemonClient(daemon.url.replace(/\/rpc$/, ""), token);
     const session = "rc";
     const seen: string[] = [];

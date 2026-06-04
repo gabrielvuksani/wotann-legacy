@@ -3,7 +3,7 @@ import { test, expect, describe } from "bun:test";
 import { confirmYesNo, cliApprove } from "./consent";
 import type { ToolCall } from "../core/types";
 
-describe("cli/consent — abortable prompts (Ctrl-C denies, never hangs)", () => {
+describe("cli/consent - abortable prompts (Ctrl-C denies, never hangs)", () => {
   test("confirmYesNo on an already-aborted signal resolves to false without blocking on stdin", async () => {
     expect(await confirmYesNo("Allow it?", AbortSignal.abort())).toBe(false);
   });

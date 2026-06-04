@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve } from "node:path";
  * Resolve a model-supplied path against the workspace root and guarantee it
  * stays inside. Returns the absolute path on success; throws otherwise.
  *
- * This is a deterministic guard, not a prompt instruction — the model cannot
+ * This is a deterministic guard, not a prompt instruction - the model cannot
  * talk its way past it. (Lexical confinement; a hardened build would also
  * `realpath` to defeat symlink escapes once the target is known to exist.)
  */

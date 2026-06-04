@@ -19,7 +19,7 @@ function previewCall(call: ToolCall): void {
     const lines = content.split("\n");
     console.log("   ┌─ preview ─");
     for (const line of lines.slice(0, 12)) console.log(`   │ ${line.slice(0, 100)}`);
-    if (lines.length > 12) console.log(`   │ …(+${lines.length - 12} more lines)`);
+    if (lines.length > 12) console.log(`   │ ...(+${lines.length - 12} more lines)`);
     console.log("   └─");
   }
   const text = a["text"];
@@ -29,8 +29,8 @@ function previewCall(call: ToolCall): void {
 }
 
 /**
- * Read one line from stdin (for consent prompts). Abortable: if `signal` fires — e.g. the user hits
- * Ctrl-C while the prompt is waiting — the pending read is cancelled and resolves to "", which every
+ * Read one line from stdin (for consent prompts). Abortable: if `signal` fires - e.g. the user hits
+ * Ctrl-C while the prompt is waiting - the pending read is cancelled and resolves to "", which every
  * caller treats as a deny. Without this, a Ctrl-C at the `[y/N]` prompt leaves the read blocked, the
  * turn can't unwind, and the process is signal-killed (exit 130) instead of stopping cleanly.
  */
@@ -50,7 +50,7 @@ function readLine(signal?: AbortSignal): Promise<string> {
     // Event-based, NOT a blocking read: on a real TTY a blocked `Bun.stdin` read won't unblock on
     // abort, so Ctrl-C would strand the turn (exit 130). A `data` listener detaches cleanly instead.
     const onData = (chunk: Buffer): void => finish(chunk.toString("utf8"));
-    const onAbort = (): void => finish(""); // Ctrl-C while the prompt waits → empty → deny
+    const onAbort = (): void => finish(""); // Ctrl-C while the prompt waits -> empty -> deny
     signal?.addEventListener("abort", onAbort);
     stdin.resume();
     stdin.once("data", onData);

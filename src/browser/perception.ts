@@ -5,7 +5,7 @@ export interface AxNode {
   readonly name?: { readonly value?: string };
   readonly childIds?: readonly string[];
   readonly ignored?: boolean;
-  /** The backing DOM node — present for real elements; needed to click/type. */
+  /** The backing DOM node - present for real elements; needed to click/type. */
   readonly backendDOMNodeId?: number;
 }
 
@@ -13,7 +13,7 @@ export interface AxNode {
  * Find the accessibility node a model is targeting by its role + accessible name (as
  * it appeared in the snapshot). Pure. Only nodes with a real `backendDOMNodeId` are
  * candidates (they can actually be clicked/typed). Role must match (case-insensitive)
- * when given; name matches exactly first, then by substring — both case-insensitive.
+ * when given; name matches exactly first, then by substring - both case-insensitive.
  * Returns the first match in tree order, or null.
  */
 export function findTarget(nodes: readonly AxNode[], role: string, name: string): AxNode | null {
@@ -38,7 +38,7 @@ export function boxCenter(quad: readonly number[]): { readonly x: number; readon
   };
 }
 
-// Roles that carry no structural signal on their own — their text is captured by the
+// Roles that carry no structural signal on their own - their text is captured by the
 // accessible name of their parent (a button's "Click me", a heading's "Hello").
 const NOISE_ROLES: ReadonlySet<string> = new Set([
   "StaticText",
@@ -52,7 +52,7 @@ const NOISE_ROLES: ReadonlySet<string> = new Set([
 const MAX_LINES = 400; // bound the snapshot so a huge page can't blow the context
 
 /**
- * Format an accessibility tree into a compact, hierarchical "role + name" outline —
+ * Format an accessibility tree into a compact, hierarchical "role + name" outline -
  * the token-light perception format every serious 2026 browser agent converged on.
  * Pure: nodes in, text out. Noise roles are skipped; depth only increases for kept
  * nodes, so the indentation reflects meaningful structure, not DOM nesting.
@@ -83,7 +83,7 @@ export function formatAxTree(nodes: readonly AxNode[]): string {
   };
 
   walk(root, 0);
-  if (lines.length >= MAX_LINES) lines.push("  …(outline truncated)");
+  if (lines.length >= MAX_LINES) lines.push("  ...(outline truncated)");
   return lines.join("\n");
 }
 
@@ -91,7 +91,7 @@ export function formatAxTree(nodes: readonly AxNode[]): string {
  * Combine the main page's outline with the outlines of its child frames into one
  * perception block. Cross-origin iframes render out-of-process, so their accessibility
  * trees come from separate CDP sessions; each is appended under an `[iframe N]` marker
- * (indented) so the model can see — and target by role+name — elements inside frames.
+ * (indented) so the model can see - and target by role+name - elements inside frames.
  * Pure: strings in, string out. Empty frame outlines are dropped.
  */
 export function stitchOutline(main: string, frames: readonly string[]): string {

@@ -1,7 +1,7 @@
 import type { Persona } from "./types";
 
 /**
- * Render the persona triad into a system-prompt fragment. Pure and deterministic —
+ * Render the persona triad into a system-prompt fragment. Pure and deterministic -
  * the same persona always yields the same text (which keeps prompt caches stable).
  * An empty `name` is omitted rather than printed as an empty slot.
  */

@@ -18,7 +18,7 @@ export interface BuildOptions {
 
 function providerFrom(config: ProviderConfig | null): ModelProvider {
   if (config === null) {
-    throw new Error("no model provider configured — set OPENAI_API_KEY or run the CLI with --demo");
+    throw new Error("no model provider configured - set OPENAI_API_KEY or run the CLI with --demo");
   }
   return createProvider(config);
 }
@@ -57,13 +57,13 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     browser,
     browserAllowlist: config.browserAllowlist,
     approve: opts.approve,
-    // Verify only with a real model — a scripted/demo provider can't judge an answer.
+    // Verify only with a real model - a scripted/demo provider can't judge an answer.
     verify: config.verifyEnabled && opts.providerOverride === undefined,
     maxModelCalls: config.maxModelCalls,
   };
 }
 
-// Public surface — also the wiring that keeps every entry leaf reachable.
+// Public surface - also the wiring that keeps every entry leaf reachable.
 export { runTurn } from "./runtime/driver";
 export { dispatch } from "./rpc/dispatch";
 export { startDaemon } from "./daemon/server";

@@ -18,7 +18,7 @@ export async function loadOrCreateToken(path: string): Promise<string> {
     const existing = (await readFile(path, "utf8")).trim();
     if (TOKEN_RE.test(existing)) return existing;
   } catch {
-    // not present yet — fall through and create
+    // not present yet - fall through and create
   }
   const token = generateToken();
   await mkdir(dirname(path), { recursive: true });

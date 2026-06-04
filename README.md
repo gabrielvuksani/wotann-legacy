@@ -1,60 +1,80 @@
 # agentic-agent
 
-A personal AI agent that lives on your computer and *does things for you* — for
-everyone, from the technical user to a non-technical family member. Cross-platform
-and **model-agnostic by construction**. Trust and security are structural
-guarantees, not prompt wording.
+A personal AI agent that runs on your own computer and does things for you. It is
+meant for everyone, not only developers. The architecture is model-agnostic, so it
+is not tied to any single AI provider, and trust and security are enforced in code
+rather than asked for in a prompt.
 
-> **Status:** walking skeleton + the brain (v0.0.1). The clean greenfield *spine* —
-> agent loop, typed tool registry, durable sessions, a generated RPC dispatcher, a
-> provider-neutral model interface, a secure loopback daemon, and one reversible verb
-> (*find & summarize on your computer*) — plus **durable memory that's on by default**
-> (bun:sqlite + FTS5: it remembers you across conversations) and a **configurable
-> persona**, end-to-end, with a structural immune system wired in from commit #1. It
-> also has its first **hands**: reversible file write/undo, and a **browser that opens
-> its own window to read pages** — both behind a consent/allowlist gate. Deeper
-> computer-use (clicking/typing), the watchable sandbox, cross-platform clients, and the
-> proactive iOS surface come next, as plugins on this spine. See the specs under
-> `docs/superpowers/specs/` (personal-agent v1, the brain, and browser computer-use).
+## What it does today
 
-## The spine at a glance
+- Remembers you across conversations with durable local memory (on by default), and
+  carries a configurable persona.
+- Edits files for you, and every write can be undone.
+- Drives its own browser to read and act on real pages. It reads through the
+  accessibility tree, clicks, types, submits forms, scrolls, follows new tabs, and
+  works inside cross-origin iframes. It runs in a dedicated Chrome profile, never your
+  own browser, and every outbound request is checked against a default-deny allowlist
+  before it leaves the machine.
+- Runs as a background daemon that clients talk to over a small RPC and SSE protocol.
+  The bundled CLI client streams a turn as it happens, asks before anything
+  irreversible, queues a second message behind the current one, and stops cleanly.
+
+Anything that changes state asks first; anything that only reads does not. Every step
+is written to an append-only session log you can read back.
+
+## Layout
 
 ```
 src/
-  core/        functional core — pure agent loop, NextStep ADT, neutral domain types
-  tools/       typed tool registry, deterministic risk + path-confinement guards
-  memory/      durable memory (bun:sqlite + FTS5): store, pure recall builder, remember/recall tools
-  persona/     the personality triad (identity · soul · voice): value type + pure renderer + loader
-  browser/     browser computer-use (read slice): dedicated-profile Chrome over raw CDP, a11y perception, default-deny allowlist
-  sessions/    append-only JSONL event log (source of truth + audit trail)
-  providers/   provider-neutral ModelProvider interface + adapters (scripted, openai-compatible, chatgpt-subscription)
-  runtime/     imperative shell — interprets NextStep, composes persona+memory into the prompt, calls model/tools, persists
-  rpc/         protocol + GENERATED dispatcher (router is data); chat.send/approve/cancel + a per-session event hub (turns)
-  daemon/      loopback HTTP server: POST /rpc + an SSE GET /events channel that streams turns; 32-byte token, Host/Origin allowlist
-  cli/         the desktop chat client (skeleton channel)
-  config/      provider selection + workspace root (the only place that names providers)
-scripts/       the immune system: file-size, wired-or-deleted, core-purity, dispatcher-fresh, decision-lock
+  core/        the pure agent loop: a reducer over (state, event), neutral types, no I/O
+  tools/       a typed tool registry, deterministic risk levels, path-confinement guards
+  memory/      durable memory (bun:sqlite + FTS5): the store, recall, and the remember/recall tools
+  persona/     identity, soul, and voice: a value type, a pure renderer, a loader
+  browser/     browser control over raw CDP: a dedicated profile, accessibility-tree perception, a default-deny allowlist
+  sessions/    the append-only JSONL event log, source of truth and audit trail
+  providers/   the ModelProvider interface and its adapters (scripted, openai-compatible, chatgpt-subscription)
+  runtime/     the imperative shell: interprets each step, builds the prompt, calls the model and tools, persists
+  rpc/         the protocol and a generated dispatcher; chat.send/approve/cancel and a per-session event hub
+  daemon/      a loopback HTTP server: POST /rpc plus an SSE /events channel that streams turns; token and Host/Origin checks
+  cli/         the command-line clients, in-process and remote
+  config/      provider selection and workspace paths, the only place that names a provider
+scripts/       the build checks: file size, wired-or-deleted, core purity, dispatcher freshness
 ```
 
 ## Develop
 
 ```sh
 bun install
-bun run verify      # gen + typecheck + immune-system checks + tests (the full gate)
+bun run verify      # generate, typecheck, run the checks, run the tests
 
 bun test            # tests only
-bun run check       # immune-system checks only
+bun run check       # the structural checks only
 bun run gen         # regenerate the RPC dispatcher
 bun run typecheck   # tsc --noEmit
 
-bun run cli --demo  # run a find-&-summarize turn with the deterministic scripted brain (no API key)
-bun run cli         # run against a real model when a provider is configured (see config)
+bun run cli --demo  # one find-and-summarize turn with the scripted brain, no API key needed
+bun run cli "..."   # run against a real model once a provider is configured
 ```
 
-## Principles (locked)
+## Architecture
 
-See [`DECISIONS.lock.md`](./DECISIONS.lock.md). In short: the core names no provider;
-no file over 800 lines; no orphan modules; the RPC router is generated; trust and
-transport security are structural. Each is enforced by a deterministic guard that
-runs in `bun test` and CI — a rule the build fails on, not a rule a human must
-remember.
+A handful of decisions hold the codebase together, and most are checked by the build
+rather than left to discipline.
+
+- Functional core, imperative shell. `src/core` is a pure reducer from `(state, event)`
+  to the next step. All I/O lives in `src/runtime` and the adapters. The core never
+  names a model provider; that lives only in `src/providers` and `src/config`, which is
+  what keeps the agent model-agnostic.
+- Trust is structural. Each tool has a fixed risk level. Reads run on their own;
+  anything that changes state needs confirmation. Every step is appended to the session log.
+- Secure on the wire by default. The daemon binds to loopback only and still requires a
+  32-byte token and a strict Host and Origin allowlist, so a web page on your machine
+  cannot reach it.
+- The browser is contained, not trusted. It runs in its own Chrome profile, and a
+  default-deny allowlist is enforced in code before any navigation, so a prompt-injected
+  page cannot reach an off-allowlist host.
+- Immutable data. Domain values are read-only and updates return new values.
+- Small files. No source file goes past 800 lines; when one gets close, it gets split.
+
+The checks under `scripts/` run in `bun test` and in CI, so these are build failures,
+not reminders.

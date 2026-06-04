@@ -37,7 +37,7 @@ export const filesSearch = defineTool({
       try {
         entries = await readdir(dir, { withFileTypes: true });
       } catch {
-        return; // unreadable directory — skip
+        return; // unreadable directory - skip
       }
       for (const entry of entries) {
         if (matches.length >= limit || visited >= MAX_FILES_VISITED) return;
@@ -62,7 +62,7 @@ export const filesSearch = defineTool({
             matches.push({ path: rel, reason: "content" });
           }
         } catch {
-          // binary or unreadable — not a text match
+          // binary or unreadable - not a text match
         }
       }
     }
