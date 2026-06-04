@@ -29,15 +29,21 @@ a better Hermes Agent + OpenClaw, for EVERYONE (tech geek to non-technical grand
 Cross-platform and model-agnostic by architecture. NOT a coding tool in v1; a coding agent
 is a later ecosystem app.
 
-Already built and live-validated on the user's real ChatGPT-plan model: durable memory +
-persona ("the brain"), reversible file edits, and a contained browser the agent reads/
-clicks/types with. The spine is clean (functional core / imperative shell), the immune
-system (bun run check) is live, and the git history has ZERO AI attribution — keep it that way.
+The ENTIRE v1 capability surface is BUILT and DOGFOOD-VALIDATED live on the user's real ChatGPT-plan
+model (gpt-5.5) in a real headed Chrome: durable memory + persona ("the brain"); reversible file
+edits; a contained browser that reads/clicks/types/submits-forms/scrolls/goes-back/undoes, follows
+new tabs, and acts inside cross-origin iframes — every request gated by a full default-deny egress
+firewall; and a full trust-UX surface (activity log, undo, second-model Verify, graceful kill switch).
+The spine is clean (functional core / imperative shell), the immune system (bun run check) is live,
+and the git history has ZERO AI attribution — keep it that way.
 
-Pick the next move from HANDOFF.md §6 "WHERE TO NEXT" (or whatever the user names). Standing
-rules: trust the decisions, VERIFY cited facts (browser/protocol facts are volatile), immutable
-data, many small files (≤800 lines, CI-enforced), TDD, research-before-coding, prove features
-live before claiming done. The user says WHAT; you decide HOW.
+NEXT STEP (Gabriel's plan): Step 4 — CROSS-PLATFORM (see §5 Step 4 + §6 #1). Make the daemon's
+chat.send STREAM over RPC, turn consent + the kill-switch abort into RPC requests, then a thin
+iOS/desktop client over the secure loopback + relay. The daemon/RPC backend is already built. (Or do
+whatever the user names instead.) Standing rules: trust the decisions, VERIFY cited facts (browser/
+protocol facts are volatile), immutable data, many small files (≤800 lines, CI-enforced), TDD,
+research-before-coding, spike risky integrations + prove features live before claiming done. The user
+says WHAT; you decide HOW.
 ```
 
 ---
@@ -258,6 +264,18 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
   - **Windows daemon target** + **iOS thin client** (PWA → Capacitor) + the **relay**
     (Cloudflare Tunnel default + Tailscale WireGuard fallback; daemon already enforces
     loopback-bind + 32-byte token + Host/Origin allowlist) + the **watchable sandbox** per OS.
+  - **ON-RAMP (exact seam — start here):** `src/rpc/methods/chat-send.ts` today just does
+    `runTurn(ctx.services, …)` and returns `{ok, reply, steps}` — it does NOT pass `onEvent`/`onDelta`/
+    `approve`/`signal`, so a remote client gets only the final reply and all non-safe actions are
+    default-denied. The driver (`runTurn`) ALREADY accepts all four via `RuntimeServices`. So Step 4 ≈
+    expose those four over the wire: (1) an **event stream** (SSE on the existing loopback server,
+    `src/daemon/server.ts`) that forwards each `onEvent`/`onDelta`; (2) **consent-over-RPC** — make
+    `approve` a request the daemon sends to the client and awaits (a pending-approval map keyed by
+    callId); (3) **abort-over-RPC** — a `chat.cancel` method that fires an `AbortController` feeding the
+    turn's `signal` (the kill switch already honors it). Add methods via the generated dispatcher
+    (`bun run gen` after adding a file in `src/rpc/methods/`). The CLI (`src/cli/chat.ts`) is the
+    reference implementation of all four — mirror its wiring on the client side. Spike the SSE channel
+    end-to-end before building the iOS client.
 
 - ▶️ **Step 5 — BREADTH** (not started): voice (push-to-talk + duplex) · skills (consume MCP +
   SKILL.md, progressive disclosure) · the **proactive iOS Home** (HeroAsk, WhereYouLeftOff,
