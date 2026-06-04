@@ -18,6 +18,11 @@ export const method = defineMethod({
   }),
   handle(params, ctx) {
     const { sessionId, text } = params;
+    // One turn per session: refuse a second send rather than silently clobbering the running turn's
+    // abort slot. A client waits for the current turn's `done` event before sending again.
+    if (ctx.turns.isActive(sessionId)) {
+      return { accepted: false, turnId: null, reason: "a turn is already running for this session" };
+    }
     const turn = ctx.turns.begin(sessionId);
     void runTurn(
       { ...ctx.services, onEvent: turn.onEvent, onDelta: turn.onDelta, approve: turn.approve, signal: turn.signal },
@@ -29,6 +34,6 @@ export const method = defineMethod({
         ctx.turns.publish(sessionId, "error", { message: err instanceof Error ? err.message : String(err) }),
       )
       .finally(() => ctx.turns.end(sessionId));
-    return { turnId: turn.turnId, accepted: true };
+    return { accepted: true, turnId: turn.turnId, reason: null };
   },
 });

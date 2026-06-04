@@ -90,6 +90,37 @@ describe("rpc/dispatch (generated router)", () => {
     expect(events.map((e) => e.kind)).toContain("assistant_message");
   });
 
+  test("a second chat.send for a busy session is refused (one turn per session)", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gated: ModelProvider = {
+      id: "scripted",
+      async complete() {
+        await gate; // park the first turn so it stays "active"
+        return { content: "done", toolCalls: [] };
+      },
+    };
+    const c = ctx(gated);
+    const settled = new Promise<void>((resolve) => {
+      c.turns.subscribe("busy", { send: (e) => (e === "done" ? resolve() : undefined), close: () => {} });
+    });
+
+    const first = await dispatch({ id: 1, method: "chat.send", params: { sessionId: "busy", text: "one" } }, c);
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error("unreachable");
+    expect((first.result as { accepted?: boolean }).accepted).toBe(true);
+
+    const second = await dispatch({ id: 2, method: "chat.send", params: { sessionId: "busy", text: "two" } }, c);
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error("unreachable");
+    expect((second.result as { accepted?: boolean }).accepted).toBe(false);
+
+    release();
+    await settled; // let the first turn finish before cleanup
+  });
+
   test("an unknown method becomes a method_not_found failure", async () => {
     const res = await dispatch({ id: 1, method: "nope", params: {} }, ctx(scriptedProvider([])));
     expect(res.ok).toBe(false);

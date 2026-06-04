@@ -35,13 +35,16 @@ async function main(): Promise<void> {
   let streamedChars = 0;
   let midLine = false; // true when streamed answer text left the cursor mid-line
 
-  // Ctrl-C is the kill switch — but now it travels to the daemon as chat.cancel (the turn runs
-  // there, not here). Press again to force-quit this client.
+  // Ctrl-C is the kill switch — it unblocks a waiting consent prompt (→ deny) AND travels to the
+  // daemon as chat.cancel (the turn runs there, not here). The turn then unwinds and the channel
+  // delivers `done`, so this client exits 0 cleanly rather than being signal-killed. Press again to force-quit.
+  const approvalAborter = new AbortController();
   let interrupts = 0;
   const onSigint = (): void => {
     interrupts += 1;
     if (interrupts === 1) {
       console.log("\n\n⏹  Stopping… (press Ctrl-C again to force-quit)");
+      approvalAborter.abort();
       void client.cancel(sessionId).catch(() => {});
     } else {
       process.exit(130);
@@ -89,7 +92,7 @@ async function main(): Promise<void> {
           midLine = false;
         }
         const call: ToolCall = { id: d.callId ?? "", name: d.name ?? "", arguments: d.arguments ?? {} };
-        const ok = await cliApprove(call, d.risk ?? "caution");
+        const ok = await cliApprove(call, d.risk ?? "caution", approvalAborter.signal);
         await client.approve(d.callId ?? "", ok);
         return;
       }

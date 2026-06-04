@@ -46,11 +46,18 @@ export interface TurnHub {
   resolveApproval(callId: string, approved: boolean): boolean;
   /** Abort a session's active turn (and deny any approval it is parked on). Returns whether one was active. */
   cancel(sessionId: string): boolean;
+  /** Whether a turn is in progress for a session — so a second `chat.send` can be refused instead of clobbering it. */
+  isActive(sessionId: string): boolean;
   /** Release a session's active-turn slot once the turn has settled. */
   end(sessionId: string): void;
 }
 
-export function createTurnHub(): TurnHub {
+// Long enough for a human to read a preview and decide, short enough that a client which vanished
+// mid-approval can never wedge a session forever. Override per-hub for tests.
+const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
+
+export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): TurnHub {
+  const approvalTimeoutMs = opts?.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
   const subscribers = new Map<string, Set<EventSink>>();
   const pending = new Map<string, (approved: boolean) => void>();
   const active = new Map<string, AbortController>();
@@ -88,14 +95,17 @@ export function createTurnHub(): TurnHub {
           return;
         }
         let settled = false;
+        let timer: ReturnType<typeof setTimeout>;
         const finish = (approved: boolean): void => {
           if (settled) return;
           settled = true;
+          clearTimeout(timer);
           pending.delete(call.id);
           signal.removeEventListener("abort", onAbort);
           resolve(approved);
         };
         const onAbort = (): void => finish(false); // cancel while awaiting consent → deny + unwind
+        timer = setTimeout(() => finish(false), approvalTimeoutMs); // a vanished client can't wedge the turn
         pending.set(call.id, finish);
         signal.addEventListener("abort", onAbort);
         publish(sessionId, "approval_request", { callId: call.id, name: call.name, risk, arguments: call.arguments });
@@ -124,9 +134,11 @@ export function createTurnHub(): TurnHub {
     return true;
   };
 
+  const isActive = (sessionId: string): boolean => active.has(sessionId);
+
   const end = (sessionId: string): void => {
     active.delete(sessionId);
   };
 
-  return { subscribe, publish, begin, resolveApproval, cancel, end };
+  return { subscribe, publish, begin, resolveApproval, cancel, isActive, end };
 }

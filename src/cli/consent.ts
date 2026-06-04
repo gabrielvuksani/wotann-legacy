@@ -28,27 +28,44 @@ function previewCall(call: ToolCall): void {
   }
 }
 
-/** Read one line from stdin (for consent prompts). */
-async function readLine(): Promise<string> {
+/**
+ * Read one line from stdin (for consent prompts). Abortable: if `signal` fires — e.g. the user hits
+ * Ctrl-C while the prompt is waiting — the pending read is cancelled and resolves to "", which every
+ * caller treats as a deny. Without this, a Ctrl-C at the `[y/N]` prompt leaves the read blocked, the
+ * turn can't unwind, and the process is signal-killed (exit 130) instead of stopping cleanly.
+ */
+async function readLine(signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return "";
   const reader = Bun.stdin.stream().getReader();
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort);
   try {
     const { value } = await reader.read();
     return value ? new TextDecoder().decode(value) : "";
+  } catch {
+    return ""; // read cancelled by abort
   } finally {
-    reader.releaseLock();
+    signal?.removeEventListener("abort", onAbort);
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
+    }
   }
 }
 
-export async function confirmYesNo(question: string): Promise<boolean> {
+export async function confirmYesNo(question: string, signal?: AbortSignal): Promise<boolean> {
   process.stdout.write(`${question} [y/N] `);
-  return (await readLine()).trim().toLowerCase().startsWith("y");
+  return (await readLine(signal)).trim().toLowerCase().startsWith("y");
 }
 
 /** The trust gate: preview a consequential action and ask the user to confirm it. Shared by the
- * in-process CLI and the remote client, so consent looks identical whether the turn runs here or
- * in the daemon. */
-export async function cliApprove(call: ToolCall, risk: Risk): Promise<boolean> {
+ * in-process CLI and the remote client, so consent looks identical whether the turn runs here or in
+ * the daemon. `signal` (Ctrl-C) makes a waiting prompt resolve to deny rather than hanging. */
+export async function cliApprove(call: ToolCall, risk: Risk, signal?: AbortSignal): Promise<boolean> {
   console.log(`\n⚠  The agent wants to ${describeCall(call)}  (${risk}).`);
   previewCall(call);
-  return confirmYesNo("Allow it?");
+  return confirmYesNo("Allow it?", signal);
 }

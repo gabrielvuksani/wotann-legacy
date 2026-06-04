@@ -168,7 +168,7 @@ async function main(): Promise<void> {
   };
   process.on("SIGINT", onSigint);
 
-  let services = buildServices({ config, providerOverride, approve: cliApprove });
+  let services = buildServices({ config, providerOverride, approve: (call, risk) => cliApprove(call, risk, aborter.signal) });
   try {
     let result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
 
@@ -178,7 +178,7 @@ async function main(): Promise<void> {
       if (await runCodexLogin()) {
         await services.browser?.close();
         config = loadConfig(process.env, process.cwd());
-        services = buildServices({ config, approve: cliApprove });
+        services = buildServices({ config, approve: (call, risk) => cliApprove(call, risk, aborter.signal) });
         result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
       }
     }

@@ -118,3 +118,28 @@ describe("rpc/turns — abort over RPC (the kill switch reaches a parked turn)",
     expect(hub.begin("s1").turnId).not.toBe(hub.begin("s2").turnId);
   });
 });
+
+describe("rpc/turns — hardening (one turn per session, approval timeout)", () => {
+  test("isActive reflects whether a turn is in progress", () => {
+    const hub = createTurnHub();
+    expect(hub.isActive("s1")).toBe(false);
+    hub.begin("s1");
+    expect(hub.isActive("s1")).toBe(true);
+    hub.end("s1");
+    expect(hub.isActive("s1")).toBe(false);
+  });
+
+  test("a parked approval auto-denies after the timeout (a vanished client can't wedge the turn)", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 30 });
+    const turn = hub.begin("s1");
+    expect(await turn.approve(aCall("c1"), "caution")).toBe(false);
+  });
+
+  test("an approval answered before the timeout is NOT overridden by it", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 1000 });
+    const turn = hub.begin("s1");
+    const decision = turn.approve(aCall("c1"), "caution");
+    hub.resolveApproval("c1", true);
+    expect(await decision).toBe(true);
+  });
+});
