@@ -4,9 +4,10 @@ import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
 import type { ModelResponse, Risk } from "../core/types";
-import { appendEvent } from "../sessions/store";
+import { appendEvent, readEvents } from "../sessions/store";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
+import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs } from "./retry";
 import { buildVerifyMessages, parseVerdict, clip } from "./verify";
@@ -102,7 +103,11 @@ export async function runTurn(
   const systemPrompt = services.composeSystemPrompt
     ? await services.composeSystemPrompt(userText)
     : services.systemPrompt;
-  let state = initialState(systemPrompt);
+  // Replay the session's earlier turns so the model has the conversation's context. Without this a
+  // turn started blank and the agent forgot what was just said ("do the same" had no referent). The
+  // append-only log is the source of truth; we read it back as a clean user/assistant transcript.
+  const history = conversationFromEvents(await readEvents(services.sessionsDir, sessionId));
+  let state = initialState(systemPrompt, history);
   await log("user_message", { text: userText });
 
   let transition = reduce(state, { type: "user_message", text: userText });

@@ -16,11 +16,17 @@ export interface AgentState {
   readonly status: AgentStatus;
 }
 
-/** A fresh turn, optionally seeded with a system prompt. */
-export function initialState(systemPrompt?: string): AgentState {
-  const messages: readonly Message[] =
+/**
+ * A fresh turn, optionally seeded with a system prompt and the prior conversation. `history`
+ * is the replayed transcript of earlier turns in the same session, so the model has the context
+ * of what was already said; it sits after the system prompt and before this turn's new message.
+ */
+export function initialState(systemPrompt?: string, history?: readonly Message[]): AgentState {
+  const head: readonly Message[] =
     systemPrompt !== undefined && systemPrompt.length > 0
       ? [{ role: "system", content: systemPrompt }]
       : [];
+  const messages: readonly Message[] =
+    history !== undefined && history.length > 0 ? [...head, ...history] : head;
   return { messages, pending: [], status: "ready" };
 }

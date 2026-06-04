@@ -87,6 +87,29 @@ describe("runtime/driver", () => {
     expect(readResult).toBeDefined();
   });
 
+  test("a later turn in the same session sees the earlier turns (conversation memory)", async () => {
+    // Turn one: ask and answer. The exchange lands in the session log.
+    await runTurn(services(scriptedProvider([{ content: "The title is Wikipedia.", toolCalls: [] }])), "convo", "Go to wikipedia and read the title");
+
+    // Turn two in the same session: the model must receive turn one, so "the same" has a referent.
+    const turn2 = scriptedProvider([{ content: "The title is GitHub.", toolCalls: [] }]);
+    await runTurn(services(turn2), "convo", "Now do the same for github.com");
+
+    const msgs = turn2.calls[0]?.messages ?? [];
+    expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(msgs[0]?.content).toContain("wikipedia");
+    expect(msgs[1]?.content).toBe("The title is Wikipedia.");
+    expect(msgs[2]?.content).toContain("github.com");
+  });
+
+  test("the replayed history sits after the system prompt, before the new message", async () => {
+    await runTurn(services(scriptedProvider([{ content: "Hi.", toolCalls: [] }]), { systemPrompt: "You are Wotann." }), "convo2", "first");
+    const turn2 = scriptedProvider([{ content: "Again.", toolCalls: [] }]);
+    await runTurn(services(turn2, { systemPrompt: "You are Wotann." }), "convo2", "second");
+    const roles = (turn2.calls[0]?.messages ?? []).map((m) => m.role);
+    expect(roles).toEqual(["system", "user", "assistant", "user"]);
+  });
+
   test("an immediate final answer responds without running tools", async () => {
     const provider = scriptedProvider([{ content: "Hi! How can I help?", toolCalls: [] }]);
     const result = await runTurn(services(provider), "turn2", "hello");
