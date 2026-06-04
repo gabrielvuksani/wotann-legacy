@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { buildServices, loadConfig } from "./index";
 import { dispatch } from "./rpc/dispatch";
+import { createTurnHub } from "./rpc/turns";
 import { scriptedProvider } from "./providers/scripted";
 import { readEvents } from "./sessions/store";
 
@@ -32,14 +33,26 @@ describe("end-to-end composition", () => {
     ]);
 
     const services = buildServices({ config, providerOverride: provider });
+    const turns = createTurnHub();
+    const done = new Promise<{ reply?: string }>((resolve) => {
+      turns.subscribe("e2e", {
+        send: (event, data) => {
+          if (event === "done") resolve(data as { reply?: string });
+        },
+        close: () => {},
+      });
+    });
     const res = await dispatch(
       { id: 1, method: "chat.send", params: { sessionId: "e2e", text: "summarize my notes" } },
-      { services },
+      { services, turns },
     );
-
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("unreachable");
-    expect((res.result as { reply: string }).reply).toBe("Your notes: buy milk and eggs.");
+    expect((res.result as { accepted: boolean }).accepted).toBe(true);
+
+    // The reply now arrives on the channel (the turn ran in the background) — awaiting it also
+    // guarantees the turn has settled before we read its event log below.
+    expect((await done).reply).toBe("Your notes: buy milk and eggs.");
 
     const events = await readEvents(config.sessionsDir, "e2e");
     const readBack = events.some(

@@ -1,9 +1,11 @@
 import { dispatch } from "../rpc/dispatch";
 import { parseRpcRequest } from "../rpc/types";
 import type { RpcContext } from "../rpc/method";
+import { createTurnHub } from "../rpc/turns";
 import type { RuntimeServices } from "../runtime/services";
 import { checkAuth } from "./auth";
-import type { AuthConfig } from "./auth";
+import type { AuthResult } from "./auth";
+import { sseResponse } from "./sse";
 
 export interface DaemonOptions {
   readonly services: RuntimeServices;
@@ -35,39 +37,57 @@ function json(body: unknown, status: number): Response {
  */
 export function startDaemon(options: DaemonOptions): RunningDaemon {
   const hostname = options.hostname ?? "127.0.0.1";
-  const ctx: RpcContext = { services: options.services };
+  // The per-session event hub lives for the life of the daemon: clients subscribe to it over
+  // the SSE channel while turns started over /rpc stream their progress through it.
+  const hub = createTurnHub();
+  const ctx: RpcContext = { services: options.services, turns: hub };
   let boundPort = options.port ?? 7777;
 
-  async function handle(req: Request): Promise<Response> {
-    const url = new URL(req.url);
-    if (req.method !== "POST" || url.pathname !== "/rpc") {
-      return json({ error: "not found" }, 404);
-    }
-
-    const authConfig: AuthConfig = {
-      token: options.token,
-      allowedHosts: [`${hostname}:${boundPort}`, `localhost:${boundPort}`],
-      allowedOrigins: options.allowedOrigins ?? [],
-    };
-    const auth = checkAuth(
+  const authOf = (req: Request): AuthResult =>
+    checkAuth(
       {
         authorization: req.headers.get("authorization"),
         host: req.headers.get("host"),
         origin: req.headers.get("origin"),
       },
-      authConfig,
+      {
+        token: options.token,
+        allowedHosts: [`${hostname}:${boundPort}`, `localhost:${boundPort}`],
+        allowedOrigins: options.allowedOrigins ?? [],
+      },
     );
-    if (!auth.ok) {
-      return json({ error: auth.reason }, auth.status);
+
+  async function handle(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+
+    // Auth gates EVERY route (token + Host + Origin), even the event stream — clients must use a
+    // header-capable streaming fetch, not the bare EventSource API (which can't set Authorization).
+    const auth = authOf(req);
+    if (!auth.ok) return json({ error: auth.reason }, auth.status);
+
+    // The persistent event channel: subscribe once per session, then drive turns over /rpc and
+    // watch their deltas, steps, approval requests, and final reply stream back here.
+    if (req.method === "GET" && url.pathname === "/events") {
+      const sessionId = url.searchParams.get("session");
+      if (sessionId === null || sessionId.length === 0) return json({ error: "missing ?session=" }, 400);
+      return sseResponse((sink, onClose) => {
+        const unsubscribe = hub.subscribe(sessionId, sink);
+        onClose(unsubscribe);
+        sink.send("ready", { session: sessionId }); // handshake: channel is live + subscribed
+      });
     }
 
-    let request;
-    try {
-      request = parseRpcRequest(await req.json());
-    } catch (err) {
-      return json({ error: err instanceof Error ? err.message : "bad request" }, 400);
+    if (req.method === "POST" && url.pathname === "/rpc") {
+      let request;
+      try {
+        request = parseRpcRequest(await req.json());
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : "bad request" }, 400);
+      }
+      return json(await dispatch(request, ctx), 200);
     }
-    return json(await dispatch(request, ctx), 200);
+
+    return json({ error: "not found" }, 404);
   }
 
   const server = Bun.serve({ hostname, port: options.port ?? 7777, fetch: handle });

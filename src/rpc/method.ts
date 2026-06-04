@@ -1,11 +1,18 @@
 import type { z } from "zod";
 import type { Json } from "../shared/json";
 import type { RuntimeServices } from "../runtime/services";
+import type { TurnHub } from "./turns";
 import { RpcInvalidParams } from "./errors";
 
-/** What a method handler is given: the wired runtime services. */
+/** What a method handler is given: the wired runtime services and the streaming turn hub. */
 export interface RpcContext {
   readonly services: RuntimeServices;
+  /**
+   * The per-session event hub. `chat.send` begins a turn here and streams its progress to
+   * subscribers; `chat.approve`/`chat.cancel` settle and abort it. Transport-neutral: the
+   * daemon backs it with SSE, but nothing in `rpc/` knows that.
+   */
+  readonly turns: TurnHub;
 }
 
 /**
