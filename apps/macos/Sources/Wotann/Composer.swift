@@ -18,12 +18,12 @@ struct Composer: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 8) {
             TextField(placeholder, text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.body)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(1...6)
+                .lineLimit(1...8)
                 .focused($focused)
                 .onKeyPress(phases: .down) { press in
                     guard press.key == .return else { return .ignored }
@@ -32,13 +32,17 @@ struct Composer: View {
                     submit()
                     return .handled
                 }
+                // Match the field's single-line height to the button so an empty box hugs one
+                // line and the content sits centered, rather than floating with dead space below.
+                .frame(minHeight: 24)
             actionButton
         }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 11)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(
                     focused ? Theme.accent.opacity(0.5) : (hover ? Theme.ink.opacity(0.24) : Theme.hair2),
                     lineWidth: focused ? 1 : 0.5
