@@ -8,7 +8,7 @@ import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs } from "./retry";
-import { buildVerifyMessages, parseVerdict } from "./verify";
+import { buildVerifyMessages, parseVerdict, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
 
@@ -71,7 +71,6 @@ export async function runTurn(
 
   // What the agent actually did this turn — the evidence the optional verifier checks against.
   const actions: VerifyAction[] = [];
-  const firstLine = (s: string): string => s.split("\n")[0] ?? "";
 
   // Anti-silent-failure: a second model checks the final answer against the actions taken,
   // surfacing a confidence verdict. Runs only when verify is enabled and tools were used. A
@@ -191,7 +190,10 @@ export async function runTurn(
           content: result.content,
           data: result.data ?? null,
         });
-        actions.push({ name: step.call.name, ok: result.ok, detail: firstLine(result.content).slice(0, 200) });
+        // Give the verifier real evidence. A page read puts its structural outline up top and
+        // its visible TEXT at the bottom, so weight the tail heavily — that's where the actual
+        // content (the thing the answer is judged against) lives.
+        actions.push({ name: step.call.name, ok: result.ok, detail: clip(result.content, 1000, 8000) });
         transition = reduce(state, {
           type: "tool_result",
           callId: step.call.id,

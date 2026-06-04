@@ -1,7 +1,22 @@
 import { test, expect, describe } from "bun:test";
 
-import { parseVerdict, formatActionsForVerify, buildVerifyMessages } from "./verify";
+import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip } from "./verify";
 import type { VerifyAction } from "./verify";
+
+describe("runtime/verify clip", () => {
+  test("returns short text unchanged", () => {
+    expect(clip("hello world", 1500, 3500)).toBe("hello world");
+  });
+
+  test("keeps head AND tail of long text (so a page's outline AND its visible text survive)", () => {
+    const long = "A".repeat(2000) + "Z".repeat(5000); // outline-like head, content-like tail
+    const out = clip(long, 1500, 3500);
+    expect(out.startsWith("A".repeat(1500))).toBe(true);
+    expect(out.endsWith("Z".repeat(3500))).toBe(true);
+    expect(out).toContain("chars omitted");
+    expect(out.length).toBeLessThan(long.length);
+  });
+});
 
 describe("runtime/verify parseVerdict", () => {
   test("parses a well-formed verifier line", () => {
