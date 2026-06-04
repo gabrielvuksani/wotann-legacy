@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 
 const fakeBrowser: BrowserSession = {
@@ -22,6 +22,9 @@ const fakeBrowser: BrowserSession = {
   async back() {
     return { url: "https://example.com/prev", title: "Prev", snapshot: "previous page", text: "back content" };
   },
+  async undo() {
+    return { url: "https://example.com/before", title: "Before", snapshot: "before the action", text: "undone content" };
+  },
   async close() {},
 };
 
@@ -30,6 +33,7 @@ describe("browser/tools", () => {
     expect(browseRead.risk).toBe("safe");
     expect(browseScroll.risk).toBe("safe");
     expect(browseBack.risk).toBe("safe");
+    expect(browseUndo.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
@@ -40,6 +44,7 @@ describe("browser/tools", () => {
       "browse_press",
       "browse_scroll",
       "browse_back",
+      "browse_undo",
     ]);
   });
 
@@ -80,12 +85,20 @@ describe("browser/tools", () => {
     expect(res.content).toContain("back content");
   });
 
+  test("browse_undo (safe) reverts the last action", async () => {
+    const res = await browseUndo.invoke({}, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Undid the last action");
+    expect(res.content).toContain("undone content");
+  });
+
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y" }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter" }, { root: "/" })).ok).toBe(false);
     expect((await browseScroll.invoke({}, { root: "/" })).ok).toBe(false);
     expect((await browseBack.invoke({}, { root: "/" })).ok).toBe(false);
+    expect((await browseUndo.invoke({}, { root: "/" })).ok).toBe(false);
   });
 
   test("blocks a URL whose site is not on the allowlist (default-deny, before navigating)", async () => {

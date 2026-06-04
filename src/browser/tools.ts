@@ -160,7 +160,26 @@ export const browseBack = defineTool({
   },
 });
 
-/** The browser toolset: read/scroll/back (safe) + click/type/press (caution, behind the consent gate). */
+/**
+ * `browse_undo` — undo the last click/type/press by returning to the page as it was just
+ * before it (re-navigates: clears an unsubmitted field, returns from a submitted form). `safe`
+ * — it reverts rather than changes. Repeatable: each undo walks back one more action.
+ */
+export const browseUndo = defineTool({
+  name: "browse_undo",
+  description:
+    "Undo your last browser action (click, type, or key press) by returning to the page as it was just " +
+    "before it. Repeatable — each call undoes one more action. Returns the page afterward.",
+  risk: "safe",
+  schema: z.object({}),
+  async run(_args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.undo();
+    return { ok: true, content: `Undid the last action. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
+  },
+});
+
+/** The browser toolset: read/scroll/back/undo (safe) + click/type/press (caution, behind the consent gate). */
 export function browserTools(): readonly RegisteredTool[] {
-  return [browseRead, browseClick, browseType, browsePress, browseScroll, browseBack];
+  return [browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo];
 }

@@ -39,6 +39,8 @@ export interface BrowserSession {
   scroll(direction: ScrollDirection): Promise<PageView>;
   /** Go back to the previous page (undo a navigation); returns the resulting page. */
   back(): Promise<PageView>;
+  /** Undo the last click/type/press by returning to the page as it was just before it. */
+  undo(): Promise<PageView>;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }
@@ -85,6 +87,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   const frames = new Set<string>(); //    live iframe (OOPIF) session ids — the current page's frames
   const ready = new Map<string, Promise<void>>(); // per-session: domains enabled + egress gated
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
+  const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) → network-idle detection
   const allowlist = opts.allowlist ?? [];
 
@@ -304,6 +307,17 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     }
   }
 
+  /** Capture the current page's URL so a later `undo` can return to it. Best-effort. */
+  async function recordUndoPoint(c: CdpClient): Promise<void> {
+    const sess = current();
+    if (sess === null) return;
+    try {
+      actionHistory.push(await evalString(c, sess, "location.href"));
+    } catch {
+      /* ignore — undo just won't have this point */
+    }
+  }
+
   /** Read the current page: url/title/text + a stitched outline (main frame + child frames). */
   async function snapshot(c: CdpClient): Promise<PageView> {
     const sess = current();
@@ -364,6 +378,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
     async click(target: ElementTarget): Promise<PageView> {
       const { c } = await ensure();
+      await recordUndoPoint(c); // remember where we were, so this action can be undone
       const { sess, backendNodeId } = await locate(c, target); // may be a frame's session
       await c.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sess);
       const box = await c.send<{ model: { content: number[] } }>("DOM.getBoxModel", { backendNodeId }, sess);
@@ -379,6 +394,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
     async type(target: ElementTarget, text: string): Promise<PageView> {
       const { c } = await ensure();
+      await recordUndoPoint(c); // remember where we were, so this action can be undone
       const { sess, backendNodeId } = await locate(c, target);
       await c.send("DOM.focus", { backendNodeId }, sess);
       await c.send("Input.insertText", { text }, sess);
@@ -389,6 +405,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
     async press(key: string): Promise<PageView> {
       const { c } = await ensure();
+      await recordUndoPoint(c); // remember where we were, so this action can be undone
       const stroke = keyStroke(key);
       if (stroke === null) {
         throw new Error(`I don't know the key "${key}". I can press: ${SUPPORTED_KEYS.join(", ")}.`);
@@ -430,6 +447,19 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       return snapshot(c);
     },
 
+    async undo(): Promise<PageView> {
+      const { c, sess } = await ensure();
+      const url = actionHistory.pop(); // the page as it was just before the last action
+      if (url === undefined) {
+        throw new Error("there's nothing to undo — no browser action has been taken yet.");
+      }
+      const loaded = c.waitForEvent("Page.loadEventFired", 8000);
+      await c.send("Page.navigate", { url }, sess); // re-navigate clears an unsubmitted field; returns from a submit
+      await loaded;
+      await waitForNetworkIdle(500, 3000);
+      return snapshot(c);
+    },
+
     async close(): Promise<void> {
       try {
         client?.close();
@@ -447,6 +477,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       frames.clear();
       ready.clear();
       lastActed = null;
+      actionHistory.length = 0;
     },
   };
 }

@@ -58,6 +58,8 @@ function describeAction(name: string, args: Record<string, unknown>): string {
       return `scrolled ${args["direction"] ?? "down"}`;
     case "browse_back":
       return "went back";
+    case "browse_undo":
+      return "undid the last action";
     case "remember":
       return "chose to remember a fact";
     case "recall":
