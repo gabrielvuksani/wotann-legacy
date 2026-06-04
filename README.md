@@ -29,8 +29,8 @@ src/
   sessions/    append-only JSONL event log (source of truth + audit trail)
   providers/   provider-neutral ModelProvider interface + adapters (scripted, openai-compatible, chatgpt-subscription)
   runtime/     imperative shell — interprets NextStep, composes persona+memory into the prompt, calls model/tools, persists
-  rpc/         protocol + GENERATED dispatcher (router is data, never hand-grown)
-  daemon/      loopback-only HTTP server, 32-byte token, Host/Origin allowlist
+  rpc/         protocol + GENERATED dispatcher (router is data); chat.send/approve/cancel + a per-session event hub (turns)
+  daemon/      loopback HTTP server: POST /rpc + an SSE GET /events channel that streams turns; 32-byte token, Host/Origin allowlist
   cli/         the desktop chat client (skeleton channel)
   config/      provider selection + workspace root (the only place that names providers)
 scripts/       the immune system: file-size, wired-or-deleted, core-purity, dispatcher-fresh, decision-lock

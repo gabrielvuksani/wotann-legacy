@@ -12,10 +12,14 @@ browser actions, a **second-model Verify** pass (confidence against silent failu
 transient model failures. Provider-neutral spine, live immune system. The **entire v1 surface is now dogfood-validated live** (real gpt-5.5, real
 headed Chrome): memory, files+consent, browser (read/click/type/press+submit/scroll/back/undo,
 multi-tab, cross-origin iframes), egress containment, and trust-UX (activity log, undo, Verify,
-kill switch). **53 commits on `main`, sole-authored by Gabriel Vuksani (zero AI attribution),
-287 tests green, `bun run verify` clean, working tree clean.** Dogfooding caught + fixed four
-seam bugs: `5c01c33` Verify crying wolf, `9b0d949` headed-mode typing (focus emulation),
-`dfbde6f` crash-on-detached-session + orphaned-profile auto-recovery. Read this whole file first.
+kill switch). **Step 4 (cross-platform) has begun: the daemon's full streaming + consent + kill-switch
+surface is now exposed over RPC** — a persistent SSE event channel (`GET /events`), fire-and-forget
+`chat.send`, `chat.approve`, and `chat.cancel` — server side DONE + tested end-to-end through the real
+HTTP daemon (`ba2b81e`); the remaining Step 4 work is a thin client + relay. **56 commits on `main`,
+sole-authored by Gabriel Vuksani (zero AI attribution), 304 tests green, `bun run verify` clean, working
+tree clean.** Dogfooding caught + fixed four seam bugs: `5c01c33` Verify crying wolf, `9b0d949`
+headed-mode typing (focus emulation), `dfbde6f` crash-on-detached-session + orphaned-profile
+auto-recovery. Read this whole file first.
 
 ---
 
@@ -37,13 +41,16 @@ firewall; and a full trust-UX surface (activity log, undo, second-model Verify, 
 The spine is clean (functional core / imperative shell), the immune system (bun run check) is live,
 and the git history has ZERO AI attribution — keep it that way.
 
-NEXT STEP (Gabriel's plan): Step 4 — CROSS-PLATFORM (see §5 Step 4 + §6 #1). Make the daemon's
-chat.send STREAM over RPC, turn consent + the kill-switch abort into RPC requests, then a thin
-iOS/desktop client over the secure loopback + relay. The daemon/RPC backend is already built. (Or do
-whatever the user names instead.) Standing rules: trust the decisions, VERIFY cited facts (browser/
-protocol facts are volatile), immutable data, many small files (≤800 lines, CI-enforced), TDD,
-research-before-coding, spike risky integrations + prove features live before claiming done. The user
-says WHAT; you decide HOW.
+NEXT STEP (Gabriel's plan): Step 4 — CROSS-PLATFORM, continued. The daemon's STREAMING + CONSENT +
+KILL-SWITCH are now exposed over RPC (server side DONE, `ba2b81e`): a persistent SSE channel
+(`GET /events?session=`), fire-and-forget `chat.send` (returns {turnId}; the reply + all events stream
+on the channel), `chat.approve`, `chat.cancel`. NEXT: a thin client that DRIVES that surface — the
+lowest-risk proof is a remote CLI client (talks RPC instead of in-process `runTurn`, reusing the
+existing printStep/cliApprove/Ctrl-C UX) so the whole wire is dogfoodable, then iOS/desktop (PWA →
+Capacitor) + the relay (Cloudflare Tunnel / Tailscale). See §5 Step 4 + §6 #1. (Or do whatever the
+user names instead.) Standing rules: trust the decisions, VERIFY cited facts (browser/protocol facts
+are volatile), immutable data, many small files (≤800 lines, CI-enforced), TDD, research-before-coding,
+spike risky integrations + prove features live before claiming done. The user says WHAT; you decide HOW.
 ```
 
 ---
@@ -112,8 +119,9 @@ src/
   runtime/   driver (interprets NextStep, risk-gated approval, live onEvent/onDelta, intelligent retry,
              second-model verify, kill-switch abort), brain (composeSystemPrompt = persona + operational +
              memory), retry (pure classifier), verify (pure verdict builder/parser)
-  rpc/       protocol + GENERATED dispatcher (router is data); methods health/chat.send/session.history
-  daemon/    loopback-only HTTP server, 32-byte token, Host/Origin allowlist
+  rpc/       protocol + GENERATED dispatcher (router is data); methods health/session.history +
+             chat.send/chat.approve/chat.cancel; turns = per-session event hub (transport-neutral EventSink)
+  daemon/    loopback HTTP server (POST /rpc + SSE GET /events channel), 32-byte token, Host/Origin allowlist; sse = stream encoder
   cli/       the desktop chat client (args, chat) — streaming, consent prompts, --memories, --activity, Ctrl-C kill switch
   config/    provider selection + workspace/paths (the only place that names providers)
 scripts/     the immune system: file-size, wired-or-deleted, core-purity, dispatcher-fresh, decision-lock
@@ -176,6 +184,15 @@ page before the last click/type/press) · `8b57fba` second-model **Verify** (a f
 the answer against what was actually done → verified/unverified/contradicted + confidence; fail-safe to
 unverified; `AGENT_VERIFY=off`) · `435239c` **kill switch** (AbortSignal through `runTurn`; stops cleanly
 between steps + cancels the in-flight model call; Ctrl-C = graceful-then-force; no orphaned browser).
+
+**This session — cross-platform (Step 4, server wire):** `ba2b81e` the daemon's full streaming + consent
++ kill-switch surface over RPC — a persistent SSE `GET /events` channel, fire-and-forget `chat.send`
+(returns `{turnId}`; reply + all events stream on the channel), `chat.approve`, `chat.cancel`; the
+per-session hub (`src/rpc/turns.ts`, transport-neutral `EventSink`) makes consent kill-switch-aware.
+Proven end-to-end through the real HTTP daemon (`src/daemon/streaming.test.ts`). Built spike-first (a
+throwaway end-to-end SSE+consent+abort spike proved the primitives — including that a turn parked on
+consent is invisible to the driver's loop-top abort check), then TDD'd: the `sse` frame encoder, the
+`turns` hub, the two methods, the `/events` route.
 
 (Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0 58ec76f`.)
 
@@ -256,26 +273,39 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     human-in-the-loop for auth walls, treat prompt injection as a permanent design constraint
     (dedicated profile + allowlist + Plan-then-Execute contain the blast radius).
 
-- ▶️ **Step 4 — CROSS-PLATFORM** (not started; the daemon/RPC backend is already built for it):
-  - Make the daemon's `chat.send` **stream** over RPC (today onEvent/onDelta are CLI-local;
-    the daemon returns one final reply). An app needs an SSE/WebSocket event channel.
-  - Make **consent an RPC request** (today `cliApprove` reads stdin; an app shows a dialog and
-    replies). Keep the approval decision a clean data boundary.
-  - **Windows daemon target** + **iOS thin client** (PWA → Capacitor) + the **relay**
-    (Cloudflare Tunnel default + Tailscale WireGuard fallback; daemon already enforces
-    loopback-bind + 32-byte token + Host/Origin allowlist) + the **watchable sandbox** per OS.
-  - **ON-RAMP (exact seam — start here):** `src/rpc/methods/chat-send.ts` today just does
-    `runTurn(ctx.services, …)` and returns `{ok, reply, steps}` — it does NOT pass `onEvent`/`onDelta`/
-    `approve`/`signal`, so a remote client gets only the final reply and all non-safe actions are
-    default-denied. The driver (`runTurn`) ALREADY accepts all four via `RuntimeServices`. So Step 4 ≈
-    expose those four over the wire: (1) an **event stream** (SSE on the existing loopback server,
-    `src/daemon/server.ts`) that forwards each `onEvent`/`onDelta`; (2) **consent-over-RPC** — make
-    `approve` a request the daemon sends to the client and awaits (a pending-approval map keyed by
-    callId); (3) **abort-over-RPC** — a `chat.cancel` method that fires an `AbortController` feeding the
-    turn's `signal` (the kill switch already honors it). Add methods via the generated dispatcher
-    (`bun run gen` after adding a file in `src/rpc/methods/`). The CLI (`src/cli/chat.ts`) is the
-    reference implementation of all four — mirror its wiring on the client side. Spike the SSE channel
-    end-to-end before building the iOS client.
+- ▶️ **Step 4 — CROSS-PLATFORM** (server-side wire DONE `ba2b81e`; client + relay remain):
+  - ✅ **streaming + consent + kill-switch over RPC** (`ba2b81e`) — the daemon now exposes the four
+    turn wires (`onEvent`/`onDelta`/`approve`/`signal`) over the network:
+    - **Persistent event channel:** `GET /events?session=<id>` — SSE, token+Host+Origin gated like
+      `/rpc`. Sends a `ready` handshake on subscribe, then `event`{kind,data} (each driver step),
+      `delta`{text} (streamed answer), `approval_request`{callId,name,risk}, and a final
+      `done`{TurnResult} / `error`{message}. Clients use a **header-capable streaming fetch**, NOT the
+      bare `EventSource` API (which can't set `Authorization`).
+    - **`chat.send` is fire-and-forget:** returns `{turnId, accepted}` immediately; the turn runs in
+      the background and streams everything (incl. the reply) on the channel — so it survives a dropped
+      send-connection. (The old "returns the reply" contract is gone; a blocking `chat.ask` could be
+      added later for simple non-streaming callers.)
+    - **`chat.approve`{callId, decision}** settles a parked approval (consent-over-RPC);
+      **`chat.cancel`{sessionId}** aborts the active turn (abort-over-RPC). Both are ordinary dispatched
+      methods — the generated router and `dispatch→json` shape are unchanged.
+    - The per-session hub lives in `src/rpc/turns.ts` (transport-neutral `EventSink`, so `rpc/` never
+      depends on the SSE transport) and makes consent **kill-switch-aware** (approve races the reply
+      against the abort signal — so cancel unwinds a turn parked on consent). Proven end-to-end through
+      the real HTTP daemon in `src/daemon/streaming.test.ts` (stream + consent-gated real file write +
+      cancel + channel auth).
+  - ▶️ **NEXT — a thin client that DRIVES the surface.** Lowest-risk first: a **remote CLI client**
+    (talks RPC instead of calling in-process `runTurn`; reuses `printStep`/`cliApprove`/the Ctrl-C
+    kill switch from `src/cli/chat.ts`) → makes the whole wire dogfoodable from a real separate client
+    process, with no web/Origin/EventSource decisions. Then the **iOS thin client** (PWA → Capacitor) +
+    the **relay** (Cloudflare Tunnel default + Tailscale WireGuard fallback; daemon already enforces
+    loopback-bind + 32-byte token + Host/Origin allowlist) + the **Windows daemon target** + the
+    **watchable sandbox** per OS. (Web-client auth bootstrap, browser Origin policy, and
+    EventSource-vs-fetch are the design questions to settle when the *web* surface starts; the remote
+    CLI sidesteps all three.)
+  - **Known edges (now, see §7):** one active turn per session (a new `chat.send` replaces the slot);
+    a turn parked on consent whose client disconnects without approving/cancelling hangs (needs an
+    approval timeout or disconnect→cancel); a late-joining subscriber can catch up via `session.history`
+    (the JSONL is the durable log) but misses live deltas + the approval prompt.
 
 - ▶️ **Step 5 — BREADTH** (not started): voice (push-to-talk + duplex) · skills (consume MCP +
   SKILL.md, progressive disclosure) · the **proactive iOS Home** (HeroAsk, WhereYouLeftOff,
@@ -295,10 +325,12 @@ and frame, and **honest + interruptible**. One containment residual remains (Web
 
 The agent is at a strong, clean milestone. Remaining viable directions:
 
-1. **Step 4 — start cross-platform** — *Gabriel's chosen NEXT, and the biggest strategic leap.* Make the
-   daemon's `chat.send` **stream** over RPC and turn **consent into an RPC request** (Step 4 bullets 1–2),
-   then a thin iOS/desktop client. The daemon/RPC backend is already built; the kill switch's abort should
-   become an RPC request too (noted at commit `435239c`). This is where "for everyone, on your phone" gets real.
+1. **Step 4 — cross-platform, CONTINUE** — *Gabriel's chosen NEXT, and the biggest strategic leap. Server
+   wire DONE (`ba2b81e`): streaming + consent + kill-switch are all over RPC now — an SSE `/events`
+   channel, fire-and-forget `chat.send`, `chat.approve`, `chat.cancel`, proven e2e through the real HTTP
+   daemon.* NEXT: a thin client that DRIVES it — start with a **remote CLI client** (dogfoods the whole
+   wire, no web/Origin decisions), then iOS/desktop (PWA → Capacitor) + the relay. This is where "for
+   everyone, on your phone" gets real.
 2. **Finish Step 2 — the provider fallback chain** — *small, completes a step.* Composite provider:
    subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope; mind the
    don't-over-polish-plumbing guardrail. Smaller now that retry exists.
@@ -308,10 +340,10 @@ The agent is at a strong, clean milestone. Remaining viable directions:
 5. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
    person let an agent act on their machine?). Concierge tests, a sharper wedge. See §8.
 
-**Current plan (Gabriel's call):** **cross-platform (#1) next** — the agent is now capable, contained,
-honest, and interruptible; the remaining v1 leap is getting it onto the phone (daemon-stream +
-consent-over-RPC → iOS/desktop client). Egress, the full browser-robustness pass, and the full trust-UX
-surface are all done.
+**Current plan (Gabriel's call):** **cross-platform (#1) continuing** — the daemon's streaming + consent +
+kill-switch are now over RPC (server side done + tested e2e, `ba2b81e`). The remaining v1 leap is a client
+that drives it: a remote CLI client first (makes the whole surface dogfoodable), then iOS/desktop + relay.
+Egress, the full browser-robustness pass, and the full trust-UX surface are all done.
 
 ## 7. Backlog (smaller items that arose — NOT the roadmap; don't let them crowd out §5/§6)
 
@@ -343,6 +375,20 @@ surface are all done.
   action (~9K chars on a big page read) so it can actually judge groundedness. More tokens per verify call —
   fine for normal use, `AGENT_VERIFY=off` for heavy/quick sessions. A future refinement could send the visible
   text preferentially instead of a head+tail of the whole result.
+- **Step 4 channel edges** (server wire `ba2b81e`, all documented in §5 Step 4):
+  - **One active turn per session** — a second `chat.send` for the same session replaces the abort slot
+    (the old turn keeps running but `chat.cancel` only reaches the newest). v1 assumes one turn at a time per
+    session; revisit if concurrent same-session turns are wanted.
+  - **Parked-consent + client disconnect = hang** — a turn waiting on `approval_request` whose client
+    disconnects without `chat.approve`/`chat.cancel` waits forever (holding the slot). Fix later: an approval
+    timeout (auto-deny after N s) and/or cancel a session's turn when its last subscriber drops (favor the
+    timeout — a brief reconnect shouldn't cancel).
+  - **Late subscriber misses live frames** — `event`/`delta`/`approval_request`/`done` are best-effort live;
+    the durable record is the session JSONL (`session.history`). A reconnecting client can replay completed
+    steps from history then resume live, but won't see a delta/approval it missed. A future "resume from seq N"
+    could bridge it.
+  - **`chat.send` no longer returns the reply** — by design (fire-and-forget; the reply is the `done` event).
+    If a blocking "ask → reply" RPC is ever wanted (cron/scripts, safe-only turns), add a `chat.ask` that awaits.
 
 ## 8. Open product decisions (Gabriel's — not code-blocking)
 
