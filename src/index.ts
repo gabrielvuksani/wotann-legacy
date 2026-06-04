@@ -57,6 +57,8 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     browser,
     browserAllowlist: config.browserAllowlist,
     approve: opts.approve,
+    // Verify only with a real model — a scripted/demo provider can't judge an answer.
+    verify: config.verifyEnabled && opts.providerOverride === undefined,
     maxModelCalls: config.maxModelCalls,
   };
 }

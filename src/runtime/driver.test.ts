@@ -331,4 +331,51 @@ describe("runtime/driver", () => {
     expect(result.ok).toBe(false);
     expect(calls).toBe(1); // no wasted retries
   });
+
+  test("with verify on, a second model checks the answer against what was actually done", async () => {
+    const provider = scriptedProvider([
+      call("c1", "files_search", { query: "notes" }),
+      { content: "Found your notes.", toolCalls: [] },
+      { content: "VERDICT: verified | CONFIDENCE: high | NOTE: the search ran and matched", toolCalls: [] },
+    ]);
+    const kinds: string[] = [];
+    const svc = services(provider, { verify: true, onEvent: (k) => kinds.push(k) });
+    const result = await runTurn(svc, "turnVerify", "find my notes");
+
+    expect(result.verdict).toEqual({ verdict: "verified", confidence: "high", note: "the search ran and matched" });
+    expect(kinds).toContain("verification");
+    // a real extra model call that saw the actions taken AND the final answer
+    expect(provider.calls.length).toBe(3);
+    const vmsgs = provider.calls[2]?.messages ?? [];
+    expect(vmsgs[0]?.role).toBe("system");
+    const vuser = vmsgs[1]?.role === "user" ? vmsgs[1].content : "";
+    expect(vuser).toContain("files_search");
+    expect(vuser).toContain("Found your notes.");
+    // and it was recorded in the audit log, not silent
+    const ver = (await readEvents(dir, "turnVerify")).find((e) => e.kind === "verification");
+    expect((ver?.data as { verdict?: string })?.verdict).toBe("verified");
+  });
+
+  test("verify is skipped on a turn that used no tools (nothing to check against)", async () => {
+    const provider = scriptedProvider([{ content: "Hi!", toolCalls: [] }]);
+    const result = await runTurn(services(provider, { verify: true }), "turnNoVerify", "hello");
+    expect(result.verdict).toBeUndefined();
+    expect(provider.calls.length).toBe(1); // no extra verify call
+  });
+
+  test("a verifier failure is reported as unverified, never a false 'verified'", async () => {
+    let n = 0;
+    const provider: ModelProvider = {
+      id: "verify-boom",
+      async complete() {
+        n += 1;
+        if (n === 1) return { content: "", toolCalls: [{ id: "c1", name: "files_search", arguments: { query: "x" } }] };
+        if (n === 2) return { content: "Here you go.", toolCalls: [] };
+        throw new Error("verifier offline"); // the verification call fails
+      },
+    };
+    const result = await runTurn(services(provider, { verify: true }), "turnVerifyFail", "find x");
+    expect(result.ok).toBe(true); // the turn still succeeds
+    expect(result.verdict?.verdict).toBe("unverified"); // but we don't claim verification we didn't get
+  });
 });

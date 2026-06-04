@@ -71,6 +71,7 @@ const PRINTED_STEP_KINDS: ReadonlySet<string> = new Set([
   "memory_captured",
   "retry",
   "error",
+  "verification",
 ]);
 
 /** Print one step to the terminal as it happens, so long turns show live progress. */
@@ -91,6 +92,10 @@ function printStep(kind: string, data: Json): void {
   } else if (kind === "error") {
     const d = data as { message?: string };
     console.log(`  ! ${d.message ?? "error"}`);
+  } else if (kind === "verification") {
+    const d = data as { verdict?: string; confidence?: string; note?: string };
+    const mark = d.verdict === "verified" ? "✓" : d.verdict === "contradicted" ? "✗" : "⚠";
+    console.log(`  ${mark} ${d.verdict ?? "?"} (${d.confidence ?? "?"} confidence)${d.note ? ` — ${d.note}` : ""}`);
   }
 }
 

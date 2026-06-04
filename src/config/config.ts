@@ -34,6 +34,8 @@ export interface AppConfig {
   readonly chromePath?: string;
   readonly port: number;
   readonly allowedOrigins: readonly string[];
+  /** Second-model verification of the final answer against what was done. On by default; `AGENT_VERIFY=off` disables. */
+  readonly verifyEnabled: boolean;
   /** Safety backstop on model round-trips (NOT tool calls). High by default; env-overridable. */
   readonly maxModelCalls?: number;
 }
@@ -103,6 +105,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     browserAllowlist,
     browserProfileDir: join(home, "browser-profile"),
     browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",
+    verifyEnabled: env["AGENT_VERIFY"] !== "off",
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
     ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),

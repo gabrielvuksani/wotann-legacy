@@ -8,6 +8,8 @@ import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs } from "./retry";
+import { buildVerifyMessages, parseVerdict } from "./verify";
+import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
 
 export interface TurnResult {
@@ -16,6 +18,8 @@ export interface TurnResult {
   readonly steps: number;
   /** Set when the turn ended in an error, so a client can react (e.g. re-login on "auth"). */
   readonly errorKind?: "auth" | "model";
+  /** Present when second-model verification ran (turns that used tools, with verify enabled). */
+  readonly verdict?: Verdict;
 }
 
 // High backstop against a genuine infinite loop (a bug, not a real task). Tool
@@ -60,6 +64,30 @@ export async function runTurn(
     for (const candidate of capture(userText)) {
       const saved = memory.remember({ ...candidate, source: sessionId });
       await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
+    }
+  };
+
+  // What the agent actually did this turn — the evidence the optional verifier checks against.
+  const actions: VerifyAction[] = [];
+  const firstLine = (s: string): string => s.split("\n")[0] ?? "";
+
+  // Anti-silent-failure: a second model checks the final answer against the actions taken,
+  // surfacing a confidence verdict. Runs only when verify is enabled and tools were used. A
+  // verifier failure is reported as `unverified` — never a false "verified".
+  const runVerification = async (answer: string): Promise<Verdict | undefined> => {
+    if (services.verify !== true || actions.length === 0) return undefined;
+    try {
+      const response = await services.provider.complete({
+        messages: buildVerifyMessages(userText, actions, answer),
+        tools: [],
+      });
+      const verdict = parseVerdict(response.content);
+      await log("verification", { verdict: verdict.verdict, confidence: verdict.confidence, note: verdict.note });
+      return verdict;
+    } catch (err) {
+      const note = `the verifier could not run: ${errMessage(err)}`;
+      await log("verification", { verdict: "unverified", confidence: "low", note });
+      return { verdict: "unverified", confidence: "low", note };
     }
   };
 
@@ -154,6 +182,7 @@ export async function runTurn(
           content: result.content,
           data: result.data ?? null,
         });
+        actions.push({ name: step.call.name, ok: result.ok, detail: firstLine(result.content).slice(0, 200) });
         transition = reduce(state, {
           type: "tool_result",
           callId: step.call.id,
@@ -178,7 +207,8 @@ export async function runTurn(
       case "respond": {
         await log("assistant_message", { text: step.text });
         await captureMemories();
-        return { ok: true, reply: step.text, steps };
+        const verdict = await runVerification(step.text);
+        return { ok: true, reply: step.text, steps, ...(verdict ? { verdict } : {}) };
       }
 
       case "done": {

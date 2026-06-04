@@ -36,6 +36,12 @@ export interface RuntimeServices {
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly browserAllowlist?: readonly string[];
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
+  /**
+   * When true, a second model call verifies the final answer against what the agent
+   * actually did (anti-silent-failure), surfacing a confidence verdict. Runs only on
+   * turns that used tools. Off by default (and forced off in scripted/demo runs).
+   */
+  readonly verify?: boolean;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;
   /** Called after each step is logged — lets a UI stream progress live. */
