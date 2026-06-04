@@ -18,8 +18,10 @@ surface is now exposed over RPC** — a persistent SSE event channel (`GET /even
 HTTP daemon (`ba2b81e`), AND a **remote CLI client now drives it** (`bun run cli:remote`, `2300cf1`) —
 proven live across two OS processes on the real ChatGPT plan (a real turn: connect → send → gpt-5.5 →
 files_read → streamed answer → clean exit). The whole wire is dogfoodable today; a phone/desktop client +
-relay remain. **58 commits on `main`,
-sole-authored by Gabriel Vuksani (zero AI attribution), 309 tests green, `bun run verify` clean, working
+relay remain. The wire has also been HARDENED (one-turn-per-session, approval-timeout, graceful Ctrl-C
+`14487bf`) and the **last egress residual is CLOSED** — a page-layer guard now blocks off-allowlist
+WebSocket + disables WebRTC, verified live (`bc101fa`). **61 commits on `main`,
+sole-authored by Gabriel Vuksani (zero AI attribution), 320 tests green, `bun run verify` clean, working
 tree clean.** Dogfooding caught + fixed four seam bugs: `5c01c33` Verify crying wolf, `9b0d949`
 headed-mode typing (focus emulation), `dfbde6f` crash-on-detached-session + orphaned-profile
 auto-recovery. Read this whole file first.
@@ -206,6 +208,15 @@ at the export-only `server.ts` (a silent no-op) → now `src/daemon/main.ts`. Pr
 processes on the real ChatGPT plan (a real `files_read`+summary turn) + an integration test through the
 client lib.
 
+**This session — wire hardening + egress closure:** `14487bf` hardened the daemon wire — one turn per
+session (`chat.send` refuses a second send for a busy session instead of clobbering the abort slot),
+approval-timeout (a parked consent auto-denies after 5 min, so a vanished client can't wedge a session),
+and graceful Ctrl-C at the consent prompt (abortable stdin read → deny + cancel → exit 0, not 130; proven
+by reproduction; fixed in both clients) · `bc101fa` closed the last egress residual — a page-layer guard
+(`egress-guard.ts`, injected document-start on every session) disables WebRTC and makes `WebSocket`
+allowlist-aware, plus `ws:`/`wss:` allowlist parity in `allowsRequest`; verified live in real Chrome
+(off-allowlist WS blocked, allowlisted WS allowed, WebRTC disabled).
+
 (Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0 58ec76f`.)
 
 ## 5. THE V1 BUILD ORDER — the full roadmap (with status)
@@ -246,9 +257,10 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     other scheme default-denied). Perception is the a11y tree + text (never screenshots), so
     blocking third-party images/fonts costs zero perception — it only severs the exfil path.
     Proven live with a two-host loopback spike (allowlisted subresource flows, off-list beacon
-    blocked, page still renders). **Residual (unproven, see §9):** CDP Fetch may not pause
-    WebSocket upgrades, and WebRTC can bypass the HTTP layer entirely — `ws:`/`wss:` are denied by
-    the predicate but not yet verified at the wire; WebRTC is unaddressed.
+    blocked, page still renders). **Residual now CLOSED (`bc101fa`, §9):** a page-layer guard
+    (`egress-guard.ts`, injected document-start on every session) blocks off-allowlist WebSocket
+    (allowlist parity) and disables WebRTC; `allowsRequest` also holds `ws:`/`wss:` to the allowlist.
+    Verified live (off-allowlist WS blocked, allowlisted WS allowed, WebRTC disabled).
   - ✅ **press_key/Enter verb** (`8bcba96`) — `browse_press` dispatches one key (Enter submits a
     buttonless form/search); curated default-deny key set (Enter/Tab/Escape/Backspace/Arrow{Up,Down})
     via a pure `keyStroke` keymap; caution-risk, behind consent. Proven live.
@@ -272,10 +284,10 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     over the session log), **browse_undo** (multi-level action undo), second-model **Verify** (`runtime/verify`;
     fail-safe; `AGENT_VERIFY=off`), and a graceful **kill switch** (AbortSignal → clean stop + browser cleanup;
     Ctrl-C graceful-then-force). Proven live + unit/integration tests. See §4 timeline.
-  - ▶️ **OPEN (small / later):**
-    1. **WS/WebRTC egress residual** (§9) — verify CDP Fetch pauses WebSocket upgrades; disable WebRTC
-       on the dedicated profile. The one known gap in otherwise-complete containment.
-    2. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
+  - ✅ **WS/WebRTC egress residual CLOSED** (`bc101fa`, §9) — the page-layer guard + `ws:`/`wss:`
+    allowlist parity; verified live. Containment is now complete (HTTP + WS + WebRTC, on every tab + frame).
+  - ▶️ **OPEN (later):**
+    1. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
        covers most "grandpa tasks." Ride the OS substrate; do NOT build a cross-platform sandbox as the moat.
     - **Note:** stayed raw-CDP throughout (zero-dep; egress proven in CDP Fetch; avoids Bun's flaky
       `connectOverCDP`). `playwright-core` remains the documented upgrade IF deeper frame/locator
@@ -354,7 +366,8 @@ ENTIRE browser-robustness pass** (press, network-idle, stale-locator retry, mult
 shadow DOM, scroll, back — `8bcba96 c8dbf90 791af17 ddf1233 af579c1`), and **(3) the FULL trust-UX
 surface** — activity log, browse_undo, second-model Verify, kill switch (`16bbb8a 58547db 8b57fba
 435239c`). All proven live. The agent is now genuinely robust on real sites, contained across every tab
-and frame, and **honest + interruptible**. One containment residual remains (WebSocket/WebRTC — §9).
+and frame, and **honest + interruptible**. Containment is now COMPLETE (HTTP + WS + WebRTC, §9) and the
+wire is HARDENED (one-turn/session, approval-timeout, graceful Ctrl-C — `14487bf`, `bc101fa`).
 
 The agent is at a strong, clean milestone. Remaining viable directions:
 
@@ -367,7 +380,8 @@ The agent is at a strong, clean milestone. Remaining viable directions:
 2. **Finish Step 2 — the provider fallback chain** — *small, completes a step.* Composite provider:
    subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope; mind the
    don't-over-polish-plumbing guardrail. Smaller now that retry exists.
-3. **Close the WS/WebRTC egress residual** (§9) — small, on-theme security finish to the browser pass.
+3. ✅ **DONE — wire hardened + WS/WebRTC egress residual CLOSED** (`14487bf`, `bc101fa`): one-turn-per-session,
+   approval-timeout, graceful Ctrl-C, and the page-layer WS/WebRTC guard (verified live). Containment complete.
 4. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
    adapter, a per-request fetch timeout.
 5. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
@@ -448,17 +462,19 @@ Egress, the full browser-robustness pass, and the full trust-UX surface are all 
   hijacked by prompt injection; Operator's isolated model is the safe one), the a11y-first perception
   consensus, and the Bun+CDP gotchas are well-sourced in the browser spec + Engram — but re-verify
   Playwright/Chrome version behaviors and benchmark numbers at build time.
-- **Browser egress containment — verified live across tabs + frames, with a known residual** (`85ceef4`,
-  `ddf1233`): proven with loopback spikes — an off-allowlist `<img>` beacon was blocked at the CDP Fetch
+- **Browser egress containment — verified live across tabs + frames; residual now CLOSED** (`85ceef4`,
+  `ddf1233`, `bc101fa`): proven with loopback spikes — an off-allowlist `<img>` beacon was blocked at the CDP Fetch
   layer while an allowlisted same-origin subresource loaded and the page rendered; and on a fresh session
   an off-allowlist **cross-origin iframe** was blocked too. **Verified:** HTTP(S) requests
   (navigations/scripts/images/XHR/fetch/beacons) to off-allowlist hosts are blocked before they leave the
   machine, on **every** page, new tab, and OOPIF frame (the gate is re-established per-session via
-  `setupSession`; one session-aware `Fetch` handler replies on the paused `sessionId`). **NOT verified /
-  residual:** whether CDP Fetch pauses **WebSocket** (`ws:`/`wss:`) upgrade handshakes — the `allowsRequest`
-  predicate *denies* them, but wire-level interception is unproven; and **WebRTC** data channels can bypass
-  the HTTP layer entirely (unaddressed). A determined prompt-injected page could still attempt WS/WebRTC
-  exfil. Close it (§6 item #4): spike WS interception; disable WebRTC (Chrome flag / `WebRTCIPHandlingPolicy`).
+  `setupSession`; one session-aware `Fetch` handler replies on the paused `sessionId`). **NOW ALSO CLOSED
+  (`bc101fa`):** the WebSocket + WebRTC residual — CDP Fetch doesn't reliably pause `ws:`/`wss:` upgrades
+  and never sees WebRTC (peer-to-peer/UDP), so a page-layer guard (`egress-guard.ts`, injected at
+  document-start on every session via `Page.addScriptToEvaluateOnNewDocument`) makes `WebSocket`
+  allowlist-aware (HTTP parity) and disables `RTCPeerConnection` + vendor variants. `allowsRequest` also
+  now holds `ws:`/`wss:` to the host allowlist. **Verified live** in real headless Chrome through the real
+  `BrowserSession`: off-allowlist WS blocked, allowlisted WS allowed, WebRTC disabled.
 - **Model access** (subscription-first; OpenAI + Anthropic plan paths only for now) verified 2026-06-02;
   the Anthropic plan-credit path was scheduled June 15, 2026 — re-check. See `project-model-access-constraint.md`.
 
