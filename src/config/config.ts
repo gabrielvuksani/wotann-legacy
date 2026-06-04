@@ -13,6 +13,8 @@ export interface AppConfig {
   readonly provider: ProviderConfig | null;
   readonly workspaceRoot: string;
   readonly sessionsDir: string;
+  /** JSON document of the user's projects (a context: name, color, instructions, optional folder). */
+  readonly projectsPath: string;
   readonly tokenPath: string;
   /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
@@ -96,6 +98,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     provider: resolveProvider(env),
     workspaceRoot,
     sessionsDir: join(home, "sessions"),
+    projectsPath: join(home, "projects.json"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     memoryEnabled: env["AGENT_MEMORY"] !== "off",

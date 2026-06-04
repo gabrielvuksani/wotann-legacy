@@ -6,6 +6,8 @@ import { openMemoryStore, memoryTools, extractMemories } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
+import { readProjects } from "./projects/store";
+import { projectById, renderProjectContext } from "./projects/model";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
 import type { AppConfig } from "./config/config";
@@ -70,7 +72,14 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     registry,
     sessionsDir: config.sessionsDir,
     workspaceRoot: config.workspaceRoot,
+    projectsPath: config.projectsPath,
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
+    // For a chat filed under a project, resolve that project's standing instructions so the driver
+    // can compose them into the turn. Reads the store fresh each turn (it is tiny and may change).
+    projectInstructionsFor: async (projectId) => {
+      const project = projectById(await readProjects(config.projectsPath), projectId);
+      return project ? (renderProjectContext(project) ?? undefined) : undefined;
+    },
     memory,
     captureMemory: extractMemories,
     browser,

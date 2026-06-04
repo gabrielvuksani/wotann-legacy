@@ -7,6 +7,11 @@ import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
 import { method as health } from "./methods/health";
+import { method as projectsCreate } from "./methods/projects-create";
+import { method as projectsList } from "./methods/projects-list";
+import { method as projectsReorder } from "./methods/projects-reorder";
+import { method as projectsUpdate } from "./methods/projects-update";
+import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionHistory } from "./methods/session-history";
 import { method as sessionsList } from "./methods/sessions-list";
 
@@ -17,6 +22,11 @@ export const methods: readonly RegisteredMethod[] = [
   chatCancel,
   chatSend,
   health,
+  projectsCreate,
+  projectsList,
+  projectsReorder,
+  projectsUpdate,
+  sessionAssign,
   sessionHistory,
   sessionsList,
 ];

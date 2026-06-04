@@ -61,6 +61,38 @@ describe("end-to-end composition", () => {
     expect(readBack).toBe(true);
   });
 
+  test("a chat filed under a project gets the project's instructions in its system prompt (real wiring)", async () => {
+    const config = loadConfig(
+      { AGENT_WORKSPACE: ws, AGENT_HOME: join(ws, ".agent"), AGENT_CODEX_AUTH: "/nonexistent/codex.json", AGENT_MEMORY: "off" },
+      ws,
+    );
+    const provider = scriptedProvider([{ content: "On it.", toolCalls: [] }]);
+    const services = buildServices({ config, providerOverride: provider });
+    const turns = createTurnHub();
+    const ctx = { services, turns };
+
+    // Create a project with standing instructions, then file a session under it - both over the RPC layer.
+    const created = await dispatch(
+      { id: 1, method: "projects.create", params: { name: "Lisbon trip", instructions: "Prefer quiet neighborhoods near the river." } },
+      ctx,
+    );
+    if (!created.ok) throw new Error("create failed");
+    const projectId = (created.result as { project: { id: string } }).project.id;
+    await dispatch({ id: 2, method: "session.assign", params: { sessionId: "trip", projectId } }, ctx);
+
+    const done = new Promise<void>((resolve) => {
+      turns.subscribe("trip", { send: (event) => { if (event === "done") resolve(); }, close: () => {} });
+    });
+    await dispatch({ id: 3, method: "chat.send", params: { sessionId: "trip", text: "find me a hotel" } }, ctx);
+    await done;
+
+    // The real index.ts resolver read the store, rendered the instructions, and the driver composed
+    // them into the turn's system prompt - the whole production seam, not an injected stub.
+    const system = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(system).toContain("Lisbon trip");
+    expect(system).toContain("Prefer quiet neighborhoods near the river.");
+  });
+
   test("loadConfig falls back to an API key, then null, when no Codex login is present", () => {
     const noCodex = "/nonexistent/codex-auth.json";
     expect(loadConfig({ OPENAI_API_KEY: "sk-x", AGENT_CODEX_AUTH: noCodex }, "/tmp").provider).toMatchObject(

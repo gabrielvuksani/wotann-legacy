@@ -54,7 +54,21 @@ describe("rpc/dispatch (generated router)", () => {
   }
 
   test("the generated router exposes every method", () => {
-    expect(methodNames()).toEqual(["activity.recent", "approvals.pending", "chat.approve", "chat.cancel", "chat.send", "health", "session.history", "sessions.list"]);
+    expect(methodNames()).toEqual([
+      "activity.recent",
+      "approvals.pending",
+      "chat.approve",
+      "chat.cancel",
+      "chat.send",
+      "health",
+      "projects.create",
+      "projects.list",
+      "projects.reorder",
+      "projects.update",
+      "session.assign",
+      "session.history",
+      "sessions.list",
+    ]);
   });
 
   test("health returns ok", async () => {

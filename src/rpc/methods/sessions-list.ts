@@ -15,6 +15,7 @@ export const method = defineMethod({
         preview: s.preview,
         messageCount: s.messageCount,
         lastActivity: s.lastActivity,
+        projectId: s.projectId,
       })),
     };
   },

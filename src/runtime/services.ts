@@ -16,6 +16,15 @@ export interface RuntimeServices {
   readonly registry: ToolRegistry;
   readonly sessionsDir: string;
   readonly workspaceRoot: string;
+  /** JSON document of the user's projects. Set on the daemon; absent for the single-session CLI. */
+  readonly projectsPath?: string;
+  /**
+   * The project-instruction block for a given project id, or undefined when it has none. The
+   * driver derives the session's project from its log, then asks this to compose the project's
+   * standing guidance into the turn's system prompt. Injected (not a direct store import) so the
+   * driver stays testable and the prompt seam is one clean function.
+   */
+  readonly projectInstructionsFor?: (projectId: string) => string | undefined | Promise<string | undefined>;
   /** Static system prompt. Used only when `composeSystemPrompt` is absent. */
   readonly systemPrompt?: string;
   /**

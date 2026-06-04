@@ -12,7 +12,7 @@ import type { ModelProvider } from "../providers/types";
 import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
 import { defaultRegistry, createRegistry, defineTool } from "../tools/index";
-import { readEvents } from "../sessions/store";
+import { readEvents, appendEvent } from "../sessions/store";
 import { openMemoryStore } from "../memory/store";
 import { memoryTools } from "../memory/tools";
 import { extractMemories } from "../memory/capture";
@@ -108,6 +108,40 @@ describe("runtime/driver", () => {
     await runTurn(services(turn2, { systemPrompt: "You are Wotann." }), "convo2", "second");
     const roles = (turn2.calls[0]?.messages ?? []).map((m) => m.role);
     expect(roles).toEqual(["system", "user", "assistant", "user"]);
+  });
+
+  test("a chat assigned to a project composes the project's instructions into the system prompt", async () => {
+    // the event session.assign writes: this chat belongs to project p1
+    await appendEvent(dir, "turnProj", { kind: "project_assigned", data: { projectId: "p1" } });
+    const provider = scriptedProvider([{ content: "On it.", toolCalls: [] }]);
+    const svc = services(provider, {
+      systemPrompt: "You are Wotann.",
+      projectInstructionsFor: (id) =>
+        id === "p1"
+          ? 'You are helping with the user\'s project "Lisbon trip". How they want you to help here:\nPrefer quiet neighborhoods.'
+          : undefined,
+    });
+    await runTurn(svc, "turnProj", "find a hotel");
+    const sys = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(sys).toContain("You are Wotann."); // base prompt preserved
+    expect(sys).toContain("Lisbon trip"); // project context appended
+    expect(sys).toContain("Prefer quiet neighborhoods.");
+  });
+
+  test("a loose chat (no project) composes no project block and never asks for one", async () => {
+    const provider = scriptedProvider([{ content: "Hi.", toolCalls: [] }]);
+    let asked = false;
+    const svc = services(provider, {
+      systemPrompt: "You are Wotann.",
+      projectInstructionsFor: () => {
+        asked = true;
+        return "SHOULD NOT APPEAR";
+      },
+    });
+    await runTurn(svc, "turnLoose", "hello");
+    const sys = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(sys).toBe("You are Wotann.");
+    expect(asked).toBe(false); // no projectId in the log -> the resolver is never consulted
   });
 
   test("an immediate final answer responds without running tools", async () => {

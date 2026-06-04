@@ -5,6 +5,8 @@ import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
 import type { ModelResponse, Risk } from "../core/types";
 import { appendEvent, readEvents } from "../sessions/store";
+import type { SessionEvent } from "../sessions/types";
+import { projectOfSession } from "../projects/assignment";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
@@ -35,6 +37,25 @@ function errMessage(err: unknown): string {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Append a project's standing instructions to the base system prompt when this session is filed
+ * under a project (derived from its own log). The lookup is injected through services so the driver
+ * stays testable and the prompt seam is one clean function. A loose chat (no project) returns the
+ * base unchanged and never consults the resolver.
+ */
+async function withProjectContext(
+  base: string | undefined,
+  events: readonly SessionEvent[],
+  services: RuntimeServices,
+): Promise<string | undefined> {
+  if (services.projectInstructionsFor === undefined) return base;
+  const projectId = projectOfSession(events);
+  if (projectId === null) return base;
+  const block = await services.projectInstructionsFor(projectId);
+  if (block === undefined || block.length === 0) return base;
+  return base !== undefined && base.length > 0 ? `${base}\n\n${block}` : block;
+}
 
 /**
  * Run one full turn: feed the user message into the pure reducer, then interpret
@@ -98,15 +119,19 @@ export async function runTurn(
     }
   };
 
-  // The system prompt may be composed per-turn (persona + memory recalled for this
-  // message); otherwise fall back to the static one. The pure core sees only the result.
-  const systemPrompt = services.composeSystemPrompt
+  // Read the session's log once: it yields both the replayed conversation (so the model has the
+  // context of earlier turns - without this a turn started blank and the agent forgot what was just
+  // said, "do the same" with no referent) and which project this chat belongs to (so the project's
+  // standing instructions can compose into the prompt). The append-only log is the source of truth.
+  const priorEvents = await readEvents(services.sessionsDir, sessionId);
+  const history = conversationFromEvents(priorEvents);
+  // The base system prompt may be composed per-turn (persona + memory recalled for this message);
+  // otherwise fall back to the static one. Then, for a chat filed under a project, append that
+  // project's standing instructions. The pure core sees only the final string.
+  const basePrompt = services.composeSystemPrompt
     ? await services.composeSystemPrompt(userText)
     : services.systemPrompt;
-  // Replay the session's earlier turns so the model has the conversation's context. Without this a
-  // turn started blank and the agent forgot what was just said ("do the same" had no referent). The
-  // append-only log is the source of truth; we read it back as a clean user/assistant transcript.
-  const history = conversationFromEvents(await readEvents(services.sessionsDir, sessionId));
+  const systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
   let state = initialState(systemPrompt, history);
   await log("user_message", { text: userText });
 

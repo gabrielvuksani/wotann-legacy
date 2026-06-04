@@ -30,7 +30,21 @@ describe("sessions/summary", () => {
         preview: "I found four quiet hotels.",
         messageCount: 2,
         lastActivity: "t4",
+        projectId: null,
       });
+    });
+
+    test("carries the project a chat is filed under (latest project_assigned wins)", () => {
+      const s = summarizeEvents("s1", [
+        ev(1, "t1", "project_assigned", { projectId: "prj_1" }),
+        ev(2, "t2", "user_message", { text: "find a hotel" }),
+      ]);
+      expect(s?.projectId).toBe("prj_1");
+    });
+
+    test("an unfiled chat has a null projectId", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "hi" })]);
+      expect(s?.projectId).toBeNull();
     });
 
     test("a multi-line title is collapsed to a single line", () => {
