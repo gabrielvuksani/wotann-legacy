@@ -2,13 +2,14 @@
 
 **Date:** 2026-06-03 · **Status:** A real, usable personal computer-use agent. It
 **remembers you** (durable memory + persona), **edits your files** reversibly, and
-**operates its own browser** — reading, clicking, and typing on live sites — where
-**every request is gated by a full default-deny egress firewall** at the request layer,
-all behind a preview→confirm→undo consent gate, and it **retries transient model
-failures** intelligently. Provider-neutral spine, live immune system. **34 commits on
-`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 250 tests green,
-`bun run verify` clean, working tree clean.** Latest feature: `85ceef4` (full
-default-deny browser egress). Read this whole file before doing anything.
+**operates its own browser robustly on real sites** — reading, clicking, typing,
+submitting forms (Enter), scrolling, going back, **following new tabs**, and **acting
+inside cross-origin iframes** — where **every request, on every tab and frame, is gated
+by a full default-deny egress firewall**, all behind a preview→confirm→undo consent gate,
+and it **retries transient model failures** intelligently. Provider-neutral spine, live
+immune system. **40 commits on `main`, sole-authored by Gabriel Vuksani (zero AI
+attribution), 262 tests green, `bun run verify` clean, working tree clean.** Latest:
+`ddf1233` multi-tab + OOPIF iframes · `af579c1` scroll + browse_back. Read this whole file first.
 
 ---
 
@@ -89,9 +90,11 @@ src/
   memory/    durable memory (bun:sqlite + FTS5): store, pure recall builder, capture,
              remember/recall/forget tools; near-dup dedup + compact-on-open self-heal
   persona/   the triad (identity · soul · voice): immutable type + pure renderer + persona.json loader
-  browser/   browser computer-use: cdp (tiny CDP-over-WebSocket client), session (Bun.spawn Chrome,
-             lazy), perception (pure a11y-tree → outline; findTarget; boxCenter), allowlist (pure,
-             default-deny), tools (browse_read safe; browse_click/browse_type caution)
+  browser/   browser computer-use: cdp (tiny CDP-over-WebSocket client; session-aware event handlers),
+             session (Bun.spawn Chrome, lazy; multi-tab + OOPIF-iframe topology via Target auto-attach;
+             per-session egress + network-idle), perception (pure a11y-tree → outline; findTarget;
+             boxCenter; stitchOutline for frames), allowlist (pure, default-deny; allowsRequest egress
+             rule), keys (pure keymap), tools (browse_read/scroll/back safe; click/type/press caution)
   sessions/  append-only JSONL event log (source of truth + audit trail)
   providers/ neutral ModelProvider: scripted, openai-compatible, chatgpt-subscription, + factory
   runtime/   driver (interprets NextStep, risk-gated approval, live onEvent/onDelta, intelligent
@@ -139,7 +142,21 @@ navigation-only gating left open. Pure `allowsRequest` predicate; proven live wi
 two-hostname loopback spike (allowlisted subresource flows, off-list beacon severed,
 page still renders).
 
-(Plus doc/handoff commits: `0a94b8a 82f97d7 486f412 196d0bf 7a16764 b842c02 00877cb 2b99a24 0dc3266`.)
+**This session — browser robustness for real sites (now COMPLETE):** `8bcba96` `browse_press`
+(a key verb — Enter submits a buttonless form/search; pure `keyStroke` keymap) · `c8dbf90`
+network-idle waits (read/click/press wait for the network to go quiet before snapshotting, so
+JS-rendered content is captured; tracks the `Network` request lifecycle, always settles) ·
+`791af17` stale-locator retry (locate re-fetches the a11y tree up to 3× for late-rendering
+elements) · `ddf1233` **multi-tab + out-of-process iframes** (browser-level `Target.setAutoAttach`
+flatten → every page/OOPIF/new-tab is its own session; perception stitches frame outlines; locate
+searches frames + returns the owning session; current page = newest tab; **the egress gate is
+re-established on EVERY session** via a session-aware `Fetch` handler, so a new tab/frame is born
+gated) · `af579c1` `browse_scroll` + `browse_back` (lazy/infinite content; navigation undo).
+Each proven live with headless loopback spikes — including a 6-check spike that perceives a
+cross-origin iframe, clicks a button inside it, follows a new tab, and blocks an off-allowlist
+frame on a fresh session.
+
+(Plus doc/handoff commits: `… 2b99a24 0dc3266 d037bb0`.)
 
 ## 5. THE V1 BUILD ORDER — the full roadmap (with status)
 
@@ -162,7 +179,7 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     exists, on exhausted-retry transient errors too). Mind the guardrail: don't over-polish
     provider plumbing. (Partially mitigated already: intelligent retry handles transient blips.)
 
-- 🟡 **Step 3 — THE HANDS (file + browser actions DONE; deeper CU + hardening open):**
+- ✅ **Step 3 — THE HANDS (files + a robust, contained browser DONE; deep-desktop CU is later):**
   - ✅ file actions: `files_write`/`files_restore` behind the consent gate.
   - ✅ browser **read**: `browse_read` (own dedicated Chrome, raw CDP, a11y perception,
     default-deny allowlist before navigation).
@@ -182,19 +199,35 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
     blocked, page still renders). **Residual (unproven, see §9):** CDP Fetch may not pause
     WebSocket upgrades, and WebRTC can bypass the HTTP layer entirely — `ws:`/`wss:` are denied by
     the predicate but not yet verified at the wire; WebRTC is unaddressed.
-  - ▶️ **OPEN, in priority order:**
-    1. **Robustness for real sites** — multi-tab, iframes, shadow DOM, retry-on-stale-locator,
-       `wait_for(networkidle)` not just load. This is where `playwright-core` would earn its
-       weight (adopt it behind the `BrowserSession` port; with `channel:'chrome'` it downloads no
-       browser binary; mind Bun's flaky `connectOverCDP` — pass the resolved `ws://` URL). **Note:**
-       whatever drives the browser, preserve the full default-deny egress gate (route through CDP
-       Fetch or an equivalent request interceptor — don't regress containment for convenience).
-    2. **A `press_key`/Enter verb** (submit a form without a button), and a `scroll`/`wait_for` verb.
-    3. **The trust-UX surface** — always-visible Activity log, one-tap kill switch, a second-model
-       "Verify" surfaced as confidence (the research's recommendation), undo for browser actions.
-    4. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
-       covers most "grandpa tasks." Ride the OS substrate (MXC/Virtualization.framework/Agent
-       Workspaces); do NOT build a cross-platform sandbox as the moat.
+  - ✅ **press_key/Enter verb** (`8bcba96`) — `browse_press` dispatches one key (Enter submits a
+    buttonless form/search); curated default-deny key set (Enter/Tab/Escape/Backspace/Arrow{Up,Down})
+    via a pure `keyStroke` keymap; caution-risk, behind consent. Proven live.
+  - ✅ **network-idle waiting** (`c8dbf90`) — read/click/press wait for the network to go quiet
+    (no in-flight request for 500ms, hard-capped) before snapshotting, so JS-rendered content is
+    captured, not a half-built "Loading…" page. Tracks the `Network` lifecycle into an in-flight set;
+    always settles (SSE/long-poll just hits the cap). Proven live.
+  - ✅ **stale-locator retry** (`791af17`) — `locate` re-fetches the a11y tree up to 3× (250ms apart)
+    for elements that render a beat late (non-network: animations, deferred mounts). Proven live.
+  - ✅ **multi-tab + out-of-process iframes** (`ddf1233`) — browser-level `Target.setAutoAttach`
+    (flatten): every page, every cross-origin OOPIF, and every new tab is its own session, tracked as
+    a topology (current page = newest tab). Perception stitches each frame's a11y outline (pure
+    `stitchOutline`); `locate` searches the page + its frames and returns the owning session, so
+    click/type act in the right frame; a `_blank` click is followed automatically. **Egress is
+    re-established on EVERY session** (`setupSession` enables `Fetch`; a session-aware global handler
+    replies on the paused `sessionId`) — a new tab/frame is born gated. **Shadow DOM** needs no special
+    handling: the flattened a11y tree already includes it. Proven live (6-check spike).
+  - ✅ **scroll + browse_back** (`af579c1`) — `browse_scroll` (lazy/infinite content) + `browse_back`
+    (navigation undo); both `safe`, both wait for network-idle. Proven live.
+  - ▶️ **OPEN (small / later):**
+    1. **The trust-UX surface** — always-visible Activity log, one-tap kill switch, a second-model
+       "Verify" surfaced as confidence, undo for browser actions. (**Gabriel's chosen NEXT area.**)
+    2. **WS/WebRTC egress residual** (§9) — verify CDP Fetch pauses WebSocket upgrades; disable WebRTC
+       on the dedicated profile. The one known gap in otherwise-complete containment.
+    3. **Deep-desktop computer-use** (the 4-layer engine API→A11y→Vision→Text) — later; browser-first
+       covers most "grandpa tasks." Ride the OS substrate; do NOT build a cross-platform sandbox as the moat.
+    - **Note:** stayed raw-CDP throughout (zero-dep; egress proven in CDP Fetch; avoids Bun's flaky
+      `connectOverCDP`). `playwright-core` remains the documented upgrade IF deeper frame/locator
+      robustness is ever needed — adopt behind the `BrowserSession` port, keeping the egress gate intact.
   - **Ceiling honesty (from the research):** ~70–75% on reads/research, ~45–50% on unattended
     multi-step authenticated WRITES. **Buy** captcha/anti-bot (Browserbase/Steel/Bright Data),
     human-in-the-loop for auth walls, treat prompt injection as a permanent design constraint
@@ -218,35 +251,35 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
 
 ## 6. WHERE TO NEXT (pick one — recommendations in order)
 
-✅ **Done since this list was written (was #1): harden browser egress (full default-deny)** —
-shipped in `85ceef4` (see §5 Step 3). The data-exfiltration vector navigation-gating left open is
-closed and proven live. One residual remains (WebSocket/WebRTC — see §9); fold it into a robustness
-pass, not a separate effort.
+✅ **Done since this list was written:** **(1) full default-deny browser egress** (`85ceef4`) and
+**(2) the ENTIRE browser-robustness pass** — `browse_press`, network-idle waits, stale-locator retry,
+**multi-tab**, **out-of-process iframes** (perceive + act + per-session egress), shadow DOM,
+`browse_scroll`, `browse_back` (`8bcba96 c8dbf90 791af17 ddf1233 af579c1`; see §5 Step 3). All proven
+live. The browser is now genuinely robust on real sites and contained across every tab and frame. One
+containment residual remains (WebSocket/WebRTC — §9).
 
-The agent is genuinely capable and at a clean milestone. Remaining viable directions:
+The agent is at a strong, clean milestone. Remaining viable directions:
 
-1. **Browser robustness for real sites** — *highest product value for "it actually works."* Multi-tab,
-   iframes, shadow DOM, stale-locator retry, `wait_for(networkidle)` waits, a `press_key`/Enter verb.
-   Likely the moment to adopt `playwright-core` behind the `BrowserSession` port — **keep the full
-   default-deny egress gate intact through its request interceptor.** Also the place to close the
-   WS/WebRTC egress residual. (Step 3 items #1–#2.)
+1. **The trust-UX surface** — *Gabriel's chosen NEXT area.* Always-visible Activity log, one-tap kill
+   switch, undo for browser actions, a second-model "Verify" surfaced as confidence. Strengthens the #1
+   adoption story (trust) and is needed before any real non-technical-user validation. Build on what
+   exists: the session JSONL is already an audit trail for the Activity log; `files_restore` is the
+   file-undo precedent; `browse_back` is the browser-undo precedent.
 2. **Finish Step 2 — the provider fallback chain** — *small, completes a step.* Composite provider:
    subscription → API key → (later) local, falling through on auth/exhausted-retry. Tight scope;
-   mind the don't-over-polish-plumbing guardrail. Now smaller because retry already exists.
+   mind the don't-over-polish-plumbing guardrail. Smaller now that retry exists.
 3. **Step 4 — start cross-platform** — *biggest strategic leap.* Make the daemon stream + consent-over-RPC
    first (Step 4 bullet 1–2), then a thin iOS/desktop client. The backend is ready; this is where
    "for everyone, on your phone" becomes real.
-4. **The trust-UX surface** — Activity log + kill switch + browser-action undo + second-model Verify.
-   Strengthens the #1 adoption story (trust) and is needed before real-user validation.
+4. **Close the WS/WebRTC egress residual** (§9) — small, on-theme security finish to the browser pass.
 5. **Backlog polish** — model + reasoning-effort switching by the user (see §7), stream the API-key
    adapter, a per-request fetch timeout.
 6. **De-risk the product (non-code)** — the #1 open risk is real-user validation (will a non-technical
    person let an agent act on their machine?). Concierge tests, a sharper wedge. See §8.
 
-**My recommendation:** if continuing to build, **#1 (browser robustness)** — make the most-used
-capability actually work on messy real sites (and close the WS/WebRTC egress residual there), likely by
-adopting `playwright-core` behind the `BrowserSession` port. **#3 (cross-platform)** is the bigger
-strategic bet when ready. But it's Gabriel's call; this is a strong place to pause too.
+**Current plan (Gabriel's call):** **#1 (trust-UX) → then cross-platform (#3)** — trust-UX makes the
+now-capable, contained agent safe to put in front of a real person; cross-platform then takes it to the
+phone. Egress + the full browser-robustness pass are done.
 
 ## 7. Backlog (smaller items that arose — NOT the roadmap; don't let them crowd out §5/§6)
 
@@ -296,16 +329,17 @@ strategic bet when ready. But it's Gabriel's call; this is a strong place to pau
   hijacked by prompt injection; Operator's isolated model is the safe one), the a11y-first perception
   consensus, and the Bun+CDP gotchas are well-sourced in the browser spec + Engram — but re-verify
   Playwright/Chrome version behaviors and benchmark numbers at build time.
-- **Browser egress containment — verified live, with a known residual** (`85ceef4`): proven with a
-  loopback two-host spike — an off-allowlist `<img>` beacon was blocked at the CDP Fetch layer while an
-  allowlisted same-origin subresource still loaded and the page rendered. **Verified:** HTTP(S)
-  subresources (scripts/images/XHR/fetch/beacons) to off-allowlist hosts are blocked before they leave
-  the machine. **NOT verified / residual:** whether CDP Fetch actually pauses **WebSocket** (`ws:`/`wss:`)
-  upgrade handshakes — the `allowsRequest` predicate *denies* them, but wire-level interception is
-  unproven; and **WebRTC** data channels can open peer connections that bypass the HTTP layer entirely
-  (unaddressed). A determined prompt-injected page could still attempt WS/WebRTC exfil. Close this in the
-  robustness pass: verify WS interception with a spike, and consider disabling WebRTC (Chrome flag /
-  `WebRTCIPHandlingPolicy`) on the dedicated profile.
+- **Browser egress containment — verified live across tabs + frames, with a known residual** (`85ceef4`,
+  `ddf1233`): proven with loopback spikes — an off-allowlist `<img>` beacon was blocked at the CDP Fetch
+  layer while an allowlisted same-origin subresource loaded and the page rendered; and on a fresh session
+  an off-allowlist **cross-origin iframe** was blocked too. **Verified:** HTTP(S) requests
+  (navigations/scripts/images/XHR/fetch/beacons) to off-allowlist hosts are blocked before they leave the
+  machine, on **every** page, new tab, and OOPIF frame (the gate is re-established per-session via
+  `setupSession`; one session-aware `Fetch` handler replies on the paused `sessionId`). **NOT verified /
+  residual:** whether CDP Fetch pauses **WebSocket** (`ws:`/`wss:`) upgrade handshakes — the `allowsRequest`
+  predicate *denies* them, but wire-level interception is unproven; and **WebRTC** data channels can bypass
+  the HTTP layer entirely (unaddressed). A determined prompt-injected page could still attempt WS/WebRTC
+  exfil. Close it (§6 item #4): spike WS interception; disable WebRTC (Chrome flag / `WebRTCIPHandlingPolicy`).
 - **Model access** (subscription-first; OpenAI + Anthropic plan paths only for now) verified 2026-06-02;
   the Anthropic plan-credit path was scheduled June 15, 2026 — re-check. See `project-model-access-constraint.md`.
 
@@ -354,9 +388,18 @@ AGENT_WORKSPACE=/path  AGENT_HOME=/path/.agent          # where it reads/writes 
 
 - `expect(...).rejects.toThrow()` lines show a benign LSP hint ("await has no effect") — a tsserver
   false-positive, NOT a `tsc` error; `bun run typecheck` is clean. Don't remove those awaits.
-- The browser uses a fixed settle for `browse_type` (150ms) and a capped `wait_for(load)` for
-  read/click (8s / 1.5s) — slow navigations may snapshot early; the model can re-read. `networkidle`
-  is the upgrade.
+- The browser waits for `load` then **network-idle** (no in-flight request for 500ms, capped) before
+  snapshotting, and `locate` retries for late elements — robust on JS sites. Still time-bounded: a page
+  that never goes idle (constant polling/animation network) hits the cap and snapshots anyway; the model
+  can re-read or `browse_scroll`. `browse_type` keeps a fixed 150ms settle.
+- **Multi-tab:** "current page" is always the newest tab and a `_blank` click is followed automatically.
+  There's no explicit "switch to tab N" verb yet; closing the current tab falls back to the previous. One
+  active tab at a time is the working model.
+- **Iframes:** cross-origin frames are perceived (stitched into the outline as `[iframe N]`) and actionable
+  (`locate`/click/type route to the frame's session; coordinate-clicks work inside OOPIFs — verified). Frame
+  content comes via the a11y outline, not the main `innerText` (cross-origin `innerText` is inaccessible).
+  Edge: if multiple tabs each had live frames, perception could include a background tab's frames — rare in
+  agent flows; documented, not yet attributed via `Page.getFrameTree`.
 - Concurrent CLI runs share one dedicated browser profile (`.agent/browser-profile/`, gitignored);
   the launch deletes a stale `DevToolsActivePort` but two simultaneous browser turns on one profile
   could still contend (one CLI at a time is the v1 assumption; the daemon keeps one session).
