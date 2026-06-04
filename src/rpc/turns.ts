@@ -40,14 +40,19 @@ export interface TurnHub {
   subscribe(sessionId: string, sink: EventSink): () => void;
   /** Fan one named event out to every subscriber of a session. */
   publish(sessionId: string, event: string, data: unknown): void;
-  /** Start a turn for a session; returns the callbacks + signal to feed `runTurn`. */
-  begin(sessionId: string): TurnWiring;
+  /** Start a turn for a session; returns the callbacks + signal to feed `runTurn`. A turnId may be
+   * supplied (for a turn that was queued — so its id is stable from enqueue to run); else one is made. */
+  begin(sessionId: string, turnId?: string): TurnWiring;
   /** Settle a parked approval by callId. Returns whether one was waiting. */
   resolveApproval(callId: string, approved: boolean): boolean;
   /** Abort a session's active turn (and deny any approval it is parked on). Returns whether one was active. */
   cancel(sessionId: string): boolean;
-  /** Whether a turn is in progress for a session — so a second `chat.send` can be refused instead of clobbering it. */
+  /** Whether a turn is in progress for a session. */
   isActive(sessionId: string): boolean;
+  /** Queue a message to run after the current turn (chat-like); returns its (stable) turnId. */
+  enqueue(sessionId: string, text: string): string;
+  /** Pull the next queued message for a session, or null if none. */
+  dequeue(sessionId: string): { readonly turnId: string; readonly text: string } | null;
   /** Release a session's active-turn slot once the turn has settled. */
   end(sessionId: string): void;
 }
@@ -61,6 +66,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
   const subscribers = new Map<string, Set<EventSink>>();
   const pending = new Map<string, (approved: boolean) => void>();
   const active = new Map<string, AbortController>();
+  const queues = new Map<string, Array<{ turnId: string; text: string }>>();
 
   const publish = (sessionId: string, event: string, data: unknown): void => {
     const sinks = subscribers.get(sessionId);
@@ -83,9 +89,9 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
     };
   };
 
-  const begin = (sessionId: string): TurnWiring => {
+  const begin = (sessionId: string, turnId: string = randomUUID()): TurnWiring => {
     const aborter = new AbortController();
-    active.set(sessionId, aborter); // v1: one active turn per session — a new turn replaces the slot
+    active.set(sessionId, aborter);
     const { signal } = aborter;
 
     const approve = (call: ToolCall, risk: Risk): Promise<boolean> =>
@@ -108,13 +114,13 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
         timer = setTimeout(() => finish(false), approvalTimeoutMs); // a vanished client can't wedge the turn
         pending.set(call.id, finish);
         signal.addEventListener("abort", onAbort);
-        publish(sessionId, "approval_request", { callId: call.id, name: call.name, risk, arguments: call.arguments });
+        publish(sessionId, "approval_request", { turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
       });
 
     return {
-      turnId: randomUUID(),
-      onEvent: (kind, data) => publish(sessionId, "event", { kind, data }),
-      onDelta: (text) => publish(sessionId, "delta", { text }),
+      turnId,
+      onEvent: (kind, data) => publish(sessionId, "event", { turnId, kind, data }),
+      onDelta: (text) => publish(sessionId, "delta", { turnId, text }),
       approve,
       signal,
     };
@@ -136,9 +142,24 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
 
   const isActive = (sessionId: string): boolean => active.has(sessionId);
 
+  const enqueue = (sessionId: string, text: string): string => {
+    const turnId = randomUUID();
+    const q = queues.get(sessionId) ?? [];
+    q.push({ turnId, text });
+    queues.set(sessionId, q);
+    return turnId;
+  };
+
+  const dequeue = (sessionId: string): { readonly turnId: string; readonly text: string } | null => {
+    const q = queues.get(sessionId);
+    const next = q?.shift() ?? null;
+    if (q && q.length === 0) queues.delete(sessionId);
+    return next;
+  };
+
   const end = (sessionId: string): void => {
     active.delete(sessionId);
   };
 
-  return { subscribe, publish, begin, resolveApproval, cancel, isActive, end };
+  return { subscribe, publish, begin, resolveApproval, cancel, isActive, enqueue, dequeue, end };
 }

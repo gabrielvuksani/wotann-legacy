@@ -90,35 +90,45 @@ describe("rpc/dispatch (generated router)", () => {
     expect(events.map((e) => e.kind)).toContain("assistant_message");
   });
 
-  test("a second chat.send for a busy session is refused (one turn per session)", async () => {
+  test("a second chat.send for a busy session is QUEUED and runs after the first, in order", async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let calls = 0;
     const gated: ModelProvider = {
       id: "scripted",
       async complete() {
-        await gate; // park the first turn so it stays "active"
-        return { content: "done", toolCalls: [] };
+        calls += 1;
+        if (calls === 1) await gate; // park ONLY the first turn, so the second has to queue
+        return { content: `done-${calls}`, toolCalls: [] };
       },
     };
     const c = ctx(gated);
-    const settled = new Promise<void>((resolve) => {
-      c.turns.subscribe("busy", { send: (e) => (e === "done" ? resolve() : undefined), close: () => {} });
+    const doneIds: string[] = [];
+    const bothDone = new Promise<void>((resolve) => {
+      c.turns.subscribe("busy", {
+        send: (event, data) => {
+          if (event === "done") {
+            doneIds.push((data as { turnId?: string }).turnId ?? "");
+            if (doneIds.length === 2) resolve();
+          }
+        },
+        close: () => {},
+      });
     });
 
     const first = await dispatch({ id: 1, method: "chat.send", params: { sessionId: "busy", text: "one" } }, c);
-    expect(first.ok).toBe(true);
-    if (!first.ok) throw new Error("unreachable");
-    expect((first.result as { accepted?: boolean }).accepted).toBe(true);
-
     const second = await dispatch({ id: 2, method: "chat.send", params: { sessionId: "busy", text: "two" } }, c);
-    expect(second.ok).toBe(true);
-    if (!second.ok) throw new Error("unreachable");
-    expect((second.result as { accepted?: boolean }).accepted).toBe(false);
+    if (!first.ok || !second.ok) throw new Error("unreachable");
+    expect((first.result as { queued?: boolean }).queued).toBe(false);
+    expect((second.result as { queued?: boolean }).queued).toBe(true);
+    const firstId = (first.result as { turnId: string }).turnId;
+    const secondId = (second.result as { turnId: string }).turnId;
 
-    release();
-    await settled; // let the first turn finish before cleanup
+    release(); // first turn finishes → the queued one runs next
+    await bothDone;
+    expect(doneIds).toEqual([firstId, secondId]); // both ran, first then second
   });
 
   test("an unknown method becomes a method_not_found failure", async () => {

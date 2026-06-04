@@ -32,7 +32,7 @@ export function parseSse(buffer: string): { frames: SseFrame[]; rest: string } {
 /** A thin client over the daemon: the same surface a phone/desktop app will speak. */
 export interface DaemonClient {
   /** Start a turn; the reply + events arrive on the channel, not here. */
-  send(sessionId: string, text: string): Promise<{ turnId?: string; accepted?: boolean; reason?: string }>;
+  send(sessionId: string, text: string): Promise<{ turnId?: string; accepted?: boolean; queued?: boolean; reason?: string }>;
   /** Answer a pending consent request. */
   approve(callId: string, approved: boolean): Promise<void>;
   /** Stop the session's active turn. */
@@ -61,7 +61,7 @@ export function createDaemonClient(baseUrl: string, token: string): DaemonClient
 
   return {
     async send(sessionId, text) {
-      return (await rpc("chat.send", { sessionId, text })) as { turnId?: string; accepted?: boolean; reason?: string };
+      return (await rpc("chat.send", { sessionId, text })) as { turnId?: string; accepted?: boolean; queued?: boolean; reason?: string };
     },
     async approve(callId, approved) {
       await rpc("chat.approve", { callId, decision: approved ? "approve" : "deny" });

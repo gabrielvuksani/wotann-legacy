@@ -59,19 +59,26 @@ async function main(): Promise<void> {
     finish = resolve;
   });
 
+  // One session's channel carries ALL its turns; we render only ours, matched by turnId.
+  let myTurnId = "";
+
   const onFrame = async (f: SseFrame): Promise<void> => {
+    const turnId = (f.data as { turnId?: string }).turnId;
     switch (f.event) {
       case "ready": {
         // The channel is live and subscribed — only now is it safe to send (so no event is missed).
         const res = await client.send(sessionId, message);
+        myTurnId = res.turnId ?? "";
         if (res.accepted === false) {
-          // e.g. a turn is already running for this session — inform and exit cleanly, don't hang.
-          console.log(`\n${res.reason ?? "The agent is busy with another turn — try again in a moment."}`);
+          console.log(`\n${res.reason ?? "The agent couldn't accept the message."}`);
           finish();
+        } else if (res.queued) {
+          console.log("\n⏳ Queued — the agent is busy; this runs after the current turn finishes…");
         }
         return;
       }
       case "event": {
+        if (turnId !== myTurnId) return; // another turn on this session — not ours
         const d = f.data as { kind?: string; data?: Json };
         const kind = d.kind ?? "";
         eventCount += 1;
@@ -83,6 +90,7 @@ async function main(): Promise<void> {
         return;
       }
       case "delta": {
+        if (turnId !== myTurnId) return;
         const text = String((f.data as { text?: string }).text ?? "");
         if (streamedChars === 0) process.stdout.write("\n");
         streamedChars += text.length;
@@ -91,6 +99,7 @@ async function main(): Promise<void> {
         return;
       }
       case "approval_request": {
+        if (turnId !== myTurnId) return;
         const d = f.data as { callId?: string; name?: string; risk?: Risk; arguments?: Json };
         if (midLine) {
           process.stdout.write("\n");
@@ -102,6 +111,7 @@ async function main(): Promise<void> {
         return;
       }
       case "done": {
+        if (turnId !== myTurnId) return;
         const r = f.data as { reply?: string; stopped?: boolean };
         if (r.stopped) console.log("\n⏹  Stopped. The agent halted between steps.");
         else if (streamedChars > 0) process.stdout.write("\n");
@@ -111,6 +121,7 @@ async function main(): Promise<void> {
         return;
       }
       case "error": {
+        if (turnId !== myTurnId) return;
         console.error(`\n! ${String((f.data as { message?: string }).message ?? "error")}`);
         finish();
         return;

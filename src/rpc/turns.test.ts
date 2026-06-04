@@ -54,8 +54,8 @@ describe("rpc/turns — the per-session event hub", () => {
     turn.onEvent("tool_call", { name: "files_read" });
     turn.onDelta("hello");
     expect(a.events).toEqual([
-      { event: "event", data: { kind: "tool_call", data: { name: "files_read" } } },
-      { event: "delta", data: { text: "hello" } },
+      { event: "event", data: { turnId: turn.turnId, kind: "tool_call", data: { name: "files_read" } } },
+      { event: "delta", data: { turnId: turn.turnId, text: "hello" } },
     ]);
   });
 });
@@ -141,5 +141,37 @@ describe("rpc/turns — hardening (one turn per session, approval timeout)", () 
     const decision = turn.approve(aCall("c1"), "caution");
     hub.resolveApproval("c1", true);
     expect(await decision).toBe(true);
+  });
+});
+
+describe("rpc/turns — queue (chat-like ordering)", () => {
+  test("enqueue returns a stable turnId; dequeue is FIFO then null", () => {
+    const hub = createTurnHub();
+    const t1 = hub.enqueue("s1", "first");
+    const t2 = hub.enqueue("s1", "second");
+    expect(t1).not.toBe(t2);
+    expect(hub.dequeue("s1")).toEqual({ turnId: t1, text: "first" });
+    expect(hub.dequeue("s1")).toEqual({ turnId: t2, text: "second" });
+    expect(hub.dequeue("s1")).toBeNull();
+  });
+
+  test("queues are per-session", () => {
+    const hub = createTurnHub();
+    hub.enqueue("s1", "a");
+    expect(hub.dequeue("s2")).toBeNull();
+    expect(hub.dequeue("s1")).toEqual({ turnId: expect.any(String), text: "a" });
+  });
+
+  test("begin reuses a supplied turnId (a queued turn keeps its id from enqueue to run)", () => {
+    const hub = createTurnHub();
+    expect(hub.begin("s1", "fixed-id").turnId).toBe("fixed-id");
+  });
+
+  test("published events carry the turnId (so a client can tell turns apart on one channel)", () => {
+    const hub = createTurnHub();
+    const a = collectingSink();
+    hub.subscribe("s1", a.sink);
+    hub.begin("s1", "T1").onDelta("hi");
+    expect(a.events[0]).toEqual({ event: "delta", data: { turnId: "T1", text: "hi" } });
   });
 });
