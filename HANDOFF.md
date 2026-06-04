@@ -18,11 +18,12 @@ surface is now exposed over RPC** — a persistent SSE event channel (`GET /even
 HTTP daemon (`ba2b81e`), AND a **remote CLI client now drives it** (`bun run cli:remote`, `2300cf1`) —
 proven live across two OS processes on the real ChatGPT plan (a real turn: connect → send → gpt-5.5 →
 files_read → streamed answer → clean exit). The whole wire is dogfoodable today; a phone/desktop client +
-relay remain. The wire has also been HARDENED (one-turn-per-session, approval-timeout, graceful Ctrl-C
-`14487bf`) and the **last egress residual is CLOSED** — a page-layer guard now blocks off-allowlist
-WebSocket + disables WebRTC, verified live (`bc101fa`). **61 commits on `main`,
-sole-authored by Gabriel Vuksani (zero AI attribution), 320 tests green, `bun run verify` clean, working
-tree clean.** Dogfooding caught + fixed four seam bugs: `5c01c33` Verify crying wolf, `9b0d949`
+relay remain. The wire has also been HARDENED — a **per-session message queue** (a second message to a
+busy session runs next, in order; every event carries a turnId; `88b95aa`), approval-timeout, graceful
+Ctrl-C (`14487bf`, `97ce38b`; use `./remote` for interactive runs) — and the **last egress residual is
+CLOSED**: a page-layer guard blocks off-allowlist WebSocket + disables WebRTC, verified live (`bc101fa`).
+**65 commits on `main`, sole-authored by Gabriel Vuksani (zero AI attribution), 324 tests green,
+`bun run verify` clean, working tree clean.** Dogfooding caught + fixed four seam bugs: `5c01c33` Verify crying wolf, `9b0d949`
 headed-mode typing (focus emulation), `dfbde6f` crash-on-detached-session + orphaned-profile
 auto-recovery. Read this whole file first.
 
@@ -347,10 +348,14 @@ Posture: **complete-at-launch, incremental-in-construction** — each step fully
       daemon running on the user's Mac/PC (over the relay) — it does NOT do computer-use itself, which keeps
       it App-Store-reviewable; the signed macOS app can be the daemon host + a beautiful local UI. Plan the
       relay + onboarding with App Store review + notarization in mind from the start.
-  - **Known edges (now, see §7):** one active turn per session (a new `chat.send` replaces the slot);
-    a turn parked on consent whose client disconnects without approving/cancelling hangs (needs an
-    approval timeout or disconnect→cancel); a late-joining subscriber can catch up via `session.history`
-    (the JSONL is the durable log) but misses live deltas + the approval prompt.
+  - **Channel behavior (mostly resolved):** a second `chat.send` to a busy session is **QUEUED** and runs
+    after the current turn (chat-like, in order); every event carries a **turnId** so a client renders only
+    its own turn (`88b95aa`). A turn parked on consent can't hang a session — the approval **auto-denies
+    after a timeout** (`14487bf`). Ctrl-C at the consent prompt stops cleanly (event-based stdin — use
+    `./remote` for interactive runs, not `bun run cli:remote`, whose package-script wrapper prints a
+    cosmetic 130 on Ctrl-C; `97ce38b`). **Remaining edge:** a late-joining subscriber can catch up on
+    completed steps via `session.history` (the JSONL is the durable log) but misses live deltas + the
+    in-flight approval prompt — add a "resume from seq N" replay when the persistent app client needs it.
 
 - ▶️ **Step 5 — BREADTH** (not started): voice (push-to-talk + duplex) · skills (consume MCP +
   SKILL.md, progressive disclosure) · the **proactive iOS Home** (HeroAsk, WhereYouLeftOff,
