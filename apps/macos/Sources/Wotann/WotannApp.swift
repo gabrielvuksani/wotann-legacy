@@ -9,8 +9,25 @@ struct WotannApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootContainer()
         }
+    }
+}
+
+// Holds the window on the launch page until the daemon answers, then hands off to the real app.
+// So the user just opens Wotann; the engine starts itself underneath.
+struct RootContainer: View {
+    @State private var host = DaemonHost.shared
+
+    var body: some View {
+        Group {
+            if host.phase == .ready {
+                RootView()
+            } else {
+                LaunchView(phase: host.phase, retry: { Task { await host.start() } })
+            }
+        }
+        .task { await host.start() }
     }
 }
 
@@ -34,5 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    // Stop the daemon we started so quitting Wotann leaves nothing running behind it.
+    func applicationWillTerminate(_ notification: Notification) {
+        DaemonHost.shared.stop()
     }
 }
