@@ -5,7 +5,7 @@ import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
 import type { AxNode } from "./perception";
-import { allowsRequest } from "./allowlist";
+import { allowsRequest, isAllowed } from "./allowlist";
 import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 
@@ -42,6 +42,10 @@ export interface BrowserSession {
   back(): Promise<PageView>;
   /** Undo the last click/type/press by returning to the page as it was just before it. */
   undo(): Promise<PageView>;
+  /** Whether navigating to this URL is currently permitted (default-deny allowlist). */
+  allows(url: string): boolean;
+  /** Grant this host for the rest of the session, after the user has consented to it. */
+  allow(host: string): void;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }
@@ -120,7 +124,9 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
   const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) -> network-idle detection
-  const allowlist = opts.allowlist ?? [];
+  // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
+  // handler reads it live, so a granted host is permitted on the very next request.
+  const allowlist: string[] = [...(opts.allowlist ?? [])];
 
   /** The page the agent is currently working on - the most recently opened tab. */
   const current = (): string | null => pages.at(-1) ?? null;
@@ -500,6 +506,15 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await loaded;
       await waitForNetworkIdle(500, 3000);
       return snapshot(c);
+    },
+
+    allows(url: string): boolean {
+      return isAllowed(url, allowlist);
+    },
+
+    allow(host: string): void {
+      const h = host.toLowerCase().trim();
+      if (h.length > 0 && !allowlist.includes(h)) allowlist.push(h);
     },
 
     async close(): Promise<void> {

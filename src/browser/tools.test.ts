@@ -2,6 +2,7 @@ import { test, expect, describe } from "bun:test";
 
 import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
+import { isAllowed } from "./allowlist";
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -25,6 +26,10 @@ const fakeBrowser: BrowserSession = {
   async undo() {
     return { url: "https://example.com/before", title: "Before", snapshot: "before the action", text: "undone content" };
   },
+  allows(url) {
+    return isAllowed(url, ["example.com"]);
+  },
+  allow() {},
   async close() {},
 };
 
@@ -101,13 +106,37 @@ describe("browser/tools", () => {
     expect((await browseUndo.invoke({}, { root: "/" })).ok).toBe(false);
   });
 
-  test("blocks a URL whose site is not on the allowlist (default-deny, before navigating)", async () => {
+  test("an off-allowlist site stops by default when no consent is wired", async () => {
+    const res = await browseRead.invoke({ url: "https://evil.test/" }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("evil.test");
+  });
+
+  test("an off-allowlist site the user approves is opened and read", async () => {
+    const asked: string[] = [];
     const res = await browseRead.invoke(
-      { url: "https://evil.test/" },
-      { root: "/", browser: fakeBrowser, allowlist: ["example.com"] },
+      { url: "https://wikipedia.com/" },
+      {
+        root: "/",
+        browser: fakeBrowser,
+        confirmSiteAccess: async (host) => {
+          asked.push(host);
+          return true;
+        },
+      },
+    );
+    expect(asked).toEqual(["wikipedia.com"]);
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Fake Page");
+  });
+
+  test("an off-allowlist site the user declines is not opened", async () => {
+    const res = await browseRead.invoke(
+      { url: "https://wikipedia.com/" },
+      { root: "/", browser: fakeBrowser, confirmSiteAccess: async () => false },
     );
     expect(res.ok).toBe(false);
-    expect(res.content.toLowerCase()).toContain("not on the allowed");
+    expect(res.content).toContain("wikipedia.com");
   });
 
   test("reads an allowlisted page via the browser session", async () => {

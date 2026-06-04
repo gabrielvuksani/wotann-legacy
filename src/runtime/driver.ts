@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { reduce } from "../core/loop";
 import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
@@ -49,6 +50,10 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
   const approve = services.approve ?? (() => false); // default deny: consent is required, not assumed
+  // Turn an off-allowlist site into a consent prompt instead of a dead end: the browser tool calls
+  // this, and on a yes the host is granted for the session. Routed through the same approval wire.
+  const confirmSiteAccess = (host: string): Promise<boolean> =>
+    Promise.resolve(approve({ id: randomUUID(), name: "open_website", arguments: { host } }, "caution"));
   const toolSchemas = toToolSchemas(services.registry.list());
 
   const log = async (kind: string, data: Json): Promise<void> => {
@@ -182,6 +187,7 @@ export async function runTurn(
               sessionId,
               browser: services.browserFor?.(sessionId) ?? services.browser,
               allowlist: services.browserAllowlist,
+              confirmSiteAccess,
             })
           : { ok: false, content: `unknown tool: ${step.call.name}` };
         await log("tool_result", {

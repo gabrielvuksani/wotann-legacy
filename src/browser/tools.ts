@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
-import { isAllowed, webHost, normalizeUrl } from "./allowlist";
+import { webHost, normalizeUrl } from "./allowlist";
 import type { PageView } from "./session";
 
 const MAX_TEXT = 8000;
@@ -35,12 +35,14 @@ export const browseRead = defineTool({
     const browser = ctx.browser;
     if (browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const url = normalizeUrl(args.url);
-    if (!isAllowed(url, ctx.allowlist ?? [])) {
-      const host = webHost(url) ?? url;
-      return {
-        ok: false,
-        content: `Blocked: ${host} is not on the allowed-sites list. Ask the user to allow it (AGENT_BROWSER_ALLOWLIST).`,
-      };
+    const host = webHost(url);
+    if (host === null) return { ok: false, content: `That doesn't look like a web address I can open: ${args.url}` };
+    if (!browser.allows(url)) {
+      // Off the allowlist: ask the user instead of dead-ending. On a yes the host is granted for
+      // the rest of the session; the default-deny wall stays for everything else.
+      const granted = ctx.confirmSiteAccess ? await ctx.confirmSiteAccess(host) : false;
+      if (!granted) return { ok: false, content: `You chose not to open ${host}, so I stopped there.` };
+      browser.allow(host);
     }
     const view = await browser.read(url);
     return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title } };

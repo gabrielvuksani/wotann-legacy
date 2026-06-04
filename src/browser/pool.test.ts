@@ -14,6 +14,8 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     scroll: async () => view,
     back: async () => view,
     undo: async () => view,
+    allows: () => true,
+    allow: () => {},
     close: async () => {
       closed = true;
     },

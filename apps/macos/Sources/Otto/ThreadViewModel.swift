@@ -197,7 +197,11 @@ private func stepLabel(for tool: String) -> String {
 
 private func approvalSummary(_ data: [String: Any]) -> String {
     let name = data["name"] as? String ?? "do something"
-    if let args = data["arguments"] as? [String: Any], let path = args["path"] as? String {
+    let args = data["arguments"] as? [String: Any] ?? [:]
+    if name == "open_website", let host = args["host"] as? String {
+        return "Open \(host)"
+    }
+    if let path = args["path"] as? String {
         return "\(stepLabel(for: name).lowercased()): \(path)"
     }
     return stepLabel(for: name)

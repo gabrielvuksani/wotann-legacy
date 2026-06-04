@@ -23,6 +23,11 @@ export interface ToolContext {
   readonly browser?: BrowserSession;
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly allowlist?: readonly string[];
+  /**
+   * Ask the user to allow a site the agent wants to open but isn't cleared for yet.
+   * Resolves to whether they consented. Absent (or a no) keeps the default-deny wall.
+   */
+  readonly confirmSiteAccess?: (host: string) => Promise<boolean>;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */
