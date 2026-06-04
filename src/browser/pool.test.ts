@@ -1,0 +1,59 @@
+import { test, expect, describe } from "bun:test";
+
+import { createBrowserPool } from "./pool";
+import type { BrowserSession, PageView } from "./session";
+
+function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
+  const view: PageView = { url: "", title: "", snapshot: "", text: "" };
+  let closed = false;
+  const session: BrowserSession = {
+    read: async () => view,
+    click: async () => view,
+    type: async () => view,
+    press: async () => view,
+    scroll: async () => view,
+    back: async () => view,
+    undo: async () => view,
+    close: async () => {
+      closed = true;
+    },
+  };
+  return { session, isClosed: () => closed };
+}
+
+describe("browser/pool", () => {
+  test("creates one browser per session, lazily and cached, with a separate profile each", () => {
+    const dirs: string[] = [];
+    const pool = createBrowserPool({ baseDir: "/tmp/browsers", allowlist: ["x"] }, (o) => {
+      dirs.push(o.userDataDir);
+      return fakeSession().session;
+    });
+
+    const a1 = pool.get("s1");
+    const a2 = pool.get("s1");
+    const b = pool.get("s2");
+
+    expect(a1).toBe(a2); // the same session reuses its browser
+    expect(a1).not.toBe(b); // different sessions get different browsers
+    expect(dirs).toHaveLength(2); // created exactly twice
+    expect(dirs[0]).not.toBe(dirs[1]); // and in separate profiles
+  });
+
+  test("close() closes one session's browser; closeAll() closes the rest", async () => {
+    const made: Array<{ session: BrowserSession; isClosed: () => boolean }> = [];
+    const pool = createBrowserPool({ baseDir: "/tmp/browsers" }, () => {
+      const f = fakeSession();
+      made.push(f);
+      return f.session;
+    });
+    pool.get("s1");
+    pool.get("s2");
+
+    await pool.close("s1");
+    expect(made[0]!.isClosed()).toBe(true);
+    expect(made[1]!.isClosed()).toBe(false);
+
+    await pool.closeAll();
+    expect(made[1]!.isClosed()).toBe(true);
+  });
+});

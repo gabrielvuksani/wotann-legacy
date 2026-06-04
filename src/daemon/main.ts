@@ -11,7 +11,8 @@ if (import.meta.main) {
     process.exit(1);
   }
   const token = await loadOrCreateToken(config.tokenPath);
-  const services = buildServices({ config });
+  // Per-session browsers: two sessions browsing at once each get their own Chrome, not a shared window.
+  const services = buildServices({ config, perSessionBrowser: true });
   const daemon = startDaemon({
     services,
     token,
@@ -20,4 +21,13 @@ if (import.meta.main) {
   });
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);
+
+  // Shut down cleanly so we don't leave Chrome subprocesses behind.
+  const shutdown = async (): Promise<void> => {
+    daemon.stop();
+    await services.closeBrowsers?.();
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }

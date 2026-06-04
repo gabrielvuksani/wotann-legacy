@@ -31,8 +31,12 @@ export interface RuntimeServices {
    * writes the results to `memory` and logs them. No-op unless `memory` is also set.
    */
   readonly captureMemory?: (userText: string) => readonly CapturedMemory[];
-  /** The browser capability, when enabled - handed to browser tools via `ToolContext`. */
+  /** A single shared browser (the CLI uses this, keeping one logged-in profile across runs). */
   readonly browser?: BrowserSession;
+  /** A per-session browser resolver (the daemon uses this so parallel sessions browse in isolation). */
+  readonly browserFor?: (sessionId: string) => BrowserSession | undefined;
+  /** Shut down whichever browsers are open (the single one or the whole pool). */
+  readonly closeBrowsers?: () => Promise<void>;
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly browserAllowlist?: readonly string[];
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;

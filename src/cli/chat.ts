@@ -176,7 +176,7 @@ async function main(): Promise<void> {
     if (!demo && !result.stopped && result.errorKind === "auth") {
       console.log("\nYour ChatGPT login was revoked or replaced. Let's sign in again...\n");
       if (await runCodexLogin()) {
-        await services.browser?.close();
+        await services.closeBrowsers?.();
         config = loadConfig(process.env, process.cwd());
         services = buildServices({ config, approve: (call, risk) => cliApprove(call, risk, aborter.signal) });
         result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
@@ -194,7 +194,7 @@ async function main(): Promise<void> {
     console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
   } finally {
     process.off("SIGINT", onSigint);
-    await services.browser?.close(); // stop Chrome (no-op if it never launched)
+    await services.closeBrowsers?.(); // stop Chrome (no-op if it never launched)
   }
 }
 

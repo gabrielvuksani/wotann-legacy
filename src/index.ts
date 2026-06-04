@@ -3,7 +3,8 @@ import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
 import { createRegistry, defaultTools } from "./tools/index";
 import { openMemoryStore, memoryTools, extractMemories } from "./memory";
-import { createBrowserSession, browserTools } from "./browser";
+import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
+import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
@@ -14,6 +15,8 @@ export interface BuildOptions {
   /** Override the configured provider (e.g. the CLI's scripted --demo). */
   readonly providerOverride?: ModelProvider;
   readonly approve?: RuntimeServices["approve"];
+  /** Give each session its own browser (the daemon does this so parallel sessions browse in isolation). */
+  readonly perSessionBrowser?: boolean;
 }
 
 function providerFrom(config: ProviderConfig | null): ModelProvider {
@@ -33,18 +36,34 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
   const { config } = opts;
   const persona = loadPersona(config.personaPath);
   const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
-  const browser = config.browserEnabled
-    ? createBrowserSession({
-        userDataDir: config.browserProfileDir,
+  // A single shared browser for the CLI (one persistent profile across runs), or a per-session pool
+  // for the daemon (parallel sessions browse in isolation). Both are lazy: Chrome starts on first use.
+  const browserBase = config.browserEnabled
+    ? {
         headless: config.browserHeadless,
         allowlist: config.browserAllowlist,
         ...(config.chromePath !== undefined ? { chromePath: config.chromePath } : {}),
-      })
-    : undefined;
+      }
+    : null;
+  let browser: BrowserSession | undefined;
+  let browserFor: ((sessionId: string) => BrowserSession) | undefined;
+  let closeBrowsers: (() => Promise<void>) | undefined;
+  if (browserBase) {
+    if (opts.perSessionBrowser) {
+      const pool = createBrowserPool({ ...browserBase, baseDir: config.browserProfileDir });
+      browserFor = pool.get;
+      closeBrowsers = pool.closeAll;
+    } else {
+      const single = createBrowserSession({ ...browserBase, userDataDir: config.browserProfileDir });
+      browser = single;
+      closeBrowsers = () => single.close();
+    }
+  }
+
   const registry = createRegistry([
     ...defaultTools(),
     ...(memory ? memoryTools() : []),
-    ...(browser ? browserTools() : []),
+    ...(browserBase ? browserTools() : []),
   ]);
   return {
     provider: opts.providerOverride ?? providerFrom(config.provider),
@@ -55,6 +74,8 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     memory,
     captureMemory: extractMemories,
     browser,
+    browserFor,
+    closeBrowsers,
     browserAllowlist: config.browserAllowlist,
     approve: opts.approve,
     // Verify only with a real model - a scripted/demo provider can't judge an answer.
