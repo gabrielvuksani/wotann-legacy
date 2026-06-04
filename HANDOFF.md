@@ -9,12 +9,13 @@ by a full default-deny egress firewall**, all behind a preview→confirm→undo 
 It also carries a **full trust-UX surface**: an auditable **activity log**, **undo** for
 browser actions, a **second-model Verify** pass (confidence against silent failure), and a
 **graceful kill switch** (Ctrl-C, no orphaned browser); plus **intelligent retry** of
-transient model failures. Provider-neutral spine, live immune system. **51 commits on
-`main`, sole-authored by Gabriel Vuksani (zero AI attribution), 287 tests green,
-`bun run verify` clean, working tree clean.** Latest: trust-UX surface (`16bbb8a` activity ·
-`58547db` undo · `8b57fba` Verify · `435239c` kill switch); dogfood fixes — `5c01c33` Verify
-no longer cries wolf, `9b0d949` headed-mode typing (focus emulation); `f03f51d`/`089d8bf`
-watchable test playground. Read this whole file first.
+transient model failures. Provider-neutral spine, live immune system. The **entire v1 surface is now dogfood-validated live** (real gpt-5.5, real
+headed Chrome): memory, files+consent, browser (read/click/type/press+submit/scroll/back/undo,
+multi-tab, cross-origin iframes), egress containment, and trust-UX (activity log, undo, Verify,
+kill switch). **53 commits on `main`, sole-authored by Gabriel Vuksani (zero AI attribution),
+287 tests green, `bun run verify` clean, working tree clean.** Dogfooding caught + fixed four
+seam bugs: `5c01c33` Verify crying wolf, `9b0d949` headed-mode typing (focus emulation),
+`dfbde6f` crash-on-detached-session + orphaned-profile auto-recovery. Read this whole file first.
 
 ---
 
