@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync, readFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { CdpClient } from "./cdp";
@@ -68,6 +68,36 @@ const CHROME_CANDIDATES: readonly string[] = [
 export function findChrome(override?: string): string | null {
   if (override !== undefined && override.length > 0 && existsSync(override)) return override;
   return CHROME_CANDIDATES.find((p) => existsSync(p)) ?? null;
+}
+
+/**
+ * A crashed or killed run can leave a Chrome process holding the dedicated profile. A new Chrome
+ * then silently defers to that orphan and never exposes a debug port ("did not expose a DevTools
+ * port in time"). Chrome's `SingletonLock` symlinks to "<host>-<pid>"; terminate that pid and clear
+ * the singleton files so the profile is reusable. Best-effort, and safe here because this only runs
+ * when we're starting our own browser on a dedicated profile (any Chrome on it is an orphan).
+ */
+function killOrphanChrome(userDataDir: string): void {
+  try {
+    const target = readlinkSync(join(userDataDir, "SingletonLock")); // "<host>-<pid>"
+    const pid = Number(target.slice(target.lastIndexOf("-") + 1));
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(pid);
+      } catch {
+        /* already gone */
+      }
+    }
+  } catch {
+    /* no lock — nothing to recover */
+  }
+  for (const f of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) {
+    try {
+      unlinkSync(join(userDataDir, f));
+    } catch {
+      /* fine */
+    }
+  }
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -152,6 +182,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       throw new Error("Google Chrome was not found. Install Chrome, or set AGENT_CHROME_PATH.");
     }
     mkdirSync(opts.userDataDir, { recursive: true });
+    killOrphanChrome(opts.userDataDir); // recover the profile if a prior run crashed and left Chrome holding it
     // A reused profile may still hold a DevToolsActivePort from a previous (killed)
     // run, pointing at a now-dead port. Remove it so the poll below waits for THIS
     // Chrome to publish its fresh port instead of connecting to the stale one.
@@ -206,8 +237,12 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         const p = params as { requestId?: string; request?: { url?: string } };
         if (p.requestId === undefined || sessionId === undefined) return;
         const url = p.request?.url ?? "";
-        if (allowsRequest(url, allowlist)) void c.send("Fetch.continueRequest", { requestId: p.requestId }, sessionId);
-        else void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId);
+        // Fire-and-forget, but SWALLOW rejections: the target session can detach between the
+        // pause and our reply (a cross-origin frame finishing/navigating), which rejects with
+        // "session not found" — an unhandled rejection that would otherwise crash the process.
+        const swallow = (): void => {};
+        if (allowsRequest(url, allowlist)) void c.send("Fetch.continueRequest", { requestId: p.requestId }, sessionId).catch(swallow);
+        else void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
       });
 
       // Network-idle tracking across ALL targets (page + frames + tabs share one in-flight set),
