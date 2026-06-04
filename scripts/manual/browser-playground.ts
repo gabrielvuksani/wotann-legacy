@@ -59,19 +59,19 @@ const server = Bun.serve({
             <h2>Embedded Widget</h2>
             <button aria-label="Widget button" onclick="fetch('/widget-clicked');this.textContent='clicked!'">Click me inside the iframe</button>
           </body>`,
-          { headers: { "content-type": "text/html" } },
+          { headers: { "content-type": "text/html; charset=utf-8" } },
         );
       case "/results":
         return new Response(
           `<!doctype html><title>Results</title><body style="font-family:sans-serif"><h1>Results</h1><p>You searched for: <b>${esc(u.searchParams.get("q") ?? "")}</b></p></body>`,
-          { headers: { "content-type": "text/html" } },
+          { headers: { "content-type": "text/html; charset=utf-8" } },
         );
       case "/second":
-        return new Response(`<!doctype html><title>Second Tab</title><body style="font-family:sans-serif"><h1>The Second Tab</h1><p>You followed a new-tab link.</p></body>`, { headers: { "content-type": "text/html" } });
+        return new Response(`<!doctype html><title>Second Tab</title><body style="font-family:sans-serif"><h1>The Second Tab</h1><p>You followed a new-tab link.</p></body>`, { headers: { "content-type": "text/html; charset=utf-8" } });
       case "/article":
-        return new Response(`<!doctype html><title>Article</title><body style="font-family:sans-serif"><h1>The Article</h1><p>${"This is the article body. ".repeat(60)}</p></body>`, { headers: { "content-type": "text/html" } });
+        return new Response(`<!doctype html><title>Article</title><body style="font-family:sans-serif"><h1>The Article</h1><p>${"This is the article body. ".repeat(60)}</p></body>`, { headers: { "content-type": "text/html; charset=utf-8" } });
       default:
-        return new Response(page(), { headers: { "content-type": "text/html" } });
+        return new Response(page(), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
   },
 });
