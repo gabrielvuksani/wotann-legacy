@@ -34,26 +34,27 @@ function previewCall(call: ToolCall): void {
  * caller treats as a deny. Without this, a Ctrl-C at the `[y/N]` prompt leaves the read blocked, the
  * turn can't unwind, and the process is signal-killed (exit 130) instead of stopping cleanly.
  */
-async function readLine(signal?: AbortSignal): Promise<string> {
-  if (signal?.aborted) return "";
-  const reader = Bun.stdin.stream().getReader();
-  const onAbort = (): void => {
-    void reader.cancel().catch(() => {});
-  };
-  signal?.addEventListener("abort", onAbort);
-  try {
-    const { value } = await reader.read();
-    return value ? new TextDecoder().decode(value) : "";
-  } catch {
-    return ""; // read cancelled by abort
-  } finally {
-    signal?.removeEventListener("abort", onAbort);
-    try {
-      reader.releaseLock();
-    } catch {
-      /* already released */
-    }
-  }
+function readLine(signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return Promise.resolve("");
+  return new Promise<string>((resolve) => {
+    const stdin = process.stdin;
+    let settled = false;
+    const finish = (value: string): void => {
+      if (settled) return;
+      settled = true;
+      stdin.off("data", onData);
+      signal?.removeEventListener("abort", onAbort);
+      stdin.pause();
+      resolve(value);
+    };
+    // Event-based, NOT a blocking read: on a real TTY a blocked `Bun.stdin` read won't unblock on
+    // abort, so Ctrl-C would strand the turn (exit 130). A `data` listener detaches cleanly instead.
+    const onData = (chunk: Buffer): void => finish(chunk.toString("utf8"));
+    const onAbort = (): void => finish(""); // Ctrl-C while the prompt waits → empty → deny
+    signal?.addEventListener("abort", onAbort);
+    stdin.resume();
+    stdin.once("data", onData);
+  });
 }
 
 export async function confirmYesNo(question: string, signal?: AbortSignal): Promise<boolean> {
