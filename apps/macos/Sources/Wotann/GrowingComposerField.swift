@@ -2,13 +2,15 @@ import SwiftUI
 import AppKit
 
 // An AppKit-backed text input for the composer. Enter sends, Shift+Enter inserts a real newline,
-// and it grows line by line up to a cap. SwiftUI's TextField(axis: .vertical) could not do the
-// Enter/Shift+Enter split (onKeyPress .ignored forwards the key to parent views, not back into the
-// field) and reserved loose vertical space. NSTextView's doCommandBy gives exact control of Return,
-// and a tight intrinsicContentSize keeps an empty box at one clean line.
+// and it grows line by line up to a cap. SwiftUI's TextField(axis: .vertical) could not split
+// Enter from Shift+Enter, so this wraps NSTextView, where doCommandBy gives exact control of
+// Return. The height is driven EXPLICITLY (measured content height bound back to SwiftUI) rather
+// than left to the NSView's intrinsic size, because in a flexible layout (a Thread, where the
+// transcript above is greedy) the bare text view stretched to fill and the box ballooned.
 struct GrowingComposerField: NSViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
+    @Binding var height: CGFloat
     var placeholder: String
     var onSubmit: () -> Void
 
@@ -26,28 +28,39 @@ struct GrowingComposerField: NSViewRepresentable {
         context.coordinator.parent = self
         if view.string != text {
             view.string = text
-            view.invalidateIntrinsicContentSize()
             view.needsDisplay = true
         }
         view.placeholderText = placeholder
+        context.coordinator.recalc(view)
     }
 
+    // The delegate callbacks all arrive on the main thread; marking the coordinator @MainActor lets
+    // it touch the text view and the SwiftUI bindings without tripping Swift 6 data-race checks.
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: GrowingComposerField
         init(_ parent: GrowingComposerField) { self.parent = parent }
 
+        // Measure the content and push an exact height back to SwiftUI. Deferred a tick so it never
+        // mutates state in the middle of a view update; the change guard keeps it from looping.
+        func recalc(_ view: ComposerTextView) {
+            let measured = view.measuredHeight()
+            guard abs(parent.height - measured) > 0.5 else { return }
+            Task { @MainActor in self.parent.height = measured }
+        }
+
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? ComposerTextView else { return }
             parent.text = view.string
-            view.invalidateIntrinsicContentSize()
+            recalc(view)
         }
 
         func textDidBeginEditing(_ notification: Notification) {
-            DispatchQueue.main.async { self.parent.isFocused = true }
+            Task { @MainActor in self.parent.isFocused = true }
         }
 
         func textDidEndEditing(_ notification: Notification) {
-            DispatchQueue.main.async { self.parent.isFocused = false }
+            Task { @MainActor in self.parent.isFocused = false }
         }
 
         // The only key we take over is Return: plain Return sends, Shift+Return adds a line.
@@ -63,11 +76,11 @@ struct GrowingComposerField: NSViewRepresentable {
     }
 }
 
-// A transparent NSTextView that reports a tight height (so it grows one line at a time up to a
-// cap, then scrolls inside) and paints a placeholder when empty.
+// A transparent NSTextView that measures its content height (one line up to a cap) and paints a
+// placeholder when empty. It never sizes itself; the SwiftUI frame does, from measuredHeight().
 final class ComposerTextView: NSTextView {
     var placeholderText: String = "" { didSet { needsDisplay = true } }
-    private let maxHeight: CGFloat = 150
+    private let maxHeight: CGFloat = 140
 
     convenience init() {
         self.init(frame: .zero)
@@ -82,25 +95,19 @@ final class ComposerTextView: NSTextView {
         textContainerInset = NSSize(width: 0, height: 3)
         textContainer?.lineFragmentPadding = 0
         textContainer?.widthTracksTextView = true
+        setContentHuggingPriority(.defaultHigh, for: .vertical)
+        setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
     }
 
-    private var lineHeight: CGFloat {
+    private var oneLine: CGFloat {
         (font?.boundingRectForFont.height ?? 16).rounded(.up)
     }
 
-    override var intrinsicContentSize: NSSize {
-        guard let manager = layoutManager, let container = textContainer else {
-            return super.intrinsicContentSize
-        }
+    func measuredHeight() -> CGFloat {
+        guard let manager = layoutManager, let container = textContainer else { return oneLine + 6 }
         manager.ensureLayout(for: container)
-        let used = manager.usedRect(for: container).height + textContainerInset.height * 2
-        let height = min(max(used, lineHeight + textContainerInset.height * 2), maxHeight)
-        return NSSize(width: NSView.noIntrinsicMetric, height: height)
-    }
-
-    override func didChangeText() {
-        super.didChangeText()
-        invalidateIntrinsicContentSize()
+        let content = manager.usedRect(for: container).height
+        return min(max(content, oneLine) + textContainerInset.height * 2, maxHeight)
     }
 
     override func draw(_ dirtyRect: NSRect) {

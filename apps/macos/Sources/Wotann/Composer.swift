@@ -12,6 +12,7 @@ struct Composer: View {
 
     @State private var hover = false
     @State private var focused = false
+    @State private var fieldHeight: CGFloat = 21
 
     private var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -22,9 +23,11 @@ struct Composer: View {
             GrowingComposerField(
                 text: $text,
                 isFocused: $focused,
+                height: $fieldHeight,
                 placeholder: placeholder,
                 onSubmit: { if !isRunning { submit() } } // while it works you stop it, not send again
             )
+            .frame(height: fieldHeight) // an exact height; the field never stretches to fill
             .padding(.vertical, 4)
             actionButton
         }
