@@ -63,7 +63,12 @@ async function main(): Promise<void> {
     switch (f.event) {
       case "ready": {
         // The channel is live and subscribed — only now is it safe to send (so no event is missed).
-        await client.send(sessionId, message);
+        const res = await client.send(sessionId, message);
+        if (res.accepted === false) {
+          // e.g. a turn is already running for this session — inform and exit cleanly, don't hang.
+          console.log(`\n${res.reason ?? "The agent is busy with another turn — try again in a moment."}`);
+          finish();
+        }
         return;
       }
       case "event": {
