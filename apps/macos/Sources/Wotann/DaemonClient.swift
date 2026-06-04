@@ -103,6 +103,13 @@ actor DaemonClient {
         _ = try await rpc("chat.cancel", ["sessionId": sessionId])
     }
 
+    // The most recent things the agent did across sessions, for the Activity tab and Today.
+    func recentActivity(limit: Int = 60) async throws -> [ActivityEntry] {
+        let r = try await rpc("activity.recent", ["limit": limit])
+        let raw = r["activity"] as? [[String: Any]] ?? []
+        return raw.compactMap { ActivityEntry(json: $0) }
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])

@@ -7,13 +7,16 @@ import SwiftUI
 struct TodayView: View {
     let sessions: [SessionSummary]
     let approvals: [ApprovalRequest]
+    let activity: [ActivityEntry]
     let onAsk: (String) -> Void
     let onOpen: (SessionSummary) -> Void
+    let onOpenSessionId: (String) -> Void
     let onApprove: (ApprovalRequest, Bool) -> Void
     let onRefresh: () -> Void
     @State private var draft = ""
 
     private var recent: [SessionSummary] { Array(sessions.prefix(3)) }
+    private var awayActivity: [ActivityEntry] { Array(activity.filter { $0.consequential }.prefix(4)) }
 
     var body: some View {
         ScrollView {
@@ -29,6 +32,19 @@ struct TodayView: View {
                     }
                 }
                 Composer(text: $draft, placeholder: "Ask Wotann to do something", onSend: ask)
+                if !awayActivity.isEmpty {
+                    section("While you were away") {
+                        VStack(spacing: 0) {
+                            ForEach(Array(awayActivity.enumerated()), id: \.element.id) { index, entry in
+                                ActivityRow(entry: entry, showDivider: index < awayActivity.count - 1) {
+                                    onOpenSessionId(entry.sessionId)
+                                }
+                            }
+                        }
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+                    }
+                }
                 if !recent.isEmpty {
                     section("Pick up where you left off") {
                         HStack(spacing: 12) {

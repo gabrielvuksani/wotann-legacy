@@ -11,6 +11,7 @@ final class AppModel {
     var openThread: ThreadViewModel?
     var sessions: [SessionSummary] = []
     var pendingApprovals: [ApprovalRequest] = []
+    var activity: [ActivityEntry] = []
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -72,10 +73,22 @@ final class AppModel {
         }
     }
 
-    // Everything Today shows: recent conversations plus anything parked needing your consent.
+    // Everything Today shows: recent conversations, anything parked needing your consent, and what
+    // the agent has been doing.
     func refreshToday() {
         refreshSessions()
         refreshApprovals()
+        refreshActivity()
+    }
+
+    func refreshActivity() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.recentActivity()) ?? []
+            self.activity = list
+        }
     }
 
     func refreshApprovals() {

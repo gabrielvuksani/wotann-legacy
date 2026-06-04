@@ -2,6 +2,44 @@ import Foundation
 
 // Plain value types for the surfaces. These are the shapes the daemon fills over the client.
 
+// One thing the agent did, as activity.recent returns it. Drives the Activity tab and Today's
+// "while you were away".
+struct ActivityEntry: Identifiable, Sendable {
+    let id = UUID()
+    let sessionId: String
+    let title: String
+    let text: String
+    let kind: String // "action" | "memory" | "error"
+    let consequential: Bool
+    let at: String
+
+    init?(json: [String: Any]) {
+        guard let text = json["text"] as? String else { return nil }
+        self.sessionId = json["sessionId"] as? String ?? ""
+        self.title = json["title"] as? String ?? ""
+        self.text = text
+        self.kind = json["kind"] as? String ?? "action"
+        self.consequential = json["consequential"] as? Bool ?? false
+        self.at = json["at"] as? String ?? ""
+    }
+}
+
+// Short relative time ("now", "6m", "2h", "3d", "Jun 1") from an ISO-8601 timestamp.
+func shortRelative(_ iso: String) -> String {
+    let withFraction = ISO8601DateFormatter()
+    withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let date = withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    guard let date else { return "" }
+    let seconds = Date().timeIntervalSince(date)
+    if seconds < 60 { return "now" }
+    if seconds < 3600 { return "\(Int(seconds / 60))m" }
+    if seconds < 86_400 { return "\(Int(seconds / 3600))h" }
+    if seconds < 7 * 86_400 { return "\(Int(seconds / 86_400))d" }
+    let formatter = DateFormatter()
+    formatter.dateFormat = "MMM d"
+    return formatter.string(from: date)
+}
+
 // A consent request currently parked on the daemon, as approvals.pending returns it. This is what
 // drives Today's real "Needs you" card.
 struct ApprovalRequest: Identifiable, Sendable {

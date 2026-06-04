@@ -30,8 +30,13 @@ function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n)}...` : s;
 }
 
+/** Whether a tool changes state on the machine or web (vs. just reading), so it can be marked. */
+export function isConsequential(name: string): boolean {
+  return CONSEQUENTIAL.has(name);
+}
+
 /** A short, past-tense description of what a tool call did, from its name + arguments. */
-function describeAction(name: string, args: Record<string, unknown>): string {
+export function describeAction(name: string, args: Record<string, unknown>): string {
   const s = (k: string): string => String(args[k] ?? "");
   switch (name) {
     case "files_write":

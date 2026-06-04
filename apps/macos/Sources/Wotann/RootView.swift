@@ -45,8 +45,10 @@ struct RootView: View {
                     TodayView(
                         sessions: app.sessions,
                         approvals: app.pendingApprovals,
+                        activity: app.activity,
                         onAsk: { app.startConversation($0) },
                         onOpen: { app.openSession($0) },
+                        onOpenSessionId: { app.openSession(id: $0) },
                         onApprove: { app.respondToApproval($0, approved: $1) },
                         onRefresh: { app.refreshToday() }
                     )
@@ -59,7 +61,11 @@ struct RootView: View {
                 case .memory:
                     ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
                 case .activity:
-                    ComingSoonPage(title: "Activity", note: "A log of what Wotann did, across your conversations.")
+                    ActivityView(
+                        entries: app.activity,
+                        onOpen: { app.openSession(id: $0) },
+                        onRefresh: { app.refreshActivity() }
+                    )
                 }
             }
         }
