@@ -1,10 +1,10 @@
 import SwiftUI
 import AppKit
 
-// The desktop app. For now it hosts the Today home with mock data so the shape and
-// feel can be judged on a real window; the daemon wiring comes next.
+// The desktop app: Wotann. A thin client over the daemon, where all the agent's intelligence
+// lives. Today is the home, a Thread is the conversation, and consent is gated inline.
 @main
-struct OttoApp: App {
+struct WotannApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
