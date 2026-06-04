@@ -18,17 +18,21 @@ enum Section: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-// The shell. The detail is a stable TodayView (no switch), so toggling the sidebar does not
-// rebuild and re-animate it. The sidebar selection is drawn by hand in clay rather than left
-// to List, whose focused selection AppKit repaints with the system accent (blue).
+// The shell. The sidebar has a FIXED width (one value, not a min/ideal/max range): a range let
+// AppKit settle the divider at a different point on each toggle, which is the snap that read as
+// cheap. With a fixed width and the balanced style, toggling just slides the divider and the
+// detail expands smoothly into the freed space. We own columnVisibility so the toggle is a single
+// clean state change. The sidebar selection is drawn by hand in clay rather than left to List,
+// whose focused selection AppKit repaints with the system accent (blue).
 struct RootView: View {
     @State private var section: Section = .today
     @State private var app = AppModel()
+    @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Sidebar(selection: $section)
-                .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 250)
+                .navigationSplitViewColumnWidth(224)
         } detail: {
             if let thread = app.openThread {
                 ThreadView(model: thread, onClose: { app.closeThread() })
@@ -36,6 +40,7 @@ struct RootView: View {
                 TodayView(onAsk: { app.startConversation($0) })
             }
         }
+        .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 940, idealWidth: 1060, minHeight: 640, idealHeight: 740)
     }
 }
