@@ -6,6 +6,7 @@ import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
 import type { AxNode } from "./perception";
 import { allowsRequest } from "./allowlist";
+import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
@@ -172,7 +173,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     // Treat the page as focused for synthetic input even when the OS window isn't — so typing
     // and Enter work in HEADED (watchable) mode without yanking real focus from the user.
     await trySend(c, "Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
-    await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress
+    await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress (HTTP)
+    // Page-layer egress guard for the channels Fetch can't reach: WebSocket (allowlist parity) and
+    // WebRTC (disabled). Injected at document-start so it runs before any page script.
+    await trySend(c, "Page.addScriptToEvaluateOnNewDocument", { source: egressGuardScript(allowlist) }, sessionId);
     await trySend(c, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId); // nested frames
   }
 

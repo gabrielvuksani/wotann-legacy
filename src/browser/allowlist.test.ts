@@ -71,12 +71,17 @@ describe("browser/allowlist allowsRequest (the request-layer egress rule)", () =
     expect(allowsRequest("data:image/png;base64,AAAA", LIST)).toBe(true);
   });
 
-  test("default-denies every other scheme (file:, ftp:, ws:, chrome-extension:)", () => {
+  test("default-denies every other scheme (file:, ftp:, chrome-extension:, junk)", () => {
     expect(allowsRequest("file:///etc/passwd", LIST)).toBe(false);
     expect(allowsRequest("ftp://example.com/x", LIST)).toBe(false);
-    expect(allowsRequest("ws://evil.test/socket", LIST)).toBe(false);
-    expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false);
     expect(allowsRequest("chrome-extension://abcdef/page.html", LIST)).toBe(false);
     expect(allowsRequest("garbage", LIST)).toBe(false);
+  });
+
+  test("holds ws:/wss: to the same host allowlist as http (parity) — closes the socket exfil channel", () => {
+    expect(allowsRequest("wss://en.wikipedia.org/feed", LIST)).toBe(true); // allowlisted (subdomain) → ok
+    expect(allowsRequest("ws://example.com/live", LIST)).toBe(true);
+    expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false); // off-allowlist → blocked
+    expect(allowsRequest("ws://evil.test/socket", LIST)).toBe(false);
   });
 });
