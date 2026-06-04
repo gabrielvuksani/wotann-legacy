@@ -42,7 +42,12 @@ struct RootView: View {
             } else {
                 switch section {
                 case .today:
-                    TodayView(onAsk: { app.startConversation($0) })
+                    TodayView(
+                        sessions: app.sessions,
+                        onAsk: { app.startConversation($0) },
+                        onOpen: { app.openSession($0) },
+                        onRefresh: { app.refreshSessions() }
+                    )
                 case .conversations:
                     ConversationsView(
                         sessions: app.sessions,
