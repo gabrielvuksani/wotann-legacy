@@ -53,27 +53,12 @@ struct ThreadView: View {
     }
 
     private var composer: some View {
-        HStack(spacing: 10) {
-            TextField("Message Wotann", text: $draft)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .onSubmit(submit)
-            Button(action: submit) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(Theme.ink)
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 27, height: 27)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hair2, lineWidth: 0.5))
+        Composer(
+            text: $draft,
+            isRunning: model.isRunning,
+            onSend: submit,
+            onStop: { model.cancel() }
+        )
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 36)

@@ -54,6 +54,9 @@ final class ThreadViewModel: Identifiable {
     let sessionId: String
     var entries: [ThreadEntry] = []
     var connectionError: String?
+    /// True from the moment a message is sent until its turn settles (done, error, or stopped).
+    /// Drives the composer's send/stop button.
+    var isRunning = false
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -79,7 +82,10 @@ final class ThreadViewModel: Identifiable {
                     self.handle(frame)
                 }
             } catch {
-                if !Task.isCancelled { self.connectionError = friendly(error) }
+                if !Task.isCancelled {
+                    self.connectionError = friendly(error)
+                    self.isRunning = false
+                }
             }
         }
     }
@@ -91,6 +97,7 @@ final class ThreadViewModel: Identifiable {
 
     func send(_ text: String) {
         entries.append(.user(UUID(), text))
+        isRunning = true
         Task { [weak self] in
             guard let self else { return }
             await self.awaitReady() // subscribe before sending so no early frames are missed
@@ -103,7 +110,20 @@ final class ThreadViewModel: Identifiable {
                 }
             } catch {
                 self.connectionError = friendly(error)
+                self.isRunning = false
             }
+        }
+    }
+
+    // Stop the running turn. The daemon aborts it between steps (and denies any approval it is
+    // parked on) and emits a final done frame, which clears isRunning; we clear it optimistically
+    // too so the button flips back the instant you press stop.
+    func cancel() {
+        guard isRunning else { return }
+        isRunning = false
+        Task { [weak self] in
+            guard let self else { return }
+            try? await self.client.cancel(sessionId: self.sessionId)
         }
     }
 
@@ -139,8 +159,10 @@ final class ThreadViewModel: Identifiable {
             handleStep(turnId: turnId, data: data)
         case "done":
             turn(turnId)?.finished = true
+            isRunning = false
         case "error":
             turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."
+            isRunning = false
         default:
             break
         }

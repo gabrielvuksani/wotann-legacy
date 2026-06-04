@@ -27,7 +27,7 @@ struct TodayView: View {
                         ForEach(Mock.resume) { ResumeCard(item: $0) }
                     }
                 }
-                AskBox(text: $draft, onSubmit: {
+                Composer(text: $draft, placeholder: "Ask Wotann to do something", onSend: {
                     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     onAsk(text)
@@ -188,41 +188,3 @@ private struct ResumeCard: View {
     }
 }
 
-private struct AskBox: View {
-    @Binding var text: String
-    let onSubmit: () -> Void
-    @State private var hover = false
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            TextField("Ask Wotann to do something", text: $text)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .foregroundStyle(Theme.ink)
-                .focused($focused)
-                .onSubmit(onSubmit)
-            Button(action: onSubmit) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(Theme.ink)
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 27, height: 27)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(focused ? Theme.accent.opacity(0.5) : (hover ? Theme.ink.opacity(0.28) : Theme.hair2), lineWidth: focused ? 1 : 0.5)
-        )
-        .shadow(color: .black.opacity(hover ? 0.07 : 0.03), radius: hover ? 10 : 5, y: hover ? 4 : 2)
-        .onHover { isOn in
-            withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
-        }
-    }
-}
