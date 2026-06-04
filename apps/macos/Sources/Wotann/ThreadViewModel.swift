@@ -58,6 +58,8 @@ final class ThreadViewModel: Identifiable {
     /// True from the moment a message is sent until its turn settles (done, error, or stopped).
     /// Drives the composer's send/stop button.
     var isRunning = false
+    /// How much this conversation may do on its own. Shown and changed in the composer.
+    var accessLevel: AccessLevel
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -65,10 +67,22 @@ final class ThreadViewModel: Identifiable {
     private var streamReady = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
-    init(title: String, sessionId: String, client: DaemonClient) {
+    init(title: String, sessionId: String, client: DaemonClient, accessLevel: AccessLevel = .ask) {
         self.title = title
         self.sessionId = sessionId
         self.client = client
+        self.accessLevel = accessLevel
+    }
+
+    // Change this conversation's access level. Reflected immediately, then persisted; the next turn
+    // reads it from the session log and honors it (filtered tools, gated consent).
+    func setAccess(_ level: AccessLevel) {
+        guard level != accessLevel else { return }
+        accessLevel = level
+        Task { [weak self] in
+            guard let self else { return }
+            try? await self.client.setAccess(sessionId: self.sessionId, level: level.rawValue)
+        }
     }
 
     // Subscribe to the session's event channel for the life of the conversation.

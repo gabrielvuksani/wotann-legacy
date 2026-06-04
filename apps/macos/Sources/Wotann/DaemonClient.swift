@@ -158,6 +158,11 @@ actor DaemonClient {
         _ = try await rpc("session.assign", ["sessionId": sessionId, "projectId": projectId ?? NSNull()])
     }
 
+    // Set a conversation's access level (ask / read / full).
+    func setAccess(sessionId: String, level: String) async throws {
+        _ = try await rpc("session.access", ["sessionId": sessionId, "level": level])
+    }
+
     // A past session's messages, projected to user/agent lines the thread can render. The raw
     // event decoding happens here, inside the actor, so only Sendable values cross out.
     func history(sessionId: String) async throws -> [HistoryMessage] {

@@ -64,7 +64,9 @@ struct ThreadView: View {
             text: $draft,
             isRunning: model.isRunning,
             onSend: submit,
-            onStop: { model.cancel() }
+            onStop: { model.cancel() },
+            accessLevel: model.accessLevel,
+            onAccessChange: { model.setAccess($0) }
         )
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)

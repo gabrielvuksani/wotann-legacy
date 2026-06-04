@@ -3,6 +3,32 @@ import Foundation
 
 // Plain value types for the surfaces. These are the shapes the daemon fills over the client.
 
+// How much a conversation may do on its own, mirroring the daemon's access levels. Surfaced in the
+// composer as a pill the user can change per conversation.
+enum AccessLevel: String, CaseIterable, Identifiable, Sendable {
+    case ask, read, full
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .ask: return "Ask first"
+        case .read: return "Read only"
+        case .full: return "Full access"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .ask: return "hand.raised"
+        case .read: return "eye"
+        case .full: return "bolt"
+        }
+    }
+
+    init(raw: String?) { self = AccessLevel(rawValue: raw ?? "ask") ?? .ask }
+}
+
 // A project (a context), as projects.list returns it: a name, a distinguishing color, optional
 // standing instructions, and for a code project a folder and branch. Drives the sidebar's project
 // blocks. The colored letter-tile is the name's first letter on the project's color.
@@ -116,6 +142,7 @@ struct SessionSummary: Identifiable, Sendable {
     let messageCount: Int
     let lastActivity: String // ISO-8601 from the daemon
     let projectId: String? // which project this chat is filed under, or nil for a loose chat
+    let accessLevel: AccessLevel // how much this conversation may do on its own
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -126,5 +153,6 @@ struct SessionSummary: Identifiable, Sendable {
         self.messageCount = json["messageCount"] as? Int ?? 0
         self.lastActivity = json["lastActivity"] as? String ?? ""
         self.projectId = json["projectId"] as? String
+        self.accessLevel = AccessLevel(raw: json["accessLevel"] as? String)
     }
 }
