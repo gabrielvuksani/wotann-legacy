@@ -1,0 +1,52 @@
+import SwiftUI
+import Foundation
+
+// App-wide state: the daemon connection and which conversation (if any) is open. The detail
+// pane shows Today when no thread is open, and the open Thread otherwise.
+@MainActor
+@Observable
+final class AppModel {
+    var client: DaemonClient?
+    var connectionError: String?
+    var openThread: ThreadViewModel?
+
+    // Connect to a locally running daemon. For now the token is read from a path (set
+    // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
+    // and host the daemon itself.
+    func connectIfNeeded() {
+        guard client == nil else { return }
+        let env = ProcessInfo.processInfo.environment
+        let tokenPath = env["AGENT_TOKEN_PATH"]
+            ?? (NSHomeDirectory() + "/Projects/agentic-agent/.agent/token")
+        guard let token = DaemonConfig.loadToken(at: tokenPath) else {
+            connectionError = "No daemon found. Start it with `bun run daemon`, then try again."
+            return
+        }
+        connectionError = nil
+        client = DaemonClient(token: token)
+    }
+
+    func startConversation(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        let sessionId = "mac-\(Int(Date().timeIntervalSince1970))"
+        let thread = ThreadViewModel(title: shortTitle(trimmed), sessionId: sessionId, client: client)
+        thread.startStream()
+        thread.send(trimmed)
+        openThread = thread
+    }
+
+    func closeThread() {
+        openThread?.stop()
+        openThread = nil
+    }
+}
+
+// A short title from the first message, for the thread header and the sidebar later.
+func shortTitle(_ text: String) -> String {
+    let oneLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+    if oneLine.count <= 42 { return oneLine }
+    return String(oneLine.prefix(42)).trimmingCharacters(in: .whitespaces) + "…"
+}

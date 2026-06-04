@@ -1,0 +1,215 @@
+import SwiftUI
+import Foundation
+
+// One step the agent took this turn, shown as a quiet receipt (e.g. "Reading a web page").
+struct TurnStep: Identifiable, Hashable {
+    let id = UUID()
+    let text: String
+}
+
+// A consent request the agent is parked on, awaiting approve or deny.
+struct PendingApproval: Identifiable {
+    let id = UUID()
+    let callId: String
+    let name: String
+    let risk: String
+    let summary: String
+}
+
+// A single agent turn, updated live as frames stream in. A reference type so SwiftUI sees the
+// in-place mutations (the streamed answer growing, steps appended, an approval arriving).
+@MainActor
+@Observable
+final class AgentTurn: Identifiable {
+    let id = UUID()
+    let turnId: String
+    var answer: String = ""
+    var steps: [TurnStep] = []
+    var approval: PendingApproval?
+    var finished = false
+    var failure: String?
+
+    init(turnId: String) { self.turnId = turnId }
+}
+
+enum ThreadEntry: Identifiable {
+    case user(UUID, String)
+    case agent(AgentTurn)
+
+    var id: String {
+        switch self {
+        case .user(let id, _): return "u-\(id.uuidString)"
+        case .agent(let turn): return "a-\(turn.id.uuidString)"
+        }
+    }
+}
+
+// Drives one conversation: sends messages over the daemon client and folds the live event
+// stream into entries the view renders. The daemon does the thinking; this only routes frames.
+@MainActor
+@Observable
+final class ThreadViewModel: Identifiable {
+    let id = UUID()
+    let title: String
+    let sessionId: String
+    var entries: [ThreadEntry] = []
+    var connectionError: String?
+
+    private let client: DaemonClient
+    private var turns: [String: AgentTurn] = [:]
+    private var streamTask: Task<Void, Never>?
+    private var streamReady = false
+    private var readyWaiters: [CheckedContinuation<Void, Never>] = []
+
+    init(title: String, sessionId: String, client: DaemonClient) {
+        self.title = title
+        self.sessionId = sessionId
+        self.client = client
+    }
+
+    // Subscribe to the session's event channel for the life of the conversation.
+    func startStream() {
+        guard streamTask == nil else { return }
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            let stream = await self.client.events(sessionId: self.sessionId)
+            defer { self.resumeReadyWaiters() } // never leave a pending send hanging
+            do {
+                for try await frame in stream {
+                    self.handle(frame)
+                }
+            } catch {
+                if !Task.isCancelled { self.connectionError = friendly(error) }
+            }
+        }
+    }
+
+    func stop() {
+        streamTask?.cancel()
+        streamTask = nil
+    }
+
+    func send(_ text: String) {
+        entries.append(.user(UUID(), text))
+        Task { [weak self] in
+            guard let self else { return }
+            await self.awaitReady() // subscribe before sending so no early frames are missed
+            do {
+                let result = try await self.client.send(sessionId: self.sessionId, text: text)
+                if let turnId = result.turnId {
+                    let turn = AgentTurn(turnId: turnId)
+                    self.turns[turnId] = turn
+                    self.entries.append(.agent(turn))
+                }
+            } catch {
+                self.connectionError = friendly(error)
+            }
+        }
+    }
+
+    func respond(to approval: PendingApproval, approved: Bool) {
+        for case let .agent(turn) in entries where turn.approval?.id == approval.id {
+            turn.approval = nil
+        }
+        Task { [weak self] in
+            try? await self?.client.approve(callId: approval.callId, approved: approved)
+        }
+    }
+
+    private func handle(_ frame: SSEFrame) {
+        let data = frame.data
+        let turnId = data["turnId"] as? String
+        switch frame.event {
+        case "ready":
+            markReady()
+        case "delta":
+            if let turn = turn(turnId), let text = data["text"] as? String {
+                turn.answer += text
+            }
+        case "approval_request":
+            if let turn = turn(turnId), let callId = data["callId"] as? String {
+                turn.approval = PendingApproval(
+                    callId: callId,
+                    name: data["name"] as? String ?? "action",
+                    risk: data["risk"] as? String ?? "caution",
+                    summary: approvalSummary(data)
+                )
+            }
+        case "event":
+            handleStep(turnId: turnId, data: data)
+        case "done":
+            turn(turnId)?.finished = true
+        case "error":
+            turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."
+        default:
+            break
+        }
+    }
+
+    private func handleStep(turnId: String?, data: [String: Any]) {
+        guard let turn = turn(turnId) else { return }
+        let kind = data["kind"] as? String ?? ""
+        let payload = data["data"] as? [String: Any] ?? [:]
+        if kind == "tool_call", let name = payload["name"] as? String {
+            turn.steps.append(TurnStep(text: stepLabel(for: name)))
+        }
+    }
+
+    private func turn(_ id: String?) -> AgentTurn? {
+        guard let id else { return nil }
+        return turns[id]
+    }
+
+    private func markReady() {
+        streamReady = true
+        resumeReadyWaiters()
+    }
+
+    private func resumeReadyWaiters() {
+        let waiters = readyWaiters
+        readyWaiters = []
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func awaitReady() async {
+        if streamReady { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            readyWaiters.append(continuation)
+        }
+    }
+}
+
+private func stepLabel(for tool: String) -> String {
+    switch tool {
+    case "files_search": return "Searching your files"
+    case "files_read", "files_read_many": return "Reading a file"
+    case "files_write": return "Writing a file"
+    case "files_restore": return "Undoing a change"
+    case "browse_read": return "Reading a web page"
+    case "browse_click": return "Clicking on a page"
+    case "browse_type", "browse_press": return "Filling in a form"
+    case "browse_scroll": return "Scrolling the page"
+    case "browse_back", "browse_undo": return "Going back"
+    case "remember", "recall", "forget": return "Updating its memory"
+    default: return "Working (\(tool))"
+    }
+}
+
+private func approvalSummary(_ data: [String: Any]) -> String {
+    let name = data["name"] as? String ?? "do something"
+    if let args = data["arguments"] as? [String: Any], let path = args["path"] as? String {
+        return "\(stepLabel(for: name).lowercased()): \(path)"
+    }
+    return stepLabel(for: name)
+}
+
+private func friendly(_ error: Error) -> String {
+    if let daemon = error as? DaemonError {
+        switch daemon {
+        case .http(let code): return "The daemon answered with status \(code)."
+        case .rpc(let message): return message
+        case .badResponse: return "The daemon sent something unexpected."
+        }
+    }
+    return "Could not reach the daemon. Is it running (`bun run daemon`)?"
+}

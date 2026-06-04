@@ -1,0 +1,126 @@
+import SwiftUI
+
+enum Section: String, CaseIterable, Identifiable, Hashable {
+    case today = "Today"
+    case conversations = "Conversations"
+    case memory = "Memory"
+    case activity = "Activity"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .today: return "house"
+        case .conversations: return "bubble.left.and.bubble.right"
+        case .memory: return "brain"
+        case .activity: return "list.bullet"
+        }
+    }
+}
+
+// The shell. The detail is a stable TodayView (no switch), so toggling the sidebar does not
+// rebuild and re-animate it. The sidebar selection is drawn by hand in clay rather than left
+// to List, whose focused selection AppKit repaints with the system accent (blue).
+struct RootView: View {
+    @State private var section: Section = .today
+    @State private var app = AppModel()
+
+    var body: some View {
+        NavigationSplitView {
+            Sidebar(selection: $section)
+                .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 250)
+        } detail: {
+            if let thread = app.openThread {
+                ThreadView(model: thread, onClose: { app.closeThread() })
+            } else {
+                TodayView(onAsk: { app.startConversation($0) })
+            }
+        }
+        .frame(minWidth: 940, idealWidth: 1060, minHeight: 640, idealHeight: 740)
+    }
+}
+
+private struct Sidebar: View {
+    @Binding var selection: Section
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Section.allCases) { item in
+                    SidebarRow(item: item, isSelected: selection == item) {
+                        selection = item
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+
+            Spacer(minLength: 0)
+
+            SidebarFooter()
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+private struct SidebarRow: View {
+    let item: Section
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 13))
+                    .frame(width: 18)
+                Text(item.rawValue)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isSelected ? Theme.accent : Theme.ink)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(isSelected ? Theme.accentSoft : (hover ? Theme.ink.opacity(0.05) : Color.clear))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+private struct SidebarFooter: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7).fill(Theme.ink)
+                Text("W")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Wotann")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                HStack(spacing: 5) {
+                    Circle().fill(Theme.ok).frame(width: 5, height: 5)
+                    Text("all caught up")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.ink2)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.hair).frame(height: 0.5)
+        }
+    }
+}

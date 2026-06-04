@@ -1,0 +1,172 @@
+import Foundation
+
+// One Server-Sent Events frame from the daemon's /events channel. It carries the raw JSON
+// payload as a String so the frame stays Sendable (a [String: Any] would not be), and decodes
+// it lazily on whichever thread reads `data`.
+struct SSEFrame: Sendable {
+    let event: String
+    let payloadJSON: String
+
+    var data: [String: Any] {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(payloadJSON.utf8)) else { return [:] }
+        return obj as? [String: Any] ?? [:]
+    }
+}
+
+enum DaemonError: Error {
+    case http(Int)
+    case rpc(String)
+    case badResponse
+}
+
+// The result of chat.send. A small Sendable value (not the raw [String: Any]) so it can cross
+// from the client actor back to the main actor.
+struct SendResult: Sendable {
+    let turnId: String?
+    let accepted: Bool
+    let queued: Bool
+    let reason: String?
+}
+
+// Where to find a locally running daemon and its token. The token file is written by the
+// daemon (32 bytes as 64 hex chars); a client reads the same file. Defaults match the
+// daemon's own config: 127.0.0.1:7777 and <workspace>/.agent/token.
+enum DaemonConfig {
+    static let defaultBaseURL = URL(string: "http://127.0.0.1:7777")!
+
+    static func loadToken(at path: String) -> String? {
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isHex = trimmed.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+        return isHex ? trimmed : nil
+    }
+}
+
+// The thin client over the daemon, mirroring src/cli/daemon-client.ts: POST /rpc for
+// chat.send/chat.approve/chat.cancel, and a GET /events SSE stream for the live turn. All
+// the agent's intelligence stays on the daemon; this is transport only.
+actor DaemonClient {
+    private let baseURL: URL
+    private let token: String
+    private let session: URLSession
+
+    init(baseURL: URL = DaemonConfig.defaultBaseURL, token: String) {
+        self.baseURL = baseURL
+        self.token = token
+        self.session = URLSession(configuration: .default)
+    }
+
+    private func rpc(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        var req = URLRequest(url: baseURL.appendingPathComponent("rpc"))
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["method": method, "params": params])
+
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw DaemonError.badResponse }
+        guard (200..<300).contains(http.statusCode) else { throw DaemonError.http(http.statusCode) }
+        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DaemonError.badResponse
+        }
+        if let ok = body["ok"] as? Bool, ok == false {
+            let message = (body["error"] as? [String: Any])?["message"] as? String ?? "rpc \(method) failed"
+            throw DaemonError.rpc(message)
+        }
+        return body["result"] as? [String: Any] ?? [:]
+    }
+
+    @discardableResult
+    func send(sessionId: String, text: String) async throws -> SendResult {
+        let r = try await rpc("chat.send", ["sessionId": sessionId, "text": text])
+        return SendResult(
+            turnId: r["turnId"] as? String,
+            accepted: r["accepted"] as? Bool ?? false,
+            queued: r["queued"] as? Bool ?? false,
+            reason: r["reason"] as? String
+        )
+    }
+
+    func approve(callId: String, approved: Bool) async throws {
+        _ = try await rpc("chat.approve", ["callId": callId, "decision": approved ? "approve" : "deny"])
+    }
+
+    func cancel(sessionId: String) async throws {
+        _ = try await rpc("chat.cancel", ["sessionId": sessionId])
+    }
+
+    // Open the session's event channel and yield decoded frames until the stream ends or the
+    // consuming task is cancelled. Uses a header-capable streaming fetch (URLSession.bytes),
+    // not the bare EventSource API, because the channel requires an Authorization header.
+    func events(sessionId: String) -> AsyncThrowingStream<SSEFrame, Error> {
+        var comps = URLComponents(url: baseURL.appendingPathComponent("events"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [URLQueryItem(name: "session", value: sessionId)]
+        var request = URLRequest(url: comps.url!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding") // no compression on the live stream
+        return SSEStream().start(request: request)
+    }
+}
+
+// A delegate-based SSE reader. URLSession.bytes(...).lines proved unreliable against the Bun
+// SSE server (the stream ended immediately with no frames). A data delegate that parses chunks
+// in didReceive(data:) as they arrive is the dependable pattern every production SSE client uses.
+private final class SSEStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private var continuation: AsyncThrowingStream<SSEFrame, Error>.Continuation?
+    private var buffer = Data()
+    private var session: URLSession?
+
+    func start(request: URLRequest) -> AsyncThrowingStream<SSEFrame, Error> {
+        AsyncThrowingStream { continuation in
+            self.continuation = continuation
+            let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+            self.session = session
+            let task = session.dataTask(with: request)
+            continuation.onTermination = { _ in
+                task.cancel()
+                session.invalidateAndCancel()
+            }
+            task.resume()
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            continuation?.finish(throwing: DaemonError.http(http.statusCode))
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        buffer.append(data)
+        let separator = Data("\n\n".utf8)
+        while let range = buffer.range(of: separator) {
+            let frameData = buffer.subdata(in: buffer.startIndex..<range.lowerBound)
+            buffer.removeSubrange(buffer.startIndex..<range.upperBound)
+            if let frame = Self.parse(frameData) { continuation?.yield(frame) }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error, (error as NSError).code != NSURLErrorCancelled {
+            continuation?.finish(throwing: error)
+        } else {
+            continuation?.finish()
+        }
+    }
+
+    private static func parse(_ data: Data) -> SSEFrame? {
+        guard let text = String(data: data, encoding: .utf8), !text.isEmpty else { return nil }
+        var event = "message"
+        var payload = ""
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("event: ") { event = String(line.dropFirst("event: ".count)) }
+            else if line.hasPrefix("data: ") { payload = String(line.dropFirst("data: ".count)) }
+        }
+        return SSEFrame(event: event, payloadJSON: payload)
+    }
+}
