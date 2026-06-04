@@ -10,6 +10,7 @@ final class AppModel {
     var connectionError: String?
     var openThread: ThreadViewModel?
     var sessions: [SessionSummary] = []
+    var pendingApprovals: [ApprovalRequest] = []
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -49,6 +50,17 @@ final class AppModel {
         openThread = thread
     }
 
+    // Open a past conversation by id (e.g. to review a request waiting on Today).
+    func openSession(id: String) {
+        connectIfNeeded()
+        guard let client else { return }
+        let title = sessions.first { $0.id == id }?.title ?? "Conversation"
+        let thread = ThreadViewModel(title: title, sessionId: id, client: client)
+        thread.loadHistory()
+        thread.startStream()
+        openThread = thread
+    }
+
     // Pull the list of past conversations for the Conversations surface.
     func refreshSessions() {
         connectIfNeeded()
@@ -57,6 +69,32 @@ final class AppModel {
             guard let self else { return }
             let list = (try? await client.listSessions()) ?? []
             self.sessions = list
+        }
+    }
+
+    // Everything Today shows: recent conversations plus anything parked needing your consent.
+    func refreshToday() {
+        refreshSessions()
+        refreshApprovals()
+    }
+
+    func refreshApprovals() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.pendingApprovals()) ?? []
+            self.pendingApprovals = list
+        }
+    }
+
+    // Approve or decline a parked request from Today, then drop it from the list and refresh.
+    func respondToApproval(_ request: ApprovalRequest, approved: Bool) {
+        pendingApprovals.removeAll { $0.id == request.id }
+        guard let client else { return }
+        Task { [weak self] in
+            try? await client.approve(callId: request.id, approved: approved)
+            self?.refreshApprovals()
         }
     }
 

@@ -144,6 +144,47 @@ describe("rpc/turns - hardening (one turn per session, approval timeout)", () =>
   });
 });
 
+describe("rpc/turns - pending approvals (the live Needs-you surface)", () => {
+  test("a parked approval is listed with its details; settling removes it", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1", "T1");
+    const decision = turn.approve({ id: "c1", name: "open_website", arguments: { host: "example.com" } }, "caution");
+
+    const pending = hub.pendingApprovals();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toEqual({
+      sessionId: "s1",
+      turnId: "T1",
+      callId: "c1",
+      name: "open_website",
+      risk: "caution",
+      arguments: { host: "example.com" },
+    });
+
+    hub.resolveApproval("c1", true);
+    await decision;
+    expect(hub.pendingApprovals()).toHaveLength(0);
+  });
+
+  test("cancel clears a session's pending approval", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1");
+    const decision = turn.approve(aCall("c1"), "caution");
+    expect(hub.pendingApprovals()).toHaveLength(1);
+    hub.cancel("s1");
+    await decision;
+    expect(hub.pendingApprovals()).toHaveLength(0);
+  });
+
+  test("the timeout clears a pending approval", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 20 });
+    const turn = hub.begin("s1");
+    const decision = turn.approve(aCall("c1"), "caution");
+    expect(await decision).toBe(false); // timed out -> denied
+    expect(hub.pendingApprovals()).toHaveLength(0);
+  });
+});
+
 describe("rpc/turns - queue (chat-like ordering)", () => {
   test("enqueue returns a stable turnId; dequeue is FIFO then null", () => {
     const hub = createTurnHub();

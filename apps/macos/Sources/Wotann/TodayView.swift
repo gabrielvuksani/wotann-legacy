@@ -6,8 +6,10 @@ import SwiftUI
 // own RPCs exist; until then the home stays honest rather than show invented cards.
 struct TodayView: View {
     let sessions: [SessionSummary]
+    let approvals: [ApprovalRequest]
     let onAsk: (String) -> Void
     let onOpen: (SessionSummary) -> Void
+    let onApprove: (ApprovalRequest, Bool) -> Void
     let onRefresh: () -> Void
     @State private var draft = ""
 
@@ -17,6 +19,15 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
+                if !approvals.isEmpty {
+                    section("Needs you") {
+                        VStack(spacing: 10) {
+                            ForEach(approvals) { request in
+                                NeedsYouCard(request: request) { approved in onApprove(request, approved) }
+                            }
+                        }
+                    }
+                }
                 Composer(text: $draft, placeholder: "Ask Wotann to do something", onSend: ask)
                 if !recent.isEmpty {
                     section("Pick up where you left off") {
@@ -35,7 +46,14 @@ struct TodayView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear(perform: onRefresh)
+        .task {
+            // Keep Today fresh while it is open: recent chats, and anything that parks needing you.
+            onRefresh()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                onRefresh()
+            }
+        }
     }
 
     private func ask() {
@@ -69,6 +87,51 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel(title)
             content()
+        }
+    }
+}
+
+private struct NeedsYouCard: View {
+    let request: ApprovalRequest
+    let onDecide: (Bool) -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft)
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.accent)
+            }
+            .frame(width: 36, height: 36)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Waiting for your ok")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(0.4)
+                    .foregroundStyle(Theme.accent)
+                Text(request.summary)
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 8) {
+                Button("Not now") { onDecide(false) }.buttonStyle(OutlineButtonStyle())
+                Button("Approve") { onDecide(true) }.buttonStyle(InkButtonStyle())
+            }
+        }
+        .padding(18)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card)
+                .strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(hover ? 0.10 : 0.06), radius: hover ? 18 : 13, y: hover ? 8 : 6)
+        .onHover { isOn in
+            withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
     }
 }

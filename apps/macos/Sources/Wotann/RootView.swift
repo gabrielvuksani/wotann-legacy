@@ -44,9 +44,11 @@ struct RootView: View {
                 case .today:
                     TodayView(
                         sessions: app.sessions,
+                        approvals: app.pendingApprovals,
                         onAsk: { app.startConversation($0) },
                         onOpen: { app.openSession($0) },
-                        onRefresh: { app.refreshSessions() }
+                        onApprove: { app.respondToApproval($0, approved: $1) },
+                        onRefresh: { app.refreshToday() }
                     )
                 case .conversations:
                     ConversationsView(

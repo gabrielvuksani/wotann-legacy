@@ -26,6 +26,20 @@ export interface TurnWiring {
 }
 
 /**
+ * A consent request that is currently parked, waiting for the user. The hub keeps these so a
+ * client can ask "what needs me right now?" across every session (the Needs-you surface), not
+ * only catch the live `approval_request` frame on the one channel it happens to be watching.
+ */
+export interface ApprovalInfo {
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly callId: string;
+  readonly name: string;
+  readonly risk: Risk;
+  readonly arguments: Json;
+}
+
+/**
  * The per-session event hub: the small piece of state that lets one running turn span
  * three separate RPC interactions - the event subscription (subscribe/publish), the
  * `chat.approve` reply (resolveApproval), and the `chat.cancel` request (cancel).
@@ -45,6 +59,8 @@ export interface TurnHub {
   begin(sessionId: string, turnId?: string): TurnWiring;
   /** Settle a parked approval by callId. Returns whether one was waiting. */
   resolveApproval(callId: string, approved: boolean): boolean;
+  /** Every approval currently parked, across all sessions (for the Needs-you surface). */
+  pendingApprovals(): readonly ApprovalInfo[];
   /** Abort a session's active turn (and deny any approval it is parked on). Returns whether one was active. */
   cancel(sessionId: string): boolean;
   /** Whether a turn is in progress for a session. */
@@ -65,6 +81,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
   const approvalTimeoutMs = opts?.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
   const subscribers = new Map<string, Set<EventSink>>();
   const pending = new Map<string, (approved: boolean) => void>();
+  const pendingInfo = new Map<string, ApprovalInfo>();
   const active = new Map<string, AbortController>();
   const queues = new Map<string, Array<{ turnId: string; text: string }>>();
 
@@ -107,12 +124,14 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
           settled = true;
           clearTimeout(timer);
           pending.delete(call.id);
+          pendingInfo.delete(call.id);
           signal.removeEventListener("abort", onAbort);
           resolve(approved);
         };
         const onAbort = (): void => finish(false); // cancel while awaiting consent -> deny + unwind
         timer = setTimeout(() => finish(false), approvalTimeoutMs); // a vanished client can't wedge the turn
         pending.set(call.id, finish);
+        pendingInfo.set(call.id, { sessionId, turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
         signal.addEventListener("abort", onAbort);
         publish(sessionId, "approval_request", { turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
       });
@@ -132,6 +151,8 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
     settle(approved);
     return true;
   };
+
+  const pendingApprovals = (): readonly ApprovalInfo[] => Array.from(pendingInfo.values());
 
   const cancel = (sessionId: string): boolean => {
     const aborter = active.get(sessionId);
@@ -161,5 +182,5 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
     active.delete(sessionId);
   };
 
-  return { subscribe, publish, begin, resolveApproval, cancel, isActive, enqueue, dequeue, end };
+  return { subscribe, publish, begin, resolveApproval, pendingApprovals, cancel, isActive, enqueue, dequeue, end };
 }

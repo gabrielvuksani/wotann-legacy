@@ -103,6 +103,13 @@ actor DaemonClient {
         _ = try await rpc("chat.cancel", ["sessionId": sessionId])
     }
 
+    // Every consent request currently parked, for Today's Needs-you card.
+    func pendingApprovals() async throws -> [ApprovalRequest] {
+        let r = try await rpc("approvals.pending", [:])
+        let raw = r["approvals"] as? [[String: Any]] ?? []
+        return raw.compactMap { ApprovalRequest(json: $0) }
+    }
+
     // Every session, newest activity first, for the Conversations list and Today.
     func listSessions() async throws -> [SessionSummary] {
         let r = try await rpc("sessions.list", [:])
