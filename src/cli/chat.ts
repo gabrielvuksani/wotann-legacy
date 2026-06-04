@@ -7,6 +7,8 @@ import { runTurn } from "../runtime/driver";
 import { scriptedProvider } from "../providers/scripted";
 import { isCodexCliAvailable, runCodexLogin, installCodexCli } from "../providers/codex-login";
 import { openMemoryStore } from "../memory";
+import { readEvents, latestSessionId } from "../sessions/store";
+import { formatActivity } from "../sessions/activity";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
@@ -108,6 +110,22 @@ function printMemories(memoryPath: string): void {
   }
 }
 
+/** `--activity`: show what the agent did in a session (named via --session, else the latest), then exit. */
+async function printActivity(sessionsDir: string, sessionArg: string | undefined): Promise<void> {
+  const id = sessionArg ?? (await latestSessionId(sessionsDir));
+  if (id === null) {
+    console.log("No sessions yet — nothing to show.");
+    return;
+  }
+  const events = await readEvents(sessionsDir, id);
+  if (events.length === 0) {
+    console.log(`Session ${id} has no recorded activity.`);
+    return;
+  }
+  console.log(`Activity for session ${id}:\n`);
+  console.log(formatActivity(events));
+}
+
 /** Read one line from stdin (for consent prompts). */
 async function readLine(): Promise<string> {
   const reader = Bun.stdin.stream().getReader();
@@ -165,7 +183,7 @@ async function signInOrExit(): Promise<AppConfig> {
 }
 
 async function main(): Promise<void> {
-  const { demo, memories, sessionArg, message } = parseArgs(process.argv.slice(2));
+  const { demo, memories, activity, sessionArg, message } = parseArgs(process.argv.slice(2));
   let config = loadConfig(process.env, process.cwd());
 
   if (memories) {
@@ -173,8 +191,15 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (activity) {
+    await printActivity(config.sessionsDir, sessionArg);
+    return;
+  }
+
   if (message.length === 0) {
-    console.error('usage: bun run cli [--demo] [--session <id>] "your message"   |   bun run cli --memories');
+    console.error(
+      'usage: bun run cli [--demo] [--session <id>] "your message"   |   bun run cli --memories   |   bun run cli --activity [--session <id>]',
+    );
     process.exit(1);
   }
 

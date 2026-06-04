@@ -2,19 +2,22 @@ export interface CliArgs {
   readonly demo: boolean;
   /** `--memories`: list what the agent remembers and exit, instead of running a turn. */
   readonly memories?: boolean;
+  /** `--activity`: show a record of what the agent did (a session, or the latest) and exit. */
+  readonly activity?: boolean;
   readonly sessionArg?: string;
   readonly message: string;
 }
 
 /**
- * Parse already-shell-split CLI argv: the flags `--demo`, `--memories`, and
- * `--session <id>`, with everything else joined into the message. The value after
+ * Parse already-shell-split CLI argv: the flags `--demo`, `--memories`, `--activity`,
+ * and `--session <id>`, with everything else joined into the message. The value after
  * `--session` is consumed by the flag, not treated as part of the message. Optional
  * flags are present in the result only when set (so a plain message stays minimal).
  */
 export function parseArgs(argv: readonly string[]): CliArgs {
   const demo = argv.includes("--demo");
   const memories = argv.includes("--memories");
+  const activity = argv.includes("--activity");
   const sessionFlag = argv.indexOf("--session");
   const sessionValueIdx = sessionFlag >= 0 ? sessionFlag + 1 : -1;
   const sessionArg = sessionValueIdx >= 0 ? argv[sessionValueIdx] : undefined;
@@ -26,6 +29,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
     demo,
     message,
     ...(memories ? { memories: true } : {}),
+    ...(activity ? { activity: true } : {}),
     ...(sessionArg !== undefined ? { sessionArg } : {}),
   };
 }

@@ -1,0 +1,139 @@
+import type { SessionEvent } from "./types";
+
+/** Tools that change state on the machine or the web — the ones a user most wants to audit. */
+const CONSEQUENTIAL: ReadonlySet<string> = new Set([
+  "files_write",
+  "files_restore",
+  "browse_click",
+  "browse_type",
+  "browse_press",
+]);
+
+/** Browser verbs that act on a page (vs. just reading it). */
+const WEB_ACTIONS: ReadonlySet<string> = new Set([
+  "browse_click",
+  "browse_type",
+  "browse_press",
+  "browse_scroll",
+  "browse_back",
+]);
+
+function rec(v: unknown): Record<string, unknown> {
+  return typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+}
+
+function firstLine(s: string): string {
+  return s.split("\n")[0] ?? "";
+}
+
+function truncate(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n)}…` : s;
+}
+
+/** A short, past-tense description of what a tool call did, from its name + arguments. */
+function describeAction(name: string, args: Record<string, unknown>): string {
+  const s = (k: string): string => String(args[k] ?? "");
+  switch (name) {
+    case "files_write":
+      return `wrote ${s("path")}`;
+    case "files_restore":
+      return `restored ${s("path")}`;
+    case "files_read":
+      return `read ${s("path")}`;
+    case "files_read_many":
+      return "read several files";
+    case "files_search":
+      return `searched for "${s("query")}"`;
+    case "files_list":
+      return "listed files";
+    case "browse_read":
+      return `read ${s("url")}`;
+    case "browse_click":
+      return `clicked ${s("role")} "${s("name")}"`;
+    case "browse_type":
+      return `typed into ${s("role")} "${s("name")}"`;
+    case "browse_press":
+      return `pressed ${s("key")}`;
+    case "browse_scroll":
+      return `scrolled ${args["direction"] ?? "down"}`;
+    case "browse_back":
+      return "went back";
+    case "remember":
+      return "chose to remember a fact";
+    case "recall":
+      return "recalled a memory";
+    case "forget":
+      return "forgot a memory";
+    default:
+      return name;
+  }
+}
+
+export interface ActivitySummary {
+  readonly filesChanged: number;
+  readonly pagesRead: number;
+  readonly webActions: number;
+  readonly memories: number;
+}
+
+/** Tally the consequential things that happened in a session, for a one-line summary. */
+export function summarizeActivity(events: readonly SessionEvent[]): ActivitySummary {
+  let filesChanged = 0;
+  let pagesRead = 0;
+  let webActions = 0;
+  let memories = 0;
+  for (const e of events) {
+    if (e.kind === "memory_captured") {
+      memories += 1;
+      continue;
+    }
+    if (e.kind !== "tool_call") continue;
+    const name = String(rec(e.data)["name"] ?? "");
+    if (name === "files_write" || name === "files_restore") filesChanged += 1;
+    else if (name === "browse_read") pagesRead += 1;
+    else if (WEB_ACTIONS.has(name)) webActions += 1;
+    else if (name === "remember") memories += 1;
+  }
+  return { filesChanged, pagesRead, webActions, memories };
+}
+
+/**
+ * Render a session's append-only log into a human-readable record of what the agent DID —
+ * the trust surface that lets a user audit actions on their machine. Pure: events in, text
+ * out. Consequential (state-changing) actions are marked with `*`; each tool call shows its
+ * outcome (ok / failed + why). Reads and searches are included but unmarked.
+ */
+export function formatActivity(events: readonly SessionEvent[]): string {
+  const results = new Map<string, { ok: boolean; content: string }>();
+  for (const e of events) {
+    if (e.kind !== "tool_result") continue;
+    const d = rec(e.data);
+    results.set(String(d["id"] ?? ""), { ok: d["ok"] === true, content: String(d["content"] ?? "") });
+  }
+
+  const lines: string[] = [];
+  for (const e of events) {
+    const d = rec(e.data);
+    if (e.kind === "user_message") {
+      lines.push(`  you: ${truncate(String(d["text"] ?? ""), 100)}`);
+    } else if (e.kind === "tool_call") {
+      const name = String(d["name"] ?? "?");
+      const action = describeAction(name, rec(d["arguments"]));
+      const res = results.get(String(d["id"] ?? ""));
+      const outcome =
+        res === undefined ? "(no result)" : res.ok ? "ok" : `failed: ${truncate(firstLine(res.content), 80)}`;
+      lines.push(`  ${CONSEQUENTIAL.has(name) ? "*" : " "} ${action} — ${outcome}`);
+    } else if (e.kind === "memory_captured") {
+      lines.push(`    ✎ remembered: ${truncate(String(d["text"] ?? ""), 100)}`);
+    } else if (e.kind === "error") {
+      lines.push(`  ! error: ${truncate(String(d["message"] ?? ""), 100)}`);
+    }
+  }
+
+  if (lines.length === 0) return "(no recorded activity)";
+  const s = summarizeActivity(events);
+  const summary =
+    `Summary: ${s.filesChanged} file change(s) · ${s.pagesRead} page(s) read · ` +
+    `${s.webActions} web action(s) · ${s.memories} memory(ies) saved`;
+  return [...lines, "", summary].join("\n");
+}

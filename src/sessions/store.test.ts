@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { appendEvent, readEvents, sessionPath } from "./store";
+import { appendEvent, readEvents, sessionPath, latestSessionId } from "./store";
 
 describe("sessions/store", () => {
   let dir: string;
@@ -18,6 +18,14 @@ describe("sessions/store", () => {
 
   test("readEvents on an unknown session returns an empty list", async () => {
     expect(await readEvents(dir, "nope")).toEqual([]);
+  });
+
+  test("latestSessionId: null when empty, the only one, then the most recent", async () => {
+    expect(await latestSessionId(dir)).toBe(null);
+    await appendEvent(dir, "old", { kind: "x", data: 1 });
+    expect(await latestSessionId(dir)).toBe("old");
+    await appendEvent(dir, "new", { kind: "x", data: 1 });
+    expect(await latestSessionId(dir)).toBe("new");
   });
 
   test("appendEvent assigns seq=1 and round-trips kind/data/at", async () => {

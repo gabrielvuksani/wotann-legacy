@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { sessionEventSchema } from "./types";
@@ -29,6 +29,26 @@ function isENOENT(err: unknown): boolean {
     "code" in err &&
     (err as { code?: unknown }).code === "ENOENT"
   );
+}
+
+/** The id of the most-recently-modified session in `dir`, or null if there are none. */
+export async function latestSessionId(dir: string): Promise<string | null> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    if (isENOENT(err)) return null;
+    throw err;
+  }
+  let newest: { id: string; mtimeMs: number } | null = null;
+  for (const name of names) {
+    if (!name.endsWith(FILE_SUFFIX)) continue;
+    const s = await stat(join(dir, name));
+    if (newest === null || s.mtimeMs > newest.mtimeMs) {
+      newest = { id: name.slice(0, -FILE_SUFFIX.length), mtimeMs: s.mtimeMs };
+    }
+  }
+  return newest?.id ?? null;
 }
 
 /** Read every event for a session in order. Unknown session -> empty list. */

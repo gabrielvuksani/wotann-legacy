@@ -38,4 +38,10 @@ describe("cli/args parseArgs", () => {
     expect(parseArgs(["--memories"]).memories).toBe(true);
     expect(parseArgs(["hi"]).memories).toBeUndefined();
   });
+
+  test("--activity is parsed, optionally with --session, and absent otherwise", () => {
+    expect(parseArgs(["--activity"]).activity).toBe(true);
+    expect(parseArgs(["--activity", "--session", "s1"])).toEqual({ demo: false, activity: true, sessionArg: "s1", message: "" });
+    expect(parseArgs(["hi"]).activity).toBeUndefined();
+  });
 });
