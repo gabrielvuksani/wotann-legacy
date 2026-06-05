@@ -75,6 +75,8 @@ struct RootView: View {
                 TodayView(app: app)
             case .memory:
                 MemoryView(app: app)
+            case .artifacts:
+                ArtifactsView(app: app)
             case .activity:
                 ActivityView(
                     entries: app.activity,

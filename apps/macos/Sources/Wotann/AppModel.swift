@@ -23,6 +23,8 @@ final class AppModel {
     /// The open project sheet (new or edit), or nil when none. Drives the ProjectEditor sheet.
     var projectSheet: ProjectSheet?
     var memories: [Memory] = []
+    /// The artifacts library (summaries), for the artifacts page.
+    var artifacts: [ArtifactSummary] = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
@@ -254,6 +256,31 @@ final class AppModel {
             _ = try? await client.forgetMemory(id: id)
             self?.refreshMemories()
         }
+    }
+
+    // Load the artifacts library, for the artifacts page.
+    func refreshArtifacts() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.artifacts = (try? await client.listArtifacts()) ?? []
+        }
+    }
+
+    // Forget an artifact, then refresh the library.
+    func forgetArtifact(_ id: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.deleteArtifact(id: id)
+            self?.refreshArtifacts()
+        }
+    }
+
+    // Open an artifact from the library: open the conversation that made it, then load it into its Canvas.
+    func openArtifact(_ summary: ArtifactSummary) {
+        openSession(id: summary.sessionId)
+        openThread?.loadArtifact(id: summary.id)
     }
 
     // Create a project with the full set of fields from the editor (a code project when a folder is

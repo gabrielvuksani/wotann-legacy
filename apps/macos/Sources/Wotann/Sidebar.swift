@@ -6,6 +6,7 @@ import SwiftUI
 enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case today = "Today"
     case memory = "Memory"
+    case artifacts = "Artifacts"
     case activity = "Activity"
 
     var id: String { rawValue }
@@ -14,6 +15,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .today: return "house"
         case .memory: return "brain"
+        case .artifacts: return "doc.on.doc"
         case .activity: return "list.bullet"
         }
     }
