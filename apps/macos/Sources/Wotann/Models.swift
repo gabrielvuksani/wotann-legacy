@@ -194,6 +194,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "add_calendar_event": return "Add a calendar event"
         case "create_note": return "Make a note"
         case "draft_email": return "Draft an email"
+        case "run_command": return "Run a command"
         default: return "Run \(name)"
         }
     }

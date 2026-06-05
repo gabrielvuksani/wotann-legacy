@@ -1,0 +1,79 @@
+import { describe, expect, test } from "bun:test";
+import { runCommand, shellArgv, clipOutput, runShell } from "./run-command";
+
+const onUnix = process.platform !== "win32";
+
+describe("shellArgv", () => {
+  test("uses the platform shell to run a command string", () => {
+    if (process.platform === "win32") expect(shellArgv("echo hi")).toEqual(["cmd", "/c", "echo hi"]);
+    else expect(shellArgv("echo hi")).toEqual(["sh", "-c", "echo hi"]);
+  });
+});
+
+describe("clipOutput", () => {
+  test("joins stdout and labelled stderr", () => {
+    expect(clipOutput("done", "a warning", 1000)).toContain("done");
+    expect(clipOutput("done", "a warning", 1000)).toContain("a warning");
+  });
+  test("truncates past the budget with a marker", () => {
+    const out = clipOutput("x".repeat(5000), "", 100);
+    expect(out.length).toBeLessThan(5000);
+    expect(out.toLowerCase()).toContain("truncated");
+  });
+  test("empty output is reported, not blank", () => {
+    expect(clipOutput("", "", 1000)).not.toBe("");
+  });
+});
+
+describe("runShell", () => {
+  test.skipIf(!onUnix)("runs a command and captures stdout", async () => {
+    const r = await runShell("echo hello", "/tmp");
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("hello");
+    expect(r.exitCode).toBe(0);
+  });
+
+  test.skipIf(!onUnix)("a non-zero exit is ok:false with the code", async () => {
+    const r = await runShell("exit 3", "/tmp");
+    expect(r.ok).toBe(false);
+    expect(r.exitCode).toBe(3);
+  });
+
+  test.skipIf(!onUnix)("runs in the given working directory", async () => {
+    const r = await runShell("pwd", "/tmp");
+    expect(r.output).toContain("tmp");
+  });
+
+  test.skipIf(!onUnix)("kills and reports a command that runs past the timeout", async () => {
+    const r = await runShell("sleep 5", "/tmp", { timeoutMs: 200 });
+    expect(r.ok).toBe(false);
+    expect(r.timedOut).toBe(true);
+  }, 10_000);
+
+  test.skipIf(!onUnix)("a command that floods the pipe completes (no deadlock) and is bounded", async () => {
+    // ~600KB of output, far past the OS pipe buffer: without concurrent draining this would block on
+    // write and only die at the timeout. It must finish quickly and the output must be capped.
+    const r = await runShell("seq 1 100000", "/tmp", { timeoutMs: 8000, maxOutput: 5000 });
+    expect(r.ok).toBe(true);
+    expect(r.timedOut).toBe(false);
+    expect(r.output.length).toBeLessThan(6000);
+  }, 10_000);
+});
+
+describe("run_command tool", () => {
+  test("is a caution tool that requires a command and a purpose", () => {
+    expect(runCommand.name).toBe("run_command");
+    expect(runCommand.risk).toBe("caution");
+  });
+
+  test.skipIf(!onUnix)("runs the command in ctx.root and returns its output", async () => {
+    const r = await runCommand.invoke({ command: "echo from-the-agent", purpose: "say hello" }, { root: "/tmp" });
+    expect(r.ok).toBe(true);
+    expect(r.content).toContain("from-the-agent");
+  });
+
+  test("rejects a missing purpose (the consent must be explainable)", async () => {
+    const r = await runCommand.invoke({ command: "echo hi" }, { root: "/tmp" });
+    expect(r.ok).toBe(false);
+  });
+});

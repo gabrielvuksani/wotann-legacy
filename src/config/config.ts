@@ -32,6 +32,9 @@ export interface AppConfig {
   readonly personaPath: string;
   /** Whether the browser capability is available (Chrome launches lazily on first use). */
   readonly browserEnabled: boolean;
+  /** Whether the `run_command` shell tool is offered. On by default; `AGENT_SHELL=off` removes it - a
+   * kill-switch for the most powerful verb (it still always asks per call when enabled). */
+  readonly shellEnabled: boolean;
   /** Default-deny site allowlist enforced before any browser navigation. */
   readonly browserAllowlist: readonly string[];
   /** Dedicated browser profile dir - its own logins, never the user's real Chrome profile. */
@@ -64,6 +67,10 @@ export const DEFAULT_SYSTEM_PROMPT =
   "like YYYY-MM-DDTHH:MM: you know the current date and time, so resolve 'tomorrow' or 'in an hour' to an " +
   "exact time yourself. Each acts on real personal data, so it asks for confirmation - say plainly what you " +
   "intend to add. " +
+  "When no dedicated tool fits, you can run a shell command with run_command (zip, convert, git, search, " +
+  "count, install, and so on) - your general way to operate the computer. Pass the exact `command` AND a " +
+  "plain-language `purpose` (what you are doing and why); the user sees the purpose first and confirms, so " +
+  "keep it honest and prefer a dedicated tool when one exists. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
   "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
   "a search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +
@@ -126,6 +133,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     memoryPath: join(home, "memory.db"),
     personaPath: join(home, "persona.json"),
     browserEnabled: env["AGENT_BROWSER"] !== "off",
+    shellEnabled: env["AGENT_SHELL"] !== "off",
     browserAllowlist,
     browserProfileDir: join(home, "browser-profile"),
     browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",

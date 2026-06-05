@@ -94,4 +94,16 @@ describe("sessions/activity native-app actions are audited", () => {
     expect(summarizeActivity(APP_SESSION).appActions).toBe(2);
     expect(out).toContain("2 app action(s)");
   });
+
+  test("run_command audits the actual command (not the model's purpose) and is marked consequential", () => {
+    const evs: SessionEvent[] = [
+      ev(1, "tool_call", { id: "r", name: "run_command", arguments: { command: "rm -rf ./build", purpose: "Tidy up temporary files" } }),
+      ev(2, "tool_result", { id: "r", ok: true, content: "", data: null }),
+    ];
+    const out = formatActivity(evs);
+    expect(out).toContain("rm -rf ./build"); // the real command, not the benign-sounding purpose
+    expect(out).not.toContain("Tidy up temporary files");
+    const line = out.split("\n").find((l) => l.includes("rm -rf")) ?? "";
+    expect(line.trimStart().startsWith("*")).toBe(true); // consequential
+  });
 });

@@ -11,6 +11,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "add_calendar_event",
   "create_note",
   "draft_email",
+  "run_command",
 ]);
 
 /** The native-app automation verbs - acting on the user's real apps/personal data, tallied together. */
@@ -91,6 +92,10 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "made a note";
     case "draft_email":
       return `drafted an email to ${s("to")}`;
+    case "run_command":
+      // Anchor the audit line to the actual command, not the model-supplied purpose (which a hijacked
+      // model controls and could make sound benign for a destructive command).
+      return `ran: ${truncate(s("command"), 90)}`;
     default:
       return name;
   }

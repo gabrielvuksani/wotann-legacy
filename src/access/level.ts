@@ -28,6 +28,7 @@ const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
   "add_calendar_event",
   "create_note",
   "draft_email",
+  "run_command",
 ]);
 
 function alwaysPrompts(name: string): boolean {

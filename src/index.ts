@@ -16,6 +16,7 @@ import { readArtifacts, mutateArtifacts } from "./artifacts/store";
 import { artifactById, applyPatch, addArtifact, makeArtifact } from "./artifacts/model";
 import { updateArtifact } from "./tools/builtins/artifact-update";
 import { makeComparison } from "./tools/builtins/artifact-comparison";
+import { runCommand } from "./tools/builtins/run-command";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
 import type { AppConfig } from "./config/config";
@@ -89,6 +90,9 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     // The Canvas revise tool exists only where artifacts do (the daemon). The driver still gates it to
     // turns with an open document, so it never appears unless the user is actually looking at one.
     ...(config.artifactsPath ? [updateArtifact, makeComparison] : []),
+    // The general shell verb - the most powerful tool, so it always asks (ALWAYS_PROMPT) and can be
+    // removed entirely with AGENT_SHELL=off. Offered only when enabled.
+    ...(config.shellEnabled ? [runCommand] : []),
   ]);
   const rest = {
     registry,

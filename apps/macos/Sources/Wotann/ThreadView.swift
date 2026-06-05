@@ -314,6 +314,23 @@ private struct ConsentCard: View {
                     Text(approval.summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink)
+                    if let detail = approval.detail {
+                        // The exact thing being approved (e.g. the shell command), shown verbatim so the
+                        // user sees "what" under the agent's "why".
+                        Text(detail)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(Theme.ink2)
+                            .textSelection(.enabled)
+                            .padding(.top, 3)
+                    }
+                    if approval.name == "run_command" {
+                        // A standing primer for the most powerful verb: a shell command is not confined,
+                        // so a non-technical person knows what they are being asked to allow.
+                        Text("A command can read or change files and reach the internet. Approve only what you understand.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Theme.ink3)
+                            .padding(.top, 4)
+                    }
                 }
                 Spacer()
             }

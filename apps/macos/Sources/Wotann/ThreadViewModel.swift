@@ -14,6 +14,9 @@ struct PendingApproval: Identifiable {
     let name: String
     let risk: String
     let summary: String
+    // The exact thing being approved, shown verbatim beneath the plain-language summary when it matters
+    // for trust - the shell command for run_command, so the user sees "what" as well as the agent's "why".
+    var detail: String? = nil
 }
 
 // A single agent turn, updated live as frames stream in. A reference type so SwiftUI sees the
@@ -397,7 +400,8 @@ final class ThreadViewModel: Identifiable {
                     callId: callId,
                     name: data["name"] as? String ?? "action",
                     risk: data["risk"] as? String ?? "caution",
-                    summary: approvalSummary(data)
+                    summary: approvalSummary(data),
+                    detail: approvalDetail(data)
                 )
             }
         case "event":
@@ -521,6 +525,7 @@ private func stepLabel(for tool: String) -> String {
     case "add_calendar_event": return "Adding a calendar event"
     case "create_note": return "Making a note"
     case "draft_email": return "Drafting an email"
+    case "run_command": return "Running a command"
     default: return "Working (\(tool))"
     }
 }
@@ -549,6 +554,9 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         let to = text("to") ?? "someone"
         if let subject = text("subject") { return "Draft an email to \(to): \(subject)" }
         return "Draft an email to \(to)"
+    case "run_command":
+        // The plain-language intent the agent must supply; the exact command shows underneath on the card.
+        return text("purpose") ?? "Run a command"
     default:
         return nil
     }
@@ -583,6 +591,15 @@ private func approvalSummary(_ data: [String: Any]) -> String {
         return "\(stepLabel(for: name).lowercased()): \(path)"
     }
     return stepLabel(for: name)
+}
+
+// The exact payload to show verbatim under the consent summary when seeing it matters for trust: the
+// shell command for run_command, so the user approves the real "what", not just the agent's stated "why".
+private func approvalDetail(_ data: [String: Any]) -> String? {
+    let name = data["name"] as? String ?? ""
+    let args = data["arguments"] as? [String: Any] ?? [:]
+    if name == "run_command", let command = args["command"] as? String, !command.isEmpty { return command }
+    return nil
 }
 
 private func friendly(_ error: Error) -> String {
