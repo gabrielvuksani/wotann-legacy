@@ -30,9 +30,12 @@ struct ThreadView: View {
                     conversationColumn
                         .frame(width: 432)
                     Rectangle().fill(Theme.hair).frame(width: 0.5)
-                    CanvasDocument(artifact: artifact) {
-                        withAnimation(.easeInOut(duration: 0.22)) { model.openArtifact = nil }
-                    }
+                    CanvasDocument(
+                        artifact: artifact,
+                        saving: model.artifactSaving,
+                        onSave: { model.saveArtifactEdit($0) },
+                        onClose: { withAnimation(.easeInOut(duration: 0.22)) { model.openArtifact = nil } }
+                    )
                     .frame(maxWidth: .infinity)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
@@ -191,7 +194,7 @@ private struct AgentTurnView: View {
     private var isWorking: Bool { !turn.finished && turn.failure == nil && !turn.stopped }
     // A substantial answer is promoted to the Canvas; a short reply never is.
     private var showsArtifact: Bool { turn.finished && isDocumentLike(turn.answer) }
-    private var isOpenInCanvas: Bool { model.openArtifact?.document == turn.answer }
+    private var isOpenInCanvas: Bool { turn.artifactId != nil && model.openArtifact?.id == turn.artifactId }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -248,9 +251,7 @@ private struct AgentTurnView: View {
     }
 
     private func open() {
-        withAnimation(.easeInOut(duration: 0.24)) {
-            model.openArtifact = CanvasArtifact(title: artifactTitle, document: turn.answer)
-        }
+        model.promoteToCanvas(turn)
     }
 }
 

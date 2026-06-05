@@ -216,6 +216,59 @@ struct AuthStatus: Sendable {
     }
 }
 
+// A retained, editable thing the agent made - a draft or document today. Opened and edited in the
+// Canvas, listed on the artifacts page. The full object (with the current content) from artifacts.get
+// or an upsert reply. Also the Canvas's open state.
+struct Artifact: Sendable, Identifiable, Equatable {
+    let id: String
+    let type: String
+    let title: String
+    let content: String
+    let sessionId: String
+    let projectId: String?
+    let versionCount: Int
+
+    init(id: String, type: String, title: String, content: String, sessionId: String, projectId: String?, versionCount: Int) {
+        self.id = id; self.type = type; self.title = title; self.content = content
+        self.sessionId = sessionId; self.projectId = projectId; self.versionCount = versionCount
+    }
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.type = json["type"] as? String ?? "document"
+        self.title = json["title"] as? String ?? "Untitled"
+        self.content = json["content"] as? String ?? ""
+        self.sessionId = json["sessionId"] as? String ?? ""
+        self.projectId = json["projectId"] as? String
+        self.versionCount = (json["versions"] as? [[String: Any]])?.count ?? 0
+    }
+}
+
+// A lightweight artifact summary for the artifacts page list (no full content or history).
+struct ArtifactSummary: Sendable, Identifiable {
+    let id: String
+    let type: String
+    let title: String
+    let preview: String
+    let sessionId: String
+    let projectId: String?
+    let updatedAt: String
+    let versionCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.type = json["type"] as? String ?? "document"
+        self.title = json["title"] as? String ?? "Untitled"
+        self.preview = json["preview"] as? String ?? ""
+        self.sessionId = json["sessionId"] as? String ?? ""
+        self.projectId = json["projectId"] as? String
+        self.updatedAt = json["updatedAt"] as? String ?? ""
+        self.versionCount = json["versionCount"] as? Int ?? 0
+    }
+}
+
 // A past conversation, as the daemon's sessions.list returns it.
 struct SessionSummary: Identifiable, Sendable {
     let id: String

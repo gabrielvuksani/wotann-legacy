@@ -27,6 +27,9 @@ final class AgentTurn: Identifiable {
     let startedAt = Date()
     /// How long the turn took, set when it finishes (nil while running or for replayed history).
     var elapsed: TimeInterval?
+    /// The retained artifact this turn was promoted into (nil until opened in the Canvas), so reopening
+    /// the same turn reuses its artifact instead of creating a duplicate.
+    var artifactId: String?
     var answer: String = ""
     var steps: [TurnStep] = []
     var approval: PendingApproval?
@@ -35,15 +38,6 @@ final class AgentTurn: Identifiable {
     var failure: String?
 
     init(turnId: String) { self.turnId = turnId }
-}
-
-// An artifact promoted into the Canvas: something to review or edit (a draft, a long-form answer),
-// shown on the right while the conversation stays live on the left. v1 renders it as a document; the
-// comparison-table and code-diff renderers come when the daemon emits that structured data.
-struct CanvasArtifact: Identifiable {
-    let id = UUID()
-    let title: String
-    let document: String
 }
 
 enum ThreadEntry: Identifiable {
@@ -88,10 +82,12 @@ final class ThreadViewModel: Identifiable {
     var projectId: String?
     /// The projects the composer pill can file this conversation under, loaded once on open.
     var availableProjects: [Project] = []
-    /// The artifact open in the Canvas, or nil when the conversation is full-width. Set when an
-    /// artifact card is opened; cleared when the Canvas is collapsed. The conversation stays live
-    /// in the left rail while this is non-nil.
-    var openArtifact: CanvasArtifact?
+    /// The retained artifact open in the Canvas, or nil when the conversation is full-width. Set by
+    /// promoting a turn or opening one from the artifacts page; cleared when the Canvas is collapsed.
+    /// The conversation stays live in the left rail while this is non-nil.
+    var openArtifact: Artifact?
+    /// Whether an edit is being saved (for a quiet "Saving / Saved" hint in the Canvas).
+    var artifactSaving = false
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -285,6 +281,55 @@ final class ThreadViewModel: Identifiable {
         }
         Task { [weak self] in
             try? await self?.client.approve(callId: approval.callId, approved: approved)
+        }
+    }
+
+    // A title for an artifact promoted from this conversation: the conversation's title, or a plain
+    // fallback for an untitled new chat.
+    private func artifactTitle() -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        return (trimmed.isEmpty || trimmed == "New conversation") ? "Document" : trimmed
+    }
+
+    // Promote a turn's answer into a retained, editable artifact and open it in the Canvas. Persists it
+    // (so it shows on the artifacts page) under this conversation and its project; reuses the turn's
+    // existing artifact if it was promoted before, so reopening never creates a duplicate.
+    func promoteToCanvas(_ turn: AgentTurn) {
+        Task { [weak self] in
+            guard let self else { return }
+            if let existing = turn.artifactId, let loaded = (try? await self.client.getArtifact(id: existing)) ?? nil {
+                self.openArtifact = loaded
+                return
+            }
+            guard let saved = (try? await self.client.upsertArtifact(
+                id: nil, title: self.artifactTitle(), content: turn.answer,
+                sessionId: self.sessionId, projectId: self.projectId)) ?? nil else { return }
+            turn.artifactId = saved.id
+            self.openArtifact = saved
+        }
+    }
+
+    // Save an edit to the open artifact (debounced from the Canvas editor). Records a version on the
+    // daemon; a no-op edit is skipped. Updates the open state with the saved version count.
+    func saveArtifactEdit(_ content: String) {
+        guard let art = openArtifact, content != art.content else { return }
+        artifactSaving = true
+        Task { [weak self] in
+            guard let self else { return }
+            if let saved = (try? await self.client.upsertArtifact(
+                id: art.id, title: art.title, content: content,
+                sessionId: self.sessionId, projectId: self.projectId)) ?? nil {
+                self.openArtifact = saved
+            }
+            self.artifactSaving = false
+        }
+    }
+
+    // Open an artifact by id (from the artifacts page) into the Canvas.
+    func loadArtifact(id: String) {
+        Task { [weak self] in
+            guard let self, let loaded = (try? await self.client.getArtifact(id: id)) ?? nil else { return }
+            self.openArtifact = loaded
         }
     }
 

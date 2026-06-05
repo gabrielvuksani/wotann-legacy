@@ -160,6 +160,40 @@ actor DaemonClient {
         return r["forgotten"] as? Bool ?? false
     }
 
+    // Create or edit an artifact, returning it with its id. Pass a nil id to create (the Canvas does
+    // this when you open a draft), or a known id to save an edit (which records a version). projectId
+    // groups the artifact under a project when the conversation is in one.
+    @discardableResult
+    func upsertArtifact(id: String?, title: String, content: String, sessionId: String, projectId: String?) async throws -> Artifact? {
+        var params: [String: Any] = ["title": title, "content": content, "sessionId": sessionId]
+        if let id { params["id"] = id }
+        if let projectId { params["projectId"] = projectId }
+        let r = try await rpc("artifacts.upsert", params)
+        guard let a = r["artifact"] as? [String: Any] else { return nil }
+        return Artifact(json: a)
+    }
+
+    // Fetch one artifact in full, to open it in the Canvas.
+    func getArtifact(id: String) async throws -> Artifact? {
+        let r = try await rpc("artifacts.get", ["id": id])
+        guard let a = r["artifact"] as? [String: Any] else { return nil }
+        return Artifact(json: a)
+    }
+
+    // The artifacts library, newest first, for the artifacts page.
+    func listArtifacts() async throws -> [ArtifactSummary] {
+        let r = try await rpc("artifacts.list", [:])
+        let raw = r["artifacts"] as? [[String: Any]] ?? []
+        return raw.compactMap { ArtifactSummary(json: $0) }
+    }
+
+    // Forget an artifact. Returns whether it existed.
+    @discardableResult
+    func deleteArtifact(id: String) async throws -> Bool {
+        let r = try await rpc("artifacts.delete", ["id": id])
+        return r["deleted"] as? Bool ?? false
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])
