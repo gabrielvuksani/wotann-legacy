@@ -57,6 +57,8 @@ describe("rpc/dispatch (generated router)", () => {
     expect(methodNames()).toEqual([
       "activity.recent",
       "approvals.pending",
+      "auth.installCli",
+      "auth.login",
       "auth.status",
       "chat.approve",
       "chat.cancel",

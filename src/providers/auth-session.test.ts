@@ -1,0 +1,65 @@
+import { describe, expect, test } from "bun:test";
+import { createAuthSession } from "./auth-session";
+import type { ProviderConfig } from "./factory";
+
+const present = () => "/usr/local/bin/codex";
+const absent = () => null;
+const exitsWith = (code: number) => () => ({ exited: Promise.resolve(code) });
+
+describe("providers/auth-session", () => {
+  test("before sign-in it reports the unconfigured provider and no info", () => {
+    const session = createAuthSession({ initialConfig: null, resolve: () => null });
+    expect(session.current().provider.id).toBe("unconfigured");
+    expect(session.current().info).toBeUndefined();
+    expect(session.phase()).toBe("idle");
+  });
+
+  test("a session built from an existing login reports that provider immediately", () => {
+    const config: ProviderConfig = { kind: "openai-compatible", apiKey: "sk-boot", model: "gpt-4o-mini" };
+    const session = createAuthSession({ initialConfig: config, resolve: () => config });
+    expect(session.current().provider.id).not.toBe("unconfigured");
+    expect(session.current().info).toEqual({ kind: "openai-compatible", model: "gpt-4o-mini" });
+  });
+
+  test("signing in re-resolves the live provider after a successful login", async () => {
+    const signedIn: ProviderConfig = { kind: "openai-compatible", apiKey: "sk-new", model: "gpt-4o-mini" };
+    const session = createAuthSession({
+      initialConfig: null,
+      resolve: () => signedIn,
+      loginDeps: { locate: present, spawn: exitsWith(0) },
+    });
+    const outcome = await session.signIn();
+    expect(outcome.ok).toBe(true);
+    expect(session.phase()).toBe("ready");
+    expect(session.current().provider.id).not.toBe("unconfigured");
+    expect(session.current().info).toEqual({ kind: "openai-compatible", model: "gpt-4o-mini" });
+  });
+
+  test("it reports needsCli and never spawns when the codex CLI is absent", async () => {
+    let spawned = false;
+    const session = createAuthSession({
+      initialConfig: null,
+      resolve: () => null,
+      loginDeps: { locate: absent, spawn: () => { spawned = true; return { exited: Promise.resolve(0) }; } },
+    });
+    expect(session.cliAvailable()).toBe(false);
+    const outcome = await session.signIn();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.needsCli).toBe(true);
+    expect(spawned).toBe(false);
+    expect(session.current().info).toBeUndefined();
+  });
+
+  test("a login that does not complete leaves the provider unchanged and the phase failed", async () => {
+    const session = createAuthSession({
+      initialConfig: null,
+      resolve: () => ({ kind: "openai-compatible", apiKey: "x", model: "m" }),
+      loginDeps: { locate: present, spawn: exitsWith(1) },
+    });
+    const outcome = await session.signIn();
+    expect(outcome.ok).toBe(false);
+    expect(session.phase()).toBe("failed");
+    expect(session.current().provider.id).toBe("unconfigured");
+    expect(session.current().info).toBeUndefined();
+  });
+});

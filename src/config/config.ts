@@ -62,9 +62,11 @@ export const DEFAULT_SYSTEM_PROMPT =
 /**
  * Provider selection lives here, not in core - this file may name providers.
  * Subscription-first: prefer the user's ChatGPT plan (via the Codex login) when
- * present, then a raw API key, then nothing.
+ * present, then a raw API key, then nothing. Exported so the daemon can re-resolve
+ * it live after the user signs in, swapping the unconfigured provider for the real
+ * one without a restart.
  */
-function resolveProvider(env: Env): ProviderConfig | null {
+export function resolveProvider(env: Env): ProviderConfig | null {
   const codexAuthPath = env["AGENT_CODEX_AUTH"] ?? defaultCodexAuthPath();
   if (hasCodexSubscription(codexAuthPath)) {
     return {

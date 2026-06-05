@@ -1,5 +1,6 @@
-import { loadConfig } from "../config/config";
+import { loadConfig, resolveProvider } from "../config/config";
 import { buildServices } from "../index";
+import { createAuthSession } from "../providers/auth-session";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
 
@@ -7,10 +8,16 @@ import { startDaemon } from "./server";
 if (import.meta.main) {
   const config = loadConfig(process.env, process.cwd());
   const token = await loadOrCreateToken(config.tokenPath);
-  // Start even when not signed in, so the app can load and run onboarding; a turn then fails
-  // honestly with an auth error until the user signs in (auth.status reports readiness).
+  // A live sign-in session, so the user can sign in from the app with no terminal: `auth.login` runs
+  // the browser OAuth and the daemon adopts the result without a restart (auth.status reports it).
+  // It starts unconfigured when no plan is present, so the app loads and runs onboarding rather than
+  // the daemon refusing to boot; a turn before sign-in still fails honestly with an auth error.
   // Per-session browsers: two sessions browsing at once each get their own Chrome, not a shared window.
-  const services = buildServices({ config, perSessionBrowser: true, allowUnconfigured: true });
+  const authSession = createAuthSession({
+    initialConfig: config.provider,
+    resolve: () => resolveProvider(process.env),
+  });
+  const services = buildServices({ config, perSessionBrowser: true, authSession });
   const daemon = startDaemon({
     services,
     token,

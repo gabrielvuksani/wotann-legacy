@@ -2,7 +2,8 @@ import { createProvider } from "./providers/factory";
 import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
 import { unconfiguredProvider } from "./providers/unconfigured";
-import type { ProviderInfo } from "./providers/status";
+import { providerInfoOf } from "./providers/status";
+import type { AuthSession } from "./providers/auth-session";
 import { createRegistry, defaultTools } from "./tools/index";
 import { openMemoryStore, memoryTools, extractMemories } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
@@ -27,6 +28,11 @@ export interface BuildOptions {
    * The CLI leaves this off and fails fast with guidance instead.
    */
   readonly allowUnconfigured?: boolean;
+  /**
+   * A live sign-in session (the daemon passes this). When present, `provider` and `providerInfo`
+   * are read through it, so a fresh sign-in is adopted without a restart. The CLI omits it.
+   */
+  readonly authSession?: AuthSession;
 }
 
 function providerFrom(config: ProviderConfig | null, allowUnconfigured: boolean): ModelProvider {
@@ -35,12 +41,6 @@ function providerFrom(config: ProviderConfig | null, allowUnconfigured: boolean)
     throw new Error("no model provider configured - set OPENAI_API_KEY or run the CLI with --demo");
   }
   return createProvider(config);
-}
-
-/** A non-secret description of the configured provider (kind + model) for the `auth.status` surface. */
-function providerInfoOf(config: ProviderConfig | null): ProviderInfo | undefined {
-  if (config === null) return undefined;
-  return { kind: config.kind, model: config.kind === "scripted" ? null : config.model };
 }
 
 /**
@@ -82,9 +82,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     ...(memory ? memoryTools() : []),
     ...(browserBase ? browserTools() : []),
   ]);
-  return {
-    provider: opts.providerOverride ?? providerFrom(config.provider, opts.allowUnconfigured ?? false),
-    providerInfo: providerInfoOf(config.provider),
+  const rest = {
     registry,
     sessionsDir: config.sessionsDir,
     workspaceRoot: config.workspaceRoot,
@@ -92,13 +90,13 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     // For a chat filed under a project, resolve that project's standing instructions so the driver
     // can compose them into the turn. Reads the store fresh each turn (it is tiny and may change).
-    projectInstructionsFor: async (projectId) => {
+    projectInstructionsFor: async (projectId: string) => {
       const project = projectById(await readProjects(config.projectsPath), projectId);
       return project ? (renderProjectContext(project) ?? undefined) : undefined;
     },
     // A code project roots the file tools at its folder, so a chat in it reads and edits that
     // codebase (like Codex / T3 Code / Claude Code). Read fresh each turn; null for a context project.
-    projectFolderFor: async (projectId) => {
+    projectFolderFor: async (projectId: string) => {
       const project = projectById(await readProjects(config.projectsPath), projectId);
       return project?.folder ?? null;
     },
@@ -112,6 +110,27 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     // Verify only with a real model - a scripted/demo provider can't judge an answer.
     verify: config.verifyEnabled && opts.providerOverride === undefined,
     maxModelCalls: config.maxModelCalls,
+  };
+
+  // The daemon hands in a live sign-in session, so `provider` and `providerInfo` are read through it
+  // each turn - a fresh `codex login` is adopted with no restart. Other callers keep a static provider.
+  if (opts.authSession) {
+    const auth = opts.authSession;
+    return {
+      ...rest,
+      auth,
+      get provider() {
+        return auth.current().provider;
+      },
+      get providerInfo() {
+        return auth.current().info;
+      },
+    };
+  }
+  return {
+    ...rest,
+    provider: opts.providerOverride ?? providerFrom(config.provider, opts.allowUnconfigured ?? false),
+    providerInfo: providerInfoOf(config.provider),
   };
 }
 

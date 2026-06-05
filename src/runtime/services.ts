@@ -2,6 +2,7 @@ import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ProviderInfo } from "../providers/status";
+import type { AuthSession } from "../providers/auth-session";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
 import type { CapturedMemory } from "../memory/capture";
@@ -20,6 +21,12 @@ export interface RuntimeServices {
    * shows; the driver never reads it (the provider speaks for itself).
    */
   readonly providerInfo?: ProviderInfo;
+  /**
+   * The live sign-in capability (daemon only; absent on the CLI). The `auth.login`/`auth.installCli`
+   * methods drive it, and when present the daemon backs `provider`/`providerInfo` with getters over it
+   * so a fresh sign-in is adopted without a restart. The driver never reads this - the provider speaks.
+   */
+  readonly auth?: AuthSession;
   readonly registry: ToolRegistry;
   readonly sessionsDir: string;
   readonly workspaceRoot: string;

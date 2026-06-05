@@ -1,3 +1,5 @@
+import type { ProviderConfig } from "./factory";
+
 /**
  * A non-secret description of the configured model provider, for status surfaces (the first screen,
  * Settings, the onboarding wizard). Never carries tokens or keys - just which provider and model.
@@ -5,6 +7,16 @@
 export interface ProviderInfo {
   readonly kind: string;
   readonly model: string | null;
+}
+
+/**
+ * Map a chosen provider config to its non-secret status descriptor (kind + model; a scripted/demo
+ * provider has no model). Used by the composition root and the live auth session so both describe a
+ * signed-in provider the same way.
+ */
+export function providerInfoOf(config: ProviderConfig | null): ProviderInfo | undefined {
+  if (config === null) return undefined;
+  return { kind: config.kind, model: config.kind === "scripted" ? null : config.model };
 }
 
 /**

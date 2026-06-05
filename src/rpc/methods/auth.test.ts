@@ -6,12 +6,41 @@ import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
 import { defaultRegistry } from "../../tools/index";
 import type { ProviderInfo } from "../../providers/status";
+import type { AuthSession, LoginPhase } from "../../providers/auth-session";
+import { unconfiguredProvider } from "../../providers/unconfigured";
 
 function ctx(providerInfo?: ProviderInfo): RpcContext {
   return {
     services: {
       provider: scriptedProvider([]),
       ...(providerInfo ? { providerInfo } : {}),
+      registry: defaultRegistry(),
+      sessionsDir: "/tmp/agentic-auth-test",
+      workspaceRoot: "/tmp/agentic-auth-test",
+    },
+    turns: createTurnHub(),
+  };
+}
+
+// A controllable stand-in for the live sign-in session, so the auth methods can be tested without a
+// real codex login. Each field defaults to a signed-out-but-ready-to-sign-in session.
+function fakeAuth(over: Partial<AuthSession> = {}): AuthSession {
+  return {
+    current: () => ({ provider: unconfiguredProvider(), info: undefined }),
+    cliAvailable: () => true,
+    phase: (): LoginPhase => "idle",
+    error: () => undefined,
+    signIn: async () => ({ ok: true }),
+    installCli: async () => true,
+    ...over,
+  };
+}
+
+function ctxWithAuth(auth: AuthSession): RpcContext {
+  return {
+    services: {
+      provider: scriptedProvider([]),
+      auth,
       registry: defaultRegistry(),
       sessionsDir: "/tmp/agentic-auth-test",
       workspaceRoot: "/tmp/agentic-auth-test",
@@ -40,5 +69,60 @@ describe("rpc/auth.status", () => {
     const r = res.result as { ready: boolean; provider: string | null };
     expect(r.ready).toBe(false);
     expect(r.provider).toBeNull();
+  });
+
+  test("says the browser is open while a sign-in is in progress", async () => {
+    const res = await dispatch(
+      { id: "x", method: "auth.status", params: {} },
+      ctxWithAuth(fakeAuth({ phase: (): LoginPhase => "pending" })),
+    );
+    if (!res.ok) throw new Error("auth.status failed");
+    const r = res.result as { ready: boolean; detail: string };
+    expect(r.ready).toBe(false);
+    expect(r.detail).toContain("browser");
+  });
+
+  test("surfaces the failure reason when a sign-in did not finish", async () => {
+    const res = await dispatch(
+      { id: "x", method: "auth.status", params: {} },
+      ctxWithAuth(fakeAuth({ phase: (): LoginPhase => "failed", error: () => "Sign-in didn't finish. Try again." })),
+    );
+    if (!res.ok) throw new Error("auth.status failed");
+    const r = res.result as { detail: string };
+    expect(r.detail).toContain("didn't finish");
+  });
+});
+
+describe("rpc/auth.login", () => {
+  test("starts the browser sign-in when the helper is available", async () => {
+    let signInCalls = 0;
+    const auth = fakeAuth({ signIn: async () => { signInCalls++; return { ok: true }; } });
+    const res = await dispatch({ id: "x", method: "auth.login", params: {} }, ctxWithAuth(auth));
+    if (!res.ok) throw new Error("auth.login failed");
+    expect(res.result).toEqual({ started: true });
+    expect(signInCalls).toBe(1);
+  });
+
+  test("reports needsCli and never starts a sign-in when the helper is missing", async () => {
+    let signInCalls = 0;
+    const auth = fakeAuth({
+      cliAvailable: () => false,
+      signIn: async () => { signInCalls++; return { ok: true }; },
+    });
+    const res = await dispatch({ id: "x", method: "auth.login", params: {} }, ctxWithAuth(auth));
+    if (!res.ok) throw new Error("auth.login failed");
+    expect(res.result).toEqual({ started: false, needsCli: true });
+    expect(signInCalls).toBe(0);
+  });
+});
+
+describe("rpc/auth.installCli", () => {
+  test("installs the sign-in helper and reports success", async () => {
+    let installs = 0;
+    const auth = fakeAuth({ installCli: async () => { installs++; return true; } });
+    const res = await dispatch({ id: "x", method: "auth.installCli", params: {} }, ctxWithAuth(auth));
+    if (!res.ok) throw new Error("auth.installCli failed");
+    expect(res.result).toEqual({ ok: true });
+    expect(installs).toBe(1);
   });
 });
