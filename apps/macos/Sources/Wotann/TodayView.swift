@@ -8,6 +8,7 @@ struct TodayView: View {
     let sessions: [SessionSummary]
     let approvals: [ApprovalRequest]
     let activity: [ActivityEntry]
+    let auth: AuthStatus?
     let onAsk: (String) -> Void
     let onOpen: (SessionSummary) -> Void
     let onOpenSessionId: (String) -> Void
@@ -22,6 +23,9 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
+                if let auth, !auth.ready {
+                    SignInBanner(detail: auth.detail)
+                }
                 if !approvals.isEmpty {
                     section("Needs you") {
                         VStack(spacing: 10) {
@@ -104,6 +108,36 @@ struct TodayView: View {
             SectionLabel(title)
             content()
         }
+    }
+}
+
+// An honest, quiet prompt when the daemon is running but not signed in: the agent can't run a turn
+// until you sign in. The guided sign-in flow itself is the onboarding wizard (#65); until it lands
+// this at least tells you why nothing happens, instead of a cryptic first-turn failure.
+private struct SignInBanner: View {
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 13) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft)
+                Image(systemName: "person.crop.circle.badge.exclamationmark")
+                    .font(.system(size: 16)).foregroundStyle(Theme.accent)
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Not signed in")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+            }
+            Spacer(minLength: 12)
+        }
+        .padding(16)
+        .background(Theme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
     }
 }
 

@@ -103,6 +103,12 @@ actor DaemonClient {
         _ = try await rpc("chat.cancel", ["sessionId": sessionId])
     }
 
+    // Whether the daemon is signed in and ready, plus which provider/model is active. The app shows
+    // "sign in to start" when this is not ready, rather than failing the first turn cryptically.
+    func authStatus() async throws -> AuthStatus {
+        AuthStatus(json: try await rpc("auth.status", [:]))
+    }
+
     // The most recent things the agent did across sessions, for the Activity tab and Today.
     func recentActivity(limit: Int = 60) async throws -> [ActivityEntry] {
         let r = try await rpc("activity.recent", ["limit": limit])

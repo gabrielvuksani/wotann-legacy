@@ -28,6 +28,7 @@ struct RootView: View {
                         sessions: app.sessions,
                         approvals: app.pendingApprovals,
                         activity: app.activity,
+                        auth: app.auth,
                         onAsk: { app.startConversation($0) },
                         onOpen: { app.openSession($0) },
                         onOpenSessionId: { app.openSession(id: $0) },

@@ -1,6 +1,8 @@
 import { createProvider } from "./providers/factory";
 import type { ProviderConfig } from "./providers/factory";
 import type { ModelProvider } from "./providers/types";
+import { unconfiguredProvider } from "./providers/unconfigured";
+import type { ProviderInfo } from "./providers/status";
 import { createRegistry, defaultTools } from "./tools/index";
 import { openMemoryStore, memoryTools, extractMemories } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
@@ -19,13 +21,26 @@ export interface BuildOptions {
   readonly approve?: RuntimeServices["approve"];
   /** Give each session its own browser (the daemon does this so parallel sessions browse in isolation). */
   readonly perSessionBrowser?: boolean;
+  /**
+   * Let the daemon start even when no provider is configured (not signed in yet), so the app can
+   * load and run onboarding. A turn then fails honestly with an auth error until the user signs in.
+   * The CLI leaves this off and fails fast with guidance instead.
+   */
+  readonly allowUnconfigured?: boolean;
 }
 
-function providerFrom(config: ProviderConfig | null): ModelProvider {
+function providerFrom(config: ProviderConfig | null, allowUnconfigured: boolean): ModelProvider {
   if (config === null) {
+    if (allowUnconfigured) return unconfiguredProvider();
     throw new Error("no model provider configured - set OPENAI_API_KEY or run the CLI with --demo");
   }
   return createProvider(config);
+}
+
+/** A non-secret description of the configured provider (kind + model) for the `auth.status` surface. */
+function providerInfoOf(config: ProviderConfig | null): ProviderInfo | undefined {
+  if (config === null) return undefined;
+  return { kind: config.kind, model: config.kind === "scripted" ? null : config.model };
 }
 
 /**
@@ -68,7 +83,8 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     ...(browserBase ? browserTools() : []),
   ]);
   return {
-    provider: opts.providerOverride ?? providerFrom(config.provider),
+    provider: opts.providerOverride ?? providerFrom(config.provider, opts.allowUnconfigured ?? false),
+    providerInfo: providerInfoOf(config.provider),
     registry,
     sessionsDir: config.sessionsDir,
     workspaceRoot: config.workspaceRoot,

@@ -165,6 +165,24 @@ struct ApprovalRequest: Identifiable, Sendable {
     }
 }
 
+// Whether the daemon is signed in and ready to run a turn, from auth.status. Drives the honest
+// "sign in to start" prompt instead of letting the first message fail with a cryptic error.
+struct AuthStatus: Sendable {
+    let ready: Bool
+    let provider: String?
+    let model: String?
+    let label: String
+    let detail: String
+
+    init(json: [String: Any]) {
+        self.ready = json["ready"] as? Bool ?? false
+        self.provider = json["provider"] as? String
+        self.model = json["model"] as? String
+        self.label = json["label"] as? String ?? "Unknown"
+        self.detail = json["detail"] as? String ?? ""
+    }
+}
+
 // A past conversation, as the daemon's sessions.list returns it.
 struct SessionSummary: Identifiable, Sendable {
     let id: String

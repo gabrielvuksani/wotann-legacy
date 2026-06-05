@@ -14,6 +14,8 @@ final class AppModel {
     var collapsedProjects: Set<String> = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
+    /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
+    var auth: AuthStatus?
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -29,6 +31,16 @@ final class AppModel {
         }
         connectionError = nil
         client = DaemonClient(token: token)
+        checkAuth()
+    }
+
+    // Ask the daemon whether it is signed in and ready, so the app can prompt sign-in honestly
+    // instead of letting the first turn fail with a cryptic auth error.
+    func checkAuth() {
+        guard let client else { return }
+        Task { [weak self] in
+            self?.auth = try? await client.authStatus()
+        }
     }
 
     func startConversation(_ text: String) {
@@ -171,6 +183,7 @@ final class AppModel {
     // Everything Today shows: recent conversations, anything parked needing your consent, and what
     // the agent has been doing.
     func refreshToday() {
+        checkAuth()
         refreshSessions()
         refreshApprovals()
         refreshActivity()

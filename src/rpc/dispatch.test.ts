@@ -57,6 +57,7 @@ describe("rpc/dispatch (generated router)", () => {
     expect(methodNames()).toEqual([
       "activity.recent",
       "approvals.pending",
+      "auth.status",
       "chat.approve",
       "chat.cancel",
       "chat.send",

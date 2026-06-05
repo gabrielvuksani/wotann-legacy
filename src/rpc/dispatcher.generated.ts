@@ -3,6 +3,7 @@
 import type { RegisteredMethod } from "./method";
 import { method as activityRecent } from "./methods/activity-recent";
 import { method as approvalsPending } from "./methods/approvals-pending";
+import { method as authStatus } from "./methods/auth-status";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
@@ -21,6 +22,7 @@ import { method as sessionsList } from "./methods/sessions-list";
 export const methods: readonly RegisteredMethod[] = [
   activityRecent,
   approvalsPending,
+  authStatus,
   chatApprove,
   chatCancel,
   chatSend,

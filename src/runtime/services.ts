@@ -1,6 +1,7 @@
 import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
+import type { ProviderInfo } from "../providers/status";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
 import type { CapturedMemory } from "../memory/capture";
@@ -13,6 +14,12 @@ import type { BrowserSession } from "../browser/session";
  */
 export interface RuntimeServices {
   readonly provider: ModelProvider;
+  /**
+   * A non-secret description of the configured provider (kind + model), or undefined when the
+   * daemon is running but not signed in. The `auth.status` method turns this into what the app
+   * shows; the driver never reads it (the provider speaks for itself).
+   */
+  readonly providerInfo?: ProviderInfo;
   readonly registry: ToolRegistry;
   readonly sessionsDir: string;
   readonly workspaceRoot: string;
