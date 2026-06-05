@@ -15,8 +15,18 @@ extension Notification.Name {
 // DESIGN-LOCKED's newbtn; icon and label share one optical center.
 struct NewConversationButton: View {
     @State private var hover = false
+    private let chrome = AppChrome.shared
 
     var body: some View {
+        // Hidden until signed in, so the title bar stays clean during the onboarding wizard - there is no
+        // conversation to start before sign-in, and the button was inert there. AppChrome flips to true
+        // when auth.status reports a ready provider.
+        if chrome.signedIn {
+            button
+        }
+    }
+
+    private var button: some View {
         Button {
             NotificationCenter.default.post(name: .wotannNewConversation, object: nil)
         } label: {

@@ -8,6 +8,9 @@ bun.lockb.bak
 dist/
 build/
 *.tsbuildinfo
+# bun build --compile scratch files (dropped in cwd during packaging)
+*.bun-build
+.*.bun-build
 
 # Runtime state (machine-local; never committed)
 .agent/

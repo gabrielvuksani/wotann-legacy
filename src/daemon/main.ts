@@ -1,41 +1,6 @@
-import { loadConfig, resolveProvider } from "../config/config";
-import { buildServices } from "../index";
-import { createAuthSession } from "../providers/auth-session";
-import { loadOrCreateToken } from "./token";
-import { startDaemon } from "./server";
+import { runDaemon } from "./run";
 
 /** `bun run daemon` - start the loopback RPC daemon against a real model. */
 if (import.meta.main) {
-  const config = loadConfig(process.env, process.cwd());
-  const token = await loadOrCreateToken(config.tokenPath);
-  // A live sign-in session, so the user can sign in from the app with no terminal: `auth.login` runs
-  // the browser OAuth and the daemon adopts the result without a restart (auth.status reports it).
-  // It starts unconfigured when no plan is present, so the app loads and runs onboarding rather than
-  // the daemon refusing to boot; a turn before sign-in still fails honestly with an auth error.
-  // Per-session browsers: two sessions browsing at once each get their own Chrome, not a shared window.
-  const authSession = createAuthSession({
-    initialConfig: config.provider,
-    resolve: () => resolveProvider(process.env),
-  });
-  const services = buildServices({ config, perSessionBrowser: true, authSession });
-  const daemon = startDaemon({
-    services,
-    token,
-    port: config.port,
-    allowedOrigins: config.allowedOrigins,
-  });
-  console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
-  console.log(`token file: ${config.tokenPath}`);
-  if (config.provider === null) {
-    console.log("Not signed in yet - the daemon is up, but a turn needs a model. Sign in (or set OPENAI_API_KEY).");
-  }
-
-  // Shut down cleanly so we don't leave Chrome subprocesses behind.
-  const shutdown = async (): Promise<void> => {
-    daemon.stop();
-    await services.closeBrowsers?.();
-    process.exit(0);
-  };
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
+  await runDaemon();
 }

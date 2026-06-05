@@ -25,8 +25,11 @@ final class AppModel {
     var memories: [Memory] = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
-    /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
-    var auth: AuthStatus?
+    /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
+    /// readiness onto AppChrome so the title-bar New conversation button can hide during onboarding.
+    var auth: AuthStatus? {
+        didSet { AppChrome.shared.signedIn = auth?.ready ?? false }
+    }
     /// Onboarding sign-in: in-progress, the last error to show, and whether the sign-in helper is missing.
     var signingIn = false
     var signInError: String?
@@ -45,11 +48,10 @@ final class AppModel {
     // and host the daemon itself.
     func connectIfNeeded() {
         guard client == nil else { return }
-        let env = ProcessInfo.processInfo.environment
-        let tokenPath = env["AGENT_TOKEN_PATH"]
-            ?? (NSHomeDirectory() + "/Projects/agentic-agent/.agent/token")
-        guard let token = DaemonConfig.loadToken(at: tokenPath) else {
-            connectionError = "No daemon found. Start it with `bun run daemon`, then try again."
+        // The same per-user token path the daemon writes to (Workspace resolves dev vs shipped), so the
+        // app connects to its own engine wherever it was set up - no hardcoded repo path.
+        guard let token = DaemonConfig.loadToken(at: Workspace.tokenPath) else {
+            connectionError = "Wotann's engine isn't ready yet. Try reopening the app."
             return
         }
         connectionError = nil
