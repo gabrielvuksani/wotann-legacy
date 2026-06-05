@@ -98,7 +98,8 @@ struct TodayView: View {
                 onModelChange: { app.draftModel = $0; app.draftEffort = $1 },
                 projects: app.projects,
                 selectedProjectId: app.draftProject,
-                onProjectChange: { app.draftProject = $0 }
+                onProjectChange: { app.draftProject = $0 },
+                onNewProject: { app.projectSheet = .new }
             )
 
             StarterSuggestions { starter in draft = starter }

@@ -12,6 +12,7 @@ private func copyToClipboard(_ text: String) {
 struct ThreadView: View {
     let model: ThreadViewModel
     let onClose: () -> Void
+    var onNewProject: (() -> Void)? = nil
     @State private var draft = ""
 
     // A brand-new conversation opens on the first screen (greeting + composer + suggestions); once it
@@ -111,7 +112,8 @@ struct ThreadView: View {
             onModelChange: { model.setModel($0, effort: $1) },
             projects: model.availableProjects,
             selectedProjectId: model.projectId,
-            onProjectChange: { model.setProject($0) }
+            onProjectChange: { model.setProject($0) },
+            onNewProject: onNewProject
         )
     }
 

@@ -5,7 +5,7 @@ import AppKit
 // chat in it, and - for a code project, the way Codex / T3 Code / Claude Code work - the FOLDER the
 // agent's file tools are rooted at (plus an optional branch). Presented as a sheet from the sidebar.
 struct ProjectEditor: View {
-    let project: Project
+    let existing: Project?   // nil means we are creating a new project
     let onSave: (_ name: String, _ color: String, _ instructions: String, _ folder: String?, _ branch: String?) -> Void
     let onCancel: () -> Void
 
@@ -18,22 +18,23 @@ struct ProjectEditor: View {
     private let palette = ["#B0552F", "#3F6F8F", "#5E7E48", "#A6772E", "#3F7E72"]
 
     init(
-        project: Project,
+        existing: Project?,
         onSave: @escaping (String, String, String, String?, String?) -> Void,
         onCancel: @escaping () -> Void
     ) {
-        self.project = project
+        self.existing = existing
         self.onSave = onSave
         self.onCancel = onCancel
-        _name = State(initialValue: project.name)
-        _colorHex = State(initialValue: project.colorHex)
-        _instructions = State(initialValue: project.instructions)
-        _folder = State(initialValue: project.folder)
-        _branch = State(initialValue: project.branch ?? "")
+        _name = State(initialValue: existing?.name ?? "")
+        _colorHex = State(initialValue: existing?.colorHex ?? "#B0552F")
+        _instructions = State(initialValue: existing?.instructions ?? "")
+        _folder = State(initialValue: existing?.folder)
+        _branch = State(initialValue: existing?.branch ?? "")
     }
 
+    private var isNew: Bool { existing == nil }
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var letter: String { String(name.first ?? "P").uppercased() }
+    private var letter: String { String(name.first ?? (isNew ? "?" : "P")).uppercased() }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,7 +84,7 @@ struct ProjectEditor: View {
                 Text(letter).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
             }
             .frame(width: 32, height: 32)
-            Text("Edit project").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text(isNew ? "New project" : "Edit project").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
             Spacer()
         }
         .padding(.horizontal, 24).padding(.vertical, 16)

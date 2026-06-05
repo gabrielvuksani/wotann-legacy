@@ -60,7 +60,7 @@ struct ProjectBlock: View {
         .onHover { hover = $0 }
         .onTapGesture { app.toggleProject(project.id) }
         .contextMenu {
-            Button("Edit project\u{2026}") { app.editingProject = project }
+            Button("Edit project\u{2026}") { app.projectSheet = .edit(project) }
             Button("New chat") { app.newChat(projectId: project.id) }
         }
         .draggable(project.id)

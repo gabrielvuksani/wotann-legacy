@@ -1,6 +1,14 @@
 import SwiftUI
 import Foundation
 
+// Which project sheet is open: creating a new one, or editing an existing one. Both use the same
+// editor (ProjectEditor); the caller decides whether to create or update on save.
+enum ProjectSheet: Identifiable {
+    case new
+    case edit(Project)
+    var id: String { if case .edit(let p) = self { return p.id } else { return "new" } }
+}
+
 // App-wide state: the daemon connection and which conversation (if any) is open. The detail
 // pane shows Today when no thread is open, and the open Thread otherwise.
 @MainActor
@@ -12,8 +20,8 @@ final class AppModel {
     var sessions: [SessionSummary] = []
     var projects: [Project] = []
     var collapsedProjects: Set<String> = []
-    /// The project currently open in the editor sheet, or nil when none. Set it to present the editor.
-    var editingProject: Project?
+    /// The open project sheet (new or edit), or nil when none. Drives the ProjectEditor sheet.
+    var projectSheet: ProjectSheet?
     var memories: [Memory] = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
@@ -171,14 +179,15 @@ final class AppModel {
         }
     }
 
-    // Create a project from a name, then refresh so it appears in the sidebar.
-    func createProject(name: String) {
+    // Create a project with the full set of fields from the editor (a code project when a folder is
+    // given), then refresh so it appears in the sidebar.
+    func createProject(name: String, color: String? = nil, instructions: String = "", folder: String? = nil, branch: String? = nil) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         connectIfNeeded()
         guard let client else { return }
         Task { [weak self] in
-            _ = try? await client.createProject(name: trimmed)
+            _ = try? await client.createProject(name: trimmed, color: color, instructions: instructions, folder: folder, branch: branch)
             self?.refreshProjects()
         }
     }

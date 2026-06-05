@@ -24,6 +24,8 @@ struct Composer: View {
     var projects: [Project] = []
     var selectedProjectId: String? = nil
     var onProjectChange: ((String?) -> Void)? = nil
+    // When provided, a "New project" option joins the project dropdown to create one inline.
+    var onNewProject: (() -> Void)? = nil
 
     @State private var hover = false
     @State private var focused = false
@@ -107,6 +109,10 @@ struct Composer: View {
                     if !projects.isEmpty { Divider() }
                     ForEach(projects) { project in
                         Button(project.name) { onProjectChange(project.id) }
+                    }
+                    if let onNewProject {
+                        Divider()
+                        Button("New project\u{2026}") { onNewProject() }
                     }
                 } label: {
                     ProjectPill(name: currentProject?.name ?? "No project", color: currentProject?.color)

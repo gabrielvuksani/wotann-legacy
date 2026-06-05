@@ -36,7 +36,7 @@ struct RootView: View {
     // The detail surface: the open conversation, or the selected destination.
     @ViewBuilder private var detail: some View {
         if let thread = app.openThread {
-            ThreadView(model: thread, onClose: { app.closeThread() })
+            ThreadView(model: thread, onClose: { app.closeThread() }, onNewProject: { app.projectSheet = .new })
         } else {
             switch section {
             case .today:

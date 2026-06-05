@@ -27,9 +27,6 @@ struct Sidebar: View {
     let section: SidebarSection
     let onPick: (SidebarSection) -> Void
 
-    @State private var creatingProject = false
-    @State private var newProjectName = ""
-
     private var openSessionId: String? { app.openThread?.sessionId }
 
     var body: some View {
@@ -79,24 +76,19 @@ struct Sidebar: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { app.refreshShell() }
-        .alert("New project", isPresented: $creatingProject) {
-            TextField("Project name", text: $newProjectName)
-            Button("Cancel", role: .cancel) { newProjectName = "" }
-            Button("Create") {
-                app.createProject(name: newProjectName)
-                newProjectName = ""
-            }
-        } message: {
-            Text("A project keeps related chats together and can carry standing instructions.")
-        }
-        .sheet(item: $app.editingProject) { project in
+        .sheet(item: $app.projectSheet) { sheet in
+            // One editor for both: a new project (create on save) or an existing one (update on save).
             ProjectEditor(
-                project: project,
+                existing: { if case .edit(let p) = sheet { return p } else { return nil } }(),
                 onSave: { name, color, instructions, folder, branch in
-                    app.updateProject(id: project.id, name: name, color: color, instructions: instructions, folder: folder, branch: branch)
-                    app.editingProject = nil
+                    if case .edit(let p) = sheet {
+                        app.updateProject(id: p.id, name: name, color: color, instructions: instructions, folder: folder, branch: branch)
+                    } else {
+                        app.createProject(name: name, color: color, instructions: instructions, folder: folder, branch: branch)
+                    }
+                    app.projectSheet = nil
                 },
-                onCancel: { app.editingProject = nil }
+                onCancel: { app.projectSheet = nil }
             )
         }
     }
@@ -105,7 +97,7 @@ struct Sidebar: View {
         HStack(spacing: 0) {
             Text("PROJECTS").font(.system(size: 10.5, weight: .bold)).tracking(0.7).foregroundStyle(Theme.ink3)
             Spacer(minLength: 0)
-            Button { creatingProject = true } label: {
+            Button { app.projectSheet = .new } label: {
                 Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.ink3)
             }
             .buttonStyle(.plain)
