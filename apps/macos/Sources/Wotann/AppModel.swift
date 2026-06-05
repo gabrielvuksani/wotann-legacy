@@ -14,6 +14,7 @@ final class AppModel {
     var collapsedProjects: Set<String> = []
     /// The project currently open in the editor sheet, or nil when none. Set it to present the editor.
     var editingProject: Project?
+    var memories: [Memory] = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
@@ -147,6 +148,26 @@ final class AppModel {
             guard let self else { return }
             let list = (try? await client.listProjects()) ?? []
             self.projects = list
+        }
+    }
+
+    // Load what the agent remembers about you, for the Memory tab.
+    func refreshMemories() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.listMemories()) ?? []
+            self.memories = list
+        }
+    }
+
+    // Forget one memory, then refresh the list.
+    func forgetMemory(_ id: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.forgetMemory(id: id)
+            self?.refreshMemories()
         }
     }
 

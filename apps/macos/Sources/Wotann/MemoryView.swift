@@ -1,0 +1,128 @@
+import SwiftUI
+
+// What Wotann remembers about you - the continuity that makes it yours, made legible. Browse it,
+// search it, and forget anything. Read from the daemon's durable memory (memory.list / memory.forget);
+// honest when there is nothing yet, rather than invented.
+struct MemoryView: View {
+    @Bindable var app: AppModel
+    @State private var query = ""
+
+    private var filtered: [Memory] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return app.memories }
+        return app.memories.filter { $0.text.lowercased().contains(q) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                if !app.memories.isEmpty { searchField }
+                if app.memories.isEmpty {
+                    ComingSoon(
+                        title: "Nothing yet",
+                        note: "Wotann hasn't learned anything about you yet. As you talk, it remembers what matters - and you can prune it here anytime."
+                    )
+                } else if filtered.isEmpty {
+                    ComingSoon(title: "No matches", note: "No memory contains \u{201C}\(query)\u{201D}.")
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(filtered) { memory in
+                            MemoryRow(memory: memory) { app.forgetMemory(memory.id) }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 40)
+            .padding(.top, 28)
+            .padding(.bottom, 40)
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .background(Theme.paper)
+        .onAppear { app.refreshMemories() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Memory")
+                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.ink)
+            Text("What Wotann remembers about you. It learns as you talk; forget anything anytime.")
+                .font(.system(size: 15)).foregroundStyle(Theme.ink2)
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.ink3)
+            TextField("Search memories", text: $query).textFieldStyle(.plain).font(.system(size: 14))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryRow: View {
+    let memory: Memory
+    let onForget: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(memory.text)
+                    .font(.system(size: 14)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                HStack(spacing: 8) {
+                    KindChip(kind: memory.kind)
+                    Text(shortRelative(memory.createdAt)).font(.caption).foregroundStyle(Theme.ink3)
+                }
+            }
+            Spacer(minLength: 8)
+            Button(action: onForget) {
+                Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .opacity(hover ? 1 : 0)
+            .help("Forget this")
+        }
+        .padding(15)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+        .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+}
+
+// A small tag for the kind of memory, in plain language. Profile/preference wear the clay accent (the
+// stable "about you" block); facts are blue; a moment (episode) is quiet ink.
+private struct KindChip: View {
+    let kind: String
+
+    var body: some View {
+        Text(label.uppercased())
+            .font(.system(size: 9.5, weight: .semibold)).tracking(0.4)
+            .foregroundStyle(color)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    private var label: String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+
+    private var color: Color {
+        switch kind {
+        case "profile", "preference": return Theme.accent
+        case "episode": return Theme.ink2
+        default: return Color(hex: 0x3F6F8F)
+        }
+    }
+}

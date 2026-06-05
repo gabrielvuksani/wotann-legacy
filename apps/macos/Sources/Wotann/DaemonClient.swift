@@ -116,6 +116,20 @@ actor DaemonClient {
         return raw.compactMap { ActivityEntry(json: $0) }
     }
 
+    // What the agent remembers about you, most recent first, for the Memory tab.
+    func listMemories(limit: Int = 300) async throws -> [Memory] {
+        let r = try await rpc("memory.list", ["limit": limit])
+        let raw = r["memories"] as? [[String: Any]] ?? []
+        return raw.compactMap { Memory(json: $0) }
+    }
+
+    // Forget one memory by id. Returns whether it existed.
+    @discardableResult
+    func forgetMemory(id: String) async throws -> Bool {
+        let r = try await rpc("memory.forget", ["id": id])
+        return r["forgotten"] as? Bool ?? false
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])

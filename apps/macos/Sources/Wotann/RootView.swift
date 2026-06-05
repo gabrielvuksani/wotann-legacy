@@ -42,7 +42,7 @@ struct RootView: View {
             case .today:
                 TodayView(app: app)
             case .memory:
-                ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
+                MemoryView(app: app)
             case .activity:
                 ActivityView(
                     entries: app.activity,

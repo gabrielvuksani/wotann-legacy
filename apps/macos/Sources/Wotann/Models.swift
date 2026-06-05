@@ -112,6 +112,25 @@ struct ActivityEntry: Identifiable, Sendable {
     }
 }
 
+// One thing the agent remembers about you, from memory.list. The id is the daemon's, so it can be
+// forgotten. Kind is profile / preference / fact / episode.
+struct Memory: Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let text: String
+    let source: String
+    let createdAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+    }
+}
+
 // "Good morning / afternoon / evening, Gabriel" by local time. Shared by Today and the new-
 // conversation first screen so the greeting reads the same wherever the day starts.
 func timeOfDayGreeting() -> String {
