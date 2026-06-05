@@ -16,6 +16,13 @@ final class AppModel {
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
     var auth: AuthStatus?
+    /// The model catalog the entry composers' pills draw from (loaded once on connect).
+    var models: [ModelOption] = []
+    var defaultModelId = ""
+    /// The new-conversation draft config set from the Today composer's pills; applied when you ask.
+    var draftAccess: AccessLevel = .ask
+    var draftModel: String?
+    var draftEffort: String?
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -32,6 +39,17 @@ final class AppModel {
         connectionError = nil
         client = DaemonClient(token: token)
         checkAuth()
+        loadModels()
+    }
+
+    // Load the model catalog once so the entry composers (Today, the first screen) can offer it.
+    func loadModels() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let catalog = try? await client.listModels() else { return }
+            self?.models = catalog.models
+            self?.defaultModelId = catalog.defaultId
+        }
     }
 
     // Ask the daemon whether it is signed in and ready, so the app can prompt sign-in honestly
@@ -49,9 +67,17 @@ final class AppModel {
         connectIfNeeded()
         guard let client else { return }
         let sessionId = "mac-\(Int(Date().timeIntervalSince1970))"
-        let thread = ThreadViewModel(title: shortTitle(trimmed), sessionId: sessionId, client: client, isNew: true)
+        let thread = ThreadViewModel(
+            title: shortTitle(trimmed),
+            sessionId: sessionId,
+            client: client,
+            accessLevel: draftAccess,
+            model: draftModel,
+            effort: draftEffort,
+            isNew: true
+        )
         thread.startStream()
-        thread.send(trimmed)
+        thread.sendInitial(trimmed) // persist the picked access/model, then send
         openThread = thread
     }
 

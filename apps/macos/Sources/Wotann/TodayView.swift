@@ -5,43 +5,46 @@ import SwiftUI
 // once mocked, a live "needs you" approval and a cross-session activity feed, return when their
 // own RPCs exist; until then the home stays honest rather than show invented cards.
 struct TodayView: View {
-    let sessions: [SessionSummary]
-    let approvals: [ApprovalRequest]
-    let activity: [ActivityEntry]
-    let auth: AuthStatus?
-    let onAsk: (String) -> Void
-    let onOpen: (SessionSummary) -> Void
-    let onOpenSessionId: (String) -> Void
-    let onApprove: (ApprovalRequest, Bool) -> Void
-    let onRefresh: () -> Void
+    @Bindable var app: AppModel
     @State private var draft = ""
 
-    private var recent: [SessionSummary] { Array(sessions.prefix(3)) }
-    private var awayActivity: [ActivityEntry] { Array(activity.filter { $0.consequential }.prefix(4)) }
+    private var recent: [SessionSummary] { Array(app.sessions.prefix(3)) }
+    private var awayActivity: [ActivityEntry] { Array(app.activity.filter { $0.consequential }.prefix(4)) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
-                if let auth, !auth.ready {
+                if let auth = app.auth, !auth.ready {
                     SignInBanner(detail: auth.detail)
                 }
-                if !approvals.isEmpty {
+                if !app.pendingApprovals.isEmpty {
                     section("Needs you") {
                         VStack(spacing: 10) {
-                            ForEach(approvals) { request in
-                                NeedsYouCard(request: request) { approved in onApprove(request, approved) }
+                            ForEach(app.pendingApprovals) { request in
+                                NeedsYouCard(request: request) { approved in app.respondToApproval(request, approved: approved) }
                             }
                         }
                     }
                 }
-                Composer(text: $draft, placeholder: "Ask Wotann to do something", onSend: ask)
+                Composer(
+                    text: $draft,
+                    placeholder: "Ask Wotann to do something",
+                    onSend: ask,
+                    accessLevel: app.draftAccess,
+                    onAccessChange: { app.draftAccess = $0 },
+                    models: app.models,
+                    selectedModel: app.draftModel,
+                    selectedEffort: app.draftEffort,
+                    defaultModelId: app.defaultModelId,
+                    onModelChange: { app.draftModel = $0; app.draftEffort = $1 }
+                )
                 if !awayActivity.isEmpty {
                     section("While you were away") {
                         VStack(spacing: 0) {
                             ForEach(Array(awayActivity.enumerated()), id: \.element.id) { index, entry in
                                 ActivityRow(entry: entry, showDivider: index < awayActivity.count - 1) {
-                                    onOpenSessionId(entry.sessionId)
+                                    app.openSession(id: entry.sessionId)
                                 }
                             }
                         }
@@ -53,7 +56,7 @@ struct TodayView: View {
                     section("Pick up where you left off") {
                         HStack(spacing: 12) {
                             ForEach(recent) { summary in
-                                ResumeCard(summary: summary) { onOpen(summary) }
+                                ResumeCard(summary: summary) { app.openSession(summary) }
                             }
                         }
                     }
@@ -68,10 +71,10 @@ struct TodayView: View {
         .background(Theme.paper)
         .task {
             // Keep Today fresh while it is open: recent chats, and anything that parks needing you.
-            onRefresh()
+            app.refreshToday()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
-                onRefresh()
+                app.refreshToday()
             }
         }
     }
@@ -79,7 +82,7 @@ struct TodayView: View {
     private func ask() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        onAsk(text)
+        app.startConversation(text)
         draft = ""
     }
 

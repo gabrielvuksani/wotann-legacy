@@ -180,20 +180,41 @@ final class ThreadViewModel: Identifiable {
     func send(_ text: String) {
         entries.append(.user(UUID(), text))
         isRunning = true
+        Task { [weak self] in await self?.dispatchSend(text) }
+    }
+
+    // Like send, but first persists this conversation's chosen (non-default) access + model, so a
+    // turn started from an entry composer (Today or the first screen) already honors what was picked
+    // there. Writing the config events before the send means the first turn reads them from the log.
+    func sendInitial(_ text: String) {
+        entries.append(.user(UUID(), text))
+        isRunning = true
         Task { [weak self] in
             guard let self else { return }
-            await self.awaitReady() // subscribe before sending so no early frames are missed
-            do {
-                let result = try await self.client.send(sessionId: self.sessionId, text: text)
-                if let turnId = result.turnId {
-                    let turn = AgentTurn(turnId: turnId)
-                    self.turns[turnId] = turn
-                    self.entries.append(.agent(turn))
-                }
-            } catch {
-                self.connectionError = friendly(error)
-                self.isRunning = false
+            if self.accessLevel != .ask {
+                try? await self.client.setAccess(sessionId: self.sessionId, level: self.accessLevel.rawValue)
             }
+            if let chosen = self.model {
+                try? await self.client.setModel(sessionId: self.sessionId, model: chosen, effort: self.effort)
+            }
+            await self.dispatchSend(text)
+        }
+    }
+
+    // Subscribe-then-send, shared by both entry points. Subscribing before sending guarantees no
+    // early frames are missed; a failure surfaces as the connection error rather than a hang.
+    private func dispatchSend(_ text: String) async {
+        await awaitReady()
+        do {
+            let result = try await client.send(sessionId: sessionId, text: text)
+            if let turnId = result.turnId {
+                let turn = AgentTurn(turnId: turnId)
+                turns[turnId] = turn
+                entries.append(.agent(turn))
+            }
+        } catch {
+            connectionError = friendly(error)
+            isRunning = false
         }
     }
 

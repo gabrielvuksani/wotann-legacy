@@ -24,17 +24,7 @@ struct RootView: View {
             } else {
                 switch section {
                 case .today:
-                    TodayView(
-                        sessions: app.sessions,
-                        approvals: app.pendingApprovals,
-                        activity: app.activity,
-                        auth: app.auth,
-                        onAsk: { app.startConversation($0) },
-                        onOpen: { app.openSession($0) },
-                        onOpenSessionId: { app.openSession(id: $0) },
-                        onApprove: { app.respondToApproval($0, approved: $1) },
-                        onRefresh: { app.refreshToday() }
-                    )
+                    TodayView(app: app)
                 case .memory:
                     ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
                 case .activity:
