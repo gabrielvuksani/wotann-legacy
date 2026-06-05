@@ -32,6 +32,8 @@ export interface RuntimeServices {
   readonly workspaceRoot: string;
   /** JSON document of the user's projects. Set on the daemon; absent for the single-session CLI. */
   readonly projectsPath?: string;
+  /** JSON document of the user's artifacts (retained, editable Canvas documents). Daemon only. */
+  readonly artifactsPath?: string;
   /**
    * The project-instruction block for a given project id, or undefined when it has none. The
    * driver derives the session's project from its log, then asks this to compose the project's

@@ -87,6 +87,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     sessionsDir: config.sessionsDir,
     workspaceRoot: config.workspaceRoot,
     projectsPath: config.projectsPath,
+    artifactsPath: config.artifactsPath,
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     // For a chat filed under a project, resolve that project's standing instructions so the driver
     // can compose them into the turn. Reads the store fresh each turn (it is tiny and may change).

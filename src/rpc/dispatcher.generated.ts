@@ -3,6 +3,10 @@
 import type { RegisteredMethod } from "./method";
 import { method as activityRecent } from "./methods/activity-recent";
 import { method as approvalsPending } from "./methods/approvals-pending";
+import { method as artifactsDelete } from "./methods/artifacts-delete";
+import { method as artifactsGet } from "./methods/artifacts-get";
+import { method as artifactsList } from "./methods/artifacts-list";
+import { method as artifactsUpsert } from "./methods/artifacts-upsert";
 import { method as authInstallCli } from "./methods/auth-install-cli";
 import { method as authLogin } from "./methods/auth-login";
 import { method as authStatus } from "./methods/auth-status";
@@ -26,6 +30,10 @@ import { method as sessionsList } from "./methods/sessions-list";
 export const methods: readonly RegisteredMethod[] = [
   activityRecent,
   approvalsPending,
+  artifactsDelete,
+  artifactsGet,
+  artifactsList,
+  artifactsUpsert,
   authInstallCli,
   authLogin,
   authStatus,
