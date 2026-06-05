@@ -359,8 +359,17 @@ private func stepLabel(for tool: String) -> String {
     case "browse_scroll": return "Scrolling the page"
     case "browse_back", "browse_undo": return "Going back"
     case "remember", "recall", "forget": return "Updating its memory"
+    case "open_item": return "Opening it on your Mac"
     default: return "Working (\(tool))"
     }
+}
+
+// What an open_item call is opening, for the consent card: "<target> in <app>", "<app>", or "<target>".
+func openTarget(_ args: [String: Any]) -> String {
+    let target = args["target"] as? String
+    let app = args["app"] as? String
+    if let target, let app { return "\(target) in \(app)" }
+    return app ?? target ?? "an item"
 }
 
 private func approvalSummary(_ data: [String: Any]) -> String {
@@ -368,6 +377,9 @@ private func approvalSummary(_ data: [String: Any]) -> String {
     let args = data["arguments"] as? [String: Any] ?? [:]
     if name == "open_website", let host = args["host"] as? String {
         return "Open \(host)"
+    }
+    if name == "open_item" {
+        return "Open \(openTarget(args))"
     }
     if let path = args["path"] as? String {
         return "\(stepLabel(for: name).lowercased()): \(path)"

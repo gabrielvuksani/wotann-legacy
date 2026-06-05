@@ -13,9 +13,17 @@ export type AccessLevel = "ask" | "read" | "full";
 /** The event kind that sets a session's access level. Latest one wins. */
 export const ACCESS_SET = "access_set";
 
-/** Crossing the egress boundary (opening an off-allowlist site). It ALWAYS prompts, at every access
- * level, so the default-deny firewall is never silently widened by a permission setting. */
-const SITE_ACCESS = "open_website";
+/**
+ * Actions that cross a containment boundary out of the sandbox onto the wider world: opening an
+ * off-allowlist site (the egress firewall) and opening something on the machine (open_item). These
+ * ALWAYS prompt, at every access level - even `full` - so a permission setting never silently
+ * widens the blast radius, and prompt injection can't quietly cross the boundary.
+ */
+const ALWAYS_PROMPT: ReadonlySet<string> = new Set(["open_website", "open_item"]);
+
+function alwaysPrompts(name: string): boolean {
+  return ALWAYS_PROMPT.has(name);
+}
 
 const LEVELS: readonly AccessLevel[] = ["ask", "read", "full"];
 
@@ -59,8 +67,8 @@ export function approverFor(
   level: AccessLevel,
   base: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>,
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
-  if (level === "full") return (call, risk) => (call.name === SITE_ACCESS ? base(call, risk) : true);
-  if (level === "read") return (call, risk) => (call.name === SITE_ACCESS ? base(call, risk) : false);
+  if (level === "full") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : true);
+  if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
   return base;
 }
 

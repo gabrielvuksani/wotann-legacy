@@ -6,6 +6,7 @@ import { filesRead } from "./builtins/files-read";
 import { filesReadMany } from "./builtins/files-read-many";
 import { filesList } from "./builtins/files-list";
 import { filesWrite, filesRestore } from "./builtins/files-write";
+import { systemOpen } from "./builtins/system-open";
 
 export { createRegistry } from "./registry";
 export { defineTool } from "./define";
@@ -13,11 +14,12 @@ export type { ToolRegistry } from "./registry";
 export type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types";
 
 /**
- * The default toolset: the read-only find-and-summarize verbs plus the first
- * reversible *action* verbs (write/restore, gated by confirmation).
+ * The default toolset: the read-only find-and-summarize verbs, the first reversible *action* verbs
+ * (write/restore, gated by confirmation), and opening things on the machine (open_item, which always
+ * asks). The browser verbs are added separately when the browser is enabled.
  */
 export function defaultTools(): readonly RegisteredTool[] {
-  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore];
+  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore, systemOpen];
 }
 
 /** A registry of just the default toolset (no memory tools). */

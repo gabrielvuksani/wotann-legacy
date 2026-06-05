@@ -158,6 +158,7 @@ struct ApprovalRequest: Identifiable, Sendable {
 
     private static func describe(name: String, args: [String: Any]) -> String {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
+        if name == "open_item" { return "Open \(openTarget(args))" }
         if let path = args["path"] as? String { return "\(verb(name)): \(path)" }
         return verb(name)
     }
@@ -167,6 +168,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "files_write": return "Write a file"
         case "files_restore": return "Undo a file change"
         case "open_website": return "Open a website"
+        case "open_item": return "Open something on your Mac"
         case "browse_click", "browse_type", "browse_press": return "Act on a web page"
         default: return "Run \(name)"
         }
