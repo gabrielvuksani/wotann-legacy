@@ -34,16 +34,32 @@ struct CanvasDocument: View {
 
     // The editor is read-only and dimmed while the agent is revising or the new text is revealing in.
     private var busy: Bool { revising || revealing }
+    // A comparison artifact renders as a read-only table, not the text editor.
+    private var isComparison: Bool { artifact.type == "comparison" }
+    // What the Copy verb copies: the table as plain text for a comparison, else the document text.
+    private var copyText: String {
+        if isComparison, let cmp = Comparison(content: artifact.content) { return cmp.asPlainText() }
+        return text
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             head
-            HStack(spacing: 0) {
-                Spacer(minLength: 24)
-                editor
-                Spacer(minLength: 24)
+            if isComparison {
+                // A table sits near the top of the pane (not floating centered), filling the width.
+                comparisonContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.horizontal, 30)
+                    .padding(.top, 22)
+                    .padding(.bottom, 26)
+            } else {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 24)
+                    editor
+                    Spacer(minLength: 24)
+                }
+                .padding(.vertical, 26)
             }
-            .padding(.vertical, 26)
         }
         .background(Theme.paper)
         .onAppear { text = artifact.content }
@@ -52,6 +68,17 @@ struct CanvasDocument: View {
         // The agent revised this same artifact: reveal the new content with a typewriter animation so it
         // reads as being written, not plopped. Token-keyed, so the user's own typing is never overwritten.
         .onChange(of: reloadToken) { _, _ in revealNewContent(artifact.content) }
+    }
+
+    // A comparison renders as a table; an unparseable one fails quietly rather than blanking the pane.
+    @ViewBuilder private var comparisonContent: some View {
+        if let comparison = Comparison(content: artifact.content) {
+            ComparisonView(comparison: comparison)
+        } else {
+            Text("This comparison could not be read.")
+                .font(.system(size: 13)).foregroundStyle(Theme.ink3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     // Type the new content in over a fixed short window (regardless of length), so a revision reads as
@@ -92,19 +119,21 @@ struct CanvasDocument: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
 
-            if revising {
-                RevisingIndicator()
-            } else if revealing {
-                Text("Writing\u{2026}").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent)
-            } else if saving {
-                Text("Saving\u{2026}").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
-            } else if artifact.versionCount > 0 {
-                Text("Saved").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
+            if !isComparison {
+                if revising {
+                    RevisingIndicator()
+                } else if revealing {
+                    Text("Writing\u{2026}").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent)
+                } else if saving {
+                    Text("Saving\u{2026}").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
+                } else if artifact.versionCount > 0 {
+                    Text("Saved").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
+                }
             }
 
             Spacer()
 
-            Button { copyToClipboard(text) } label: {
+            Button { copyToClipboard(copyText) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.on.doc").font(.system(size: 12))
                     Text("Copy")
@@ -118,7 +147,7 @@ struct CanvasDocument: View {
             }
             .buttonStyle(.plain)
 
-            if !artifact.versions.isEmpty {
+            if !isComparison && !artifact.versions.isEmpty {
                 Button { showVersions.toggle() } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "clock.arrow.circlepath").font(.system(size: 12))
@@ -135,7 +164,7 @@ struct CanvasDocument: View {
                 .popover(isPresented: $showVersions, arrowEdge: .bottom) { versionsPanel }
             }
 
-            verbsMenu
+            if !isComparison { verbsMenu }
         }
         .padding(.horizontal, 22)
         .padding(.top, 14)

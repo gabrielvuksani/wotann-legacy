@@ -30,6 +30,9 @@ final class AgentTurn: Identifiable {
     /// The retained artifact this turn was promoted into (nil until opened in the Canvas), so reopening
     /// the same turn reuses its artifact instead of creating a duplicate.
     var artifactId: String?
+    /// The kind of artifact this turn produced when the agent built one directly (e.g. "comparison"),
+    /// so the transcript shows the right card. Nil for a plain document promoted from the answer.
+    var artifactType: String?
     var answer: String = ""
     var steps: [TurnStep] = []
     var approval: PendingApproval?
@@ -452,6 +455,13 @@ final class ThreadViewModel: Identifiable {
                 pendingArtifactReload = true
                 artifactRevising = true
             }
+        }
+        // The agent built a structured artifact (e.g. a comparison): tie it to the turn so the transcript
+        // shows a card that opens it in the Canvas. The id + type ride in the tool result's data.
+        if kind == "tool_result", let result = payload["data"] as? [String: Any],
+           let artifactId = result["artifactId"] as? String, let type = result["type"] as? String {
+            turn.artifactId = artifactId
+            turn.artifactType = type
         }
     }
 

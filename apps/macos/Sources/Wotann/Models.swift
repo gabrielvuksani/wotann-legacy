@@ -232,6 +232,29 @@ struct ArtifactVersion: Sendable, Equatable {
     }
 }
 
+// A structured comparison the agent built (Magic 3): column headers and a row of short cells per
+// option. Parsed from a "comparison" artifact's JSON content; rendered as a table in the Canvas.
+struct Comparison: Sendable, Equatable {
+    let title: String
+    let columns: [String]
+    let rows: [[String]]
+
+    init?(content: String) {
+        guard let data = content.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawColumns = obj["columns"] as? [Any], !rawColumns.isEmpty,
+              let rawRows = obj["rows"] as? [[Any]] else { return nil }
+        self.title = obj["title"] as? String ?? "Comparison"
+        self.columns = rawColumns.map { "\($0)" }
+        self.rows = rawRows.map { row in row.map { "\($0)" } }
+    }
+
+    // A readable, tab-separated rendering for the Copy verb (pastes cleanly into a doc or sheet).
+    func asPlainText() -> String {
+        ([columns] + rows).map { $0.joined(separator: "\t") }.joined(separator: "\n")
+    }
+}
+
 struct Artifact: Sendable, Identifiable, Equatable {
     let id: String
     let type: String

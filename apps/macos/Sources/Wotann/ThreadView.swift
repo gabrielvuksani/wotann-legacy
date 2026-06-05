@@ -198,9 +198,15 @@ private struct AgentTurnView: View {
 
     // The turn is still working until it finishes, fails, or is stopped - drives the live receipt.
     private var isWorking: Bool { !turn.finished && turn.failure == nil && !turn.stopped }
-    // A substantial answer is promoted to the Canvas; a short reply never is.
-    private var showsArtifact: Bool { turn.finished && isDocumentLike(turn.answer) }
+    // The agent built a structured artifact directly (a comparison): it already exists, so the card opens
+    // it rather than promoting the answer.
+    private var hasStructuredArtifact: Bool { turn.finished && turn.artifactId != nil && turn.artifactType != nil }
+    // A substantial PLAIN answer is promoted to a document Canvas; a short reply never is.
+    private var showsDocumentArtifact: Bool { turn.finished && turn.artifactType == nil && isDocumentLike(turn.answer) }
     private var isOpenInCanvas: Bool { turn.artifactId != nil && model.openArtifact?.id == turn.artifactId }
+    // Only a DOCUMENT is hidden in the rail when open (the document is the answer). A comparison's answer
+    // is a short summary, not the table, so it always shows.
+    private var isDocumentOpenInCanvas: Bool { turn.artifactType == nil && isOpenInCanvas }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -217,7 +223,7 @@ private struct AgentTurnView: View {
             // document is the answer, so showing it in both places just duplicates it; the receipt and
             // the open chip carry the turn.
             if !turn.answer.isEmpty {
-                if !isOpenInCanvas {
+                if !isDocumentOpenInCanvas {
                     AnswerView(text: turn.answer)
                         .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
                 }
@@ -225,8 +231,15 @@ private struct AgentTurnView: View {
                 ThinkingDots()
             }
 
-            // Layer 3: substantial output promoted to a Canvas (or a chip when it is already open).
-            if showsArtifact {
+            // Layer 3: the artifact card. A structured artifact the agent built (a comparison) opens the
+            // existing artifact; a long plain answer promotes into a document.
+            if hasStructuredArtifact {
+                if isOpenInCanvas {
+                    CanvasOpenChip(label: "Open in the Canvas") { openStructured() }
+                } else {
+                    ArtifactCard(kind: structuredKind, title: artifactTitle, detail: structuredDetail) { openStructured() }
+                }
+            } else if showsDocumentArtifact {
                 if isOpenInCanvas {
                     CanvasOpenChip(label: "Open in the Canvas") { open() }
                 } else {
@@ -256,8 +269,18 @@ private struct AgentTurnView: View {
         return (t.isEmpty || t == "New conversation") ? "Document" : t
     }
 
+    private var structuredKind: String { turn.artifactType == "comparison" ? "Comparison" : "Document" }
+    private var structuredDetail: String {
+        turn.artifactType == "comparison" ? "A side-by-side table you can open" : "Open it in the Canvas"
+    }
+
     private func open() {
         model.promoteToCanvas(turn)
+    }
+
+    // Open the artifact the agent already built (a comparison), rather than promoting the answer.
+    private func openStructured() {
+        if let id = turn.artifactId { model.loadArtifact(id: id) }
     }
 }
 
