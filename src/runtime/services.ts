@@ -75,6 +75,9 @@ export interface RuntimeServices {
   readonly projectFolderFor?: (projectId: string) => string | null | Promise<string | null>;
   /** Static system prompt. Used only when `composeSystemPrompt` is absent. */
   readonly systemPrompt?: string;
+  /** Bound the replayed conversation to the most recent N characters (token cost + context-overflow
+   * guard for long-running chats). Absent = replay the whole transcript. */
+  readonly historyMaxChars?: number;
   /**
    * Build the system prompt for each turn from the user's message - persona +
    * operational instructions + recalled memory. Takes precedence over `systemPrompt`.

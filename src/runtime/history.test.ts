@@ -68,4 +68,36 @@ describe("runtime/history", () => {
     ]);
     expect(msgs).toEqual([{ role: "assistant", content: "ok", toolCalls: [] }]);
   });
+
+  describe("recent-context budget (keeps a long conversation from overflowing the model)", () => {
+    const longChat: SessionEvent[] = [];
+    for (let i = 1; i <= 10; i++) {
+      longChat.push(ev(i * 2 - 1, "user_message", { text: `u${i}-${"x".repeat(20)}` }));
+      longChat.push(ev(i * 2, "assistant_message", { text: `a${i}-${"y".repeat(20)}` }));
+    }
+
+    test("with no budget, the whole conversation is kept (unchanged default)", () => {
+      expect(conversationFromEvents(longChat)).toHaveLength(20);
+    });
+
+    test("a budget keeps only the most recent messages that fit, dropping the oldest", () => {
+      // each message is ~23 chars; a 60-char budget fits the last 2 messages, not more.
+      const msgs = conversationFromEvents(longChat, { maxChars: 60 });
+      expect(msgs.length).toBeLessThan(20);
+      expect(msgs.length).toBeGreaterThanOrEqual(1);
+      // the most recent message is always present; the oldest is dropped
+      expect(msgs[msgs.length - 1]).toEqual({ role: "assistant", content: `a10-${"y".repeat(20)}`, toolCalls: [] });
+      expect(msgs.some((m) => m.content.startsWith("u1-"))).toBe(false);
+    });
+
+    test("always keeps at least the most recent message, even if it alone exceeds the budget", () => {
+      const msgs = conversationFromEvents(longChat, { maxChars: 1 });
+      expect(msgs).toHaveLength(1);
+      expect(msgs[0]!.content.startsWith("a10-")).toBe(true);
+    });
+
+    test("a budget larger than the whole conversation changes nothing", () => {
+      expect(conversationFromEvents(longChat, { maxChars: 100_000 })).toHaveLength(20);
+    });
+  });
 });

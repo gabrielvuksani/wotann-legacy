@@ -20,6 +20,10 @@ export interface AppConfig {
   readonly tokenPath: string;
   /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
+  /** Bound the replayed conversation to the most recent N characters, so a long-running chat cannot
+   * grow the per-turn request without limit (unbounded token cost + an eventual context overflow).
+   * Long-term facts live in durable memory, not the raw transcript. `AGENT_HISTORY_MAX_CHARS` overrides. */
+  readonly historyMaxChars: number;
   /** Durable memory on by default; `AGENT_MEMORY=off` opts out. */
   readonly memoryEnabled: boolean;
   /** SQLite file backing durable memory. */
@@ -104,6 +108,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
   const port = env["AGENT_PORT"];
   const origins = env["AGENT_ALLOWED_ORIGINS"];
   const maxModelCalls = env["AGENT_MAX_MODEL_CALLS"];
+  const historyMaxChars = env["AGENT_HISTORY_MAX_CHARS"];
   const allowlistEnv = env["AGENT_BROWSER_ALLOWLIST"];
   const browserAllowlist = allowlistEnv
     ? allowlistEnv.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
@@ -116,6 +121,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     artifactsPath: join(home, "artifacts.json"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
+    historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,
     memoryEnabled: env["AGENT_MEMORY"] !== "off",
     memoryPath: join(home, "memory.db"),
     personaPath: join(home, "persona.json"),

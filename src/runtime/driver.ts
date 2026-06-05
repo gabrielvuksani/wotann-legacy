@@ -189,8 +189,10 @@ export async function runTurn(
   };
 
   // Replay the session's earlier turns so the model has the context of what was already said
-  // (without this a turn started blank and "do the same" had no referent).
-  const history = conversationFromEvents(priorEvents);
+  // (without this a turn started blank and "do the same" had no referent). Bounded to the most
+  // recent slice so a long-running chat does not grow the request without limit (token cost +
+  // context overflow); long-term facts live in durable memory, not the raw transcript.
+  const history = conversationFromEvents(priorEvents, { maxChars: services.historyMaxChars });
   // The base system prompt may be composed per-turn (persona + memory recalled for this message);
   // otherwise fall back to the static one. Then, for a chat filed under a project, append that
   // project's standing instructions, and a note about this conversation's access level. The pure
