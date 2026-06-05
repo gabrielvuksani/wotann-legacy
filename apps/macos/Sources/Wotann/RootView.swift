@@ -19,39 +19,21 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(248)
         } detail: {
-            // The toolbar is anchored to the DETAIL, not the split view: that pins the New conversation
-            // action to the detail's trailing edge (top-right). Putting it on the split view left the
-            // placement ambiguous, so it first resolved into the sidebar region (left) and only jumped
-            // right after the first interaction - the reflow glitch on click.
+            // New conversation lives top-right in a title-bar accessory (see AppDelegate), not here -
+            // the SwiftUI toolbar kept re-resolving its placement to the left on detail swaps and
+            // fullscreen transitions. The accessory asks for a new chat over a notification.
             detail
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        // A native prominent button tinted ink: the style IS the fill, so there is no
-                        // second background plate behind a custom pill (the halo). An explicit centered
-                        // HStack (not Label, which baseline-aligns the icon a hair high) keeps the icon
-                        // and text on one optical center. Labeled, matching DESIGN-LOCKED's newbtn.
-                        Button { app.newChat(projectId: nil) } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "square.and.pencil")
-                                Text("New conversation").fontWeight(.medium)
-                            }
-                            .font(.system(size: 13))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.ink)
-                        .help("New conversation")
-                    }
-                }
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 940, idealWidth: 1060, minHeight: 640, idealHeight: 740)
         .toolbarBackground(Theme.paper, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
+        .onReceive(NotificationCenter.default.publisher(for: .wotannNewConversation)) { _ in
+            app.newChat(projectId: nil)
+        }
     }
 
-    // The detail surface: the open conversation, or the selected destination. The New conversation
-    // action in DESIGN-LOCKED sits top-right - that is where screens #2 and #3 will keep their
-    // controls too, so it is the detail's primary action.
+    // The detail surface: the open conversation, or the selected destination.
     @ViewBuilder private var detail: some View {
         if let thread = app.openThread {
             ThreadView(model: thread, onClose: { app.closeThread() })

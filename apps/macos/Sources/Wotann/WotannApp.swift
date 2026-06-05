@@ -53,23 +53,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // design pass, not yet specced. This covers the AppKit chrome; the views also ask for light.
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.activate(ignoringOtherApps: true)
-        // Show the window title in fullscreen (where the top bar has room and would otherwise read as
-        // bare), and hide it again when windowed (the design keeps a clean, title-less title bar).
-        let center = NotificationCenter.default
-        center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { note in
-            if let window = note.object as? NSWindow { window.titleVisibility = .visible }
-        }
-        center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
-            if let window = note.object as? NSWindow { window.titleVisibility = .hidden }
-        }
         print("Wotann is running. Close the window to quit.")
     }
 
     // The warm paper that the design's content sits on, so any exposed window chrome matches it.
     private static let paper = NSColor(srgbRed: 0xED / 255.0, green: 0xEA / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
 
-    // Keep the window chrome on-brand: the brand title (shown only in fullscreen), a transparent
-    // title bar over a paper background, a full-size content view, and no separator hairline.
+    // Keep the window chrome on-brand: the brand title (always shown), a transparent title bar over a
+    // paper background, a full-size content view, and no separator hairline.
     // Idempotent; re-run on activation because SwiftUI rebuilds window state.
     func configure(_ window: NSWindow) {
         window.title = "Wotann"
@@ -78,12 +69,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // some redraws, so it flips black when you click into the content. Pinning the window closes
         // that escape hatch, so the toolbar stays paper.
         window.appearance = NSAppearance(named: .aqua)
-        window.titleVisibility = window.styleMask.contains(.fullScreen) ? .visible : .hidden
+        window.titleVisibility = .visible
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isOpaque = true
         window.backgroundColor = AppDelegate.paper
         window.styleMask.insert(.fullSizeContentView)
+        addNewConversationAccessory(to: window)
+    }
+
+    // Pin the New conversation button to the top-right as a title-bar accessory, not a SwiftUI toolbar
+    // item: the toolbar re-resolved its placement on detail swaps and fullscreen transitions and threw
+    // it to the left, while a trailing accessory is held top-right by the window server. Added once.
+    private func addNewConversationAccessory(to window: NSWindow) {
+        let id = NSUserInterfaceItemIdentifier("wotann.newConversation")
+        guard !window.titlebarAccessoryViewControllers.contains(where: { $0.identifier == id }) else { return }
+        let host = NSHostingView(rootView: NewConversationButton())
+        host.frame = NSRect(x: 0, y: 0, width: 184, height: 38)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.identifier = id
+        accessory.layoutAttribute = .trailing
+        accessory.view = host
+        window.addTitlebarAccessoryViewController(accessory)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
