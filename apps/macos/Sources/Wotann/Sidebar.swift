@@ -34,7 +34,7 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            newConversationButton
+            NewConversationButton { app.newChat(projectId: nil) }
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
 
@@ -94,24 +94,6 @@ struct Sidebar: View {
         }
     }
 
-    private var newConversationButton: some View {
-        Button {
-            app.newChat(projectId: nil)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "square.and.pencil").font(.system(size: 12.5, weight: .semibold))
-                Text("New conversation").font(.system(size: 13, weight: .semibold))
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     private var projectsHeader: some View {
         HStack(spacing: 0) {
             Text("PROJECTS").font(.system(size: 10.5, weight: .bold)).tracking(0.7).foregroundStyle(Theme.ink3)
@@ -140,6 +122,40 @@ struct Sidebar: View {
         .padding(.horizontal, 17)
         .padding(.top, 14)
         .padding(.bottom, 6)
+    }
+}
+
+// The primary action. A clean elevated tile (warm surface, hairline, soft shadow) with the brand's
+// one clay accent on the compose mark, rather than a heavy solid-black block that fought the paper
+// sidebar. It lifts a touch and warms its border on hover.
+private struct NewConversationButton: View {
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text("New conversation")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8.5)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(hover ? Theme.accent.opacity(0.45) : Theme.hair2, lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(hover ? 0.08 : 0.045), radius: hover ? 6 : 3, y: hover ? 2 : 1)
+            .offset(y: hover ? -0.5 : 0)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isOn in withAnimation(.easeOut(duration: 0.16)) { hover = isOn } }
     }
 }
 
