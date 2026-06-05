@@ -12,6 +12,23 @@ struct RootView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
+        // The daemon is up by now (RootContainer held the launch page until then). Before showing the
+        // app, find out whether it is signed in: a not-signed-in daemon shows the onboarding wizard, so
+        // a first turn never fails with a cryptic auth error. auth is nil only for the moment it takes
+        // to ask, covered by a calm connecting state so the app never flashes before the wizard.
+        Group {
+            if app.auth == nil {
+                connecting
+            } else if !(app.auth?.ready ?? true) {
+                OnboardingView(app: app)
+            } else {
+                mainShell
+            }
+        }
+        .task { app.connectIfNeeded() }
+    }
+
+    private var mainShell: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(app: app, section: section) { picked in
                 section = picked
@@ -30,6 +47,13 @@ struct RootView: View {
         .toolbarBackground(.visible, for: .windowToolbar)
         .onReceive(NotificationCenter.default.publisher(for: .wotannNewConversation)) { _ in
             app.newChat(projectId: nil)
+        }
+    }
+
+    private var connecting: some View {
+        ZStack {
+            Theme.paper.ignoresSafeArea()
+            ProgressView().controlSize(.small)
         }
     }
 

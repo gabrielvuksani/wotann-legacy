@@ -202,6 +202,9 @@ struct AuthStatus: Sendable {
     let model: String?
     let label: String
     let detail: String
+    /// idle / pending / ready / failed - lets the wizard wait while a sign-in is in the browser and
+    /// offer retry when it failed, instead of guessing from the detail text.
+    let phase: String
 
     init(json: [String: Any]) {
         self.ready = json["ready"] as? Bool ?? false
@@ -209,6 +212,7 @@ struct AuthStatus: Sendable {
         self.model = json["model"] as? String
         self.label = json["label"] as? String ?? "Unknown"
         self.detail = json["detail"] as? String ?? ""
+        self.phase = json["phase"] as? String ?? (self.ready ? "ready" : "idle")
     }
 }
 

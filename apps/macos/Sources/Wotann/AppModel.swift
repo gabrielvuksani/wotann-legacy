@@ -27,6 +27,10 @@ final class AppModel {
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
     var auth: AuthStatus?
+    /// Onboarding sign-in: in-progress, the last error to show, and whether the sign-in helper is missing.
+    var signingIn = false
+    var signInError: String?
+    var needsCli = false
     /// The model catalog the entry composers' pills draw from (loaded once on connect).
     var models: [ModelOption] = []
     var defaultModelId = ""
@@ -70,6 +74,77 @@ final class AppModel {
         guard let client else { return }
         Task { [weak self] in
             self?.auth = try? await client.authStatus()
+        }
+    }
+
+    // Sign in with the user's existing ChatGPT plan, from the onboarding wizard. The daemon opens the
+    // browser OAuth; we poll auth.status until it reports ready (the gate then reveals the app) or
+    // failed. No terminal, no keys - the whole point of onboarding.
+    func signIn() {
+        connectIfNeeded()
+        guard let client else { return }
+        signingIn = true
+        signInError = nil
+        needsCli = false
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let start = try await client.signIn()
+                if start.needsCli {
+                    self.needsCli = true
+                    self.signingIn = false
+                    return
+                }
+                if !start.started {
+                    self.signInError = start.reason ?? "Sign-in could not start."
+                    self.signingIn = false
+                    return
+                }
+                await self.pollUntilSignedIn(client)
+            } catch {
+                self.signInError = "Could not reach the engine. Try again."
+                self.signingIn = false
+            }
+        }
+    }
+
+    // While the sign-in is in the browser, poll auth.status. Stop when it is ready (the gate swaps to
+    // the app) or failed (show why and let the user retry). Bounded so a never-finished login ends.
+    private func pollUntilSignedIn(_ client: DaemonClient) async {
+        for _ in 0..<150 { // about three and a half minutes at 1.4s apart
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            guard let status = try? await client.authStatus() else { continue }
+            self.auth = status
+            if status.ready {
+                self.signingIn = false
+                return
+            }
+            if status.phase == "failed" {
+                self.signInError = status.detail.isEmpty ? "Sign-in didn't finish. Try again." : status.detail
+                self.signingIn = false
+                return
+            }
+        }
+        self.signInError = "Sign-in is taking a while. Try again when you're ready."
+        self.signingIn = false
+    }
+
+    // Install the sign-in helper from the wizard (the tap is the consent), then start the sign-in if it
+    // worked. Keeps the "no terminal" promise for a user who doesn't have the helper yet.
+    func installCli() {
+        guard let client else { return }
+        signingIn = true
+        needsCli = false
+        signInError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            let installed = (try? await client.installCli()) ?? false
+            self.signingIn = false
+            if installed {
+                self.signIn()
+            } else {
+                self.signInError = "Couldn't install the sign-in helper automatically. See the steps below."
+            }
         }
     }
 

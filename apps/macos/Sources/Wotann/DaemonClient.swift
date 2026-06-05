@@ -28,6 +28,14 @@ struct SendResult: Sendable {
     let reason: String?
 }
 
+// The result of starting a sign-in (auth.login). `needsCli` means the sign-in helper isn't installed
+// yet, so the wizard offers to install it. A small Sendable value, so it can cross actors.
+struct SignInStart: Sendable {
+    let started: Bool
+    let needsCli: Bool
+    let reason: String?
+}
+
 // One past message from a session's log, projected to what the UI renders. Sendable so it can
 // cross from the client actor to the main actor (a raw decoded event dictionary could not).
 struct HistoryMessage: Sendable {
@@ -107,6 +115,28 @@ actor DaemonClient {
     // "sign in to start" when this is not ready, rather than failing the first turn cryptically.
     func authStatus() async throws -> AuthStatus {
         AuthStatus(json: try await rpc("auth.status", [:]))
+    }
+
+    // Start signing in with the user's existing ChatGPT plan. The daemon launches the browser OAuth
+    // and returns immediately; the app then polls authStatus() until it reports ready, so a slow
+    // sign-in never holds this call open. `needsCli` means the sign-in helper isn't installed yet.
+    func signIn(deviceAuth: Bool = false) async throws -> SignInStart {
+        var params: [String: Any] = [:]
+        if deviceAuth { params["deviceAuth"] = true }
+        let r = try await rpc("auth.login", params)
+        return SignInStart(
+            started: r["started"] as? Bool ?? false,
+            needsCli: r["needsCli"] as? Bool ?? false,
+            reason: r["reason"] as? String
+        )
+    }
+
+    // Install the sign-in helper (after the user taps Install in the wizard - that tap is the consent).
+    // Returns whether it succeeded; on failure the wizard shows manual steps.
+    @discardableResult
+    func installCli() async throws -> Bool {
+        let r = try await rpc("auth.installCli", [:])
+        return r["ok"] as? Bool ?? false
     }
 
     // The most recent things the agent did across sessions, for the Activity tab and Today.
