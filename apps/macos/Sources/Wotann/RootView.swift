@@ -26,7 +26,15 @@ struct RootView: View {
             }
         }
         .task { app.connectIfNeeded() }
+        // When the Canvas opens, step the projects sidebar aside so the conversation rail and the
+        // Canvas take the whole window (the locked design's Canvas spans both columns); restore it
+        // when the Canvas collapses.
+        .onChange(of: canvasOpen) { _, open in
+            withAnimation(.easeInOut(duration: 0.24)) { columns = open ? .detailOnly : .all }
+        }
     }
+
+    private var canvasOpen: Bool { app.openThread?.openArtifact != nil }
 
     private var mainShell: some View {
         NavigationSplitView(columnVisibility: $columns) {

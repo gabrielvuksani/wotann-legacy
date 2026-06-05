@@ -12,11 +12,15 @@ struct CanvasDocument: View {
         VStack(spacing: 0) {
             head
             ScrollView {
-                document
-                    .frame(maxWidth: 580)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 24)
+                // Centre the document in a comfortable reading column. Spacers (not a nested maxWidth
+                // frame, which drifted right) keep it centred at any pane width.
+                HStack(spacing: 0) {
+                    Spacer(minLength: 24)
+                    documentCard.frame(maxWidth: 620)
+                    Spacer(minLength: 24)
+                }
+                .padding(.top, 28)
+                .padding(.bottom, 44)
             }
         }
         .background(Theme.paper)
@@ -64,11 +68,11 @@ struct CanvasDocument: View {
 
     // The artifact as a warm document card (prose and any fenced code), generous and readable - not a
     // black IDE. AnswerView already renders Markdown prose plus code blocks, reused here for the page.
-    private var document: some View {
+    private var documentCard: some View {
         AnswerView(text: artifact.document)
-            .padding(.horizontal, 38)
-            .padding(.vertical, 34)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 36)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 13))
             .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
