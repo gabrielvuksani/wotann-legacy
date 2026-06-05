@@ -7,6 +7,7 @@ import { filesReadMany } from "./builtins/files-read-many";
 import { filesList } from "./builtins/files-list";
 import { filesWrite, filesRestore } from "./builtins/files-write";
 import { systemOpen } from "./builtins/system-open";
+import { macosTools } from "./macos/index";
 
 export { createRegistry } from "./registry";
 export { defineTool } from "./define";
@@ -15,11 +16,13 @@ export type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types"
 
 /**
  * The default toolset: the read-only find-and-summarize verbs, the first reversible *action* verbs
- * (write/restore, gated by confirmation), and opening things on the machine (open_item, which always
- * asks). The browser verbs are added separately when the browser is enabled.
+ * (write/restore, gated by confirmation), opening things on the machine (open_item, which always
+ * asks), and - on macOS - the native-app automation verbs (add a reminder / calendar event / note,
+ * draft an email; macosTools() is empty off darwin). The browser verbs are added separately when the
+ * browser is enabled.
  */
 export function defaultTools(): readonly RegisteredTool[] {
-  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore, systemOpen];
+  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore, systemOpen, ...macosTools()];
 }
 
 /** A registry of just the default toolset (no memory tools). */

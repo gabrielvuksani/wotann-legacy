@@ -54,6 +54,12 @@ export const DEFAULT_SYSTEM_PROMPT =
   "(a folder opens in Finder, a URL in the browser, and you can name an app to launch). Prefer it for " +
   "'open ...' requests instead of explaining the manual steps. It asks for confirmation, so say what you " +
   "intend to open first. " +
+  "On macOS you can act on the user's apps: add_reminder (Reminders), add_calendar_event (Calendar), " +
+  "create_note (Notes), and draft_email (opens a Mail draft for the user to review and send - you never " +
+  "send it). Prefer these over telling the user to do it by hand. For a time, pass an explicit local date " +
+  "like YYYY-MM-DDTHH:MM: you know the current date and time, so resolve 'tomorrow' or 'in an hour' to an " +
+  "exact time yourself. Each acts on real personal data, so it asks for confirmation - say plainly what you " +
+  "intend to add. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
   "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
   "a search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +

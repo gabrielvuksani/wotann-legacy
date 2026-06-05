@@ -57,11 +57,41 @@ describe("sessions/activity formatActivity", () => {
 
 describe("sessions/activity summarizeActivity", () => {
   test("tallies file changes, pages read, web actions, and memories", () => {
-    expect(summarizeActivity(SESSION)).toEqual({ filesChanged: 1, pagesRead: 1, webActions: 1, memories: 1 });
+    expect(summarizeActivity(SESSION)).toEqual({
+      filesChanged: 1,
+      pagesRead: 1,
+      webActions: 1,
+      appActions: 0,
+      memories: 1,
+    });
   });
 
   test("counts a model-driven remember as a memory", () => {
     const evs = [ev(1, "tool_call", { id: "x", name: "remember", arguments: { text: "I like tea" } })];
     expect(summarizeActivity(evs).memories).toBe(1);
+  });
+});
+
+describe("sessions/activity native-app actions are audited", () => {
+  const APP_SESSION: SessionEvent[] = [
+    ev(1, "user_message", { text: "remind me to buy milk tomorrow" }),
+    ev(2, "tool_call", { id: "r", name: "add_reminder", arguments: { text: "Buy milk", due: "2026-06-06T17:00" } }),
+    ev(3, "tool_result", { id: "r", ok: true, content: "Added a reminder: Buy milk", data: null }),
+    ev(4, "tool_call", { id: "e", name: "draft_email", arguments: { to: "alex@example.com", subject: "Hi" } }),
+    ev(5, "tool_result", { id: "e", ok: true, content: "Opened a draft", data: null }),
+  ];
+
+  test("describes the verbs in plain past tense with their key detail", () => {
+    const out = formatActivity(APP_SESSION);
+    expect(out).toContain("added a reminder: Buy milk - ok");
+    expect(out).toContain("drafted an email to alex@example.com - ok");
+  });
+
+  test("marks them consequential (they write to real personal data) and tallies them", () => {
+    const out = formatActivity(APP_SESSION);
+    const reminderLine = out.split("\n").find((l) => l.includes("added a reminder")) ?? "";
+    expect(reminderLine.trimStart().startsWith("*")).toBe(true);
+    expect(summarizeActivity(APP_SESSION).appActions).toBe(2);
+    expect(out).toContain("2 app action(s)");
   });
 });

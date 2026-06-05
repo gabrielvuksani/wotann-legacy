@@ -7,6 +7,18 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "browse_click",
   "browse_type",
   "browse_press",
+  "add_reminder",
+  "add_calendar_event",
+  "create_note",
+  "draft_email",
+]);
+
+/** The native-app automation verbs - acting on the user's real apps/personal data, tallied together. */
+const NATIVE_APP_ACTIONS: ReadonlySet<string> = new Set([
+  "add_reminder",
+  "add_calendar_event",
+  "create_note",
+  "draft_email",
 ]);
 
 /** Browser verbs that act on a page (vs. just reading it). */
@@ -71,6 +83,14 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "recalled a memory";
     case "forget":
       return "forgot a memory";
+    case "add_reminder":
+      return `added a reminder: ${truncate(s("text"), 60)}`;
+    case "add_calendar_event":
+      return `added a calendar event: ${truncate(s("title"), 60)}`;
+    case "create_note":
+      return "made a note";
+    case "draft_email":
+      return `drafted an email to ${s("to")}`;
     default:
       return name;
   }
@@ -80,6 +100,7 @@ export interface ActivitySummary {
   readonly filesChanged: number;
   readonly pagesRead: number;
   readonly webActions: number;
+  readonly appActions: number;
   readonly memories: number;
 }
 
@@ -88,6 +109,7 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
   let filesChanged = 0;
   let pagesRead = 0;
   let webActions = 0;
+  let appActions = 0;
   let memories = 0;
   for (const e of events) {
     if (e.kind === "memory_captured") {
@@ -99,9 +121,10 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
     if (name === "files_write" || name === "files_restore") filesChanged += 1;
     else if (name === "browse_read") pagesRead += 1;
     else if (WEB_ACTIONS.has(name)) webActions += 1;
+    else if (NATIVE_APP_ACTIONS.has(name)) appActions += 1;
     else if (name === "remember") memories += 1;
   }
-  return { filesChanged, pagesRead, webActions, memories };
+  return { filesChanged, pagesRead, webActions, appActions, memories };
 }
 
 /**
@@ -141,6 +164,6 @@ export function formatActivity(events: readonly SessionEvent[]): string {
   const s = summarizeActivity(events);
   const summary =
     `Summary: ${s.filesChanged} file change(s) · ${s.pagesRead} page(s) read · ` +
-    `${s.webActions} web action(s) · ${s.memories} memory(ies) saved`;
+    `${s.webActions} web action(s) · ${s.appActions} app action(s) · ${s.memories} memory(ies) saved`;
   return [...lines, "", summary].join("\n");
 }

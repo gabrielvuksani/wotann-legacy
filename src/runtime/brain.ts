@@ -3,6 +3,24 @@ import type { MemoryStore } from "../memory/types";
 import { renderPersona } from "../persona/render";
 import type { Persona } from "../persona/types";
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/**
+ * A one-line note of the user's local date and time, so the model can resolve relative times
+ * ("tomorrow", "in an hour") into the explicit YYYY-MM-DD form the reminder/calendar tools want, and
+ * generally reason about "now". Emitted in that same ISO-ish shape so the model can copy it straight
+ * through. Pure (a function of the clock value), so it is deterministic to test.
+ */
+export function formatDateNote(now: Date): string {
+  const ymd = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const hm = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  return (
+    `The current date and time is ${WEEKDAYS[now.getDay()]} ${ymd} ${hm} (the user's local time). ` +
+    `Use it to resolve relative times like "tomorrow" or "in an hour" to an explicit date.`
+  );
+}
+
 /** Told to the model only when memory is actually wired, so it knows the tools exist. */
 const MEMORY_INSTRUCTION =
   "You have a durable memory of this user across conversations. When you learn something worth keeping - " +
@@ -28,7 +46,9 @@ export function composeSystemPrompt(
 ): (userText: string) => string {
   const personaText = renderPersona(persona);
   return (userText: string): string => {
-    const parts: string[] = [personaText, operational];
+    // The date note reads the clock per turn (it is a per-turn fact), so a long-lived daemon stays
+    // correct across midnight. The persona still renders first, keeping the cached prefix stable.
+    const parts: string[] = [personaText, operational, formatDateNote(new Date())];
     if (store !== undefined) {
       parts.push(MEMORY_INSTRUCTION);
       const memory = buildMemoryContext(store.profile(), store.search(userText));

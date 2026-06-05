@@ -15,11 +15,20 @@ export const ACCESS_SET = "access_set";
 
 /**
  * Actions that cross a containment boundary out of the sandbox onto the wider world: opening an
- * off-allowlist site (the egress firewall) and opening something on the machine (open_item). These
- * ALWAYS prompt, at every access level - even `full` - so a permission setting never silently
- * widens the blast radius, and prompt injection can't quietly cross the boundary.
+ * off-allowlist site (the egress firewall), opening something on the machine (open_item), and acting
+ * on the user's real apps and personal data (adding a reminder / calendar event / note, drafting an
+ * email - none of which are path-confined like a file write). These ALWAYS prompt, at every access
+ * level - even `full` - so a permission setting never silently widens the blast radius, and prompt
+ * injection can't quietly write to your calendar or email someone.
  */
-const ALWAYS_PROMPT: ReadonlySet<string> = new Set(["open_website", "open_item"]);
+const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
+  "open_website",
+  "open_item",
+  "add_reminder",
+  "add_calendar_event",
+  "create_note",
+  "draft_email",
+]);
 
 function alwaysPrompts(name: string): boolean {
   return ALWAYS_PROMPT.has(name);

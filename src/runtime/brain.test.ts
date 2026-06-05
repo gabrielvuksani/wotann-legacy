@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { composeSystemPrompt } from "./brain";
+import { composeSystemPrompt, formatDateNote } from "./brain";
 import { openMemoryStore } from "../memory/store";
 import { DEFAULT_PERSONA } from "../persona/defaults";
 import type { MemoryStore } from "../memory/types";
@@ -47,12 +47,20 @@ describe("runtime/brain composeSystemPrompt", () => {
     expect(sys).not.toContain("<memory>");
   });
 
-  test("with memory off (no store) the prompt is persona + operational only", () => {
+  test("with memory off (no store) the prompt is persona + operational + the date note", () => {
     const compose = composeSystemPrompt(DEFAULT_PERSONA, "Operational rules.");
     const sys = compose("hi");
     expect(sys).toContain("personal assistant");
     expect(sys).toContain("Operational rules.");
+    expect(sys).toContain("current date and time"); // the live date note is always present
     expect(sys).not.toContain("remember tool");
     expect(sys).not.toContain("<memory>");
+  });
+
+  test("formatDateNote renders the local date and time in the explicit form the tools want", () => {
+    const note = formatDateNote(new Date(2026, 5, 5, 15, 24)); // local June 5 2026, 15:24
+    expect(note).toContain("2026-06-05");
+    expect(note).toContain("15:24");
+    expect(note).toContain("tomorrow"); // it coaches the model to resolve relative times
   });
 });

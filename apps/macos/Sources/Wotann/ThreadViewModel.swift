@@ -517,8 +517,46 @@ private func stepLabel(for tool: String) -> String {
     case "remember", "recall", "forget": return "Updating its memory"
     case "update_artifact": return "Revising the document"
     case "open_item": return "Opening it on your Mac"
+    case "add_reminder": return "Adding a reminder"
+    case "add_calendar_event": return "Adding a calendar event"
+    case "create_note": return "Making a note"
+    case "draft_email": return "Drafting an email"
     default: return "Working (\(tool))"
     }
+}
+
+// The plain-language intent for a native-app action - shown on the consent card and the Needs-you card
+// so the user sees exactly what will happen ("Add a reminder: buy milk"), never just a tool name. The
+// args come straight from the approval frame. Returns nil for tools that are not native-app actions.
+func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
+    func text(_ key: String) -> String? {
+        guard let value = args[key] as? String, !value.isEmpty else { return nil }
+        return value
+    }
+    switch name {
+    case "add_reminder":
+        let what = text("text") ?? "a reminder"
+        if let due = text("due") { return "Add a reminder: \(what) (due \(due))" }
+        return "Add a reminder: \(what)"
+    case "add_calendar_event":
+        let title = text("title") ?? "an event"
+        if let start = text("start") { return "Add a calendar event: \(title) on \(start)" }
+        return "Add a calendar event: \(title)"
+    case "create_note":
+        let label = text("title") ?? text("body") ?? "a note"
+        return "Make a note: \(firstLine(label))"
+    case "draft_email":
+        let to = text("to") ?? "someone"
+        if let subject = text("subject") { return "Draft an email to \(to): \(subject)" }
+        return "Draft an email to \(to)"
+    default:
+        return nil
+    }
+}
+
+// The first line of a possibly-multi-line string, for a one-line consent label (the UI truncates width).
+func firstLine(_ s: String) -> String {
+    String(s.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? Substring(s))
 }
 
 // What an open_item call is opening, for the consent card: "<target> in <app>", "<app>", or "<target>".
@@ -537,6 +575,9 @@ private func approvalSummary(_ data: [String: Any]) -> String {
     }
     if name == "open_item" {
         return "Open \(openTarget(args))"
+    }
+    if let native = nativeActionSummary(name, args) {
+        return native
     }
     if let path = args["path"] as? String {
         return "\(stepLabel(for: name).lowercased()): \(path)"
