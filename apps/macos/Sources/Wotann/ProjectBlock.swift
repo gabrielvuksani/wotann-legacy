@@ -59,6 +59,10 @@ struct ProjectBlock: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { app.toggleProject(project.id) }
+        .contextMenu {
+            Button("Edit project\u{2026}") { app.editingProject = project }
+            Button("New chat") { app.newChat(projectId: project.id) }
+        }
         .draggable(project.id)
         .dropDestination(for: String.self) { items, _ in
             guard let draggedId = items.first, draggedId != project.id else { return false }

@@ -151,6 +151,24 @@ actor DaemonClient {
         return Project(json: p)
     }
 
+    // Edit a project. The editor always sends every field; a nil folder/branch clears it (un-codes the
+    // project) via JSON null. Returns the updated project.
+    @discardableResult
+    func updateProject(id: String, name: String, color: String, instructions: String,
+                       folder: String?, branch: String?) async throws -> Project? {
+        let params: [String: Any] = [
+            "id": id,
+            "name": name,
+            "color": color,
+            "instructions": instructions,
+            "folder": folder ?? NSNull(),
+            "branch": branch ?? NSNull(),
+        ]
+        let r = try await rpc("projects.update", params)
+        guard let p = r["project"] as? [String: Any] else { return nil }
+        return Project(json: p)
+    }
+
     // Reorder the sidebar from a sequence of project ids; returns the new full ordering.
     @discardableResult
     func reorderProjects(orderedIds: [String]) async throws -> [Project] {

@@ -12,6 +12,8 @@ final class AppModel {
     var sessions: [SessionSummary] = []
     var projects: [Project] = []
     var collapsedProjects: Set<String> = []
+    /// The project currently open in the editor sheet, or nil when none. Set it to present the editor.
+    var editingProject: Project?
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked.
@@ -156,6 +158,21 @@ final class AppModel {
         guard let client else { return }
         Task { [weak self] in
             _ = try? await client.createProject(name: trimmed)
+            self?.refreshProjects()
+        }
+    }
+
+    // Save edits to a project (name / color / instructions / folder / branch), then refresh the sidebar.
+    // A nil folder un-codes the project (a plain context project again).
+    func updateProject(id: String, name: String, color: String, instructions: String, folder: String?, branch: String?) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.updateProject(
+                id: id, name: trimmed, color: color, instructions: instructions, folder: folder, branch: branch
+            )
             self?.refreshProjects()
         }
     }

@@ -89,6 +89,16 @@ struct Sidebar: View {
         } message: {
             Text("A project keeps related chats together and can carry standing instructions.")
         }
+        .sheet(item: $app.editingProject) { project in
+            ProjectEditor(
+                project: project,
+                onSave: { name, color, instructions, folder, branch in
+                    app.updateProject(id: project.id, name: name, color: color, instructions: instructions, folder: folder, branch: branch)
+                    app.editingProject = nil
+                },
+                onCancel: { app.editingProject = nil }
+            )
+        }
     }
 
     private var projectsHeader: some View {
