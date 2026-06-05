@@ -24,16 +24,16 @@ const SPEED_LADDER: readonly EffortOption[] = [
 ];
 
 /**
- * The models the composer pill offers. Curated and honest: only models the configured provider
- * path is believed to serve, with gpt-5.5 (config.ts's default) marked default. The served model
- * ids on the ChatGPT-subscription endpoint are volatile - re-verify live (#82). This list is the
- * pill's MENU, not a hard gate: session.model accepts any model id (that namespace is the
- * provider's, not ours), so an unlisted-but-valid model still works and an unsupported one fails
- * honestly at turn time. More providers (Anthropic) and models slot in here as adapters land.
+ * The models the composer pill offers. Curated and honest: ONLY models verified to work on the
+ * configured provider path. Today that is gpt-5.5 with the Fast/High/Max effort ladder, all proven
+ * live on the ChatGPT-subscription endpoint (config.ts's default). gpt-5.5-codex was offered once
+ * and pulled: the endpoint rejects it ("not supported when using Codex with a ChatGPT account",
+ * 400) - a reminder that served ids are volatile (#82). The list is the pill's MENU, not a hard
+ * gate: session.model accepts any model id (that namespace is the provider's, not ours), so an
+ * unsupported one fails honestly at turn time. More models + providers slot in here once VERIFIED.
  */
 export const MODEL_CATALOG: readonly ModelOption[] = [
   { id: "gpt-5.5", label: "GPT-5.5", provider: "OpenAI", efforts: SPEED_LADDER, isDefault: true },
-  { id: "gpt-5.5-codex", label: "GPT-5.5 Codex", provider: "OpenAI", efforts: SPEED_LADDER },
 ];
 
 /** The default model option (the one flagged default, or the first as a fallback). */

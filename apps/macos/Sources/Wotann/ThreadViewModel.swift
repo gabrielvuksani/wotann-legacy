@@ -244,6 +244,14 @@ final class ThreadViewModel: Identifiable {
             if let turn = turn(turnId) {
                 turn.finished = true
                 if (data["stopped"] as? Bool) == true { turn.stopped = true }
+                // A turn can settle un-ok without ever streaming an answer (e.g. the model rejects
+                // the request: the driver returns the error as the reply, not a stream). Surface
+                // that reply so the failure is visible, never an empty bubble.
+                if turn.answer.isEmpty, turn.failure == nil,
+                   (data["ok"] as? Bool) == false,
+                   let reply = data["reply"] as? String, !reply.isEmpty {
+                    turn.failure = reply
+                }
             }
             isRunning = false
         case "error":
