@@ -212,11 +212,7 @@ private struct AgentTurnView: View {
             }
 
             if !turn.answer.isEmpty {
-                Text(turn.answer)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                AnswerView(text: turn.answer)
                     .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
             } else if turn.failure == nil && !turn.finished {
                 ThinkingDots()
