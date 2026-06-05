@@ -64,48 +64,13 @@ struct ThreadView: View {
                     .foregroundStyle(Theme.ink2)
             }
             composerView
-            suggestions
+            StarterSuggestions { draft = $0 }
             Spacer()
             Spacer()
         }
         .frame(maxWidth: 600)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 36)
-    }
-
-    private let starters: [(icon: String, text: String)] = [
-        ("airplane", "Plan a weekend away for two"),
-        ("envelope", "Draft a reply to an awkward email"),
-        ("bag", "Compare three options before I buy"),
-    ]
-
-    private var suggestions: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(starters.enumerated()), id: \.offset) { index, item in
-                Button { draft = item.text } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.ink3)
-                            .frame(width: 20)
-                        Text(item.text)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink2)
-                        Spacer(minLength: 8)
-                    }
-                    .padding(.vertical, 11)
-                    .padding(.horizontal, 8)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if index < starters.count - 1 {
-                    Divider().overlay(Theme.hair)
-                }
-            }
-        }
-        .padding(.horizontal, 8)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 
     private var header: some View {

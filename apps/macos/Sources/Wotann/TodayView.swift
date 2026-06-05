@@ -1,9 +1,10 @@
 import SwiftUI
 
-// The home you open to. A time-aware greeting, a prominent ask, and the conversations you can
-// pick back up, drawn from the daemon's real sessions (no mock data). The richer signals this
-// once mocked, a live "needs you" approval and a cross-session activity feed, return when their
-// own RPCs exist; until then the home stays honest rather than show invented cards.
+// The home you open to. A blend (Gabriel's call): a pending approval is the prominent first thing when
+// one is parked; then a warm, centered hero - the greeting, the composer, and a few ways in; then the
+// quieter dashboard of what happened while you were away and the conversations you can pick back up.
+// All from the daemon's real data (no invented cards), all flat (warmth from contrast and the clay
+// accent, not shadows).
 struct TodayView: View {
     @Bindable var app: AppModel
     @State private var draft = ""
@@ -13,35 +14,21 @@ struct TodayView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                header
-                if let auth = app.auth, !auth.ready {
-                    SignInBanner(detail: auth.detail)
-                }
+            VStack(spacing: 26) {
+                // Needs you, up top: when an approval is parked for you, it is the first thing you see.
                 if !app.pendingApprovals.isEmpty {
-                    section("Needs you") {
-                        VStack(spacing: 10) {
-                            ForEach(app.pendingApprovals) { request in
-                                NeedsYouCard(request: request) { approved in app.respondToApproval(request, approved: approved) }
-                            }
+                    VStack(spacing: 10) {
+                        ForEach(app.pendingApprovals) { request in
+                            NeedsYouCard(request: request) { approved in app.respondToApproval(request, approved: approved) }
                         }
                     }
                 }
-                Composer(
-                    text: $draft,
-                    placeholder: "Ask Wotann to do something",
-                    onSend: ask,
-                    accessLevel: app.draftAccess,
-                    onAccessChange: { app.draftAccess = $0 },
-                    models: app.models,
-                    selectedModel: app.draftModel,
-                    selectedEffort: app.draftEffort,
-                    defaultModelId: app.defaultModelId,
-                    onModelChange: { app.draftModel = $0; app.draftEffort = $1 },
-                    projects: app.projects,
-                    selectedProjectId: app.draftProject,
-                    onProjectChange: { app.draftProject = $0 }
-                )
+                if let auth = app.auth, !auth.ready {
+                    SignInBanner(detail: auth.detail)
+                }
+
+                hero
+
                 if !awayActivity.isEmpty {
                     section("While you were away") {
                         VStack(spacing: 0) {
@@ -66,9 +53,9 @@ struct TodayView: View {
                 }
             }
             .padding(.horizontal, 40)
-            .padding(.top, 28)
-            .padding(.bottom, 40)
-            .frame(maxWidth: 800, alignment: .leading)
+            .padding(.top, 34)
+            .padding(.bottom, 44)
+            .frame(maxWidth: 720, alignment: .center)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
@@ -82,23 +69,47 @@ struct TodayView: View {
         }
     }
 
+    // The warm, centered hero: a time-aware greeting, the composer (with its access / project / model
+    // pills), and a few for-everyone starters that drop into the composer so you can tweak before you go.
+    private var hero: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 6) {
+                Text(greeting)
+                    .font(.system(size: 33, weight: .bold))
+                    .tracking(-0.5)
+                    .foregroundStyle(Theme.ink)
+                Text("What can I take off your plate?")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.ink2)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+
+            Composer(
+                text: $draft,
+                placeholder: "Ask Wotann to do something",
+                onSend: ask,
+                accessLevel: app.draftAccess,
+                onAccessChange: { app.draftAccess = $0 },
+                models: app.models,
+                selectedModel: app.draftModel,
+                selectedEffort: app.draftEffort,
+                defaultModelId: app.defaultModelId,
+                onModelChange: { app.draftModel = $0; app.draftEffort = $1 },
+                projects: app.projects,
+                selectedProjectId: app.draftProject,
+                onProjectChange: { app.draftProject = $0 }
+            )
+
+            StarterSuggestions { starter in draft = starter }
+        }
+    }
+
     private func ask() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         app.startConversation(text)
         draft = ""
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(greeting)
-                .font(.system(size: 29, weight: .bold))
-                .tracking(-0.4)
-                .foregroundStyle(Theme.ink)
-            Text("What can I take off your plate?")
-                .font(.system(size: 16))
-                .foregroundStyle(Theme.ink2)
-        }
     }
 
     private var greeting: String { timeOfDayGreeting() }
@@ -111,6 +122,7 @@ struct TodayView: View {
             SectionLabel(title)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -180,15 +192,16 @@ private struct NeedsYouCard: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.card)
-                .strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1)
+                .strokeBorder(Theme.accent.opacity(hover ? 0.6 : 0.45), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(hover ? 0.10 : 0.06), radius: hover ? 18 : 13, y: hover ? 8 : 6)
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
     }
 }
 
+// A conversation you can step back into. Warm and flat: a soft paper surface, a clay project mark, and
+// a border that warms to the accent on hover (no shadow - the paper design separates with contrast).
 private struct ResumeCard: View {
     let summary: SessionSummary
     let onOpen: () -> Void
@@ -196,7 +209,13 @@ private struct ResumeCard: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.left.and.text.bubble.right")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                    Spacer(minLength: 0)
+                }
                 Text(summary.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink)
@@ -207,12 +226,12 @@ private struct ResumeCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-            .padding(15)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+            .padding(16)
+            .background(hover ? Theme.accentSoft.opacity(0.45) : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.card)
-                    .strokeBorder(hover ? Theme.ink.opacity(0.18) : Theme.hair, lineWidth: 0.5)
+                    .strokeBorder(hover ? Theme.accent.opacity(0.4) : Theme.hair, lineWidth: 0.5)
             )
             .contentShape(Rectangle())
         }
