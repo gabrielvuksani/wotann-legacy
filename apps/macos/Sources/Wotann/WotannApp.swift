@@ -21,9 +21,8 @@ struct RootContainer: View {
 
     var body: some View {
         ZStack {
-            // Paper painted behind everything, into the safe areas (the notch / menu-bar strip and the
-            // toolbar region), so no part of the window shows its black default background in
-            // fullscreen. The chrome then matches the app's background instead of going black.
+            // Paper painted behind everything, into the safe areas, so the window never shows its
+            // black default background where the content does not reach (e.g. the toolbar region).
             Theme.paper.ignoresSafeArea()
             Group {
                 if host.phase == .ready {
@@ -38,8 +37,12 @@ struct RootContainer: View {
     }
 }
 
-// Launched from the command line during development, the process needs to claim a dock
-// icon and pull its window to the front, which a bundled app would get for free.
+// Launched from the command line during development, the process needs to claim a dock icon and
+// pull its window to the front, which a bundled app would get for free. It also keeps the window
+// chrome on-brand (paper background, no separator hairline) and shows the title in fullscreen, where
+// a populated toolbar (the New conversation action lives there) reads as an intentional top bar
+// instead of an empty strip.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -50,14 +53,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // design pass, not yet specced. This covers the AppKit chrome; the views also ask for light.
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.activate(ignoringOtherApps: true)
-        // Re-apply the chrome whenever a window enters or leaves fullscreen: fullscreen otherwise
-        // exposes a black strip where the (now empty) title bar sits, because the content view does
-        // not extend into it. Reconfiguring there (paper background, full-size content) keeps it paper.
+        // Show the window title in fullscreen (where the top bar has room and would otherwise read as
+        // bare), and hide it again when windowed (the design keeps a clean, title-less title bar).
         let center = NotificationCenter.default
-        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
-            center.addObserver(forName: name, object: nil, queue: .main) { note in
-                if let window = note.object as? NSWindow { AppDelegate.configure(window) }
-            }
+        center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { note in
+            if let window = note.object as? NSWindow { window.titleVisibility = .visible }
+        }
+        center.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
+            if let window = note.object as? NSWindow { window.titleVisibility = .hidden }
         }
         print("Wotann is running. Close the window to quit.")
     }
@@ -65,20 +68,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The warm paper that the design's content sits on, so any exposed window chrome matches it.
     private static let paper = NSColor(srgbRed: 0xED / 255.0, green: 0xEA / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
 
-    // Make the window chrome match the paper design: hidden title, transparent title bar over a paper
-    // background, and a full-size content view so the content reaches the very top edge instead of
-    // leaving a black title-bar strip (the worst of it in fullscreen). Idempotent.
-    static func configure(_ window: NSWindow) {
+    // Keep the window chrome on-brand: the brand title (shown only in fullscreen), a transparent
+    // title bar over a paper background, a full-size content view, and no separator hairline.
+    // Idempotent; re-run on activation because SwiftUI rebuilds window state.
+    func configure(_ window: NSWindow) {
         window.title = "Wotann"
-        window.titleVisibility = .hidden
+        // Pin the WINDOW (titlebar + toolbar + content) to the light Aqua appearance, not just the
+        // app. The app-level pin alone lets the toolbar's material resolve against a dark system on
+        // some redraws, so it flips black when you click into the content. Pinning the window closes
+        // that escape hatch, so the toolbar stays paper.
+        window.appearance = NSAppearance(named: .aqua)
+        window.titleVisibility = window.styleMask.contains(.fullScreen) ? .visible : .hidden
         window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         window.isOpaque = true
-        window.backgroundColor = paper
+        window.backgroundColor = AppDelegate.paper
         window.styleMask.insert(.fullSizeContentView)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        for window in NSApp.windows { AppDelegate.configure(window) }
+        for window in NSApp.windows { configure(window) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

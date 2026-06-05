@@ -19,25 +19,54 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(248)
         } detail: {
-            if let thread = app.openThread {
-                ThreadView(model: thread, onClose: { app.closeThread() })
-            } else {
-                switch section {
-                case .today:
-                    TodayView(app: app)
-                case .memory:
-                    ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
-                case .activity:
-                    ActivityView(
-                        entries: app.activity,
-                        onOpen: { app.openSession(id: $0) },
-                        onRefresh: { app.refreshActivity() }
-                    )
+            // The toolbar is anchored to the DETAIL, not the split view: that pins the New conversation
+            // action to the detail's trailing edge (top-right). Putting it on the split view left the
+            // placement ambiguous, so it first resolved into the sidebar region (left) and only jumped
+            // right after the first interaction - the reflow glitch on click.
+            detail
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { app.newChat(projectId: nil) } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold))
+                                Text("New conversation").font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                        .help("New conversation")
+                    }
                 }
-            }
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 940, idealWidth: 1060, minHeight: 640, idealHeight: 740)
+        .toolbarBackground(Theme.paper, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
+    }
+
+    // The detail surface: the open conversation, or the selected destination. The New conversation
+    // action in DESIGN-LOCKED sits top-right - that is where screens #2 and #3 will keep their
+    // controls too, so it is the detail's primary action.
+    @ViewBuilder private var detail: some View {
+        if let thread = app.openThread {
+            ThreadView(model: thread, onClose: { app.closeThread() })
+        } else {
+            switch section {
+            case .today:
+                TodayView(app: app)
+            case .memory:
+                ComingSoonPage(title: "Memory", note: "What Wotann remembers about you will live here.")
+            case .activity:
+                ActivityView(
+                    entries: app.activity,
+                    onOpen: { app.openSession(id: $0) },
+                    onRefresh: { app.refreshActivity() }
+                )
+            }
+        }
     }
 }
 
