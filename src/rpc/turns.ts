@@ -50,9 +50,14 @@ export interface ApprovalInfo {
  * what lets `cancel` unwind a turn that is waiting for consent.
  */
 export interface TurnHub {
-  /** Subscribe a sink to a session's events. Returns an unsubscribe function. */
-  subscribe(sessionId: string, sink: EventSink): () => void;
-  /** Fan one named event out to every subscriber of a session. */
+  /** Subscribe a sink to a session's events. Returns an unsubscribe function. When `sinceSeq` is
+   * given (a client that dropped and is reconnecting), first replay every buffered frame newer than
+   * it - so a phone that backgrounded mid-turn, or a Mac that slept, catches the deltas and the
+   * in-flight approval it missed instead of resuming blind - then attach to the live stream. */
+  subscribe(sessionId: string, sink: EventSink, sinceSeq?: number): () => void;
+  /** Fan one named event out to every subscriber of a session. Each frame gets a monotonically
+   * increasing per-session `seq` (carried in its data) and is kept in a bounded ring buffer so a
+   * reconnecting client can replay the gap via `subscribe(..., sinceSeq)`. */
   publish(sessionId: string, event: string, data: unknown): void;
   /** Start a turn for a session; returns the callbacks + signal to feed `runTurn`. A turnId may be
    * supplied (for a turn that was queued - so its id is stable from enqueue to run); else one is made. */
@@ -77,22 +82,80 @@ export interface TurnHub {
 // Long enough for a human to read a preview and decide, short enough that a client which vanished
 // mid-approval can never wedge a session forever. Override per-hub for tests.
 const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
+// How much to remember per session for reconnect-replay, and how many sessions to keep buffers for.
+// Both bounded on purpose (scaling): memory is at most maxSessions * bufferPerSession small frames,
+// regardless of how long the daemon runs or how many conversations pass through it. A reconnect that
+// falls outside the window simply falls back to the durable session log (session.history).
+const DEFAULT_BUFFER_PER_SESSION = 256;
+const DEFAULT_MAX_BUFFERED_SESSIONS = 128;
 
-export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): TurnHub {
+interface BufferedFrame {
+  readonly seq: number;
+  readonly event: string;
+  readonly data: unknown;
+}
+
+/** Attach the per-session seq to a frame's data so the client can track where it is and ask to
+ * resume from there. Frame payloads are always objects in practice; anything else is wrapped. */
+function withSeq(data: unknown, seq: number): unknown {
+  if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+    return { ...(data as Record<string, unknown>), seq };
+  }
+  return { value: data, seq };
+}
+
+export function createTurnHub(opts?: {
+  readonly approvalTimeoutMs?: number;
+  readonly bufferPerSession?: number;
+  readonly maxSessions?: number;
+}): TurnHub {
   const approvalTimeoutMs = opts?.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
+  const bufferPerSession = opts?.bufferPerSession ?? DEFAULT_BUFFER_PER_SESSION;
+  const maxSessions = opts?.maxSessions ?? DEFAULT_MAX_BUFFERED_SESSIONS;
   const subscribers = new Map<string, Set<EventSink>>();
   const pending = new Map<string, (approved: boolean) => void>();
   const pendingInfo = new Map<string, ApprovalInfo>();
   const active = new Map<string, AbortController>();
   const queues = new Map<string, Array<{ turnId: string; text: string; artifactId?: string }>>();
+  // Per-session replay state: a monotonic seq and a bounded ring of recent frames. The Map is itself
+  // bounded (LRU) - re-inserting on publish keeps active sessions at the end, so the oldest idle one
+  // is evicted first when over budget.
+  const channels = new Map<string, { seq: number; buffer: BufferedFrame[] }>();
 
-  const publish = (sessionId: string, event: string, data: unknown): void => {
-    const sinks = subscribers.get(sessionId);
-    if (!sinks) return;
-    for (const sink of sinks) sink.send(event, data);
+  const channelFor = (sessionId: string): { seq: number; buffer: BufferedFrame[] } => {
+    const existing = channels.get(sessionId);
+    if (existing) {
+      channels.delete(sessionId);
+      channels.set(sessionId, existing); // move to most-recently-used
+      return existing;
+    }
+    const created = { seq: 0, buffer: [] as BufferedFrame[] };
+    channels.set(sessionId, created);
+    while (channels.size > maxSessions) {
+      const oldest = channels.keys().next().value;
+      if (oldest === undefined) break;
+      channels.delete(oldest);
+    }
+    return created;
   };
 
-  const subscribe = (sessionId: string, sink: EventSink): (() => void) => {
+  const publish = (sessionId: string, event: string, data: unknown): void => {
+    // Always seq + buffer, even with no live subscriber: a client that dropped mid-turn must be able
+    // to replay what it missed when it reconnects.
+    const channel = channelFor(sessionId);
+    channel.seq += 1;
+    const framed = withSeq(data, channel.seq);
+    channel.buffer.push({ seq: channel.seq, event, data: framed });
+    if (channel.buffer.length > bufferPerSession) channel.buffer.shift();
+    const sinks = subscribers.get(sessionId);
+    if (sinks) for (const sink of sinks) sink.send(event, framed);
+  };
+
+  const subscribe = (sessionId: string, sink: EventSink, sinceSeq?: number): (() => void) => {
+    if (sinceSeq !== undefined) {
+      const channel = channels.get(sessionId);
+      if (channel) for (const frame of channel.buffer) if (frame.seq > sinceSeq) sink.send(frame.event, frame.data);
+    }
     let set = subscribers.get(sessionId);
     if (!set) {
       set = new Set<EventSink>();

@@ -54,8 +54,8 @@ describe("rpc/turns - the per-session event hub", () => {
     turn.onEvent("tool_call", { name: "files_read" });
     turn.onDelta("hello");
     expect(a.events).toEqual([
-      { event: "event", data: { turnId: turn.turnId, kind: "tool_call", data: { name: "files_read" } } },
-      { event: "delta", data: { turnId: turn.turnId, text: "hello" } },
+      { event: "event", data: { turnId: turn.turnId, kind: "tool_call", data: { name: "files_read" }, seq: 1 } },
+      { event: "delta", data: { turnId: turn.turnId, text: "hello", seq: 2 } },
     ]);
   });
 });
@@ -213,6 +213,74 @@ describe("rpc/turns - queue (chat-like ordering)", () => {
     const a = collectingSink();
     hub.subscribe("s1", a.sink);
     hub.begin("s1", "T1").onDelta("hi");
-    expect(a.events[0]).toEqual({ event: "delta", data: { turnId: "T1", text: "hi" } });
+    expect(a.events[0]).toEqual({ event: "delta", data: { turnId: "T1", text: "hi", seq: 1 } });
+  });
+});
+
+describe("rpc/turns - seq-replay (a reconnecting client catches the gap it missed)", () => {
+  const textsOf = (events: Array<{ event: string; data: unknown }>): unknown[] =>
+    events.map((e) => (e.data as { text?: unknown }).text);
+
+  test("every published frame carries a monotonically increasing per-session seq", () => {
+    const hub = createTurnHub();
+    const a = collectingSink();
+    hub.subscribe("s1", a.sink);
+    hub.publish("s1", "delta", { text: "one" });
+    hub.publish("s1", "delta", { text: "two" });
+    expect((a.events[0]!.data as { seq: number }).seq).toBe(1);
+    expect((a.events[1]!.data as { seq: number }).seq).toBe(2);
+  });
+
+  test("reconnecting with last_seq replays only the missed frames, then resumes live", () => {
+    const hub = createTurnHub();
+    const first = collectingSink();
+    hub.subscribe("s1", first.sink);
+    hub.publish("s1", "delta", { text: "one" }); // seq 1 - this client saw it
+    hub.publish("s1", "delta", { text: "two" }); // seq 2 - then it dropped
+    hub.publish("s1", "delta", { text: "three" }); // seq 3 - missed while away
+
+    const resumed = collectingSink();
+    hub.subscribe("s1", resumed.sink, 1); // reconnect having last seen seq 1
+    expect(textsOf(resumed.events)).toEqual(["two", "three"]); // the gap, in order
+
+    hub.publish("s1", "delta", { text: "four" }); // and live continues
+    expect(textsOf(resumed.events)).toEqual(["two", "three", "four"]);
+  });
+
+  test("buffering happens even with no live subscriber (a client gone the whole turn still catches up)", () => {
+    const hub = createTurnHub();
+    hub.publish("s1", "delta", { text: "while-away-1" });
+    hub.publish("s1", "delta", { text: "while-away-2" });
+    const late = collectingSink();
+    hub.subscribe("s1", late.sink, 0); // join fresh, asking for everything
+    expect(textsOf(late.events)).toEqual(["while-away-1", "while-away-2"]);
+  });
+
+  test("subscribing without last_seq replays nothing (only live frames from here on)", () => {
+    const hub = createTurnHub();
+    hub.publish("s1", "delta", { text: "old" });
+    const b = collectingSink();
+    hub.subscribe("s1", b.sink); // no sinceSeq -> no replay
+    expect(b.events).toHaveLength(0);
+    hub.publish("s1", "delta", { text: "new" });
+    expect(textsOf(b.events)).toEqual(["new"]);
+  });
+
+  test("the per-session buffer is bounded (oldest frames fall out of the replay window)", () => {
+    const hub = createTurnHub({ bufferPerSession: 3 });
+    for (let i = 1; i <= 5; i++) hub.publish("s1", "delta", { text: `m${i}` });
+    const b = collectingSink();
+    hub.subscribe("s1", b.sink, 0); // ask for everything; only the last 3 survive
+    expect(textsOf(b.events)).toEqual(["m3", "m4", "m5"]);
+  });
+
+  test("the number of buffered sessions is bounded (LRU eviction), so the daemon does not grow without limit", () => {
+    const hub = createTurnHub({ maxSessions: 2 });
+    hub.publish("s1", "delta", { text: "s1" });
+    hub.publish("s2", "delta", { text: "s2" });
+    hub.publish("s3", "delta", { text: "s3" }); // evicts s1 (least recently used)
+    const back = collectingSink();
+    hub.subscribe("s1", back.sink, 0); // s1's buffer was evicted -> nothing to replay
+    expect(back.events).toHaveLength(0);
   });
 });

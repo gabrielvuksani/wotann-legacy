@@ -37,8 +37,10 @@ export interface DaemonClient {
   approve(callId: string, approved: boolean): Promise<void>;
   /** Stop the session's active turn. */
   cancel(sessionId: string): Promise<void>;
-  /** Open the session's event channel; call `onFrame` per event until `signal` aborts or it ends. */
-  watch(sessionId: string, onFrame: (f: SseFrame) => void | Promise<void>, signal: AbortSignal): Promise<void>;
+  /** Open the session's event channel; call `onFrame` per event until `signal` aborts or it ends.
+   * `sinceSeq` (a reconnect) asks the daemon to first replay the frames missed after that seq, so a
+   * client that tracks the latest `data.seq` it saw can resume without a gap. */
+  watch(sessionId: string, onFrame: (f: SseFrame) => void | Promise<void>, signal: AbortSignal, sinceSeq?: number): Promise<void>;
 }
 
 export function createDaemonClient(baseUrl: string, token: string): DaemonClient {
@@ -69,8 +71,9 @@ export function createDaemonClient(baseUrl: string, token: string): DaemonClient
     async cancel(sessionId) {
       await rpc("chat.cancel", { sessionId });
     },
-    async watch(sessionId, onFrame, signal) {
-      const res = await fetch(`${baseUrl}/events?session=${encodeURIComponent(sessionId)}`, { headers: auth, signal });
+    async watch(sessionId, onFrame, signal, sinceSeq) {
+      const resume = sinceSeq !== undefined ? `&last_seq=${encodeURIComponent(String(sinceSeq))}` : "";
+      const res = await fetch(`${baseUrl}/events?session=${encodeURIComponent(sessionId)}${resume}`, { headers: auth, signal });
       if (!res.ok || !res.body) throw new Error(`could not open the event channel (status ${res.status})`);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

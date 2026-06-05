@@ -70,10 +70,15 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
     if (req.method === "GET" && url.pathname === "/events") {
       const sessionId = url.searchParams.get("session");
       if (sessionId === null || sessionId.length === 0) return json({ error: "missing ?session=" }, 400);
+      // A reconnecting client passes ?last_seq=N: the hub then replays the frames it missed while
+      // away (deltas, an in-flight approval) before resuming live, so a dropped phone/Mac connection
+      // recovers instead of stranding the turn. Only a clean integer is honored.
+      const lastSeqParam = url.searchParams.get("last_seq");
+      const sinceSeq = lastSeqParam !== null && /^\d+$/.test(lastSeqParam) ? Number(lastSeqParam) : undefined;
       return sseResponse((sink, onClose) => {
-        const unsubscribe = hub.subscribe(sessionId, sink);
+        sink.send("ready", { session: sessionId, sinceSeq: sinceSeq ?? null }); // handshake first
+        const unsubscribe = hub.subscribe(sessionId, sink, sinceSeq); // then replay the gap + go live
         onClose(unsubscribe);
-        sink.send("ready", { session: sessionId }); // handshake: channel is live + subscribed
       });
     }
 
