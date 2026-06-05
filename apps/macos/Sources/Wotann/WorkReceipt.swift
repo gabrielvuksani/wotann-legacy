@@ -10,6 +10,16 @@ struct WorkReceipt: View {
     let isRunning: Bool
     @State private var expanded = false
 
+    // Collapse consecutive identical steps so an agent that calls the same tool twice in a row (e.g.
+    // revising a document, then revising it again) reads as one "Revising the document", not two rows.
+    private var displaySteps: [TurnStep] {
+        var collapsed: [TurnStep] = []
+        for step in steps where collapsed.last?.text != step.text {
+            collapsed.append(step)
+        }
+        return collapsed
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             summaryRow
@@ -51,8 +61,8 @@ struct WorkReceipt: View {
 
     // The latest action while running; a tidy tally once finished.
     private var summaryText: String {
-        if isRunning { return steps.last?.text ?? "Working" }
-        let n = steps.count
+        if isRunning { return displaySteps.last?.text ?? "Working" }
+        let n = displaySteps.count
         let phrase = "\(n) step\(n == 1 ? "" : "s")"
         if let elapsed, elapsed >= 1 {
             return "Worked for \(Int(elapsed.rounded()))s \u{00B7} \(phrase)"
@@ -64,8 +74,8 @@ struct WorkReceipt: View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(Theme.hair).frame(height: 0.5)
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    let live = isRunning && index == steps.count - 1
+                ForEach(Array(displaySteps.enumerated()), id: \.element.id) { index, step in
+                    let live = isRunning && index == displaySteps.count - 1
                     HStack(spacing: 9) {
                         if live {
                             Circle().fill(Theme.working).frame(width: 7, height: 7)
