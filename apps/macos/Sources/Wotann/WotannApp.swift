@@ -47,12 +47,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("Wotann is running. Close the window to quit.")
     }
 
-    // Name the window Wotann and hide the title text for a clean title bar. Runs once the
-    // window exists; idempotent across reactivations.
+    // The warm paper that the design's content sits on, so any exposed window chrome matches it.
+    private static let paper = NSColor(srgbRed: 0xED / 255.0, green: 0xEA / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
+
+    // Name the window Wotann, hide the title text, and make the chrome match the paper design. Runs
+    // once the window exists; idempotent across reactivations. The transparent title bar over a paper
+    // window background is what keeps fullscreen from showing a black strip where the title bar sits.
     func applicationDidBecomeActive(_ notification: Notification) {
         for window in NSApp.windows {
             window.title = "Wotann"
             window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = AppDelegate.paper
         }
     }
 
