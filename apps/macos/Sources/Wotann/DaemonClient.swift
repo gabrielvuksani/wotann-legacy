@@ -6,6 +6,11 @@ import Foundation
 struct SSEFrame: Sendable {
     let event: String
     let payloadJSON: String
+    /// The daemon stamps every published frame's data with a monotonically increasing per-session
+    /// `seq` (turns.ts `withSeq`); it is parsed once here at receipt so the reconnect logic can track
+    /// where it is and resume from there. Nil for frames the daemon sends without one (the `ready`
+    /// handshake and heartbeat comments).
+    let seq: Int?
 
     var data: [String: Any] {
         guard let obj = try? JSONSerialization.jsonObject(with: Data(payloadJSON.utf8)) else { return [:] }
@@ -298,12 +303,69 @@ actor DaemonClient {
         }
     }
 
-    // Open the session's event channel and yield decoded frames until the stream ends or the
-    // consuming task is cancelled. Uses a header-capable streaming fetch (URLSession.bytes),
-    // not the bare EventSource API, because the channel requires an Authorization header.
-    func events(sessionId: String) -> AsyncThrowingStream<SSEFrame, Error> {
+    // Reconnect tuning: a short first delay so a sleep/wake recovers promptly, growing for a daemon
+    // that stays down, and a cap on consecutive empty attempts before the error is surfaced.
+    private static let maxEmptyReconnects = 12
+    private static func reconnectBackoff(_ streak: Int) -> UInt64 {
+        let base: UInt64 = 500_000_000 // 0.5s
+        let cap: UInt64 = 5_000_000_000 // 5s
+        if streak <= 0 { return base }
+        return min(base << UInt64(min(streak, 4)), cap) // 0.5, 1, 2, 4, then 5s
+    }
+
+    // The session's event channel, RESILIENT to dropped connections. It tracks the per-session `seq`
+    // of every frame, and when the underlying stream drops (the Mac sleeps, the phone backgrounds, a
+    // network blip, a daemon restart) it transparently reopens with `?last_seq=<seq>` so the daemon
+    // replays the frames the client missed before resuming live - the consumer sees one continuous
+    // stream and a turn never strands mid-flight. Mirrors the reconnect in src/cli/daemon-client.ts.
+    // The loop ends only when the consuming task is cancelled (the conversation closed, or stop()).
+    func events(sessionId: String, sinceSeq: Int? = nil) -> AsyncThrowingStream<SSEFrame, Error> {
+        AsyncThrowingStream { continuation in
+            let work = Task {
+                var lastSeq = sinceSeq
+                var emptyStreak = 0
+                var lastError: Error?
+                while !Task.isCancelled {
+                    var gotFrame = false
+                    do {
+                        for try await frame in self.openEvents(sessionId: sessionId, sinceSeq: lastSeq) {
+                            gotFrame = true
+                            if let seq = frame.seq { lastSeq = seq } // remember where to resume on the next drop
+                            continuation.yield(frame)
+                        }
+                    } catch is CancellationError {
+                        break
+                    } catch {
+                        lastError = error // a transport drop; the loop reconnects below unless it has given up
+                    }
+                    if Task.isCancelled { break }
+                    if gotFrame {
+                        emptyStreak = 0 // the connection delivered something, so it is healthy
+                    } else {
+                        emptyStreak += 1
+                        if emptyStreak >= Self.maxEmptyReconnects {
+                            continuation.finish(throwing: lastError ?? DaemonError.badResponse)
+                            return
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: Self.reconnectBackoff(emptyStreak))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in work.cancel() }
+        }
+    }
+
+    // One single connection to the event channel: yield decoded frames until the stream ends or the
+    // task is cancelled. `events` wraps this in the reconnect loop. Uses a header-capable streaming
+    // fetch (a URLSession data delegate), not the bare EventSource API, because the channel requires
+    // an Authorization header. A reconnecting client passes `sinceSeq` so the daemon replays only the
+    // frames newer than what it already saw. nonisolated: it reads only the immutable baseURL/token.
+    nonisolated private func openEvents(sessionId: String, sinceSeq: Int?) -> AsyncThrowingStream<SSEFrame, Error> {
         var comps = URLComponents(url: baseURL.appendingPathComponent("events"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = [URLQueryItem(name: "session", value: sessionId)]
+        var items = [URLQueryItem(name: "session", value: sessionId)]
+        if let sinceSeq { items.append(URLQueryItem(name: "last_seq", value: String(sinceSeq))) }
+        comps.queryItems = items
         var request = URLRequest(url: comps.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -370,6 +432,15 @@ private final class SSEStream: NSObject, URLSessionDataDelegate, @unchecked Send
             if line.hasPrefix("event: ") { event = String(line.dropFirst("event: ".count)) }
             else if line.hasPrefix("data: ") { payload = String(line.dropFirst("data: ".count)) }
         }
-        return SSEFrame(event: event, payloadJSON: payload)
+        return SSEFrame(event: event, payloadJSON: payload, seq: seq(in: payload))
+    }
+
+    // The per-session seq the daemon stamps into a frame's data, read once here so the reconnect path
+    // does not re-parse every frame. Absent on the ready handshake and on heartbeat comments.
+    private static func seq(in payload: String) -> Int? {
+        guard !payload.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any]
+        else { return nil }
+        return obj["seq"] as? Int
     }
 }
