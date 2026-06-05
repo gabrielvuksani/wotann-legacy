@@ -204,10 +204,14 @@ private struct AgentTurnView: View {
                 WorkReceipt(steps: turn.steps, elapsed: turn.elapsed, isRunning: isWorking)
             }
 
-            // Layer 2: the clean answer.
+            // Layer 2: the clean answer. Hidden in the rail while this turn is open in the Canvas - the
+            // document is the answer, so showing it in both places just duplicates it; the receipt and
+            // the open chip carry the turn.
             if !turn.answer.isEmpty {
-                AnswerView(text: turn.answer)
-                    .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
+                if !isOpenInCanvas {
+                    AnswerView(text: turn.answer)
+                        .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
+                }
             } else if turn.failure == nil && !turn.finished {
                 ThinkingDots()
             }
