@@ -49,7 +49,7 @@ final class AppModel {
         connectIfNeeded()
         guard let client else { return }
         let sessionId = "mac-\(Int(Date().timeIntervalSince1970))"
-        let thread = ThreadViewModel(title: shortTitle(trimmed), sessionId: sessionId, client: client)
+        let thread = ThreadViewModel(title: shortTitle(trimmed), sessionId: sessionId, client: client, isNew: true)
         thread.startStream()
         thread.send(trimmed)
         openThread = thread
@@ -165,7 +165,7 @@ final class AppModel {
         if let projectId {
             Task { try? await client.assignSession(sessionId: sessionId, projectId: projectId) }
         }
-        let thread = ThreadViewModel(title: "New conversation", sessionId: sessionId, client: client)
+        let thread = ThreadViewModel(title: "New conversation", sessionId: sessionId, client: client, isNew: true)
         thread.startStream()
         openThread = thread
     }

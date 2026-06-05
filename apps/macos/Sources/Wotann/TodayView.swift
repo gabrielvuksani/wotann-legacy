@@ -94,11 +94,7 @@ struct TodayView: View {
         }
     }
 
-    private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let part = hour < 12 ? "morning" : (hour < 18 ? "afternoon" : "evening")
-        return "Good \(part), Gabriel"
-    }
+    private var greeting: String { timeOfDayGreeting() }
 
     private func section<Content: View>(
         _ title: String,

@@ -14,28 +14,98 @@ struct ThreadView: View {
     let onClose: () -> Void
     @State private var draft = ""
 
+    // A brand-new conversation opens on the first screen (greeting + composer + suggestions); once it
+    // has a message it becomes the normal conversation. A reopened chat never shows it (isNew is false).
+    private var showFirstScreen: Bool { model.isNew && model.entries.isEmpty }
+
     var body: some View {
         VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(model.entries) { entry in
-                        EntryView(entry: entry, model: model)
-                    }
-                    if let error = model.connectionError {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.accent)
-                    }
-                }
-                .padding(.horizontal, 36)
-                .padding(.vertical, 24)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
+            if showFirstScreen {
+                firstScreen
+            } else {
+                header
+                conversationScroll
+                composer
             }
-            composer
         }
         .background(Theme.paper)
+    }
+
+    private var conversationScroll: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(model.entries) { entry in
+                    EntryView(entry: entry, model: model)
+                }
+                if let error = model.connectionError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    // The new-conversation entry: a warm greeting, the same rich composer (access + model pills), and
+    // a few for-everyone suggestions, centered a touch above the middle. Matches DESIGN-LOCKED screen 4.
+    private var firstScreen: some View {
+        VStack(spacing: 22) {
+            Spacer()
+            VStack(spacing: 6) {
+                Text(timeOfDayGreeting())
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Text("What can I do for you?")
+                    .font(.title3)
+                    .foregroundStyle(Theme.ink2)
+            }
+            composerView
+            suggestions
+            Spacer()
+            Spacer()
+        }
+        .frame(maxWidth: 600)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 36)
+    }
+
+    private let starters: [(icon: String, text: String)] = [
+        ("airplane", "Plan a weekend away for two"),
+        ("envelope", "Draft a reply to an awkward email"),
+        ("bag", "Compare three options before I buy"),
+    ]
+
+    private var suggestions: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(starters.enumerated()), id: \.offset) { index, item in
+                Button { draft = item.text } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.ink3)
+                            .frame(width: 20)
+                        Text(item.text)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink2)
+                        Spacer(minLength: 8)
+                    }
+                    .padding(.vertical, 11)
+                    .padding(.horizontal, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if index < starters.count - 1 {
+                    Divider().overlay(Theme.hair)
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 
     private var header: some View {
@@ -59,7 +129,9 @@ struct ThreadView: View {
         .padding(.bottom, 12)
     }
 
-    private var composer: some View {
+    // The composer itself (message field + access/model control row). Reused as-is on the first
+    // screen (centered) and at the bottom of an active conversation (framed wider, with padding).
+    private var composerView: some View {
         Composer(
             text: $draft,
             isRunning: model.isRunning,
@@ -73,10 +145,14 @@ struct ThreadView: View {
             defaultModelId: model.defaultModelId,
             onModelChange: { model.setModel($0, effort: $1) }
         )
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 36)
-        .padding(.bottom, 18)
+    }
+
+    private var composer: some View {
+        composerView
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 36)
+            .padding(.bottom, 18)
     }
 
     private func submit() {

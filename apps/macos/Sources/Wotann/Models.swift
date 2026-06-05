@@ -112,6 +112,14 @@ struct ActivityEntry: Identifiable, Sendable {
     }
 }
 
+// "Good morning / afternoon / evening, Gabriel" by local time. Shared by Today and the new-
+// conversation first screen so the greeting reads the same wherever the day starts.
+func timeOfDayGreeting() -> String {
+    let hour = Calendar.current.component(.hour, from: Date())
+    let part = hour < 12 ? "morning" : (hour < 18 ? "afternoon" : "evening")
+    return "Good \(part), Gabriel"
+}
+
 // Short relative time ("now", "6m", "2h", "3d", "Jun 1") from an ISO-8601 timestamp.
 func shortRelative(_ iso: String) -> String {
     let withFraction = ISO8601DateFormatter()

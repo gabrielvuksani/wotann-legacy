@@ -53,6 +53,9 @@ final class ThreadViewModel: Identifiable {
     let id = UUID()
     let title: String
     let sessionId: String
+    /// A brand-new conversation (not reopened from history) shows the first screen while empty.
+    /// Kept distinct from "no entries yet" so a reopened chat doesn't flash it before history loads.
+    let isNew: Bool
     var entries: [ThreadEntry] = []
     var connectionError: String?
     /// True from the moment a message is sent until its turn settles (done, error, or stopped).
@@ -81,7 +84,8 @@ final class ThreadViewModel: Identifiable {
         client: DaemonClient,
         accessLevel: AccessLevel = .ask,
         model: String? = nil,
-        effort: String? = nil
+        effort: String? = nil,
+        isNew: Bool = false
     ) {
         self.title = title
         self.sessionId = sessionId
@@ -89,6 +93,7 @@ final class ThreadViewModel: Identifiable {
         self.accessLevel = accessLevel
         self.model = model
         self.effort = effort
+        self.isNew = isNew
     }
 
     // Change this conversation's access level. Reflected immediately, then persisted; the next turn
