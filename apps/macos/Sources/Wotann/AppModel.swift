@@ -47,7 +47,14 @@ final class AppModel {
     func openSession(_ summary: SessionSummary) {
         connectIfNeeded()
         guard let client else { return }
-        let thread = ThreadViewModel(title: summary.title, sessionId: summary.id, client: client, accessLevel: summary.accessLevel)
+        let thread = ThreadViewModel(
+            title: summary.title,
+            sessionId: summary.id,
+            client: client,
+            accessLevel: summary.accessLevel,
+            model: summary.model,
+            effort: summary.effort
+        )
         thread.loadHistory()
         thread.startStream()
         openThread = thread
@@ -62,7 +69,9 @@ final class AppModel {
             title: summary?.title ?? "Conversation",
             sessionId: id,
             client: client,
-            accessLevel: summary?.accessLevel ?? .ask
+            accessLevel: summary?.accessLevel ?? .ask,
+            model: summary?.model,
+            effort: summary?.effort
         )
         thread.loadHistory()
         thread.startStream()

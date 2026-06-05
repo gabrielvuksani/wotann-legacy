@@ -12,6 +12,13 @@ struct Composer: View {
     // When provided, a control row appears inside the composer with the conversation's access level.
     var accessLevel: AccessLevel? = nil
     var onAccessChange: ((AccessLevel) -> Void)? = nil
+    // When models are provided, a model + reasoning pill joins the control row. The selection is the
+    // conversation's chosen model/effort (nil falls back to the default), and onModelChange persists it.
+    var models: [ModelOption] = []
+    var selectedModel: String? = nil
+    var selectedEffort: String? = nil
+    var defaultModelId: String = ""
+    var onModelChange: ((String, String?) -> Void)? = nil
 
     @State private var hover = false
     @State private var focused = false
@@ -39,8 +46,8 @@ struct Composer: View {
             .padding(.trailing, 6)
             .padding(.vertical, 5)
 
-            if let accessLevel, let onAccessChange {
-                controlRow(level: accessLevel, onChange: onAccessChange)
+            if hasControls {
+                controlRow
             }
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
@@ -57,20 +64,56 @@ struct Composer: View {
         }
     }
 
-    // The controls under the message field. Today just the access level (how much this conversation
-    // may do on its own); model, project, and attach pills join it as their backends land.
-    private func controlRow(level: AccessLevel, onChange: @escaping (AccessLevel) -> Void) -> some View {
+    private var hasControls: Bool {
+        (accessLevel != nil && onAccessChange != nil) || (!models.isEmpty && onModelChange != nil)
+    }
+
+    // The model the pill currently reflects: the explicit selection, else the default.
+    private var currentModel: ModelOption? {
+        let id = selectedModel ?? defaultModelId
+        return models.first { $0.id == id }
+    }
+
+    // The plain-language label for the chosen effort ("Fast"/"High"/"Max"), or nil when none is set.
+    private var currentEffortLabel: String? {
+        guard let selectedEffort, let model = currentModel else { return nil }
+        return model.efforts.first { $0.value == selectedEffort }?.label
+    }
+
+    // The controls under the message field: how much this conversation may do on its own (access),
+    // and which model + reasoning effort it runs on. Project and attach pills join as they land.
+    private var controlRow: some View {
         HStack(spacing: 8) {
-            Menu {
-                ForEach(AccessLevel.allCases) { option in
-                    Button { onChange(option) } label: { Label(option.label, systemImage: option.symbol) }
+            if let accessLevel, let onAccessChange {
+                Menu {
+                    ForEach(AccessLevel.allCases) { option in
+                        Button { onAccessChange(option) } label: { Label(option.label, systemImage: option.symbol) }
+                    }
+                } label: {
+                    AccessPill(level: accessLevel)
                 }
-            } label: {
-                AccessPill(level: level)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+
+            if !models.isEmpty, let onModelChange {
+                Menu {
+                    ForEach(models) { option in
+                        Menu(option.label) {
+                            ForEach(option.efforts) { effort in
+                                Button(effort.label) { onModelChange(option.id, effort.value) }
+                            }
+                        }
+                    }
+                } label: {
+                    ModelPill(name: currentModel?.label ?? "Model", effort: currentEffortLabel)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+
             Spacer(minLength: 0)
         }
         .padding(.leading, 10)
@@ -130,5 +173,27 @@ private struct AccessPill: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Capsule().fill(isFull ? Theme.accentSoft : Theme.ink.opacity(0.05)))
+    }
+}
+
+// The model + reasoning pill in the composer. Quiet neutral ink (the model is plumbing, not a
+// warning): the model's name, and the chosen effort as a trailing detail when one is set.
+private struct ModelPill: View {
+    let name: String
+    let effort: String?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "cpu").font(.system(size: 10, weight: .semibold))
+            Text(name).font(.system(size: 11.5, weight: .medium))
+            if let effort {
+                Text(effort).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.ink3)
+            }
+            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.55)
+        }
+        .foregroundStyle(Theme.ink2)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Theme.ink.opacity(0.05)))
     }
 }

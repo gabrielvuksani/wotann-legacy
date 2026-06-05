@@ -17,6 +17,8 @@ export const method = defineMethod({
         lastActivity: s.lastActivity,
         projectId: s.projectId,
         accessLevel: s.accessLevel,
+        model: s.model,
+        effort: s.effort,
       })),
     };
   },

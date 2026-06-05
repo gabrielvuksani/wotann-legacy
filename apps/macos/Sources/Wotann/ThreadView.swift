@@ -66,7 +66,12 @@ struct ThreadView: View {
             onSend: submit,
             onStop: { model.cancel() },
             accessLevel: model.accessLevel,
-            onAccessChange: { model.setAccess($0) }
+            onAccessChange: { model.setAccess($0) },
+            models: model.availableModels,
+            selectedModel: model.model,
+            selectedEffort: model.effort,
+            defaultModelId: model.defaultModelId,
+            onModelChange: { model.setModel($0, effort: $1) }
         )
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)

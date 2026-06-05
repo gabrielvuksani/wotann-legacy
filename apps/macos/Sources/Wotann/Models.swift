@@ -29,6 +29,37 @@ enum AccessLevel: String, CaseIterable, Identifiable, Sendable {
     init(raw: String?) { self = AccessLevel(rawValue: raw ?? "ask") ?? .ask }
 }
 
+// One reasoning-effort choice for a model, as models.list returns it: the wire value the daemon
+// expects ("low"/"medium"/"high") and the design's plain-language label ("Fast"/"High"/"Max").
+struct EffortOption: Identifiable, Sendable, Hashable {
+    let value: String
+    let label: String
+    var id: String { value }
+}
+
+// A model the user can pick for a conversation, as models.list returns it. Drives the composer's
+// model pill: pick a model and a reasoning effort, and the choice persists on the conversation.
+struct ModelOption: Identifiable, Sendable {
+    let id: String
+    let label: String
+    let provider: String
+    let efforts: [EffortOption]
+    let isDefault: Bool
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.label = json["label"] as? String ?? id
+        self.provider = json["provider"] as? String ?? ""
+        let rawEfforts = json["efforts"] as? [[String: Any]] ?? []
+        self.efforts = rawEfforts.compactMap { e in
+            guard let value = e["value"] as? String else { return nil }
+            return EffortOption(value: value, label: e["label"] as? String ?? value)
+        }
+        self.isDefault = json["isDefault"] as? Bool ?? false
+    }
+}
+
 // A project (a context), as projects.list returns it: a name, a distinguishing color, optional
 // standing instructions, and for a code project a folder and branch. Drives the sidebar's project
 // blocks. The colored letter-tile is the name's first letter on the project's color.
@@ -143,6 +174,8 @@ struct SessionSummary: Identifiable, Sendable {
     let lastActivity: String // ISO-8601 from the daemon
     let projectId: String? // which project this chat is filed under, or nil for a loose chat
     let accessLevel: AccessLevel // how much this conversation may do on its own
+    let model: String? // the conversation's chosen model, or nil to use the provider default
+    let effort: String? // the conversation's chosen reasoning effort, or nil for the model default
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -154,5 +187,7 @@ struct SessionSummary: Identifiable, Sendable {
         self.lastActivity = json["lastActivity"] as? String ?? ""
         self.projectId = json["projectId"] as? String
         self.accessLevel = AccessLevel(raw: json["accessLevel"] as? String)
+        self.model = json["model"] as? String
+        self.effort = json["effort"] as? String
     }
 }

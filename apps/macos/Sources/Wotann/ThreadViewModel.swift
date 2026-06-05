@@ -60,6 +60,14 @@ final class ThreadViewModel: Identifiable {
     var isRunning = false
     /// How much this conversation may do on its own. Shown and changed in the composer.
     var accessLevel: AccessLevel
+    /// The conversation's chosen model id, or nil to use the provider default. Shown in the composer.
+    var model: String?
+    /// The conversation's chosen reasoning effort ("low"/"medium"/"high"), or nil for the default.
+    var effort: String?
+    /// The models the composer pill can offer (the daemon's catalog), loaded once on open.
+    var availableModels: [ModelOption] = []
+    /// The default model id, so the pill can show it before the user picks anything.
+    var defaultModelId: String = ""
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -67,11 +75,20 @@ final class ThreadViewModel: Identifiable {
     private var streamReady = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
-    init(title: String, sessionId: String, client: DaemonClient, accessLevel: AccessLevel = .ask) {
+    init(
+        title: String,
+        sessionId: String,
+        client: DaemonClient,
+        accessLevel: AccessLevel = .ask,
+        model: String? = nil,
+        effort: String? = nil
+    ) {
         self.title = title
         self.sessionId = sessionId
         self.client = client
         self.accessLevel = accessLevel
+        self.model = model
+        self.effort = effort
     }
 
     // Change this conversation's access level. Reflected immediately, then persisted; the next turn
@@ -85,9 +102,32 @@ final class ThreadViewModel: Identifiable {
         }
     }
 
+    // Change this conversation's model and reasoning effort. Reflected immediately, then persisted;
+    // the next turn reads it from the session log and runs on it.
+    func setModel(_ modelId: String, effort: String?) {
+        guard modelId != model || effort != self.effort else { return }
+        model = modelId
+        self.effort = effort
+        Task { [weak self] in
+            guard let self else { return }
+            try? await self.client.setModel(sessionId: self.sessionId, model: modelId, effort: effort)
+        }
+    }
+
+    // Load the model catalog once, so the composer's model pill has something to offer.
+    func loadModels() {
+        Task { [weak self] in
+            guard let self else { return }
+            guard let catalog = try? await self.client.listModels() else { return }
+            self.availableModels = catalog.models
+            self.defaultModelId = catalog.defaultId
+        }
+    }
+
     // Subscribe to the session's event channel for the life of the conversation.
     func startStream() {
         guard streamTask == nil else { return }
+        loadModels() // populate the composer's model pill from the daemon's catalog
         streamTask = Task { [weak self] in
             guard let self else { return }
             let stream = await self.client.events(sessionId: self.sessionId)

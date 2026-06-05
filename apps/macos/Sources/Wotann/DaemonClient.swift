@@ -163,6 +163,22 @@ actor DaemonClient {
         _ = try await rpc("session.access", ["sessionId": sessionId, "level": level])
     }
 
+    // The models the composer pill can offer, plus the id of the default one, from models.list.
+    func listModels() async throws -> (models: [ModelOption], defaultId: String) {
+        let r = try await rpc("models.list", [:])
+        let raw = r["models"] as? [[String: Any]] ?? []
+        let models = raw.compactMap { ModelOption(json: $0) }
+        return (models, r["defaultModel"] as? String ?? models.first?.id ?? "")
+    }
+
+    // Set a conversation's model and (optionally) reasoning effort. The next turn reads it from the
+    // session log and runs on it.
+    func setModel(sessionId: String, model: String, effort: String?) async throws {
+        var params: [String: Any] = ["sessionId": sessionId, "model": model]
+        if let effort { params["effort"] = effort }
+        _ = try await rpc("session.model", params)
+    }
+
     // A past session's messages, projected to user/agent lines the thread can render. The raw
     // event decoding happens here, inside the actor, so only Sendable values cross out.
     func history(sessionId: String) async throws -> [HistoryMessage] {
