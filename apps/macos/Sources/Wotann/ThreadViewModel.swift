@@ -23,6 +23,10 @@ struct PendingApproval: Identifiable {
 final class AgentTurn: Identifiable {
     let id = UUID()
     let turnId: String
+    /// When the turn began, so the finished work-receipt can say "Worked for Ns".
+    let startedAt = Date()
+    /// How long the turn took, set when it finishes (nil while running or for replayed history).
+    var elapsed: TimeInterval?
     var answer: String = ""
     var steps: [TurnStep] = []
     var approval: PendingApproval?
@@ -31,6 +35,15 @@ final class AgentTurn: Identifiable {
     var failure: String?
 
     init(turnId: String) { self.turnId = turnId }
+}
+
+// An artifact promoted into the Canvas: something to review or edit (a draft, a long-form answer),
+// shown on the right while the conversation stays live on the left. v1 renders it as a document; the
+// comparison-table and code-diff renderers come when the daemon emits that structured data.
+struct CanvasArtifact: Identifiable {
+    let id = UUID()
+    let title: String
+    let document: String
 }
 
 enum ThreadEntry: Identifiable {
@@ -75,6 +88,10 @@ final class ThreadViewModel: Identifiable {
     var projectId: String?
     /// The projects the composer pill can file this conversation under, loaded once on open.
     var availableProjects: [Project] = []
+    /// The artifact open in the Canvas, or nil when the conversation is full-width. Set when an
+    /// artifact card is opened; cleared when the Canvas is collapsed. The conversation stays live
+    /// in the left rail while this is non-nil.
+    var openArtifact: CanvasArtifact?
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -295,6 +312,7 @@ final class ThreadViewModel: Identifiable {
         case "done":
             if let turn = turn(turnId) {
                 turn.finished = true
+                turn.elapsed = Date().timeIntervalSince(turn.startedAt)
                 if (data["stopped"] as? Bool) == true { turn.stopped = true }
                 // A turn can settle un-ok without ever streaming an answer (e.g. the model rejects
                 // the request: the driver returns the error as the reply, not a stream). Surface

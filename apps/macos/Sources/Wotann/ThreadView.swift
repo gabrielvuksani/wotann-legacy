@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-// Copy a message to the system clipboard. Right-click any message to use it.
-private func copyToClipboard(_ text: String) {
+// Copy text to the system clipboard. Right-click any message, or use the Canvas Copy button.
+func copyToClipboard(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
 }
@@ -20,16 +20,37 @@ struct ThreadView: View {
     private var showFirstScreen: Bool { model.isNew && model.entries.isEmpty }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if showFirstScreen {
                 firstScreen
+            } else if let artifact = model.openArtifact {
+                // Canvas open: the conversation stays live in a comfortable left rail, the artifact is
+                // worked on at the right. Collapsing it returns the conversation to full width.
+                HStack(spacing: 0) {
+                    conversationColumn
+                        .frame(width: 432)
+                    Rectangle().fill(Theme.hair).frame(width: 0.5)
+                    CanvasDocument(artifact: artifact) {
+                        withAnimation(.easeInOut(duration: 0.22)) { model.openArtifact = nil }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             } else {
-                header
-                conversationScroll
-                composer
+                conversationColumn
             }
         }
         .background(Theme.paper)
+    }
+
+    // The conversation itself - header, transcript, composer. Used full-width normally and in the
+    // left rail (constrained to 432pt) while the Canvas is open.
+    private var conversationColumn: some View {
+        VStack(spacing: 0) {
+            header
+            conversationScroll
+            composer
+        }
     }
 
     private var conversationScroll: some View {
@@ -166,28 +187,39 @@ private struct AgentTurnView: View {
     let turn: AgentTurn
     let model: ThreadViewModel
 
+    // The turn is still working until it finishes, fails, or is stopped - drives the live receipt.
+    private var isWorking: Bool { !turn.finished && turn.failure == nil && !turn.stopped }
+    // A substantial answer is promoted to the Canvas; a short reply never is.
+    private var showsArtifact: Bool { turn.finished && isDocumentLike(turn.answer) }
+    private var isOpenInCanvas: Bool { model.openArtifact?.document == turn.answer }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Wotann")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.ink2)
 
+            // Layer 1: the collapsible work-receipt (only when the agent actually used tools).
             if !turn.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(turn.steps) { step in
-                        HStack(spacing: 8) {
-                            Image(systemName: "circle.fill").font(.system(size: 4)).foregroundStyle(Theme.ink3)
-                            Text(step.text).font(.footnote).foregroundStyle(Theme.ink2)
-                        }
-                    }
-                }
+                WorkReceipt(steps: turn.steps, elapsed: turn.elapsed, isRunning: isWorking)
             }
 
+            // Layer 2: the clean answer.
             if !turn.answer.isEmpty {
                 AnswerView(text: turn.answer)
                     .contextMenu { Button("Copy") { copyToClipboard(turn.answer) } }
             } else if turn.failure == nil && !turn.finished {
                 ThinkingDots()
+            }
+
+            // Layer 3: substantial output promoted to a Canvas (or a chip when it is already open).
+            if showsArtifact {
+                if isOpenInCanvas {
+                    CanvasOpenChip(label: "Open in the Canvas") { open() }
+                } else {
+                    ArtifactCard(kind: "Document", title: artifactTitle,
+                                 detail: "A draft you can open, read, and copy") { open() }
+                }
             }
 
             if let approval = turn.approval {
@@ -197,18 +229,35 @@ private struct AgentTurnView: View {
             }
 
             if turn.stopped {
-                Text("Stopped")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink3)
+                Text("Stopped").font(.footnote).foregroundStyle(Theme.ink3)
             }
 
             if let failure = turn.failure {
-                Text(failure)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.accent)
+                Text(failure).font(.footnote).foregroundStyle(Theme.accent)
             }
         }
     }
+
+    private var artifactTitle: String {
+        let t = model.title.trimmingCharacters(in: .whitespaces)
+        return (t.isEmpty || t == "New conversation") ? "Document" : t
+    }
+
+    private func open() {
+        withAnimation(.easeInOut(duration: 0.24)) {
+            model.openArtifact = CanvasArtifact(title: artifactTitle, document: turn.answer)
+        }
+    }
+}
+
+// A turn's answer is "document-like" (worth promoting to the Canvas) when it is long-form: several
+// hundred characters, or three or more paragraphs. A short reply never opens the Canvas.
+func isDocumentLike(_ answer: String) -> Bool {
+    if answer.count > 480 { return true }
+    let paragraphs = answer
+        .components(separatedBy: "\n\n")
+        .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    return paragraphs.count >= 3
 }
 
 private struct ConsentCard: View {
