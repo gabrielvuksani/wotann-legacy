@@ -174,11 +174,9 @@ export async function runTurn(
         modelCalls += 1;
         if (modelCalls > maxModelCalls) {
           await log("error", { message: "max model calls exceeded", maxModelCalls });
-          return {
-            ok: false,
-            reply: `I stopped after ${maxModelCalls} model calls (a safety backstop against runaway loops). Raise it with AGENT_MAX_MODEL_CALLS, or narrow the question.`,
-            steps,
-          };
+          const reply = `I stopped after ${maxModelCalls} model calls (a safety backstop against runaway loops). Raise it with AGENT_MAX_MODEL_CALLS, or narrow the question.`;
+          services.onDelta?.(reply); // stream it so the user sees the reason, not silence
+          return { ok: false, reply, steps };
         }
         // Intelligently retry transient model failures (5xx, 429, network) with backoff;
         // never retry auth or 4xx errors - the request itself is the problem there.
@@ -197,7 +195,9 @@ export async function runTurn(
             if (attempt >= maxRetries) {
               await log("error", { message });
               const errorKind = err instanceof ProviderAuthError ? "auth" : "model";
-              return { ok: false, reply: `I hit an error reaching the model: ${message}`, steps, errorKind };
+              const reply = `I hit an error reaching the model: ${message}`;
+              services.onDelta?.(reply); // stream it so the user sees the error as it happens, not silence
+              return { ok: false, reply, steps, errorKind };
             }
             await log("retry", { attempt: attempt + 1, of: maxRetries, message });
             await sleep(backoffMs(attempt + 1));
