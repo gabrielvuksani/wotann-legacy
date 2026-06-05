@@ -96,6 +96,12 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       const project = projectById(await readProjects(config.projectsPath), projectId);
       return project ? (renderProjectContext(project) ?? undefined) : undefined;
     },
+    // A code project roots the file tools at its folder, so a chat in it reads and edits that
+    // codebase (like Codex / T3 Code / Claude Code). Read fresh each turn; null for a context project.
+    projectFolderFor: async (projectId) => {
+      const project = projectById(await readProjects(config.projectsPath), projectId);
+      return project?.folder ?? null;
+    },
     memory,
     captureMemory: extractMemories,
     browser,

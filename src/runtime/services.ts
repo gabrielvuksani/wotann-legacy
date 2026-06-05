@@ -32,6 +32,14 @@ export interface RuntimeServices {
    * driver stays testable and the prompt seam is one clean function.
    */
   readonly projectInstructionsFor?: (projectId: string) => string | undefined | Promise<string | undefined>;
+  /**
+   * The folder a project is rooted at (a code project, like Codex / T3 Code / Claude Code), or null
+   * when it has none. The driver derives the session's project from its log; if that project has a
+   * folder, the file tools are rooted there for the turn - so the chat reads and edits that codebase -
+   * with path confinement unchanged (the agent cannot escape the chosen root). A loose chat or a plain
+   * context project keeps the workspace root.
+   */
+  readonly projectFolderFor?: (projectId: string) => string | null | Promise<string | null>;
   /** Static system prompt. Used only when `composeSystemPrompt` is absent. */
   readonly systemPrompt?: string;
   /**

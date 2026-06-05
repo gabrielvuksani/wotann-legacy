@@ -129,6 +129,26 @@ describe("runtime/driver", () => {
     expect(sys).toContain("Prefer quiet neighborhoods.");
   });
 
+  test("a code project (folder set) roots the file tools at that folder, not the workspace", async () => {
+    const proj = await mkdtemp(join(tmpdir(), "agentic-proj-"));
+    await appendEvent(dir, "turnCode", { kind: "project_assigned", data: { projectId: "code1" } });
+    const provider = scriptedProvider([
+      call("c1", "files_write", { path: "made.txt", content: "in the project" }),
+      { content: "Wrote it.", toolCalls: [] },
+    ]);
+    await runTurn(
+      services(provider, {
+        approve: () => true,
+        projectFolderFor: (id) => (id === "code1" ? proj : null),
+      }),
+      "turnCode",
+      "create made.txt",
+    );
+    expect(await readFile(join(proj, "made.txt"), "utf8")).toBe("in the project"); // rooted at the project folder
+    await expect(readFile(join(ws, "made.txt"), "utf8")).rejects.toThrow(); // and NOT in the workspace
+    await rm(proj, { recursive: true, force: true });
+  });
+
   test("honors a per-session model_set: the chosen model + effort reach the provider", async () => {
     await appendEvent(dir, "turnModel", { kind: "model_set", data: { model: "gpt-5.5-codex", effort: "high" } });
     let seen: { model?: string; effort?: string } = {};

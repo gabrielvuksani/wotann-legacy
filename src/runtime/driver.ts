@@ -60,6 +60,20 @@ async function withProjectContext(
 }
 
 /**
+ * The root the file tools are confined to for this turn. A code project (one bound to a folder) roots
+ * them at that folder, so a chat in it reads and edits that codebase exactly like a coding agent; a
+ * loose chat or a plain context project uses the workspace. Path confinement is unchanged - the
+ * chosen root is the boundary, and the agent still cannot escape it.
+ */
+async function resolveFileRoot(events: readonly SessionEvent[], services: RuntimeServices): Promise<string> {
+  if (services.projectFolderFor === undefined) return services.workspaceRoot;
+  const projectId = projectOfSession(events);
+  if (projectId === null) return services.workspaceRoot;
+  const folder = await services.projectFolderFor(projectId);
+  return folder ?? services.workspaceRoot;
+}
+
+/**
  * Run one full turn: feed the user message into the pure reducer, then interpret
  * each `NextStep` it returns by performing the corresponding I/O - calling the
  * model, running tools (with risk-gated approval), and appending every step to
@@ -84,6 +98,9 @@ export async function runTurn(
   const modelOpts = selection
     ? { model: selection.model, ...(selection.effort ? { effort: selection.effort } : {}) }
     : {};
+  // Where the file tools may read and write this turn: the project's folder for a code project,
+  // else the workspace. Resolved once from the log; path confinement holds the agent inside it.
+  const fileRoot = await resolveFileRoot(priorEvents, services);
   // Consent is governed by the access level: `ask` uses the real gate, `full` auto-approves
   // in-sandbox actions, `read` denies them - but every level still prompts to open a new website, so
   // the egress boundary is never crossed silently.
@@ -231,7 +248,7 @@ export async function runTurn(
         const tool = services.registry.get(step.call.name);
         const result = tool
           ? await tool.invoke(step.call.arguments, {
-              root: services.workspaceRoot,
+              root: fileRoot,
               memory: services.memory,
               sessionId,
               browser: services.browserFor?.(sessionId) ?? services.browser,
