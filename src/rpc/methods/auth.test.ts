@@ -77,8 +77,9 @@ describe("rpc/auth.status", () => {
       ctxWithAuth(fakeAuth({ phase: (): LoginPhase => "pending" })),
     );
     if (!res.ok) throw new Error("auth.status failed");
-    const r = res.result as { ready: boolean; detail: string };
+    const r = res.result as { ready: boolean; phase: string; detail: string };
     expect(r.ready).toBe(false);
+    expect(r.phase).toBe("pending");
     expect(r.detail).toContain("browser");
   });
 
@@ -88,7 +89,8 @@ describe("rpc/auth.status", () => {
       ctxWithAuth(fakeAuth({ phase: (): LoginPhase => "failed", error: () => "Sign-in didn't finish. Try again." })),
     );
     if (!res.ok) throw new Error("auth.status failed");
-    const r = res.result as { detail: string };
+    const r = res.result as { phase: string; detail: string };
+    expect(r.phase).toBe("failed");
     expect(r.detail).toContain("didn't finish");
   });
 });
