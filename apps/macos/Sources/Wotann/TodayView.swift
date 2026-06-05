@@ -53,7 +53,6 @@ struct TodayView: View {
                         }
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
-                        .cardElevation()
                     }
                 }
                 if !recent.isEmpty {
@@ -211,9 +210,10 @@ private struct ResumeCard: View {
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
             .padding(15)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
-            .cardElevation(raised: hover)
-            .offset(y: hover ? -1.5 : 0)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.card)
+                    .strokeBorder(hover ? Theme.ink.opacity(0.18) : Theme.hair, lineWidth: 0.5)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

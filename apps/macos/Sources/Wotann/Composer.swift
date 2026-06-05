@@ -56,11 +56,10 @@ struct Composer: View {
         .overlay(
             RoundedRectangle(cornerRadius: Theme.Radius.card)
                 .strokeBorder(
-                    focused ? Theme.accent.opacity(0.45) : (hover ? Theme.ink.opacity(0.2) : Theme.hair2),
+                    focused ? Theme.accent.opacity(0.5) : (hover ? Theme.ink.opacity(0.22) : Theme.hair2),
                     lineWidth: focused ? 1 : 0.5
                 )
         )
-        .cardElevation(raised: hover || focused)
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
