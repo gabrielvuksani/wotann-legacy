@@ -27,6 +27,7 @@ struct RootContainer: View {
                 LaunchView(phase: host.phase, retry: { Task { await host.start() } })
             }
         }
+        .preferredColorScheme(.light) // match the pinned Aqua appearance (warm-paper design is light-only)
         .task { await host.start() }
     }
 }
@@ -36,6 +37,12 @@ struct RootContainer: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        // Wotann's design is a single warm, paper-and-ink light aesthetic. Pin the whole app to the
+        // light (Aqua) appearance so it renders as designed even when the system is in dark mode -
+        // otherwise the AppKit sidebar material goes dark while the content stays light, and the
+        // dark ink text on the now-dark sidebar becomes unreadable. A real dark palette is a separate
+        // design pass, not yet specced. This covers the AppKit chrome; the views also ask for light.
+        NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.activate(ignoringOtherApps: true)
         print("Wotann is running. Close the window to quit.")
     }
