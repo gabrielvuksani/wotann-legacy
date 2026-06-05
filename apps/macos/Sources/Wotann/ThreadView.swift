@@ -54,24 +54,29 @@ struct ThreadView: View {
     // The new-conversation entry: a warm greeting, the same rich composer (access + model pills), and
     // a few for-everyone suggestions, centered a touch above the middle. Matches DESIGN-LOCKED screen 4.
     private var firstScreen: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 18) {
             Spacer()
+            // The same hero as the Today home: when you start a new conversation from the homepage it
+            // reads as one continuous experience, not a different-looking screen.
             VStack(spacing: 6) {
                 Text(timeOfDayGreeting())
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: 33, weight: .bold))
+                    .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
-                Text("What can I do for you?")
-                    .font(.title3)
+                Text("What can I take off your plate?")
+                    .font(.system(size: 16))
                     .foregroundStyle(Theme.ink2)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             composerView
             StarterSuggestions { draft = $0 }
             Spacer()
             Spacer()
         }
-        .frame(maxWidth: 600)
+        .frame(maxWidth: 712)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 36)
+        .padding(.horizontal, 40)
     }
 
     private var header: some View {
