@@ -1,5 +1,6 @@
 import type { CompletionOptions, CompletionRequest, ModelProvider } from "./types";
 import { parseWireResponse, toWireMessage, toWireTool } from "./openai-wire";
+import { timeoutSignal, TOTAL_TIMEOUT_MS } from "./request-timeout";
 
 export interface OpenAICompatibleConfig {
   readonly apiKey: string;
@@ -36,25 +37,32 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           : {}),
       };
 
-      const response = await doFetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${config.apiKey}`,
-        },
-        body: JSON.stringify(body),
-        ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch - cancels an in-flight call
-      });
+      // A whole-request ceiling (kill switch OR timeout): this adapter is non-streaming, so the model's
+      // thinking time is the time to first byte - a generous total timeout, never a short connect one.
+      const { signal, clear } = timeoutSignal(opts?.signal, TOTAL_TIMEOUT_MS);
+      try {
+        const response = await doFetch(`${baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${config.apiKey}`,
+          },
+          body: JSON.stringify(body),
+          signal, // the kill switch and the timeout, combined
+        });
 
-      if (!response.ok) {
-        const detail = await response.text().catch(() => "");
-        throw new Error(
-          `model request failed: ${response.status} ${response.statusText} ${detail}`.trim(),
-        );
+        if (!response.ok) {
+          const detail = await response.text().catch(() => "");
+          throw new Error(
+            `model request failed: ${response.status} ${response.statusText} ${detail}`.trim(),
+          );
+        }
+
+        const json: unknown = await response.json();
+        return parseWireResponse(json);
+      } finally {
+        clear();
       }
-
-      const json: unknown = await response.json();
-      return parseWireResponse(json);
     },
   };
 }

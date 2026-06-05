@@ -6,6 +6,7 @@ import { defaultCodexAuthPath, loadCredentials } from "./codex-auth";
 import { codexClientVersion } from "./codex-login";
 import { ProviderAuthError } from "./errors";
 import { consumeResponsesStream, toResponsesInput, toResponsesTool } from "./responses-wire";
+import { timeoutSignal, CONNECT_TIMEOUT_MS } from "./request-timeout";
 
 const BASE_URL = "https://chatgpt.com/backend-api/codex";
 
@@ -77,12 +78,21 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
     // loadCredentials refreshes proactively when the token is near expiry - that
     // is the only legitimate refresh point. A 401 here is NOT an expiry signal.
     const creds = await loadCredentials({ authPath, fetchImpl: doFetch, now: config.now });
-    return doFetch(`${BASE_URL}/responses`, {
-      method: "POST",
-      headers: authHeaders(creds, { sessionId, threadId, version }),
-      body: JSON.stringify(buildBody(request, opts)),
-      ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch - cancels an in-flight model call
-    });
+    // A connect timeout: abort if the response does not START within the window (a stalled connection),
+    // then clear it the moment headers arrive so the stream that follows is bounded only by the model
+    // and the kill switch, never cut by this timer. The kill switch stays live on the stream because the
+    // combined signal still carries opts.signal after the timer is cleared.
+    const { signal, clear } = timeoutSignal(opts?.signal, CONNECT_TIMEOUT_MS);
+    try {
+      return await doFetch(`${BASE_URL}/responses`, {
+        method: "POST",
+        headers: authHeaders(creds, { sessionId, threadId, version }),
+        body: JSON.stringify(buildBody(request, opts)),
+        signal, // the kill switch and the connect timeout, combined
+      });
+    } finally {
+      clear();
+    }
   }
 
   return {
