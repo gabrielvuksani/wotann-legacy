@@ -33,7 +33,12 @@ struct ThreadView: View {
                     CanvasDocument(
                         artifact: artifact,
                         saving: model.artifactSaving,
+                        reloadToken: model.canvasReloadToken,
+                        projects: model.availableProjects,
+                        currentProjectId: artifact.projectId,
                         onSave: { model.saveArtifactEdit($0) },
+                        onSaveToProject: { model.saveArtifactToProject($0) },
+                        onRestore: { model.restoreArtifactVersion($0) },
                         onClose: { withAnimation(.easeInOut(duration: 0.22)) { model.openArtifact = nil } }
                     )
                     .frame(maxWidth: .infinity)

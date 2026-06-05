@@ -93,8 +93,10 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func send(sessionId: String, text: String) async throws -> SendResult {
-        let r = try await rpc("chat.send", ["sessionId": sessionId, "text": text])
+    func send(sessionId: String, text: String, artifactId: String? = nil) async throws -> SendResult {
+        var params: [String: Any] = ["sessionId": sessionId, "text": text]
+        if let artifactId { params["artifactId"] = artifactId } // the open Canvas doc, so the turn can revise it
+        let r = try await rpc("chat.send", params)
         return SendResult(
             turnId: r["turnId"] as? String,
             accepted: r["accepted"] as? Bool ?? false,

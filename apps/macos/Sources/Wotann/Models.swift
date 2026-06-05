@@ -219,6 +219,19 @@ struct AuthStatus: Sendable {
 // A retained, editable thing the agent made - a draft or document today. Opened and edited in the
 // Canvas, listed on the artifacts page. The full object (with the current content) from artifacts.get
 // or an upsert reply. Also the Canvas's open state.
+// One earlier version of an artifact's content (the prior text, kept when an edit changed it). Oldest
+// first in Artifact.versions; the current content is the live one, not in this list.
+struct ArtifactVersion: Sendable, Equatable {
+    let content: String
+    let at: String
+
+    init?(json: [String: Any]) {
+        guard let content = json["content"] as? String else { return nil }
+        self.content = content
+        self.at = json["at"] as? String ?? ""
+    }
+}
+
 struct Artifact: Sendable, Identifiable, Equatable {
     let id: String
     let type: String
@@ -226,12 +239,11 @@ struct Artifact: Sendable, Identifiable, Equatable {
     let content: String
     let sessionId: String
     let projectId: String?
-    let versionCount: Int
+    /// Prior contents, oldest first - the version timeline you can restore from.
+    let versions: [ArtifactVersion]
 
-    init(id: String, type: String, title: String, content: String, sessionId: String, projectId: String?, versionCount: Int) {
-        self.id = id; self.type = type; self.title = title; self.content = content
-        self.sessionId = sessionId; self.projectId = projectId; self.versionCount = versionCount
-    }
+    /// How many earlier versions exist (drives the "Saved" / history affordances).
+    var versionCount: Int { versions.count }
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -241,7 +253,7 @@ struct Artifact: Sendable, Identifiable, Equatable {
         self.content = json["content"] as? String ?? ""
         self.sessionId = json["sessionId"] as? String ?? ""
         self.projectId = json["projectId"] as? String
-        self.versionCount = (json["versions"] as? [[String: Any]])?.count ?? 0
+        self.versions = (json["versions"] as? [[String: Any]] ?? []).compactMap { ArtifactVersion(json: $0) }
     }
 }
 

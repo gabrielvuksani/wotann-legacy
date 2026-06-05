@@ -88,8 +88,14 @@ final class ThreadViewModel: Identifiable {
     var openArtifact: Artifact?
     /// Whether an edit is being saved (for a quiet "Saving / Saved" hint in the Canvas).
     var artifactSaving = false
+    /// Bumped only when the AGENT revises the open artifact (never on the user's own typing), so the
+    /// Canvas editor reseeds to the new content without ever clobbering an in-progress local edit.
+    var canvasReloadToken = 0
 
     private let client: DaemonClient
+    /// Set while a turn is revising the open artifact (it called update_artifact), so the done handler
+    /// knows to reload the Canvas. Cleared after the reload. Avoids a needless refetch on normal turns.
+    private var pendingArtifactReload = false
     private var turns: [String: AgentTurn] = [:]
     private var streamTask: Task<Void, Never>?
     private var streamReady = false
@@ -250,7 +256,8 @@ final class ThreadViewModel: Identifiable {
     private func dispatchSend(_ text: String) async {
         await awaitReady()
         do {
-            let result = try await client.send(sessionId: sessionId, text: text)
+            // Pass the open Canvas document so a rail message like "make it warmer" rewrites it in place.
+            let result = try await client.send(sessionId: sessionId, text: text, artifactId: openArtifact?.id)
             if let turnId = result.turnId {
                 let turn = AgentTurn(turnId: turnId)
                 turns[turnId] = turn
@@ -316,12 +323,46 @@ final class ThreadViewModel: Identifiable {
         artifactSaving = true
         Task { [weak self] in
             guard let self else { return }
+            // Preserve the artifact's OWN filing (art.projectId), not the session's, so a "Save to
+            // project" choice sticks instead of being re-synced to the conversation's project on edit.
             if let saved = (try? await self.client.upsertArtifact(
                 id: art.id, title: art.title, content: content,
-                sessionId: self.sessionId, projectId: self.projectId)) ?? nil {
+                sessionId: self.sessionId, projectId: art.projectId)) ?? nil {
                 self.openArtifact = saved
             }
             self.artifactSaving = false
+        }
+    }
+
+    // Restore a previous version: write its content as the current content. Because applyPatch records
+    // the now-current content as a version first, a restore is itself undoable (it appears in history).
+    // Reseeds the editor via the reload token so the restored text shows without clobbering live typing.
+    func restoreArtifactVersion(_ content: String) {
+        guard let art = openArtifact, content != art.content else { return }
+        artifactSaving = true
+        Task { [weak self] in
+            guard let self else { return }
+            if let saved = (try? await self.client.upsertArtifact(
+                id: art.id, title: art.title, content: content,
+                sessionId: self.sessionId, projectId: art.projectId)) ?? nil {
+                self.openArtifact = saved
+                self.canvasReloadToken += 1
+            }
+            self.artifactSaving = false
+        }
+    }
+
+    // File the open artifact under a project (Magic 2's "Save to project"). A metadata-only change, so it
+    // does not add a version; updates the open state so the Canvas reflects the new filing immediately.
+    func saveArtifactToProject(_ projectId: String) {
+        guard let art = openArtifact else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if let saved = (try? await self.client.upsertArtifact(
+                id: art.id, title: art.title, content: art.content,
+                sessionId: self.sessionId, projectId: projectId)) ?? nil {
+                self.openArtifact = saved
+            }
         }
     }
 
@@ -369,6 +410,11 @@ final class ThreadViewModel: Identifiable {
                 }
             }
             isRunning = false
+            // The agent revised the open document this turn: reload the Canvas to show the new version.
+            if pendingArtifactReload {
+                pendingArtifactReload = false
+                reloadOpenArtifact()
+            }
         case "error":
             turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."
             isRunning = false
@@ -383,6 +429,19 @@ final class ThreadViewModel: Identifiable {
         let payload = data["data"] as? [String: Any] ?? [:]
         if kind == "tool_call", let name = payload["name"] as? String {
             turn.steps.append(TurnStep(text: stepLabel(for: name)))
+            // The agent is rewriting the open document; reload the Canvas when the turn settles.
+            if name == "update_artifact" { pendingArtifactReload = true }
+        }
+    }
+
+    // Re-fetch the open artifact after the agent revised it, then bump the reload token so the Canvas
+    // editor reseeds to the new content (the token, not a content-diff, so a user's own typing is safe).
+    private func reloadOpenArtifact() {
+        guard let open = openArtifact else { return }
+        Task { [weak self] in
+            guard let self, let loaded = (try? await self.client.getArtifact(id: open.id)) ?? nil else { return }
+            self.openArtifact = loaded
+            self.canvasReloadToken += 1
         }
     }
 
@@ -422,6 +481,7 @@ private func stepLabel(for tool: String) -> String {
     case "browse_scroll": return "Scrolling the page"
     case "browse_back", "browse_undo": return "Going back"
     case "remember", "recall", "forget": return "Updating its memory"
+    case "update_artifact": return "Revising the document"
     case "open_item": return "Opening it on your Mac"
     default: return "Working (\(tool))"
     }
