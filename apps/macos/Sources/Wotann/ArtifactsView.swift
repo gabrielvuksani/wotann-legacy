@@ -85,7 +85,7 @@ struct ArtifactsView: View {
                     RoundedRectangle(cornerRadius: 4).fill(project.color).frame(width: 11, height: 11)
                     Text(project.name.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.5).foregroundStyle(Theme.ink2)
                 } else {
-                    Text("NOT IN A PROJECT").font(.system(size: 11, weight: .bold)).tracking(0.5).foregroundStyle(Theme.ink3)
+                    Text("CHATS").font(.system(size: 11, weight: .bold)).tracking(0.5).foregroundStyle(Theme.ink3)
                 }
             }
             VStack(spacing: 10) {
@@ -114,43 +114,44 @@ private struct ArtifactRow: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: onOpen) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xEFE7DC))
-                    Image(systemName: "doc.text").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent)
-                }
-                .frame(width: 40, height: 40)
+        // The whole card opens the artifact via a tap gesture, not a Button, so the trash Button can
+        // live inside it: a Button nested in a Button makes the outer tap unreliable on macOS.
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xEFE7DC))
+                Image(systemName: "doc.text").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent)
+            }
+            .frame(width: 40, height: 40)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(item.preview)
-                        .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        Text(shortRelative(item.updatedAt)).font(.caption).foregroundStyle(Theme.ink3)
-                        if item.versionCount > 0 {
-                            Text("\(item.versionCount) edit\(item.versionCount == 1 ? "" : "s")")
-                                .font(.caption).foregroundStyle(Theme.ink3)
-                        }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                    .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(item.preview)
+                    .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Text(shortRelative(item.updatedAt)).font(.caption).foregroundStyle(Theme.ink3)
+                    if item.versionCount > 0 {
+                        Text("\(item.versionCount) edit\(item.versionCount == 1 ? "" : "s")")
+                            .font(.caption).foregroundStyle(Theme.ink3)
                     }
                 }
-
-                Spacer(minLength: 8)
-
-                Button(action: onForget) {
-                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
-                }
-                .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0)
-                .help("Forget this artifact")
             }
-            .padding(15)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+
+            Spacer(minLength: 8)
+
+            Button(action: onForget) {
+                Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .opacity(hover ? 1 : 0)
+            .help("Forget this artifact")
         }
-        .buttonStyle(.plain)
+        .padding(15)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+        .contentShape(Rectangle())
+        .onTapGesture { onOpen() }
         .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
     }
 }
