@@ -33,6 +33,7 @@ struct ThreadView: View {
                     CanvasDocument(
                         artifact: artifact,
                         saving: model.artifactSaving,
+                        revising: model.artifactRevising,
                         reloadToken: model.canvasReloadToken,
                         projects: model.availableProjects,
                         currentProjectId: artifact.projectId,

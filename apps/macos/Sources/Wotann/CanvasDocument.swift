@@ -7,6 +7,9 @@ import SwiftUI
 struct CanvasDocument: View {
     let artifact: Artifact
     let saving: Bool
+    /// True while the agent is rewriting this document (from its update_artifact step until the new
+    /// version loads). Drives the Canvas's working state so it is clear the agent is at work.
+    let revising: Bool
     /// Bumped by the view model only when the AGENT revised this artifact, so the editor reseeds to the
     /// new content. We key the reseed on this token, not on the content itself, so a user's in-progress
     /// typing (whose debounced save echoes a slightly older snapshot) is never clobbered.
@@ -24,6 +27,13 @@ struct CanvasDocument: View {
     @State private var text: String = ""
     @State private var debounce: Task<Void, Never>?
     @State private var showVersions = false
+    /// True while the new content types itself in (the reveal). Editing + autosave are suspended so a
+    /// programmatic mid-reveal text is never saved as a user edit.
+    @State private var revealing = false
+    @State private var revealTask: Task<Void, Never>?
+
+    // The editor is read-only and dimmed while the agent is revising or the new text is revealing in.
+    private var busy: Bool { revising || revealing }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,11 +47,31 @@ struct CanvasDocument: View {
         }
         .background(Theme.paper)
         .onAppear { text = artifact.content }
-        // Switching to a different artifact reseeds the editor.
-        .onChange(of: artifact.id) { _, _ in text = artifact.content }
-        // The agent revised this same artifact: reseed to the new content (token-keyed, so the user's
-        // own typing is never overwritten by an echoed save).
-        .onChange(of: reloadToken) { _, _ in text = artifact.content }
+        // Switching to a different artifact reseeds the editor instantly (no reveal).
+        .onChange(of: artifact.id) { _, _ in revealTask?.cancel(); revealing = false; text = artifact.content }
+        // The agent revised this same artifact: reveal the new content with a typewriter animation so it
+        // reads as being written, not plopped. Token-keyed, so the user's own typing is never overwritten.
+        .onChange(of: reloadToken) { _, _ in revealNewContent(artifact.content) }
+    }
+
+    // Type the new content in over a fixed short window (regardless of length), so a revision reads as
+    // the agent writing it. Suspends autosave/editing until it settles on the final content.
+    private func revealNewContent(_ newContent: String) {
+        revealTask?.cancel()
+        guard !newContent.isEmpty else { revealing = false; text = ""; return }
+        revealing = true
+        revealTask = Task { @MainActor in
+            let chars = Array(newContent)
+            let steps = 26
+            for i in 1...steps {
+                if Task.isCancelled { return }
+                let upTo = min(chars.count, max(1, chars.count * i / steps))
+                text = String(chars[0..<upTo])
+                try? await Task.sleep(nanoseconds: 34_000_000) // ~0.9s total reveal
+            }
+            if !Task.isCancelled { text = newContent }
+            revealing = false
+        }
     }
 
     private var head: some View {
@@ -62,7 +92,11 @@ struct CanvasDocument: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
 
-            if saving {
+            if revising {
+                RevisingIndicator()
+            } else if revealing {
+                Text("Writing\u{2026}").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent)
+            } else if saving {
                 Text("Saving\u{2026}").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
             } else if artifact.versionCount > 0 {
                 Text("Saved").font(.system(size: 11.5)).foregroundStyle(Theme.ink3)
@@ -207,7 +241,9 @@ struct CanvasDocument: View {
         .overlay(Rectangle().fill(Theme.hair).frame(height: 0.5), alignment: .bottom)
     }
 
-    // The editable document: a warm white card you type into; edits autosave after a short pause.
+    // The editable document: a warm white card you type into; edits autosave after a short pause. While
+    // the agent is revising it goes read-only and dims, with an accent sweep across the top so it is
+    // clearly at work; the new version then types itself in.
     private var editor: some View {
         TextEditor(text: $text)
             .font(.system(size: 15))
@@ -218,8 +254,21 @@ struct CanvasDocument: View {
             .padding(.vertical, 30)
             .frame(maxWidth: 640, maxHeight: .infinity)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.hair, lineWidth: 0.5))
-            .onChange(of: text) { _, edited in scheduleSave(edited) }
+            .overlay(RoundedRectangle(cornerRadius: 13)
+                .strokeBorder(busy ? Theme.accent.opacity(0.45) : Theme.hair, lineWidth: busy ? 1 : 0.5))
+            .overlay(alignment: .top) {
+                if revising {
+                    RevisingSweep()
+                        .frame(height: 2.5)
+                        .padding(.horizontal, 1)
+                        .padding(.top, 1)
+                }
+            }
+            .opacity(busy ? 0.62 : 1)
+            .allowsHitTesting(!busy)
+            .animation(.easeInOut(duration: 0.22), value: busy)
+            // Only a user's own edit schedules a save - never the agent's reveal (a programmatic change).
+            .onChange(of: text) { _, edited in if !busy { scheduleSave(edited) } }
     }
 
     // Debounce edits so a save fires once you pause typing, not on every keystroke.
@@ -229,5 +278,40 @@ struct CanvasDocument: View {
             try? await Task.sleep(nanoseconds: 800_000_000)
             if !Task.isCancelled { onSave(edited) }
         }
+    }
+}
+
+// "Revising..." with a gently pulsing accent dot, shown in the Canvas head while the agent rewrites the
+// open document, so it is clear it is at work (not only the composer's stop button).
+private struct RevisingIndicator: View {
+    @State private var on = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(Theme.accent).frame(width: 5, height: 5).opacity(on ? 1 : 0.3)
+            Text("Revising\u{2026}").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.accent)
+        }
+        .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { on = true } }
+    }
+}
+
+// An indeterminate accent segment that sweeps across the top of the document while the agent revises it,
+// the way a progress shimmer reads as "working" without claiming a percentage.
+private struct RevisingSweep: View {
+    @State private var phase: CGFloat = -0.5
+
+    var body: some View {
+        GeometryReader { geo in
+            Capsule()
+                .fill(Theme.accent.opacity(0.85))
+                .frame(width: geo.size.width * 0.34, height: 2.5)
+                .offset(x: phase * geo.size.width)
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 1.05).repeatForever(autoreverses: false)) {
+                        phase = 1.05
+                    }
+                }
+        }
+        .clipShape(Capsule())
     }
 }

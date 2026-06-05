@@ -91,6 +91,10 @@ final class ThreadViewModel: Identifiable {
     /// Bumped only when the AGENT revises the open artifact (never on the user's own typing), so the
     /// Canvas editor reseeds to the new content without ever clobbering an in-progress local edit.
     var canvasReloadToken = 0
+    /// True from when the agent starts rewriting the open document (its update_artifact step) until the
+    /// new version is loaded. Drives the Canvas's "Revising..." working state so it is clear the agent
+    /// is at work, not just the composer's stop button.
+    var artifactRevising = false
 
     private let client: DaemonClient
     /// Set while a turn is revising the open artifact (it called update_artifact), so the done handler
@@ -418,6 +422,14 @@ final class ThreadViewModel: Identifiable {
         case "error":
             turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."
             isRunning = false
+            // If a revise was mid-flight, reload (it may have saved before the error) and end the
+            // working state, so the Canvas never stays stuck on "Revising...".
+            if pendingArtifactReload {
+                pendingArtifactReload = false
+                reloadOpenArtifact()
+            } else {
+                artifactRevising = false
+            }
         default:
             break
         }
@@ -428,20 +440,32 @@ final class ThreadViewModel: Identifiable {
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
         if kind == "tool_call", let name = payload["name"] as? String {
-            turn.steps.append(TurnStep(text: stepLabel(for: name)))
-            // The agent is rewriting the open document; reload the Canvas when the turn settles.
-            if name == "update_artifact" { pendingArtifactReload = true }
+            let label = stepLabel(for: name)
+            // Dedup consecutive identical steps: the agent calling update_artifact twice in one turn
+            // reads as a single "Revising the document", not two rows.
+            if turn.steps.last?.text != label {
+                turn.steps.append(TurnStep(text: label))
+            }
+            // The agent is rewriting the open document; show the Canvas working state and reload when
+            // the turn settles.
+            if name == "update_artifact" {
+                pendingArtifactReload = true
+                artifactRevising = true
+            }
         }
     }
 
     // Re-fetch the open artifact after the agent revised it, then bump the reload token so the Canvas
     // editor reseeds to the new content (the token, not a content-diff, so a user's own typing is safe).
     private func reloadOpenArtifact() {
-        guard let open = openArtifact else { return }
+        guard let open = openArtifact else { artifactRevising = false; return }
         Task { [weak self] in
-            guard let self, let loaded = (try? await self.client.getArtifact(id: open.id)) ?? nil else { return }
-            self.openArtifact = loaded
-            self.canvasReloadToken += 1
+            guard let self else { return }
+            if let loaded = (try? await self.client.getArtifact(id: open.id)) ?? nil {
+                self.openArtifact = loaded
+                self.canvasReloadToken += 1 // the Canvas reveals the new content (a token change, not a content diff)
+            }
+            self.artifactRevising = false // the working state ends; the reveal animation takes over
         }
     }
 
