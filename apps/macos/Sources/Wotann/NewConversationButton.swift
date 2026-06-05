@@ -36,9 +36,9 @@ struct NewConversationButton: View {
             }
             .font(.system(size: 13))
             .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5.5)
-            .background(Theme.ink.opacity(hover ? 0.88 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8.5)
+            .background(Theme.ink.opacity(hover ? 0.88 : 1), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
