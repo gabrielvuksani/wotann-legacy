@@ -27,11 +27,15 @@ struct RootView: View {
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         // A native prominent button tinted ink: the style IS the fill, so there is no
-                        // second background plate behind a custom pill (the halo). Labeled, not a bare
-                        // icon, matching DESIGN-LOCKED's newbtn.
+                        // second background plate behind a custom pill (the halo). An explicit centered
+                        // HStack (not Label, which baseline-aligns the icon a hair high) keeps the icon
+                        // and text on one optical center. Labeled, matching DESIGN-LOCKED's newbtn.
                         Button { app.newChat(projectId: nil) } label: {
-                            Label("New conversation", systemImage: "square.and.pencil")
-                                .labelStyle(.titleAndIcon) // toolbars hide the title by default; keep the full label
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.pencil")
+                                Text("New conversation").fontWeight(.medium)
+                            }
+                            .font(.system(size: 13))
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.ink)
