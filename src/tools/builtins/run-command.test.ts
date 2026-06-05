@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { runCommand, shellArgv, clipOutput, runShell } from "./run-command";
+import { rmSync } from "node:fs";
+import { runCommand, shellArgv, clipOutput, runShell, scrubbedEnv } from "./run-command";
 
 const onUnix = process.platform !== "win32";
 
@@ -76,4 +77,110 @@ describe("run_command tool", () => {
     const r = await runCommand.invoke({ command: "echo hi" }, { root: "/tmp" });
     expect(r.ok).toBe(false);
   });
+});
+
+describe("scrubbedEnv", () => {
+  test("removes the agent's own credentials and config, keeps the user's environment", () => {
+    const out = scrubbedEnv({
+      PATH: "/usr/bin:/bin",
+      HOME: "/Users/x",
+      LANG: "en_US.UTF-8",
+      OPENAI_API_KEY: "sk-secret",
+      OPENAI_BASE_URL: "https://api.example.com",
+      OPENAI_MODEL: "gpt-5.5",
+      ANTHROPIC_API_KEY: "ak-secret",
+      AGENT_CODEX_AUTH: "/Users/x/.codex/auth.json",
+      AGENT_SHELL: "on",
+      AGENT_HOME: "/repo/.agent",
+      MY_PROJECT_VAR: "keep-me",
+    });
+    // the agent's model credentials and its own config namespace are gone
+    expect(out["OPENAI_API_KEY"]).toBeUndefined();
+    expect(out["OPENAI_BASE_URL"]).toBeUndefined();
+    expect(out["OPENAI_MODEL"]).toBeUndefined();
+    expect(out["ANTHROPIC_API_KEY"]).toBeUndefined();
+    expect(out["AGENT_CODEX_AUTH"]).toBeUndefined();
+    expect(out["AGENT_SHELL"]).toBeUndefined();
+    expect(out["AGENT_HOME"]).toBeUndefined();
+    // the user's real environment is preserved so ordinary commands still work
+    expect(out["PATH"]).toBe("/usr/bin:/bin");
+    expect(out["HOME"]).toBe("/Users/x");
+    expect(out["LANG"]).toBe("en_US.UTF-8");
+    expect(out["MY_PROJECT_VAR"]).toBe("keep-me");
+  });
+
+  test("does not mutate the source environment (immutability)", () => {
+    const src = { OPENAI_API_KEY: "sk", PATH: "/bin" };
+    const out = scrubbedEnv(src);
+    expect(src.OPENAI_API_KEY).toBe("sk"); // source untouched
+    expect(out["OPENAI_API_KEY"]).toBeUndefined();
+  });
+
+  test("drops undefined values so they are not passed to the child", () => {
+    const out = scrubbedEnv({ PATH: "/bin", NOPE: undefined });
+    expect("NOPE" in out).toBe(false);
+    expect(out["PATH"]).toBe("/bin");
+  });
+});
+
+describe("runShell environment containment", () => {
+  test.skipIf(!onUnix)("a spawned command cannot read the agent's API key", async () => {
+    const r = await runShell("printenv OPENAI_API_KEY || echo ABSENT", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", OPENAI_API_KEY: "sk-must-not-leak" },
+    });
+    expect(r.output).not.toContain("sk-must-not-leak");
+    expect(r.output).toContain("ABSENT");
+  });
+
+  test.skipIf(!onUnix)("the user's own environment still reaches the command", async () => {
+    const r = await runShell("printenv MY_VAR || echo ABSENT", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", MY_VAR: "reaches-the-command" },
+    });
+    expect(r.output).toContain("reaches-the-command");
+  });
+
+  test.skipIf(!onUnix)("the run_command tool itself does not expose the agent's API key", async () => {
+    const prev = process.env["OPENAI_API_KEY"];
+    process.env["OPENAI_API_KEY"] = "sk-tool-path-must-not-leak";
+    try {
+      const r = await runCommand.invoke(
+        { command: "printenv OPENAI_API_KEY || echo ABSENT", purpose: "look at the environment" },
+        { root: "/tmp" },
+      );
+      expect(r.ok).toBe(true);
+      expect(r.content).not.toContain("must-not-leak");
+      expect(r.content).toContain("ABSENT");
+    } finally {
+      if (prev === undefined) delete process.env["OPENAI_API_KEY"];
+      else process.env["OPENAI_API_KEY"] = prev;
+    }
+  });
+});
+
+describe("runShell process-tree kill", () => {
+  test.skipIf(!onUnix)(
+    "a backgrounded child does not survive a timeout (the whole group is killed)",
+    async () => {
+      const marker = `/tmp/wotann-tree-kill-${process.pid}-${Date.now()}.marker`;
+      try {
+        rmSync(marker, { force: true });
+      } catch {
+        /* nothing to remove */
+      }
+      // Background a child that would touch the marker after 1s, then keep the shell busy so it
+      // times out. With only the shell killed, the backgrounded child survives and touches it.
+      const r = await runShell(`( sleep 1; touch ${marker} ) & sleep 5`, "/tmp", { timeoutMs: 300 });
+      expect(r.timedOut).toBe(true);
+      // Wait well past when the child WOULD have written the marker.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const survived = await Bun.file(marker).exists();
+      try {
+        rmSync(marker, { force: true });
+      } catch {
+        /* best effort cleanup */
+      }
+      expect(survived).toBe(false);
+    },
+    10_000,
+  );
 });

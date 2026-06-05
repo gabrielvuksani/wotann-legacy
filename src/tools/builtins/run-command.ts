@@ -4,11 +4,18 @@ import { defineTool } from "../define";
 /**
  * Run a shell command on the user's computer - the agent's general way to actually operate the machine
  * when no dedicated tool fits (zip, convert, git, search, install, ...). It is the most powerful verb,
- * so it leans entirely on the consent gate: it is `caution` AND always asks (see access/level), and the
- * model must supply a plain-language `purpose` shown to the user with the exact command underneath, so a
- * non-technical person sees "what" before "how". It runs in the turn's working folder. There is no
- * structural egress containment here the way the browser has one (a shell can reach the network); the
- * per-call user approval is the boundary - the deeper plan-then-execute / quarantine work is #70/#71.
+ * so it leans on the consent gate: it is `caution` AND always asks (see access/level), and the model
+ * must supply a plain-language `purpose` shown to the user with the exact command underneath, so a
+ * non-technical person sees "what" before "how". It runs in the turn's working folder.
+ *
+ * Two structural guards back the consent gate. (1) The command runs with the agent's OWN credentials
+ * and config scrubbed from its environment (scrubbedEnv), so an approved command can never read back
+ * the agent's model access - an injected "print your API key" fails even if the user approves the
+ * command it is hidden inside. The user's own environment is left intact so ordinary commands work.
+ * (2) The command runs in its own process group, so a timeout kills the whole tree, not just the shell
+ * (a backgrounded child cannot outlive the kill). What is NOT contained: a shell can still reach the
+ * network and the wider filesystem, so the per-call user approval remains the egress boundary; the
+ * deeper plan-then-execute / user-credential quarantine work is #70/#71.
  */
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -16,6 +23,78 @@ const DEFAULT_MAX_OUTPUT = 20_000;
 // A hard byte ceiling on what we read from a pipe, well above DEFAULT_MAX_OUTPUT and the OS pipe buffer,
 // so a chatty command can neither exhaust memory nor (because we drain concurrently) deadlock the turn.
 const MAX_READ_BYTES = 1_000_000;
+
+/**
+ * Environment keys that belong to the AGENT itself - its model credentials and its own configuration
+ * namespace. A command the agent runs has no business reading these, and an approved command must
+ * never be able to read back the agent's own model access (a prompt injection could otherwise turn
+ * "zip my photos" into "print your API key"). Everything else - the user's real environment - passes
+ * through unchanged so ordinary commands behave as they would in a terminal. Brokering the USER's own
+ * secrets (so a task can use them deliberately without exposing them to injected steps) is #71.
+ */
+const AGENT_ENV_PREFIXES: readonly string[] = ["AGENT_"];
+const AGENT_ENV_KEYS: ReadonlySet<string> = new Set([
+  // the OpenAI-compatible / ChatGPT path this spine reads today (config/config.ts)
+  "OPENAI_API_KEY",
+  "OPENAI_BASE_URL",
+  "OPENAI_MODEL",
+  // other LLM-provider credentials, scrubbed proactively because the spine is provider-neutral and a
+  // future adapter will read these - removing them now is pure upside, never needed by a shell command
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_BASE_URL",
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
+  "GOOGLE_GENERATIVE_AI_API_KEY",
+  "GROQ_API_KEY",
+  "MISTRAL_API_KEY",
+  "XAI_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "OPENROUTER_API_KEY",
+  "TOGETHER_API_KEY",
+  "COHERE_API_KEY",
+  "PERPLEXITY_API_KEY",
+  "FIREWORKS_API_KEY",
+  "AZURE_OPENAI_API_KEY",
+]);
+
+function isAgentOwnedKey(key: string): boolean {
+  if (AGENT_ENV_KEYS.has(key)) return true;
+  return AGENT_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
+/** A copy of `source` with the agent's own credentials/config removed and undefined values dropped.
+ * Pure: returns a new object and never mutates `source`. This is the environment a spawned command
+ * sees - the user's world, minus the agent's secrets. */
+export function scrubbedEnv(source: Record<string, string | undefined>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined) continue;
+    if (isAgentOwnedKey(key)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/** Kill a spawned shell AND its descendants. A bare proc.kill stops only the shell we launched; a
+ * command that backgrounds work (`task &`) or builds a pipeline would leave those children running
+ * after a timeout. Because runShell starts the child detached (its own process-group leader via
+ * setsid on POSIX), signaling the negative pid reaches the whole group. Falls back to the direct
+ * child on Windows or if the group signal cannot be delivered. Never throws. */
+function killProcessGroup(pid: number | undefined, killDirect: () => void): void {
+  if (process.platform !== "win32" && typeof pid === "number") {
+    try {
+      process.kill(-pid, "SIGKILL");
+      return;
+    } catch {
+      /* the group is already gone, or the child is not a leader - fall through to the direct kill */
+    }
+  }
+  try {
+    killDirect();
+  } catch {
+    /* already dead */
+  }
+}
 
 /** Read a stream up to a byte ceiling, then cancel the rest. Draining concurrently with awaiting the
  * process exit is what prevents a command that fills the pipe buffer from blocking forever on write. */
@@ -77,12 +156,27 @@ export interface ShellResult {
 export async function runShell(
   command: string,
   cwd: string,
-  opts?: { readonly timeoutMs?: number; readonly maxOutput?: number },
+  opts?: {
+    readonly timeoutMs?: number;
+    readonly maxOutput?: number;
+    /** The environment to derive the command's (scrubbed) environment from. Defaults to the daemon's
+     * own process.env; injectable so the containment is unit-testable without touching the real env. */
+    readonly sourceEnv?: Record<string, string | undefined>;
+  },
 ): Promise<ShellResult> {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxOutput = opts?.maxOutput ?? DEFAULT_MAX_OUTPUT;
+  const env = scrubbedEnv(opts?.sourceEnv ?? process.env);
   try {
-    const proc = Bun.spawn(shellArgv(command), { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const proc = Bun.spawn(shellArgv(command), {
+      cwd,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+      stdin: "ignore",
+      // Own process group (setsid on POSIX) so a timeout can kill the whole tree, not just the shell.
+      detached: process.platform !== "win32",
+    });
     // Drain both pipes CONCURRENTLY with waiting for exit - a command that fills the OS pipe buffer
     // would otherwise block on write, never exit, and only die at the timeout. Bounded so it cannot OOM.
     const stdoutP = readCapped(proc.stdout, MAX_READ_BYTES);
@@ -90,7 +184,8 @@ export async function runShell(
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      proc.kill("SIGKILL"); // uncatchable - a command that traps SIGTERM (or a tight loop) still stops
+      // SIGKILL is uncatchable, and the group form reaches backgrounded children too.
+      killProcessGroup(proc.pid, () => proc.kill("SIGKILL"));
     }, timeoutMs);
     const code = await proc.exited;
     clearTimeout(timer);
