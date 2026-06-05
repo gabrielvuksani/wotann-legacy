@@ -35,6 +35,18 @@ export interface RuntimeServices {
   /** JSON document of the user's artifacts (retained, editable Canvas documents). Daemon only. */
   readonly artifactsPath?: string;
   /**
+   * Load the title + content of the artifact the user has open in the Canvas this turn, so the driver
+   * can show it to the model and let it be revised. Injected (not a direct store import) so the driver
+   * stays decoupled + testable. Daemon only; a turn with no open document never calls it.
+   */
+  readonly loadArtifact?: (id: string) => Promise<{ title: string; content: string } | null>;
+  /**
+   * Persist a revision the agent made to the open artifact, recording the prior content as a version.
+   * Returns the saved title + total version count, or null if the artifact was not found. The
+   * `update_artifact` tool calls this through `ToolContext.updateArtifact`. Daemon only.
+   */
+  readonly saveArtifact?: (id: string, content: string) => Promise<{ id: string; title: string; versionCount: number } | null>;
+  /**
    * The project-instruction block for a given project id, or undefined when it has none. The
    * driver derives the session's project from its log, then asks this to compose the project's
    * standing guidance into the turn's system prompt. Injected (not a direct store import) so the

@@ -60,6 +60,29 @@ async function withProjectContext(
 }
 
 /**
+ * When the user has a document open in the Canvas, show its current content to the model and tell it
+ * how to revise it (call update_artifact with the COMPLETE new text). Injected through services so the
+ * driver stays decoupled from the artifact store. No open document, or no loader, leaves the prompt
+ * unchanged - a normal turn looks exactly as it did before.
+ */
+async function withArtifactContext(
+  base: string | undefined,
+  activeArtifactId: string | undefined,
+  services: RuntimeServices,
+): Promise<string | undefined> {
+  if (activeArtifactId === undefined || services.loadArtifact === undefined) return base;
+  const artifact = await services.loadArtifact(activeArtifactId);
+  if (artifact === null) return base;
+  const block =
+    `The user has a document open in the Canvas titled ${JSON.stringify(artifact.title)}. Its current ` +
+    `content is between the markers below.\n\n<<<DOCUMENT\n${artifact.content}\nDOCUMENT>>>\n\n` +
+    `If they ask you to revise, rewrite, shorten, lengthen, change the tone of, fix, or otherwise edit ` +
+    `this document, call the update_artifact tool with the COMPLETE new document (the whole text, not a ` +
+    `diff or a fragment), then tell them briefly what you changed. For anything else, just answer normally.`;
+  return base !== undefined && base.length > 0 ? `${base}\n\n${block}` : block;
+}
+
+/**
  * The root the file tools are confined to for this turn. A code project (one bound to a folder) roots
  * them at that folder, so a chat in it reads and edits that codebase exactly like a coding agent; a
  * loose chat or a plain context project uses the workspace. Path confinement is unchanged - the
@@ -85,6 +108,7 @@ export async function runTurn(
   services: RuntimeServices,
   sessionId: string,
   userText: string,
+  activeArtifactId?: string,
 ): Promise<TurnResult> {
   const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
   // Read the session's log up front: it drives the conversation replay, the project context, AND
@@ -110,9 +134,16 @@ export async function runTurn(
   // this, and on a yes the host is granted for the session. Routed through the same approval wire.
   const confirmSiteAccess = (host: string): Promise<boolean> =>
     Promise.resolve(approve({ id: randomUUID(), name: "open_website", arguments: { host } }, "caution"));
+  // The Canvas's revise tool is offered ONLY when a document is open this turn (the app passes its id);
+  // otherwise the model never sees it, so it can't try to edit a document that isn't there.
+  const artifactOpen = activeArtifactId !== undefined && services.loadArtifact !== undefined;
   // Read-only conversations are offered only safe tools, so the model cannot even attempt a write or
   // a web action; ask and full see the whole toolset (consent governs use).
-  const toolSchemas = toToolSchemas(services.registry.list().filter((tool) => toolAllowed(access, tool.risk)));
+  const toolSchemas = toToolSchemas(
+    services.registry.list().filter(
+      (tool) => toolAllowed(access, tool.risk) && (tool.name !== "update_artifact" || artifactOpen),
+    ),
+  );
 
   const log = async (kind: string, data: Json): Promise<void> => {
     await appendEvent(services.sessionsDir, sessionId, { kind, data });
@@ -168,6 +199,8 @@ export async function runTurn(
   let systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
   const accessNote = renderAccessNote(access);
   if (accessNote) systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${accessNote}` : accessNote;
+  // When the Canvas is open, show the document to the model so a "make it warmer" rewrites it in place.
+  systemPrompt = await withArtifactContext(systemPrompt, activeArtifactId, services);
   let state = initialState(systemPrompt, history);
   await log("user_message", { text: userText });
 
@@ -254,6 +287,11 @@ export async function runTurn(
               browser: services.browserFor?.(sessionId) ?? services.browser,
               allowlist: services.browserAllowlist,
               confirmSiteAccess,
+              // Bound to the open document only when one is open and the store is wired; the
+              // update_artifact tool calls this, and it records a version on each change.
+              ...(artifactOpen && services.saveArtifact
+                ? { updateArtifact: (content: string) => services.saveArtifact!(activeArtifactId!, content) }
+                : {}),
             })
           : { ok: false, content: `unknown tool: ${step.call.name}` };
         await log("tool_result", {

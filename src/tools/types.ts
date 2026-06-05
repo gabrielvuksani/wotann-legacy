@@ -28,6 +28,12 @@ export interface ToolContext {
    * Resolves to whether they consented. Absent (or a no) keeps the default-deny wall.
    */
   readonly confirmSiteAccess?: (host: string) => Promise<boolean>;
+  /**
+   * Rewrite the document the user has open in the Canvas, set only when one is open this turn. The
+   * `update_artifact` tool calls this; the driver binds it to the active artifact and records a
+   * version. Returns the saved title + version count, or null if it could not be saved.
+   */
+  readonly updateArtifact?: (content: string) => Promise<{ id: string; title: string; versionCount: number } | null>;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

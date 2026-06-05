@@ -11,7 +11,8 @@ import { ProviderAuthError } from "../providers/errors";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
-import { defaultRegistry, createRegistry, defineTool } from "../tools/index";
+import { defaultRegistry, createRegistry, defineTool, defaultTools } from "../tools/index";
+import { updateArtifact } from "../tools/builtins/artifact-update";
 import { readEvents, appendEvent } from "../sessions/store";
 import { openMemoryStore } from "../memory/store";
 import { memoryTools } from "../memory/tools";
@@ -109,6 +110,49 @@ describe("runtime/driver", () => {
     await runTurn(services(turn2, { systemPrompt: "You are Wotann." }), "convo2", "second");
     const roles = (turn2.calls[0]?.messages ?? []).map((m) => m.role);
     expect(roles).toEqual(["system", "user", "assistant", "user"]);
+  });
+
+  test("revises the open artifact: offers update_artifact, shows the document, persists the rewrite", async () => {
+    let savedContent: string | undefined;
+    const registry = createRegistry([...defaultTools(), updateArtifact]);
+    const provider = scriptedProvider([
+      call("c1", "update_artifact", { content: "Hi Marcus, warm regards..." }),
+      { content: "I made it warmer.", toolCalls: [] },
+    ]);
+    const result = await runTurn(
+      services(provider, {
+        registry,
+        loadArtifact: async (id) =>
+          id === "art-1" ? { title: "Landlord email", content: "Hi Marcus, fix the heat." } : null,
+        saveArtifact: async (_id, content) => {
+          savedContent = content;
+          return { id: "art-1", title: "Landlord email", versionCount: 1 };
+        },
+      }),
+      "rev1",
+      "make it warmer",
+      "art-1",
+    );
+    expect(result.ok).toBe(true);
+    // the open document was shown to the model, with the revise instruction
+    const sys = provider.calls[0]?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(sys).toContain("Hi Marcus, fix the heat.");
+    expect(sys).toContain("update_artifact");
+    // update_artifact was offered as a tool this turn
+    expect((provider.calls[0]?.tools ?? []).map((t) => t.name)).toContain("update_artifact");
+    // the agent's rewrite was persisted through saveArtifact (which records a version)
+    expect(savedContent).toBe("Hi Marcus, warm regards...");
+  });
+
+  test("does not offer update_artifact when no document is open", async () => {
+    const registry = createRegistry([...defaultTools(), updateArtifact]);
+    const provider = scriptedProvider([{ content: "ok", toolCalls: [] }]);
+    await runTurn(
+      services(provider, { registry, loadArtifact: async () => null, saveArtifact: async () => null }),
+      "rev2",
+      "hello",
+    );
+    expect((provider.calls[0]?.tools ?? []).map((t) => t.name)).not.toContain("update_artifact");
   });
 
   test("a chat assigned to a project composes the project's instructions into the system prompt", async () => {

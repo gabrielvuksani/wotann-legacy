@@ -65,10 +65,11 @@ export interface TurnHub {
   cancel(sessionId: string): boolean;
   /** Whether a turn is in progress for a session. */
   isActive(sessionId: string): boolean;
-  /** Queue a message to run after the current turn (chat-like); returns its (stable) turnId. */
-  enqueue(sessionId: string, text: string): string;
+  /** Queue a message to run after the current turn (chat-like); returns its (stable) turnId. An open
+   * Canvas document id rides along so a revision queued while busy still edits the open document. */
+  enqueue(sessionId: string, text: string, artifactId?: string): string;
   /** Pull the next queued message for a session, or null if none. */
-  dequeue(sessionId: string): { readonly turnId: string; readonly text: string } | null;
+  dequeue(sessionId: string): { readonly turnId: string; readonly text: string; readonly artifactId?: string } | null;
   /** Release a session's active-turn slot once the turn has settled. */
   end(sessionId: string): void;
 }
@@ -83,7 +84,7 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
   const pending = new Map<string, (approved: boolean) => void>();
   const pendingInfo = new Map<string, ApprovalInfo>();
   const active = new Map<string, AbortController>();
-  const queues = new Map<string, Array<{ turnId: string; text: string }>>();
+  const queues = new Map<string, Array<{ turnId: string; text: string; artifactId?: string }>>();
 
   const publish = (sessionId: string, event: string, data: unknown): void => {
     const sinks = subscribers.get(sessionId);
@@ -163,15 +164,17 @@ export function createTurnHub(opts?: { readonly approvalTimeoutMs?: number }): T
 
   const isActive = (sessionId: string): boolean => active.has(sessionId);
 
-  const enqueue = (sessionId: string, text: string): string => {
+  const enqueue = (sessionId: string, text: string, artifactId?: string): string => {
     const turnId = randomUUID();
     const q = queues.get(sessionId) ?? [];
-    q.push({ turnId, text });
+    q.push({ turnId, text, ...(artifactId !== undefined ? { artifactId } : {}) });
     queues.set(sessionId, q);
     return turnId;
   };
 
-  const dequeue = (sessionId: string): { readonly turnId: string; readonly text: string } | null => {
+  const dequeue = (
+    sessionId: string,
+  ): { readonly turnId: string; readonly text: string; readonly artifactId?: string } | null => {
     const q = queues.get(sessionId);
     const next = q?.shift() ?? null;
     if (q && q.length === 0) queues.delete(sessionId);

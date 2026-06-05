@@ -11,6 +11,9 @@ import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
 import { readProjects } from "./projects/store";
 import { projectById, renderProjectContext } from "./projects/model";
+import { readArtifacts, mutateArtifacts } from "./artifacts/store";
+import { artifactById, applyPatch } from "./artifacts/model";
+import { updateArtifact } from "./tools/builtins/artifact-update";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
 import type { AppConfig } from "./config/config";
@@ -81,6 +84,9 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     ...defaultTools(),
     ...(memory ? memoryTools() : []),
     ...(browserBase ? browserTools() : []),
+    // The Canvas revise tool exists only where artifacts do (the daemon). The driver still gates it to
+    // turns with an open document, so it never appears unless the user is actually looking at one.
+    ...(config.artifactsPath ? [updateArtifact] : []),
   ]);
   const rest = {
     registry,
@@ -88,6 +94,19 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     workspaceRoot: config.workspaceRoot,
     projectsPath: config.projectsPath,
     artifactsPath: config.artifactsPath,
+    // Read the open document's current content for the prompt, and persist the agent's revision (which
+    // records a version automatically via applyPatch). The driver only calls these when a document is
+    // open this turn; a loose chat never touches the artifact store.
+    loadArtifact: async (id: string) => {
+      const artifact = artifactById(await readArtifacts(config.artifactsPath), id);
+      return artifact ? { title: artifact.title, content: artifact.content } : null;
+    },
+    saveArtifact: async (id: string, content: string) => {
+      const now = new Date().toISOString();
+      await mutateArtifacts(config.artifactsPath, (list) => applyPatch(list, id, { content }, now));
+      const artifact = artifactById(await readArtifacts(config.artifactsPath), id);
+      return artifact ? { id: artifact.id, title: artifact.title, versionCount: artifact.versions.length } : null;
+    },
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     // For a chat filed under a project, resolve that project's standing instructions so the driver
     // can compose them into the turn. Reads the store fresh each turn (it is tiny and may change).
