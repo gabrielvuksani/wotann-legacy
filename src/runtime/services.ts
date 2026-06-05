@@ -47,6 +47,18 @@ export interface RuntimeServices {
    */
   readonly saveArtifact?: (id: string, content: string) => Promise<{ id: string; title: string; versionCount: number } | null>;
   /**
+   * Create a new artifact for a session (e.g. a comparison the agent built). The driver passes the
+   * session + project; the `make_comparison` tool reaches this through `ToolContext.createArtifact`.
+   * Returns the new id, or null if it could not be created. Daemon only.
+   */
+  readonly createArtifact?: (input: {
+    readonly type: string;
+    readonly title: string;
+    readonly content: string;
+    readonly sessionId: string;
+    readonly projectId: string | null;
+  }) => Promise<{ id: string } | null>;
+  /**
    * The project-instruction block for a given project id, or undefined when it has none. The
    * driver derives the session's project from its log, then asks this to compose the project's
    * standing guidance into the turn's system prompt. Injected (not a direct store import) so the

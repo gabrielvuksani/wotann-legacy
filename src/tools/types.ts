@@ -34,6 +34,11 @@ export interface ToolContext {
    * version. Returns the saved title + version count, or null if it could not be saved.
    */
   readonly updateArtifact?: (content: string) => Promise<{ id: string; title: string; versionCount: number } | null>;
+  /**
+   * Create a new artifact for this conversation (e.g. a comparison table). The `make_comparison` tool
+   * calls this; the driver binds the session + project. Returns the new id, or null if unavailable.
+   */
+  readonly createArtifact?: (input: { type: string; title: string; content: string }) => Promise<{ id: string } | null>;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

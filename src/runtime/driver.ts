@@ -294,6 +294,14 @@ export async function runTurn(
               ...(artifactOpen && services.saveArtifact
                 ? { updateArtifact: (content: string) => services.saveArtifact!(activeArtifactId!, content) }
                 : {}),
+              // Create a new artifact (e.g. a comparison) for this conversation; the driver supplies the
+              // session + its project so the tool only carries the content.
+              ...(services.createArtifact
+                ? {
+                    createArtifact: (input: { type: string; title: string; content: string }) =>
+                      services.createArtifact!({ ...input, sessionId, projectId: projectOfSession(priorEvents) }),
+                  }
+                : {}),
             })
           : { ok: false, content: `unknown tool: ${step.call.name}` };
         await log("tool_result", {

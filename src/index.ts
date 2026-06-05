@@ -11,9 +11,11 @@ import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
 import { readProjects } from "./projects/store";
 import { projectById, renderProjectContext } from "./projects/model";
+import { randomUUID } from "node:crypto";
 import { readArtifacts, mutateArtifacts } from "./artifacts/store";
-import { artifactById, applyPatch } from "./artifacts/model";
+import { artifactById, applyPatch, addArtifact, makeArtifact } from "./artifacts/model";
 import { updateArtifact } from "./tools/builtins/artifact-update";
+import { makeComparison } from "./tools/builtins/artifact-comparison";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
 import type { AppConfig } from "./config/config";
@@ -86,7 +88,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     ...(browserBase ? browserTools() : []),
     // The Canvas revise tool exists only where artifacts do (the daemon). The driver still gates it to
     // turns with an open document, so it never appears unless the user is actually looking at one.
-    ...(config.artifactsPath ? [updateArtifact] : []),
+    ...(config.artifactsPath ? [updateArtifact, makeComparison] : []),
   ]);
   const rest = {
     registry,
@@ -106,6 +108,27 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       await mutateArtifacts(config.artifactsPath, (list) => applyPatch(list, id, { content }, now));
       const artifact = artifactById(await readArtifacts(config.artifactsPath), id);
       return artifact ? { id: artifact.id, title: artifact.title, versionCount: artifact.versions.length } : null;
+    },
+    // Create a new artifact the agent built (e.g. a comparison). The driver passes the session + project.
+    createArtifact: async (input: {
+      type: string;
+      title: string;
+      content: string;
+      sessionId: string;
+      projectId: string | null;
+    }) => {
+      const now = new Date().toISOString();
+      const id = randomUUID();
+      await mutateArtifacts(config.artifactsPath, (list) =>
+        addArtifact(list, makeArtifact({
+          title: input.title,
+          content: input.content,
+          type: input.type,
+          sessionId: input.sessionId,
+          projectId: input.projectId,
+        }, id, now)),
+      );
+      return { id };
     },
     composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
     // For a chat filed under a project, resolve that project's standing instructions so the driver
