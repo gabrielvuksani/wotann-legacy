@@ -8,6 +8,8 @@ import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
 import { method as health } from "./methods/health";
+import { method as memoryForget } from "./methods/memory-forget";
+import { method as memoryList } from "./methods/memory-list";
 import { method as modelsList } from "./methods/models-list";
 import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
@@ -27,6 +29,8 @@ export const methods: readonly RegisteredMethod[] = [
   chatCancel,
   chatSend,
   health,
+  memoryForget,
+  memoryList,
   modelsList,
   projectsCreate,
   projectsList,
