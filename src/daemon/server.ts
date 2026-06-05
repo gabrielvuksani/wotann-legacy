@@ -90,7 +90,11 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
     return json({ error: "not found" }, 404);
   }
 
-  const server = Bun.serve({ hostname, port: options.port ?? 7777, fetch: handle });
+  // idleTimeout (Bun default 10s) would cut a long-lived SSE /events connection during a silent gap
+  // in a slow turn (the model thinking, or the verify pass between deltas), and the client would see
+  // the turn hang. Set it to the max; the SSE heartbeat (see sse.ts) keeps the connection active well
+  // under it regardless. Safe here because this binds loopback only with a trusted single client.
+  const server = Bun.serve({ hostname, port: options.port ?? 7777, idleTimeout: 255, fetch: handle });
   boundPort = server.port ?? boundPort;
 
   return {

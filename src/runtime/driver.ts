@@ -77,8 +77,10 @@ async function withArtifactContext(
     `The user has a document open in the Canvas titled ${JSON.stringify(artifact.title)}. Its current ` +
     `content is between the markers below.\n\n<<<DOCUMENT\n${artifact.content}\nDOCUMENT>>>\n\n` +
     `If they ask you to revise, rewrite, shorten, lengthen, change the tone of, fix, or otherwise edit ` +
-    `this document, call the update_artifact tool with the COMPLETE new document (the whole text, not a ` +
-    `diff or a fragment), then tell them briefly what you changed. For anything else, just answer normally.`;
+    `this document: call the update_artifact tool exactly ONCE with the COMPLETE new document (the whole ` +
+    `text, not a diff or a fragment). Do NOT narrate before calling it and do NOT paste the document into ` +
+    `your reply. After it runs, reply with a single short sentence saying what you changed. For anything ` +
+    `else, just answer normally.`;
   return base !== undefined && base.length > 0 ? `${base}\n\n${block}` : block;
 }
 
