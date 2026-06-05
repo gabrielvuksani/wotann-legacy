@@ -20,11 +20,17 @@ struct RootContainer: View {
     @State private var host = DaemonHost.shared
 
     var body: some View {
-        Group {
-            if host.phase == .ready {
-                RootView()
-            } else {
-                LaunchView(phase: host.phase, retry: { Task { await host.start() } })
+        ZStack {
+            // Paper painted behind everything, into the safe areas (the notch / menu-bar strip and the
+            // toolbar region), so no part of the window shows its black default background in
+            // fullscreen. The chrome then matches the app's background instead of going black.
+            Theme.paper.ignoresSafeArea()
+            Group {
+                if host.phase == .ready {
+                    RootView()
+                } else {
+                    LaunchView(phase: host.phase, retry: { Task { await host.start() } })
+                }
             }
         }
         .preferredColorScheme(.light) // match the pinned Aqua appearance (warm-paper design is light-only)
