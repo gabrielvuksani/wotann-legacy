@@ -44,22 +44,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // design pass, not yet specced. This covers the AppKit chrome; the views also ask for light.
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.activate(ignoringOtherApps: true)
+        // Re-apply the chrome whenever a window enters or leaves fullscreen: fullscreen otherwise
+        // exposes a black strip where the (now empty) title bar sits, because the content view does
+        // not extend into it. Reconfiguring there (paper background, full-size content) keeps it paper.
+        let center = NotificationCenter.default
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { note in
+                if let window = note.object as? NSWindow { AppDelegate.configure(window) }
+            }
+        }
         print("Wotann is running. Close the window to quit.")
     }
 
     // The warm paper that the design's content sits on, so any exposed window chrome matches it.
     private static let paper = NSColor(srgbRed: 0xED / 255.0, green: 0xEA / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
 
-    // Name the window Wotann, hide the title text, and make the chrome match the paper design. Runs
-    // once the window exists; idempotent across reactivations. The transparent title bar over a paper
-    // window background is what keeps fullscreen from showing a black strip where the title bar sits.
+    // Make the window chrome match the paper design: hidden title, transparent title bar over a paper
+    // background, and a full-size content view so the content reaches the very top edge instead of
+    // leaving a black title-bar strip (the worst of it in fullscreen). Idempotent.
+    static func configure(_ window: NSWindow) {
+        window.title = "Wotann"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isOpaque = true
+        window.backgroundColor = paper
+        window.styleMask.insert(.fullSizeContentView)
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
-        for window in NSApp.windows {
-            window.title = "Wotann"
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.backgroundColor = AppDelegate.paper
-        }
+        for window in NSApp.windows { AppDelegate.configure(window) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

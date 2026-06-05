@@ -35,44 +35,35 @@ struct Composer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .bottom, spacing: 8) {
-                GrowingComposerField(
-                    text: $text,
-                    isFocused: $focused,
-                    height: $fieldHeight,
-                    placeholder: placeholder,
-                    onSubmit: { if !isRunning { submit() } } // while it works you stop it, not send again
-                )
-                .frame(height: fieldHeight) // an exact height; the field never stretches to fill
-                .padding(.vertical, 4)
-                actionButton
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, 6)
-            .padding(.vertical, 5)
+            // The message field gets the full width on top; the controls and send share one balanced
+            // bottom row (controls left, send right) - the premium composer shape, not a send button
+            // floating up next to the first line.
+            GrowingComposerField(
+                text: $text,
+                isFocused: $focused,
+                height: $fieldHeight,
+                placeholder: placeholder,
+                onSubmit: { if !isRunning { submit() } } // while it works you stop it, not send again
+            )
+            .frame(height: fieldHeight) // an exact height; the field never stretches to fill
+            .padding(.horizontal, 15)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
 
-            if hasControls {
-                controlRow
-            }
+            bottomRow
         }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: Theme.Radius.card)
                 .strokeBorder(
-                    focused ? Theme.accent.opacity(0.5) : (hover ? Theme.ink.opacity(0.24) : Theme.hair2),
+                    focused ? Theme.accent.opacity(0.45) : (hover ? Theme.ink.opacity(0.2) : Theme.hair2),
                     lineWidth: focused ? 1 : 0.5
                 )
         )
-        .shadow(color: .black.opacity(hover ? 0.06 : 0.03), radius: hover ? 9 : 5, y: hover ? 4 : 2)
+        .cardElevation(raised: hover || focused)
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
-    }
-
-    private var hasControls: Bool {
-        (accessLevel != nil && onAccessChange != nil)
-            || (!models.isEmpty && onModelChange != nil)
-            || onProjectChange != nil
     }
 
     // The model the pill currently reflects: the explicit selection, else the default.
@@ -93,9 +84,10 @@ struct Composer: View {
         return projects.first { $0.id == selectedProjectId }
     }
 
-    // The controls under the message field: how much this conversation may do on its own (access),
-    // which project it is filed under, and the model + reasoning effort it runs on (right-aligned).
-    private var controlRow: some View {
+    // The single balanced bottom row: how much this conversation may do on its own (access) and which
+    // project it is filed under on the left, the model + reasoning on the right, and the send button
+    // at the far right - aligned, the way a premium composer reads.
+    private var bottomRow: some View {
         HStack(spacing: 8) {
             if let accessLevel, let onAccessChange {
                 Menu {
@@ -143,17 +135,19 @@ struct Composer: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
+
+            actionButton
         }
-        .padding(.leading, 10)
+        .padding(.leading, 12)
         .padding(.trailing, 8)
-        .padding(.bottom, 7)
-        .padding(.top, 1)
+        .padding(.bottom, 8)
+        .padding(.top, 2)
     }
 
     @ViewBuilder private var actionButton: some View {
         if isRunning, let onStop {
             Button(action: onStop) {
-                buttonShape(filled: true) {
+                sendCircle(active: true) {
                     Image(systemName: "stop.fill").font(.system(size: 11, weight: .semibold))
                 }
             }
@@ -161,8 +155,8 @@ struct Composer: View {
             .help("Stop")
         } else {
             Button(action: submit) {
-                buttonShape(filled: canSend) {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
+                sendCircle(active: canSend) {
+                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .semibold))
                 }
             }
             .buttonStyle(.plain)
@@ -171,12 +165,18 @@ struct Composer: View {
         }
     }
 
-    private func buttonShape<Glyph: View>(filled: Bool, @ViewBuilder _ glyph: () -> Glyph) -> some View {
+    // A round send button that reads as intentional in both states: a clean light circle with a
+    // hairline and a quiet ink glyph when there's nothing to send, a solid ink circle with a white
+    // glyph and a soft shadow when ready - never the washed white-on-grey that looked broken.
+    private func sendCircle<Glyph: View>(active: Bool, @ViewBuilder _ glyph: () -> Glyph) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8).fill(filled ? Theme.ink : Theme.ink.opacity(0.25))
-            glyph().foregroundStyle(.white)
+            Circle().fill(active ? Theme.ink : Theme.ink.opacity(0.05))
+            if !active { Circle().strokeBorder(Theme.hair2, lineWidth: 0.5) }
+            glyph().foregroundStyle(active ? Color.white : Theme.ink3)
         }
-        .frame(width: 27, height: 27)
+        .frame(width: 28, height: 28)
+        .shadow(color: .black.opacity(active ? 0.22 : 0), radius: 4, y: 1.5)
+        .animation(.easeOut(duration: 0.16), value: active)
     }
 
     private func submit() {

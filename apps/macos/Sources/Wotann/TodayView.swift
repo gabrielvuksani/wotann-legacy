@@ -53,6 +53,7 @@ struct TodayView: View {
                         }
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+                        .cardElevation()
                     }
                 }
                 if !recent.isEmpty {
@@ -90,12 +91,13 @@ struct TodayView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(greeting)
-                .font(.largeTitle.weight(.semibold))
+                .font(.system(size: 29, weight: .bold))
+                .tracking(-0.4)
                 .foregroundStyle(Theme.ink)
             Text("What can I take off your plate?")
-                .font(.title3)
+                .font(.system(size: 16))
                 .foregroundStyle(Theme.ink2)
         }
     }
@@ -206,12 +208,12 @@ private struct ResumeCard: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .topLeading)
-            .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
-            .shadow(color: .black.opacity(hover ? 0.09 : 0.04), radius: hover ? 12 : 5, y: hover ? 6 : 2)
-            .offset(y: hover ? -1 : 0)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
+            .padding(15)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+            .cardElevation(raised: hover)
+            .offset(y: hover ? -1.5 : 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

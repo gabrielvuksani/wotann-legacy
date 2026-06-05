@@ -36,8 +36,19 @@ enum Theme {
     static let ok = Color(hex: 0x3F7D52)
 
     enum Radius {
-        static let card: CGFloat = 11
+        static let card: CGFloat = 12
         static let button: CGFloat = 8
+    }
+}
+
+extension View {
+    // Premium depth = TWO shadow layers, not one: a tight contact shadow that grounds the element on
+    // the paper, plus a soft ambient shadow that lifts it. A single flat shadow reads cheap; this
+    // reads like a real object. Subtle by default; `raised` deepens it on hover.
+    func cardElevation(raised: Bool = false) -> some View {
+        self
+            .shadow(color: .black.opacity(raised ? 0.05 : 0.035), radius: raised ? 2.5 : 1.5, y: 1)
+            .shadow(color: .black.opacity(raised ? 0.10 : 0.06), radius: raised ? 22 : 13, y: raised ? 9 : 5)
     }
 }
 
