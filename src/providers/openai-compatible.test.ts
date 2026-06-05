@@ -43,6 +43,32 @@ describe("providers/openai-compatible", () => {
     expect(body.tool_choice).toBe("auto");
   });
 
+  test("a per-call model + effort override the configured model and add reasoning_effort", async () => {
+    let body: { model?: string; reasoning_effort?: string } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "k", model: "configured-default", fetchImpl: fakeFetch });
+    await provider.complete({ messages: [], tools: [] }, { model: "gpt-5.5-codex", effort: "high" });
+    expect(body.model).toBe("gpt-5.5-codex"); // the per-call model won
+    expect(body.reasoning_effort).toBe("high");
+  });
+
+  test("without an effort, no reasoning_effort is sent (the model's default)", async () => {
+    let body: { model?: string; reasoning_effort?: string } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
+    await provider.complete({ messages: [], tools: [] });
+    expect(body.model).toBe("m"); // falls back to the configured model
+    expect(body.reasoning_effort).toBeUndefined();
+  });
+
   test("respects a custom baseUrl and trims a trailing slash", async () => {
     let url = "";
     const fakeFetch = (async (u: unknown) => {

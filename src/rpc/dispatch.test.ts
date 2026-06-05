@@ -61,6 +61,7 @@ describe("rpc/dispatch (generated router)", () => {
       "chat.cancel",
       "chat.send",
       "health",
+      "models.list",
       "projects.create",
       "projects.list",
       "projects.reorder",
@@ -68,6 +69,7 @@ describe("rpc/dispatch (generated router)", () => {
       "session.access",
       "session.assign",
       "session.history",
+      "session.model",
       "sessions.list",
     ]);
   });

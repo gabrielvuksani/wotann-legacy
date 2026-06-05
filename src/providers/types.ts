@@ -1,5 +1,6 @@
 import type { Json } from "../shared/json";
 import type { Message, ModelResponse } from "../core/types";
+import type { ReasoningEffort } from "./effort";
 
 /** A tool described to the model: name, prose description, and JSON-Schema parameters. */
 export interface ToolSchema {
@@ -19,6 +20,13 @@ export interface CompletionOptions {
   readonly onDelta?: (text: string) => void;
   /** Cancels an in-flight request (the kill switch); adapters forward it to `fetch`. */
   readonly signal?: AbortSignal;
+  /**
+   * The conversation's chosen model (from its `model_set` projection), overriding the adapter's
+   * configured default for this call. Provider-shaped; the pure core never sets it.
+   */
+  readonly model?: string;
+  /** The conversation's chosen reasoning effort; omitted means the model's own default. */
+  readonly effort?: ReasoningEffort;
 }
 
 /**

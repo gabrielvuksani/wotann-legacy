@@ -32,7 +32,21 @@ describe("sessions/summary", () => {
         lastActivity: "t4",
         projectId: null,
         accessLevel: "ask",
+        model: null,
+        effort: null,
       });
+    });
+
+    test("carries the conversation's chosen model and effort (null when none chosen)", () => {
+      const none = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "hi" })]);
+      expect(none?.model).toBeNull();
+      expect(none?.effort).toBeNull();
+      const chosen = summarizeEvents("s2", [
+        ev(1, "t1", "model_set", { model: "gpt-5.5-codex", effort: "high" }),
+        ev(2, "t2", "user_message", { text: "build it" }),
+      ]);
+      expect(chosen?.model).toBe("gpt-5.5-codex");
+      expect(chosen?.effort).toBe("high");
     });
 
     test("carries the conversation's access level (defaulting to ask)", () => {

@@ -109,6 +109,44 @@ describe("providers/chatgpt-subscription", () => {
     expect(body.store).toBe(false);
   });
 
+  test("a per-call model + effort override the configured model and add the reasoning param", async () => {
+    let captured: RequestInit | undefined;
+    const fetchImpl = makeFetch({
+      responses: (init) => {
+        captured = init;
+        return new Response(
+          sse({ type: "response.output_text.delta", delta: "ok" }, { type: "response.completed", response: { id: "r" } }),
+          { status: 200 },
+        );
+      },
+    });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    await provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] }, { model: "gpt-5.5-codex", effort: "high" });
+
+    const body = JSON.parse(String(captured?.body)) as { model: string; reasoning?: { effort?: string } };
+    expect(body.model).toBe("gpt-5.5-codex"); // per-call model won over the configured default
+    expect(body.reasoning?.effort).toBe("high");
+  });
+
+  test("without an effort, the reasoning param is omitted (unchanged from before)", async () => {
+    let captured: RequestInit | undefined;
+    const fetchImpl = makeFetch({
+      responses: (init) => {
+        captured = init;
+        return new Response(
+          sse({ type: "response.output_text.delta", delta: "ok" }, { type: "response.completed", response: { id: "r" } }),
+          { status: 200 },
+        );
+      },
+    });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    await provider.complete({ messages: [{ role: "user", content: "hi" }], tools: [] });
+
+    const body = JSON.parse(String(captured?.body)) as { model: string; reasoning?: unknown };
+    expect(body.model).toBe("gpt-5.5"); // configured default, untouched
+    expect(body.reasoning).toBeUndefined();
+  });
+
   test("a 401 surfaces the server's reason and a re-login hint, without blindly refreshing", async () => {
     let refreshCalls = 0;
     const fetchImpl = makeFetch({

@@ -27,8 +27,10 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
     async complete(request: CompletionRequest, opts?: CompletionOptions) {
       const hasTools = request.tools.length > 0;
       const body = {
-        model: config.model,
+        // A per-call model (the conversation's selection) overrides the configured default.
+        model: opts?.model ?? config.model,
         messages: request.messages.map(toWireMessage),
+        ...(opts?.effort ? { reasoning_effort: opts.effort } : {}),
         ...(hasTools
           ? { tools: request.tools.map(toWireTool), tool_choice: "auto" as const }
           : {}),

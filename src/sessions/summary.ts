@@ -5,6 +5,7 @@ import { eventText } from "./payload";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession } from "../access/level";
 import type { AccessLevel } from "../access/level";
+import { modelOfSession } from "../providers/selection";
 import type { SessionEvent } from "./types";
 
 const FILE_SUFFIX = ".session.jsonl";
@@ -21,6 +22,10 @@ export interface SessionSummary {
   readonly projectId: string | null;
   /** How much this conversation may do on its own (Ask first / Read only / Full access). */
   readonly accessLevel: AccessLevel;
+  /** The conversation's chosen model, or null to use the provider default. Feeds the composer pill. */
+  readonly model: string | null;
+  /** The conversation's chosen reasoning effort, or null for the model's default. */
+  readonly effort: string | null;
 }
 
 /** Collapse whitespace to single spaces, trim, and bound the length so payloads stay small. */
@@ -50,6 +55,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
       preview = text;
     }
   }
+  const selection = modelOfSession(events);
   return {
     id,
     title: oneLine(title) || "(untitled)",
@@ -58,6 +64,8 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
     lastActivity: events[events.length - 1]!.at,
     projectId: projectOfSession(events),
     accessLevel: accessOfSession(events),
+    model: selection?.model ?? null,
+    effort: selection?.effort ?? null,
   };
 }
 

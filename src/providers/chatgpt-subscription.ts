@@ -54,13 +54,16 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
   const threadId = randomUUID();
   const version = config.clientVersion ?? codexClientVersion();
 
-  function buildBody(request: CompletionRequest): Record<string, unknown> {
+  function buildBody(request: CompletionRequest, opts?: CompletionOptions): Record<string, unknown> {
     const { instructions, input } = toResponsesInput(request.messages);
     const hasTools = request.tools.length > 0;
     return {
-      model: config.model,
+      // A per-call model (the conversation's selection) overrides the configured default.
+      model: opts?.model ?? config.model,
       ...(instructions.length > 0 ? { instructions } : {}),
       input,
+      // Reasoning effort, when the conversation chose one (the Responses param this used to omit).
+      ...(opts?.effort ? { reasoning: { effort: opts.effort } } : {}),
       ...(hasTools ? { tools: request.tools.map(toResponsesTool), tool_choice: "auto" } : {}),
       parallel_tool_calls: false,
       store: false,
@@ -70,22 +73,22 @@ export function chatgptSubscriptionProvider(config: ChatgptSubscriptionConfig): 
     };
   }
 
-  async function send(request: CompletionRequest, signal?: AbortSignal): Promise<Response> {
+  async function send(request: CompletionRequest, opts?: CompletionOptions): Promise<Response> {
     // loadCredentials refreshes proactively when the token is near expiry - that
     // is the only legitimate refresh point. A 401 here is NOT an expiry signal.
     const creds = await loadCredentials({ authPath, fetchImpl: doFetch, now: config.now });
     return doFetch(`${BASE_URL}/responses`, {
       method: "POST",
       headers: authHeaders(creds, { sessionId, threadId, version }),
-      body: JSON.stringify(buildBody(request)),
-      ...(signal ? { signal } : {}), // the kill switch - cancels an in-flight model call
+      body: JSON.stringify(buildBody(request, opts)),
+      ...(opts?.signal ? { signal: opts.signal } : {}), // the kill switch - cancels an in-flight model call
     });
   }
 
   return {
     id: "chatgpt-subscription",
     async complete(request: CompletionRequest, opts?: CompletionOptions) {
-      const res = await send(request, opts?.signal);
+      const res = await send(request, opts);
       if (res.ok) return consumeResponsesStream(res, opts?.onDelta);
 
       const detail = (await res.text().catch(() => "")).slice(0, 800);

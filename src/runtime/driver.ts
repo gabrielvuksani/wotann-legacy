@@ -8,6 +8,7 @@ import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../access/level";
+import { modelOfSession } from "../providers/selection";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
@@ -77,6 +78,12 @@ export async function runTurn(
   // source of truth for all three.
   const priorEvents = await readEvents(services.sessionsDir, sessionId);
   const access = accessOfSession(priorEvents);
+  // The conversation's chosen model + reasoning effort (also a projection over its log). Null means
+  // none chosen, so the provider's configured default is used - this turn looks exactly like today.
+  const selection = modelOfSession(priorEvents);
+  const modelOpts = selection
+    ? { model: selection.model, ...(selection.effort ? { effort: selection.effort } : {}) }
+    : {};
   // Consent is governed by the access level: `ask` uses the real gate, `full` auto-approves
   // in-sandbox actions, `read` denies them - but every level still prompts to open a new website, so
   // the egress boundary is never crossed silently.
@@ -180,7 +187,7 @@ export async function runTurn(
           try {
             response = await services.provider.complete(
               { messages: step.messages, tools: toolSchemas },
-              { onDelta: services.onDelta, ...(services.signal ? { signal: services.signal } : {}) },
+              { onDelta: services.onDelta, ...modelOpts, ...(services.signal ? { signal: services.signal } : {}) },
             );
             break;
           } catch (err) {

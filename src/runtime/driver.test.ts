@@ -129,6 +129,35 @@ describe("runtime/driver", () => {
     expect(sys).toContain("Prefer quiet neighborhoods.");
   });
 
+  test("honors a per-session model_set: the chosen model + effort reach the provider", async () => {
+    await appendEvent(dir, "turnModel", { kind: "model_set", data: { model: "gpt-5.5-codex", effort: "high" } });
+    let seen: { model?: string; effort?: string } = {};
+    const provider: ModelProvider = {
+      id: "capture",
+      async complete(_request, opts) {
+        seen = { model: opts?.model, effort: opts?.effort };
+        return { content: "ok", toolCalls: [] };
+      },
+    };
+    await runTurn(services(provider), "turnModel", "hi");
+    expect(seen.model).toBe("gpt-5.5-codex");
+    expect(seen.effort).toBe("high");
+  });
+
+  test("with no model_set, no model override is sent (the provider uses its configured default)", async () => {
+    let seen: { model?: string; effort?: string } = { model: "unset" };
+    const provider: ModelProvider = {
+      id: "capture2",
+      async complete(_request, opts) {
+        seen = { model: opts?.model, effort: opts?.effort };
+        return { content: "ok", toolCalls: [] };
+      },
+    };
+    await runTurn(services(provider), "turnNoModel", "hi");
+    expect(seen.model).toBeUndefined();
+    expect(seen.effort).toBeUndefined();
+  });
+
   test("a loose chat (no project) composes no project block and never asks for one", async () => {
     const provider = scriptedProvider([{ content: "Hi.", toolCalls: [] }]);
     let asked = false;

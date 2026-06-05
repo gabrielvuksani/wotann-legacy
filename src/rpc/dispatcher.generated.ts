@@ -7,6 +7,7 @@ import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
 import { method as health } from "./methods/health";
+import { method as modelsList } from "./methods/models-list";
 import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
@@ -14,6 +15,7 @@ import { method as projectsUpdate } from "./methods/projects-update";
 import { method as sessionAccess } from "./methods/session-access";
 import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionHistory } from "./methods/session-history";
+import { method as sessionModel } from "./methods/session-model";
 import { method as sessionsList } from "./methods/sessions-list";
 
 export const methods: readonly RegisteredMethod[] = [
@@ -23,6 +25,7 @@ export const methods: readonly RegisteredMethod[] = [
   chatCancel,
   chatSend,
   health,
+  modelsList,
   projectsCreate,
   projectsList,
   projectsReorder,
@@ -30,5 +33,6 @@ export const methods: readonly RegisteredMethod[] = [
   sessionAccess,
   sessionAssign,
   sessionHistory,
+  sessionModel,
   sessionsList,
 ];
