@@ -143,7 +143,10 @@ struct ThreadView: View {
             selectedModel: model.model,
             selectedEffort: model.effort,
             defaultModelId: model.defaultModelId,
-            onModelChange: { model.setModel($0, effort: $1) }
+            onModelChange: { model.setModel($0, effort: $1) },
+            projects: model.availableProjects,
+            selectedProjectId: model.projectId,
+            onProjectChange: { model.setProject($0) }
         )
     }
 

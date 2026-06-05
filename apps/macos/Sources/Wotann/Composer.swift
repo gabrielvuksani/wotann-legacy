@@ -19,6 +19,11 @@ struct Composer: View {
     var selectedEffort: String? = nil
     var defaultModelId: String = ""
     var onModelChange: ((String, String?) -> Void)? = nil
+    // When a project handler is provided, a project pill joins the row: file this conversation under
+    // a project (or keep it loose). The selection is the conversation's project id (nil = loose).
+    var projects: [Project] = []
+    var selectedProjectId: String? = nil
+    var onProjectChange: ((String?) -> Void)? = nil
 
     @State private var hover = false
     @State private var focused = false
@@ -65,7 +70,9 @@ struct Composer: View {
     }
 
     private var hasControls: Bool {
-        (accessLevel != nil && onAccessChange != nil) || (!models.isEmpty && onModelChange != nil)
+        (accessLevel != nil && onAccessChange != nil)
+            || (!models.isEmpty && onModelChange != nil)
+            || onProjectChange != nil
     }
 
     // The model the pill currently reflects: the explicit selection, else the default.
@@ -80,8 +87,14 @@ struct Composer: View {
         return model.efforts.first { $0.value == selectedEffort }?.label
     }
 
+    // The project this conversation is filed under, or nil for a loose chat.
+    private var currentProject: Project? {
+        guard let selectedProjectId else { return nil }
+        return projects.first { $0.id == selectedProjectId }
+    }
+
     // The controls under the message field: how much this conversation may do on its own (access),
-    // and which model + reasoning effort it runs on. Project and attach pills join as they land.
+    // which project it is filed under, and the model + reasoning effort it runs on (right-aligned).
     private var controlRow: some View {
         HStack(spacing: 8) {
             if let accessLevel, let onAccessChange {
@@ -96,6 +109,23 @@ struct Composer: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
+
+            if let onProjectChange {
+                Menu {
+                    Button("No project") { onProjectChange(nil) }
+                    if !projects.isEmpty { Divider() }
+                    ForEach(projects) { project in
+                        Button(project.name) { onProjectChange(project.id) }
+                    }
+                } label: {
+                    ProjectPill(name: currentProject?.name ?? "No project", color: currentProject?.color)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+
+            Spacer(minLength: 0)
 
             if !models.isEmpty, let onModelChange {
                 Menu {
@@ -113,8 +143,6 @@ struct Composer: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
-
-            Spacer(minLength: 0)
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
@@ -173,6 +201,29 @@ private struct AccessPill: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Capsule().fill(isFull ? Theme.accentSoft : Theme.ink.opacity(0.05)))
+    }
+}
+
+// The project pill in the composer. Shows the project's color dot (tying to the sidebar tiles) and
+// name, or a grid mark and "No project" for a loose chat. Quiet neutral ink.
+private struct ProjectPill: View {
+    let name: String
+    let color: Color?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let color {
+                Circle().fill(color).frame(width: 8, height: 8)
+            } else {
+                Image(systemName: "square.grid.2x2").font(.system(size: 10, weight: .semibold))
+            }
+            Text(name).font(.system(size: 11.5, weight: .medium))
+            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.55)
+        }
+        .foregroundStyle(Theme.ink2)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Theme.ink.opacity(0.05)))
     }
 }
 

@@ -37,7 +37,10 @@ struct TodayView: View {
                     selectedModel: app.draftModel,
                     selectedEffort: app.draftEffort,
                     defaultModelId: app.defaultModelId,
-                    onModelChange: { app.draftModel = $0; app.draftEffort = $1 }
+                    onModelChange: { app.draftModel = $0; app.draftEffort = $1 },
+                    projects: app.projects,
+                    selectedProjectId: app.draftProject,
+                    onProjectChange: { app.draftProject = $0 }
                 )
                 if !awayActivity.isEmpty {
                     section("While you were away") {

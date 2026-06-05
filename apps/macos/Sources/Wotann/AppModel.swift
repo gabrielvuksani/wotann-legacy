@@ -23,6 +23,7 @@ final class AppModel {
     var draftAccess: AccessLevel = .ask
     var draftModel: String?
     var draftEffort: String?
+    var draftProject: String?
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -74,10 +75,11 @@ final class AppModel {
             accessLevel: draftAccess,
             model: draftModel,
             effort: draftEffort,
+            projectId: draftProject,
             isNew: true
         )
         thread.startStream()
-        thread.sendInitial(trimmed) // persist the picked access/model, then send
+        thread.sendInitial(trimmed) // persist the picked access/model/project, then send
         openThread = thread
     }
 
@@ -91,7 +93,8 @@ final class AppModel {
             client: client,
             accessLevel: summary.accessLevel,
             model: summary.model,
-            effort: summary.effort
+            effort: summary.effort,
+            projectId: summary.projectId
         )
         thread.loadHistory()
         thread.startStream()
@@ -109,7 +112,8 @@ final class AppModel {
             client: client,
             accessLevel: summary?.accessLevel ?? .ask,
             model: summary?.model,
-            effort: summary?.effort
+            effort: summary?.effort,
+            projectId: summary?.projectId
         )
         thread.loadHistory()
         thread.startStream()
@@ -191,7 +195,13 @@ final class AppModel {
         if let projectId {
             Task { try? await client.assignSession(sessionId: sessionId, projectId: projectId) }
         }
-        let thread = ThreadViewModel(title: "New conversation", sessionId: sessionId, client: client, isNew: true)
+        let thread = ThreadViewModel(
+            title: "New conversation",
+            sessionId: sessionId,
+            client: client,
+            projectId: projectId,
+            isNew: true
+        )
         thread.startStream()
         openThread = thread
     }

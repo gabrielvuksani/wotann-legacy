@@ -71,6 +71,10 @@ final class ThreadViewModel: Identifiable {
     var availableModels: [ModelOption] = []
     /// The default model id, so the pill can show it before the user picks anything.
     var defaultModelId: String = ""
+    /// The project this conversation is filed under (nil = loose). Shown and changed in the composer.
+    var projectId: String?
+    /// The projects the composer pill can file this conversation under, loaded once on open.
+    var availableProjects: [Project] = []
 
     private let client: DaemonClient
     private var turns: [String: AgentTurn] = [:]
@@ -85,6 +89,7 @@ final class ThreadViewModel: Identifiable {
         accessLevel: AccessLevel = .ask,
         model: String? = nil,
         effort: String? = nil,
+        projectId: String? = nil,
         isNew: Bool = false
     ) {
         self.title = title
@@ -93,6 +98,7 @@ final class ThreadViewModel: Identifiable {
         self.accessLevel = accessLevel
         self.model = model
         self.effort = effort
+        self.projectId = projectId
         self.isNew = isNew
     }
 
@@ -129,10 +135,32 @@ final class ThreadViewModel: Identifiable {
         }
     }
 
+    // File this conversation under a project (or pass nil to make it loose again). Reflected
+    // immediately, then persisted; the next turn reads it from the log and composes that project's
+    // instructions. Also covers moving a chat between projects mid-conversation.
+    func setProject(_ id: String?) {
+        guard id != projectId else { return }
+        projectId = id
+        Task { [weak self] in
+            guard let self else { return }
+            try? await self.client.assignSession(sessionId: self.sessionId, projectId: id)
+        }
+    }
+
+    // Load the user's projects once, so the composer's project pill has something to offer.
+    func loadProjects() {
+        Task { [weak self] in
+            guard let self else { return }
+            guard let list = try? await self.client.listProjects() else { return }
+            self.availableProjects = list
+        }
+    }
+
     // Subscribe to the session's event channel for the life of the conversation.
     func startStream() {
         guard streamTask == nil else { return }
         loadModels() // populate the composer's model pill from the daemon's catalog
+        loadProjects() // populate the composer's project pill
         streamTask = Task { [weak self] in
             guard let self else { return }
             let stream = await self.client.events(sessionId: self.sessionId)
@@ -196,6 +224,9 @@ final class ThreadViewModel: Identifiable {
             }
             if let chosen = self.model {
                 try? await self.client.setModel(sessionId: self.sessionId, model: chosen, effort: self.effort)
+            }
+            if let pid = self.projectId {
+                try? await self.client.assignSession(sessionId: self.sessionId, projectId: pid)
             }
             await self.dispatchSend(text)
         }
