@@ -1,0 +1,131 @@
+//! The home-side P2P bridge: accept iroh connections from paired devices and proxy each request to
+//! the loopback daemon, injecting the daemon's local token. Compiled only off iOS - a phone is a
+//! client (see `bridge.rs`), and this side's HTTP client (reqwest) pulls a rustls crypto backend
+//! (aws-lc-rs) whose C code does not link for iOS.
+//!
+//! Security shape: the daemon's bearer token never leaves this machine. A remote device is trusted
+//! because it holds the paired key (only a paired device can dial; the channel is QUIC + TLS E2E).
+
+use anyhow::{Context, Result};
+use futures_util::StreamExt;
+use iroh::endpoint::{RecvStream, SendStream};
+
+use crate::bridge::{OP_EVENTS, OP_RPC};
+use crate::{Node, MAX_MESSAGE_BYTES};
+
+impl Node {
+    /// Run the home-side bridge: accept iroh connections and proxy each request to the loopback
+    /// daemon at `local_base` (e.g. "http://127.0.0.1:7777"), adding `local_token` as the bearer.
+    /// Streams are handled concurrently, so a device's long-lived events subscription never blocks
+    /// its RPCs on the same connection. Loops until the endpoint is closed.
+    pub async fn serve_bridge(&self, local_base: String, local_token: String) -> Result<()> {
+        let http = reqwest::Client::new();
+        while let Some(incoming) = self.endpoint.accept().await {
+            let base = local_base.clone();
+            let token = local_token.clone();
+            let http = http.clone();
+            tokio::spawn(async move {
+                let Ok(conn) = incoming.await else { return };
+                while let Ok((send, recv)) = conn.accept_bi().await {
+                    let http = http.clone();
+                    let base = base.clone();
+                    let token = token.clone();
+                    tokio::spawn(async move {
+                        let _ = handle_stream(http, base, token, send, recv).await;
+                    });
+                }
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Serve one stream: read the op tag, then either run a one-shot RPC or stream events.
+async fn handle_stream(
+    http: reqwest::Client,
+    base: String,
+    token: String,
+    mut send: SendStream,
+    mut recv: RecvStream,
+) -> Result<()> {
+    let request = recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read request")?;
+    let Some((&tag, rest)) = request.split_first() else { return Ok(()) };
+    match tag {
+        OP_RPC => {
+            let response = forward_rpc(&http, &base, &token, rest.to_vec())
+                .await
+                .unwrap_or_else(|err| rpc_error_body(&err.to_string()));
+            send.write_all(&response).await.ok();
+            send.finish().ok();
+        }
+        OP_EVENTS => {
+            let (session, last_seq) = parse_events_request(rest);
+            // Best-effort: a write error means the device disconnected, which is a normal end.
+            let _ = forward_events(&http, &base, &token, &session, last_seq, &mut send).await;
+            send.finish().ok();
+        }
+        _ => {
+            send.finish().ok();
+        }
+    }
+    Ok(())
+}
+
+/// POST the request body to the loopback daemon's `/rpc` with the bearer token, returning the response.
+async fn forward_rpc(http: &reqwest::Client, base: &str, token: &str, body: Vec<u8>) -> Result<Vec<u8>> {
+    let url = format!("{}/rpc", base.trim_end_matches('/'));
+    let response = http
+        .post(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .context("forward request to the loopback daemon")?;
+    let bytes = response.bytes().await.context("read the daemon response")?;
+    Ok(bytes.to_vec())
+}
+
+/// Open the daemon's `/events` SSE stream for `session` and forward every chunk, raw, over the iroh
+/// send stream as it arrives. Returns when the daemon ends the stream or the device disconnects.
+async fn forward_events(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    session: &str,
+    last_seq: Option<u64>,
+    send: &mut SendStream,
+) -> Result<()> {
+    let mut url = format!("{}/events?session={}", base.trim_end_matches('/'), session);
+    if let Some(seq) = last_seq {
+        url.push_str(&format!("&last_seq={seq}"));
+    }
+    let response = http
+        .get(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("accept", "text/event-stream")
+        .send()
+        .await
+        .context("open the daemon event stream")?;
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.context("read an event chunk")?;
+        send.write_all(&chunk).await.context("forward an event chunk")?;
+    }
+    Ok(())
+}
+
+/// Parse an events request body: `<session>\n<lastSeq?>`.
+fn parse_events_request(rest: &[u8]) -> (String, Option<u64>) {
+    let text = String::from_utf8_lossy(rest);
+    let mut parts = text.splitn(2, '\n');
+    let session = parts.next().unwrap_or("").trim().to_string();
+    let last_seq = parts.next().and_then(|s| s.trim().parse::<u64>().ok());
+    (session, last_seq)
+}
+
+/// A JSON error envelope (matching the daemon's `{ok:false,error:{message}}` shape) for when the
+/// bridge itself cannot reach the daemon, so the device sees a structured failure, not a dead stream.
+fn rpc_error_body(message: &str) -> Vec<u8> {
+    format!(r#"{{"ok":false,"error":{{"message":"bridge: {}"}}}}"#, message.replace('"', "'")).into_bytes()
+}

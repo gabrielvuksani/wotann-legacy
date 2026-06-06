@@ -10,9 +10,14 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
 anyhow = "1.0.102"
-futures-util = { version = "0.3.32", default-features = false, features = ["std"] }
 iroh = "0.98.2"
-reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "stream"] }
 thiserror = "2.0.18"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync", "time"] }
 uniffi = { version = "0.31.1", features = ["cli"] }
+
+# The home-side bridge talks to the loopback daemon over HTTP; only it needs reqwest. The iOS app is
+# a client (iroh only), and reqwest's rustls pulls in aws-lc-rs, whose C code does not link for iOS.
+# So scope reqwest (and the SSE stream helper) to non-iOS; the home bridge module is cfg-gated to match.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "stream"] }
+futures-util = { version = "0.3.32", default-features = false, features = ["std"] }

@@ -98,8 +98,13 @@ impl Node {
     }
 }
 
-/// The home-side bridge: proxy iroh connections to the loopback daemon.
+/// The device-side client over the iroh transport (dial, RPC, subscribe). Every platform.
 mod bridge;
+
+/// The home-side bridge (proxy iroh connections to the loopback daemon). Off iOS only: its HTTP
+/// client pulls a crypto backend that does not link for iOS, and a phone is a client, not a host.
+#[cfg(not(target_os = "ios"))]
+mod home;
 
 /// The UniFFI surface: the Swift/Kotlin-callable wrapper over [`Node`].
 mod ffi;
