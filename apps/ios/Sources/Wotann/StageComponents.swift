@@ -5,94 +5,99 @@ import SwiftUI
 // screenshot): real rows, the acted-on one ringed, the clay cursor resting on it. Near-zero bandwidth
 // and sharp on a phone, because it is structure, not pixels.
 
-// The inline Work Stage: the window chrome, then the perceived rows with the target ringed and the clay
-// cursor on it. The chrome adapts to what is being operated: a browser address bar for a website, a Mac
-// window title bar for a native app (a desktop action is not a web page, so it does not get a lock + url).
-struct StageCanvas: View {
+// The watch card: a big computer window onto your Mac that ALWAYS reads as "watching it work" (the look
+// Gabriel liked, IMG #13). A browser-style chrome (traffic lights and an address pill naming where the
+// agent is), then a generous canvas. When the agent operates a page or app, the canvas is the semantic
+// re-render (real rows, the target ringed, the clay cursor on it). For other work (files, commands,
+// drafting) the same window shows the live step feed with the breathing cursor; before the first step it
+// rests on a calm "looking at your Mac" line. Big and prominent, merged into the current calm design.
+struct WorkWindow: View {
     let frame: StageFrame?
+    let thinking: String
+    let steps: [TurnStep]
     let running: Bool
 
-    // A website (a browse action or an http url) vs a native app (a desktop action). Drives the chrome.
+    // A website (a browse action or an http url) vs a native app or local work. Drives the chrome glyph.
     private var isWeb: Bool {
-        guard let frame else { return true }
+        guard let frame else { return false }
         return frame.url.hasPrefix("http") || frame.verb.hasPrefix("browse")
+    }
+
+    // What the address pill names: the host for a website, the app title for a desktop action, else the Mac.
+    private var addressName: String {
+        if let frame {
+            if isWeb, !frame.host.isEmpty { return frame.host }
+            if !frame.title.isEmpty { return frame.title }
+            if !frame.url.isEmpty { return frame.url }
+        }
+        return "your Mac"
+    }
+
+    private var hasContent: Bool {
+        (frame?.elements.isEmpty == false) || !steps.isEmpty || !thinking.isEmpty
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if isWeb { browserChrome } else { appChrome }
-            VStack(spacing: 8) {
-                if let frame, !frame.elements.isEmpty {
-                    ForEach(frame.elements.prefix(6)) { element in
-                        ElementRow(element: element)
-                    }
-                } else {
-                    warming
-                }
-            }
-            .padding(13)
-            .background(
-                RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.64, y: 0.62), startRadius: 4, endRadius: 150)
-                    .background(Color.white)
-            )
+            chrome
+            canvas
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+        .animation(.easeOut(duration: 0.22), value: steps.count)
     }
 
-    // A browser: traffic lights, then a lock and the host in an address pill, and a LIVE tag while it acts.
-    private var browserChrome: some View {
-        HStack(spacing: 8) {
-            trafficLights
+    // Browser-style chrome: traffic lights, a centered address pill naming where the agent is, a LIVE tag.
+    private var chrome: some View {
+        HStack(spacing: 9) {
+            HStack(spacing: 5) { ForEach(0..<3, id: \.self) { _ in Circle().fill(Ink.hair2).frame(width: 9, height: 9) } }
             HStack(spacing: 6) {
-                Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Ink.ink3)
-                Text(frame?.host ?? "the web").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink2)
+                Image(systemName: isWeb ? "lock.fill" : "macwindow").font(.system(size: 9)).foregroundStyle(Ink.ink3)
+                Text(addressName).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink2).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Ink.hair, lineWidth: 0.5))
+            .padding(.vertical, 5)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.hair, lineWidth: 0.5))
             if running { LiveTag() }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .background(Ink.sunk)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
 
-    // A native Mac app window: traffic lights, the app's name centered, no address bar, a LIVE tag while acting.
-    private var appChrome: some View {
-        ZStack {
-            HStack { trafficLights; Spacer(); if running { LiveTag() } }
-            HStack(spacing: 6) {
-                Image(systemName: "macwindow").font(.system(size: 10)).foregroundStyle(Ink.ink3)
-                Text(appName).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink2).lineLimit(1)
+    // The generous canvas: the work, over a warm wash, like watching a window onto your Mac.
+    private var canvas: some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: 210, alignment: hasContent ? .topLeading : .center)
+            .padding(hasContent ? 14 : 18)
+            .background(
+                RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.62, y: 0.6), startRadius: 6, endRadius: 210)
+                    .background(Color.white)
+            )
+    }
+
+    @ViewBuilder private var content: some View {
+        if let frame, !frame.elements.isEmpty {
+            VStack(spacing: 8) { ForEach(frame.elements.prefix(6)) { ElementRow(element: $0) } }
+        } else if hasContent {
+            VStack(alignment: .leading, spacing: 9) {
+                if !thinking.isEmpty {
+                    Text(thinking).font(.serif(15)).foregroundStyle(Ink.ink).lineLimit(3).transition(.opacity)
+                }
+                ForEach(steps.suffix(5)) { step in
+                    StepRow(step: step)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
+                }
+                if running { HStack { Spacer(); InkTrailCursor().scaleEffect(0.75) }.padding(.top, 2) }
+            }
+        } else {
+            VStack(spacing: 12) {
+                if running { InkTrailCursor() }
+                Text(running ? "Looking at your Mac\u{2026}" : "Waiting to start")
+                    .font(.system(size: 13)).foregroundStyle(Ink.ink3)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(Ink.sunk)
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
-    }
-
-    private var trafficLights: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { _ in Circle().fill(Ink.hair2).frame(width: 8, height: 8) }
-        }
-    }
-
-    private var appName: String {
-        let title = frame?.title ?? ""
-        if !title.isEmpty { return title }
-        let url = frame?.url ?? ""
-        return url.isEmpty ? "your Mac" : url
-    }
-
-    private var warming: some View {
-        HStack(spacing: 8) {
-            if running { ProgressView().controlSize(.small).tint(Ink.clay) }
-            Text(running ? "Looking at the screen\u{2026}" : "Waiting to start")
-                .font(.system(size: 12)).foregroundStyle(Ink.ink3)
-        }
-        .frame(maxWidth: .infinity, minHeight: 96)
     }
 }
 

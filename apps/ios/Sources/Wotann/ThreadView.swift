@@ -136,41 +136,17 @@ struct StagePane: View {
     // The persistent hero window. When the agent operates an app or the web it is the semantic re-render
     // (the watch-it-work card); otherwise it is a clean lifted card that is working or at rest. Always
     // present and prominent, so watching the work is the default, not something to uncover.
+    // The watch card: always a computer window onto your Mac while there is work. The semantic re-render
+    // when the agent operates a page or app, the live step feed (inside the same window) otherwise, so it
+    // consistently reads as "watching your computer work". A calm resting card when nothing is running.
     @ViewBuilder private var window: some View {
-        if watching, let frame = turn?.frame {
-            StageCanvas(frame: frame, running: running)
+        if let turn, (turn.running || turn.watching) {
+            WorkWindow(frame: turn.frame, thinking: turn.thinking, steps: turn.steps, running: turn.running)
                 .lift()
                 .padding(.horizontal, 16)
-        } else if running, let turn {
-            workingCard(turn)
         } else {
             restingCard
         }
-    }
-
-    private func workingCard(_ turn: Turn) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if !turn.thinking.isEmpty {
-                Text(turn.thinking).font(.serif(15)).foregroundStyle(Ink.ink).lineLimit(3).transition(.opacity)
-            }
-            ForEach(turn.steps.suffix(5)) { step in
-                StepRow(step: step)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
-            }
-            if turn.steps.isEmpty, turn.thinking.isEmpty {
-                HStack(spacing: 9) {
-                    ProgressView().controlSize(.small).tint(Ink.clay)
-                    Text("Thinking\u{2026}").font(.system(size: 14)).foregroundStyle(Ink.ink3)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
-        .lift()
-        .padding(.horizontal, 16)
-        .animation(.easeOut(duration: 0.22), value: turn.steps.count)
     }
 
     private var restingCard: some View {
