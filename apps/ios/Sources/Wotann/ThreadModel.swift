@@ -57,14 +57,30 @@ final class ThreadModel: Identifiable {
 
     var turns: [Turn] = []
     var approval: ApprovalRequest?   // a parked consent request, shown inline at the active turn
+    var question: PendingQuestion?   // a question the agent asked, answered inline (resumes the turn)
     var loadingHistory = false
+
+    // A built-in catalog so the model picker ALWAYS works, even before models.list returns over the link
+    // (a slow or blipped connection used to leave the picker permanently disabled with a bare "Model"
+    // label). loadModels replaces this with the daemon's real catalog the moment it arrives.
+    static let fallbackModels: [ModelChoice] = [
+        ModelChoice(
+            id: "gpt-5.5", label: "GPT-5.5", provider: "openai",
+            efforts: [
+                EffortChoice(value: "low", label: "Low"),
+                EffortChoice(value: "medium", label: "Medium"),
+                EffortChoice(value: "high", label: "High"),
+            ],
+            isDefault: true
+        )
+    ]
 
     // The conversation's permissions and model, settable from the composer (before the first message or
     // mid-thread). Set via session.access / session.model; the daemon persists them on the session log.
     var accessLevel: String
     var modelId: String?
     var effort: String?
-    var models: [ModelChoice] = []
+    var models: [ModelChoice] = ThreadModel.fallbackModels
 
     private var streamTask: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
@@ -174,11 +190,25 @@ final class ThreadModel: Identifiable {
         }
     }
 
-    // Load the model catalog the picker offers, and adopt the default if none is chosen yet.
+    // Answer the question the agent asked (chat.answer). This RESUMES the parked turn with the reply as
+    // the tool result, unlike send() which starts a new turn. Picking a chip or typing both route here.
+    func answer(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let pending = question, !trimmed.isEmpty else { return }
+        question = nil
+        Task { [weak self] in
+            _ = try? await self?.link.rpc("chat.answer", ["callId": pending.callId, "answer": trimmed])
+        }
+    }
+
+    // Load the model catalog the picker offers, and adopt the default if none is chosen yet. If the link
+    // is slow or returns nothing, keep the built-in fallback so the picker never goes dead (the bug where
+    // it stayed disabled on "Model"). The real catalog replaces the fallback the moment it arrives.
     func loadModels() async {
         guard let result = try? await link.rpc("models.list") else { return }
-        models = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
-        if modelId == nil { modelId = result["defaultModel"] as? String }
+        let loaded = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
+        if !loaded.isEmpty { models = loaded }
+        if modelId == nil { modelId = (result["defaultModel"] as? String) ?? models.first(where: { $0.isDefault })?.id }
     }
 
     // Set the conversation's permission level (Ask first / Read only / Full access). Optimistic locally,
@@ -213,8 +243,12 @@ final class ThreadModel: Identifiable {
     }
 
     var modelLabel: String {
-        let name = models.first(where: { $0.id == modelId })?.label ?? modelId ?? "Model"
-        if let effort, !effort.isEmpty { return "\(name) \u{00B7} \(effort)" }
+        // Resolve to the chosen model, else the catalog default, else the first, so the pill always reads
+        // a real model name (never a bare "Model") even before a pick or before the catalog loads.
+        let chosen = models.first(where: { $0.id == modelId }) ?? models.first(where: { $0.isDefault }) ?? models.first
+        let name = chosen?.label ?? modelId ?? "Model"
+        let effortLabel = chosen?.efforts.first(where: { $0.value == effort })?.label ?? effort
+        if let effortLabel, !effortLabel.isEmpty { return "\(name) \u{00B7} \(effortLabel)" }
         return name
     }
 
@@ -245,7 +279,16 @@ final class ThreadModel: Identifiable {
             handleStep(data)
         case "approval_request":
             approval = ApprovalRequest(json: data)
+        case "question_request":
+            question = PendingQuestion(json: data)
+        case "queued":
+            // A second message sent while a turn was running: the daemon queued it. Mark its turn so the
+            // user sees "Queued, will run next" instead of a spinner that looks hung.
+            if let turn = active, turn.running, turn.steps.isEmpty {
+                turn.thinking = "Queued \u{2014} will run when the current task finishes"
+            }
         case "done":
+            question = nil // any question this turn asked is moot once it settles
             if let turn = active {
                 turn.running = false
                 turn.finished = true
@@ -256,6 +299,7 @@ final class ThreadModel: Identifiable {
                    let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
             }
         case "error":
+            question = nil
             active?.failure = data["message"] as? String ?? "Something went wrong."
             active?.running = false
         default:
@@ -286,6 +330,13 @@ final class ThreadModel: Identifiable {
             guard let callId = payload["callId"] as? String,
                   let index = active?.steps.firstIndex(where: { $0.id == callId }) else { return }
             active?.steps[index].running = false
+        case "memory_captured":
+            // The agent learned something durable about you this turn. Show it as a settled step so the
+            // "I'll remember that" moment is visible here, not only later in the Memory tab.
+            let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !text.isEmpty else { return }
+            active?.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
+                                          text: "Remembered: \(shortArg(text))", running: false))
         default:
             break
         }

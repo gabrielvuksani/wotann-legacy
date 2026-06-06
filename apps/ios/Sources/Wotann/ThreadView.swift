@@ -18,8 +18,14 @@ struct ThreadView: View {
                 header
                 StagePane(model: model)
                 conversation
-                ComposerControls(model: model)
-                Composer(text: $composer, focused: $composerFocused, running: model.running, onSend: send)
+                if let question = model.question {
+                    // The agent asked something: the question card takes the composer's place so it is
+                    // unmissable, and the answer resumes the turn rather than starting a new one.
+                    QuestionCard(question: question) { model.answer($0) }
+                } else {
+                    ComposerControls(model: model)
+                    Composer(text: $composer, focused: $composerFocused, running: model.running, onSend: send)
+                }
             }
             if let approval = model.approval {
                 ConsentGate(
@@ -389,7 +395,6 @@ struct ComposerControls: View {
             } label: {
                 pill("cpu", model.modelLabel)
             }
-            .disabled(model.models.isEmpty)
             Spacer()
         }
         .padding(.horizontal, 14).padding(.top, 9)
@@ -449,5 +454,68 @@ struct Composer: View {
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .background(Ink.paper)
+    }
+}
+
+// The agent's question, inline at the foot of the thread in place of the composer. Tappable choices for a
+// quick answer, plus a field to type your own. Answering resumes the parked turn (chat.answer) rather than
+// starting a new one. A clay top rule marks it as the one thing that needs you right now, the calm sibling
+// of the consent gate (a question is part of the dialogue, not a modal that blocks the screen).
+struct QuestionCard: View {
+    let question: PendingQuestion
+    let answer: (String) -> Void
+    @State private var custom = ""
+    @FocusState private var focused: Bool
+
+    private var canSend: Bool { !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                Image(systemName: "questionmark.bubble").font(.system(size: 12)).foregroundStyle(Ink.clay)
+                Text("Wotann is asking").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink3)
+                Spacer()
+            }
+            Text(question.question).font(.serif(17)).foregroundStyle(Ink.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !question.options.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(question.options, id: \.self) { option in
+                        Button { answer(option) } label: {
+                            HStack(spacing: 8) {
+                                Text(option).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.clay)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.clayLine, lineWidth: 0.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField(question.options.isEmpty ? "Type your answer" : "Or type your own", text: $custom, axis: .vertical)
+                    .font(.system(size: 15)).foregroundStyle(Ink.ink).lineLimit(1...4)
+                    .focused($focused)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+                Button { answer(custom) } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
+                        .frame(width: 38, height: 38)
+                        .background(canSend ? Ink.ink : Ink.ink3, in: Circle())
+                }
+                .buttonStyle(.plain).disabled(!canSend)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.paper)
+        .overlay(Rectangle().fill(Ink.clayLine).frame(height: 0.5), alignment: .top)
+        .onAppear { if question.options.isEmpty { focused = true } }
     }
 }

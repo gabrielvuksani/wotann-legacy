@@ -141,6 +141,14 @@ struct ModelChoice: Identifiable, Sendable {
     let efforts: [EffortChoice]
     let isDefault: Bool
 
+    init(id: String, label: String, provider: String, efforts: [EffortChoice], isDefault: Bool) {
+        self.id = id
+        self.label = label
+        self.provider = provider
+        self.efforts = efforts
+        self.isDefault = isDefault
+    }
+
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
         self.id = id
@@ -192,6 +200,23 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "clipboard_write" { return "Copy to your clipboard" }
         if let path = args["path"] as? String { return "\(name): \(path)" }
         return name.replacingOccurrences(of: "_", with: " ")
+    }
+}
+
+// A question the agent asked and is waiting on, from a `question_request` frame (or questions.pending).
+// The agent called ask_question; the answer is sent back with chat.answer to resume the turn. The
+// options are the offered choices (tappable chips); an empty list means a free-text answer.
+struct PendingQuestion: Identifiable, Sendable {
+    let callId: String
+    let question: String
+    let options: [String]
+    var id: String { callId }
+
+    init?(json: [String: Any]) {
+        guard let callId = json["callId"] as? String, let question = json["question"] as? String else { return nil }
+        self.callId = callId
+        self.question = question
+        self.options = (json["options"] as? [String]) ?? []
     }
 }
 
