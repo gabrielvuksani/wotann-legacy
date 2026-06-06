@@ -17,10 +17,23 @@ struct MissionControlView: View {
 
     private let grid = [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)]
 
+    // Sessions the agent is working on right now vs settled ones, so the home leads with live work and
+    // proves closing a conversation never stopped it.
+    private var running: [SessionSummary] { app.sessions.filter { $0.running } }
+    private var recent: [SessionSummary] { app.sessions.filter { !$0.running } }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 masthead
+
+                if !running.isEmpty {
+                    Kicker("Working now").padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 11)
+                    ForEach(running) { session in
+                        WorkingNowCard(session: session).onTapGesture { openExisting(session) }
+                    }
+                }
+
                 askCard
                 suggestionStrip
 
@@ -33,10 +46,10 @@ struct MissionControlView: View {
                     }
                 }
 
-                if !app.sessions.isEmpty {
+                if !recent.isEmpty {
                     Kicker("Recent").padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 12)
                     LazyVGrid(columns: grid, spacing: 11) {
-                        ForEach(app.sessions.prefix(12)) { session in
+                        ForEach(recent.prefix(12)) { session in
                             LedgerPageCard(session: session).onTapGesture { openExisting(session) }
                         }
                     }
@@ -47,6 +60,14 @@ struct MissionControlView: View {
         }
         .background(Ink.paper)
         .refreshable { await app.refresh() }
+        // Keep the home live (mission control): refresh the running/recent state on a gentle cadence while
+        // it is on screen and no thread is open, so "Working now" appears and clears on its own.
+        .task {
+            while !Task.isCancelled {
+                if activeThread == nil { await app.refresh() }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            }
+        }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.refresh() } }) { model in
             ThreadView(model: model)
         }
@@ -187,6 +208,38 @@ struct NeedsYouCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
         .liftSmall()
         .padding(.horizontal, 18).padding(.bottom, 10)
+    }
+}
+
+// The live "working now" hero: a session the agent is operating right now. It pulses, and taps into the
+// thread to watch. Its presence on the home is the proof that closing a conversation never stops the
+// agent: the work runs on your Mac and stays here until it finishes.
+struct WorkingNowCard: View {
+    let session: SessionSummary
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 13) {
+            ZStack {
+                Circle().fill(Ink.clayTint).frame(width: 42, height: 42)
+                Circle().fill(Ink.clay).frame(width: 12, height: 12)
+                    .opacity(pulse ? 0.35 : 1).scaleEffect(pulse ? 0.8 : 1)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("WORKING NOW").font(.system(size: 10, weight: .heavy)).tracking(0.9).foregroundStyle(Ink.clay)
+                Text(session.title).font(.serif(16)).foregroundStyle(Ink.ink).lineLimit(1)
+                Text("Tap to watch \u{00B7} on your Mac").font(.system(size: 11.5)).foregroundStyle(Ink.ink3)
+            }
+            Spacer(minLength: 6)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink3)
+        }
+        .padding(15)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.clayLine, lineWidth: 0.5))
+        .lift()
+        .contentShape(Rectangle())
+        .padding(.horizontal, 18).padding(.bottom, 10)
+        .onAppear { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { pulse = true } }
     }
 }
 

@@ -19,6 +19,9 @@ export const method = defineMethod({
         accessLevel: s.accessLevel,
         model: s.model,
         effort: s.effort,
+        // Whether a turn is in flight right now, so a client can show "working now" and prove that
+        // closing a conversation never stops the agent (the work runs on the daemon, not the viewer).
+        running: ctx.turns.isActive(s.id),
       })),
     };
   },

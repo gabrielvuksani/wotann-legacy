@@ -275,9 +275,14 @@ struct StepRow: View {
 struct ThreadAnswer: View {
     let text: String
     var live: Bool = false
+    // The parsed markdown is CACHED in state, computed only when the turn settles (or its text changes),
+    // never in the view body. Without this, typing in the composer re-renders the thread and re-parsed
+    // every finished answer on every keystroke - the input-box lag.
+    @State private var parsed = AttributedString("")
+
     var body: some View {
         Group {
-            if live { Text(text) } else { Text(rendered) }
+            if live { Text(text) } else { Text(parsed) }
         }
         .font(.serif(16))
         .foregroundStyle(Ink.ink)
@@ -285,9 +290,12 @@ struct ThreadAnswer: View {
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
+        .onAppear { if !live { parsed = Self.render(text) } }
+        .onChange(of: live) { _, nowLive in if !nowLive { parsed = Self.render(text) } }
+        .onChange(of: text) { _, newText in if !live { parsed = Self.render(newText) } }
     }
 
-    private var rendered: AttributedString {
+    static func render(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }

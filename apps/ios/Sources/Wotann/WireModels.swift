@@ -108,6 +108,7 @@ struct SessionSummary: Identifiable, Sendable {
     let accessLevel: String
     let model: String?
     let effort: String?
+    let running: Bool   // a turn is in flight right now (the agent kept working after you closed it)
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -120,6 +121,7 @@ struct SessionSummary: Identifiable, Sendable {
         self.accessLevel = json["accessLevel"] as? String ?? "ask"
         self.model = json["model"] as? String
         self.effort = json["effort"] as? String
+        self.running = json["running"] as? Bool ?? false
     }
 }
 
