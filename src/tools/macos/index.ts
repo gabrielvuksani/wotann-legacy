@@ -4,6 +4,7 @@ import { addCalendarEvent } from "./calendar";
 import { createNote } from "./notes";
 import { draftEmail } from "./mail";
 import { desktopRead, desktopClick, desktopType, desktopKey } from "./computer-use";
+import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 
 /**
  * The native-app automation verbs - the next rung of deep computer-use (#46): the agent can put things
@@ -28,5 +29,9 @@ export function macosTools(): readonly RegisteredTool[] {
     desktopClick,
     desktopType,
     desktopKey,
+    // Rung-1 conveniences: clipboard read/write (ask first) and reveal-in-Finder (safe).
+    clipboardRead,
+    clipboardWrite,
+    revealInFinder,
   ];
 }

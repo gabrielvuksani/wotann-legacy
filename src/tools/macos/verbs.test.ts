@@ -79,6 +79,9 @@ describe("macosTools", () => {
         "desktop_click",
         "desktop_type",
         "desktop_key",
+        "clipboard_read",
+        "clipboard_write",
+        "reveal_in_finder",
       ]);
       // Every computer-use verb asks first (caution), even at Full access - operating the screen never
       // happens silently.

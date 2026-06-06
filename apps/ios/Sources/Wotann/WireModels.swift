@@ -151,6 +151,8 @@ struct ApprovalRequest: Identifiable, Sendable {
         }
         if name == "desktop_type" { return "Type on the screen" }
         if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
+        if name == "clipboard_read" { return "Read your clipboard" }
+        if name == "clipboard_write" { return "Copy to your clipboard" }
         if let path = args["path"] as? String { return "\(name): \(path)" }
         return name.replacingOccurrences(of: "_", with: " ")
     }
