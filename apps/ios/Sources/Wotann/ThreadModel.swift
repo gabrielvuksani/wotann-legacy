@@ -88,6 +88,9 @@ final class ThreadModel: Identifiable {
     // The active (latest) turn the live frames fold into.
     private var active: Turn? { turns.last }
 
+    // The latest turn, for the Stage pane to render the current activity (perception / steps / resting).
+    var latest: Turn? { turns.last }
+
     // Whether the agent is currently working (the composer shows a stop, the thread auto-scrolls).
     var running: Bool { turns.last?.running ?? false }
 

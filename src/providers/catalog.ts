@@ -15,12 +15,12 @@ export interface ModelOption {
   readonly isDefault?: boolean;
 }
 
-// The Fast / High / Max ladder from the locked design, mapped onto OpenAI's effort values.
-// "minimal" is intentionally left off the consumer pill - too terse for real agent work.
+// The reasoning ladder offered on the pill, labelled by the model's own scale (no marketing names like
+// "Fast"): Low / Medium / High. "minimal" is left off the consumer pill (too terse for real agent work).
 const SPEED_LADDER: readonly EffortOption[] = [
-  { value: "low", label: "Fast" },
-  { value: "medium", label: "High" },
-  { value: "high", label: "Max" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
 ];
 
 /**

@@ -1,10 +1,10 @@
 import SwiftUI
 
-// The thread: one conversation with your Mac that holds everything. You type a task, watch the agent work
-// inline (its thinking, every step, and the Work Stage when it operates your computer), read the answer,
-// and reply, all in one continuous flow. The hand-off sheet, the separate watch screen, and the standalone
-// ledger are gone: each is now a layer of a turn here. A composer at the bottom, because a phone needs to
-// talk back; steering is just sending another message.
+// The thread: a live view of your Mac on top, the conversation underneath. The Stage pane is the hero and
+// the default - you watch the agent work (its perception when it operates an app, its steps otherwise) in
+// a window pinned to the top, and the dialogue (what you asked, what it answered, what it touched) scrolls
+// below it. A composer with permission + model controls sits at the bottom. This is the watch-from-pocket
+// idea made the center of the app, not a card you go find.
 struct ThreadView: View {
     let model: ThreadModel
     @Environment(\.dismiss) private var dismiss
@@ -16,14 +16,10 @@ struct ThreadView: View {
             Ink.paper.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
-                thread
+                StagePane(model: model)
+                conversation
                 ComposerControls(model: model)
-                Composer(
-                    text: $composer,
-                    focused: $composerFocused,
-                    running: model.running,
-                    onSend: send
-                )
+                Composer(text: $composer, focused: $composerFocused, running: model.running, onSend: send)
             }
             if let approval = model.approval {
                 ConsentGate(
@@ -37,8 +33,6 @@ struct ThreadView: View {
         .onAppear {
             model.start()
             if composer.isEmpty, !model.seedText.isEmpty { composer = model.seedText }
-            // Focus a fresh thread so it is ready to type into, after the cover settles (focusing during
-            // the presentation transition is unreliable, which was part of the old "buggy input" feel).
             if model.isNew {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { composerFocused = true }
             }
@@ -59,10 +53,7 @@ struct ThreadView: View {
                 Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
             }
             .buttonStyle(.plain)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(model.title).font(.serif(17)).foregroundStyle(Ink.ink).lineLimit(1)
-                TrustLine()
-            }
+            Text(model.title).font(.serif(17)).foregroundStyle(Ink.ink).lineLimit(1)
             Spacer(minLength: 8)
             ConnPill()
         }
@@ -71,13 +62,14 @@ struct ThreadView: View {
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
 
-    private var thread: some View {
+    // The conversation underneath the Stage: your messages, the agent's answers, and a trust receipt per
+    // finished turn. The live work (steps, perception) lives in the Stage pane above, not inline here.
+    private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    if model.turns.isEmpty, !model.loadingHistory { EmptyThreadHint() }
+                LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(model.turns) { turn in
-                        TurnView(turn: turn, onStop: { model.cancelTurn() }).id(turn.id)
+                        TurnBubbles(turn: turn).id(turn.id)
                     }
                     Color.clear.frame(height: 4).id("bottom")
                 }
@@ -86,7 +78,6 @@ struct ThreadView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: model.turns.count) { _, _ in scrollDown(proxy) }
             .onChange(of: model.running) { _, _ in scrollDown(proxy) }
-            .onAppear { scrollDown(proxy) }
         }
     }
 
@@ -95,27 +86,122 @@ struct ThreadView: View {
     }
 }
 
-// One turn: your message, then the agent's response built in layers (the work it does, the inline Stage
-// while it operates your computer, the answer, and the trust receipt once it finishes).
-struct TurnView: View {
-    let turn: Turn
-    let onStop: () -> Void
+// The Stage pane: the live window onto your Mac, the default hero of the thread. It adapts to what the
+// latest turn is doing - the semantic perception when the agent operates an app or the web, the live
+// see-everything step feed while it works, and a calm resting state when nothing is running. Always
+// present, so the watch-it-work view is the center of the surface rather than something to uncover.
+struct StagePane: View {
+    let model: ThreadModel
+
+    private var turn: Turn? { model.latest }
+    private var running: Bool { turn?.running ?? false }
+    private var watching: Bool { turn?.watching ?? false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 0) {
+            statusStrip
+            content
+        }
+        .frame(maxWidth: .infinity)
+        .background(Ink.card)
+        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
+    }
+
+    // A thin strip naming the live state: Watching live / Working / Ready, with the host and a heartbeat.
+    private var statusStrip: some View {
+        HStack(spacing: 7) {
+            Circle().fill(running ? Ink.clay : Ink.ink3).frame(width: 6, height: 6)
+            Text(statusText).font(.system(size: 10.5, weight: .heavy)).tracking(0.7).foregroundStyle(running ? Ink.clay : Ink.ink3)
+            if let host = turn?.frame?.host, !host.isEmpty {
+                Text("\u{00B7} \(host)").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.ink3).lineLimit(1)
+            }
+            Spacer()
+            Text("on your Mac").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.ink3)
+            if running { Heartbeat() }
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var content: some View {
+        if watching, let frame = turn?.frame {
+            // The agent is operating an app or the web: the semantic re-render, the watch-it-work hero.
+            StageCanvas(frame: frame, running: running)
+                .padding(.horizontal, 14).padding(.bottom, 13)
+        } else if running, let turn {
+            // Working without a visual surface (files, reminders, the shell): the live step feed.
+            workingFeed(turn)
+        } else {
+            restingState
+        }
+    }
+
+    private func workingFeed(_ turn: Turn) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !turn.thinking.isEmpty {
+                Text(turn.thinking).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2)
+            }
+            ForEach(turn.steps.suffix(4)) { step in StepRow(step: step) }
+            if turn.steps.isEmpty, turn.thinking.isEmpty {
+                HStack(spacing: 9) {
+                    ProgressView().controlSize(.small).tint(Ink.clay)
+                    Text("Thinking\u{2026}").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.bottom, 14)
+    }
+
+    // Nothing running: a calm window so the hero is never an empty box. Shows the last thing it did, or an
+    // invitation on a fresh thread.
+    private var restingState: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "sparkle").font(.system(size: 15)).foregroundStyle(Ink.clay.opacity(0.7))
+            Text(restingText).font(.system(size: 13)).foregroundStyle(Ink.ink2).lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 16)
+    }
+
+    private var statusText: String {
+        if watching { return running ? "Watching live" : "Watched" }
+        if running { return "Working" }
+        return "Ready"
+    }
+
+    private var restingText: String {
+        if let last = turn?.steps.last { return "Last: \(last.text)" }
+        if turn == nil { return "Ask me to do something on your Mac. You will watch it happen here." }
+        return "Done. Ask for the next thing below."
+    }
+}
+
+// One turn in the conversation: your message, the agent's answer, and a collapsible trust receipt. The
+// live work for the active turn is shown in the Stage pane above; here a finished turn reads as clean
+// dialogue with the receipt one tap away.
+struct TurnBubbles: View {
+    let turn: Turn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
             if let user = turn.userText { UserBubble(text: user) }
-            if showsWork { WorkCard(turn: turn, onStop: onStop) }
             if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer) }
+            if turn.running, turn.answer.isEmpty, turn.userText != nil { workingNote }
             if turn.finished, !turn.ledger.isEmpty { LedgerDisclosure(turn: turn) }
             if let failure = turn.failure { FailureNote(text: failure) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // The work card shows when the agent is operating, has taken steps, or is still thinking before its
-    // first answer. A pure conversational turn (a plain answer) skips it entirely.
-    private var showsWork: Bool {
-        turn.watching || !turn.steps.isEmpty || (turn.running && turn.answer.isEmpty)
+    // A quiet "working" line under your message while the answer has not started (the detail is in the
+    // Stage pane above).
+    private var workingNote: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.mini).tint(Ink.clay)
+            Text("Working on it\u{2026}").font(.system(size: 12.5)).foregroundStyle(Ink.ink3)
+        }
+        .padding(.leading, 2)
     }
 }
 
@@ -132,102 +218,6 @@ struct UserBubble: View {
                 .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair, lineWidth: 0.5))
         }
-    }
-}
-
-// The agent's live work for a turn: the current step (its thinking or the latest action), the inline Work
-// Stage when it operates your computer, the full see-everything feed, and a stop while it runs. Collapses
-// to a one-line summary once finished, expandable to review every step.
-struct WorkCard: View {
-    let turn: Turn
-    let onStop: () -> Void
-    // The work feed is shown by DEFAULT (watch-as-you-work is a staple, not something to go find): you
-    // see every step as it happens and it stays visible when the turn settles. The chevron collapses it.
-    @State private var expanded = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            headerRow
-            if turn.watching {
-                watchStrip
-                StageCanvas(frame: turn.frame, running: turn.running)
-            }
-            if showSteps {
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(turn.steps) { step in StepRow(step: step) }
-                }
-            }
-            if turn.running { stopRow }
-        }
-        .padding(13)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Ink.hair, lineWidth: 0.5))
-    }
-
-    private var headerRow: some View {
-        Button {
-            if turn.finished, !turn.steps.isEmpty { withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() } }
-        } label: {
-            HStack(spacing: 10) {
-                if turn.running { Heartbeat() } else { Image(systemName: "checkmark.seal.fill").font(.system(size: 13)).foregroundStyle(Ink.clay.opacity(0.85)) }
-                Text(caption).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 6)
-                if turn.elapsed >= 1 { Text(clock).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3).monospacedDigit() }
-                if turn.finished, !turn.steps.isEmpty {
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(!(turn.finished && !turn.steps.isEmpty))
-    }
-
-    private var stopRow: some View {
-        Button { onStop() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "stop.fill").font(.system(size: 10))
-                Text("Stop").font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundStyle(Ink.ink2)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Ink.sunk, in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // The "watching live" header on the inline Stage: this is the watch-from-pocket moment, so it reads as
-    // a live window into your Mac rather than a passive log. The differentiation, made a staple of a turn.
-    private var watchStrip: some View {
-        HStack(spacing: 6) {
-            Circle().fill(Ink.clay).frame(width: 5, height: 5)
-            Text(turn.running ? "Watching live" : "Watched")
-                .font(.system(size: 10, weight: .heavy)).tracking(0.7).foregroundStyle(Ink.clay)
-            if let host = turn.frame?.host, !host.isEmpty {
-                Text("\u{00B7} \(host)").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.ink3).lineLimit(1)
-            }
-            Spacer()
-        }
-    }
-
-    // While running: the live caption (its thinking, the latest step, or "Working"). Finished: a summary.
-    private var caption: String {
-        if turn.finished {
-            let n = turn.steps.count
-            return n == 0 ? "Done" : "Worked \u{00B7} \(n) step\(n == 1 ? "" : "s")"
-        }
-        if !turn.thinking.isEmpty { return turn.thinking }
-        if let last = turn.steps.last { return last.text }
-        return "Working"
-    }
-
-    // Show the step feed while running (so you see everything), or when a finished card is expanded.
-    private var showSteps: Bool {
-        !turn.steps.isEmpty && (turn.running || expanded)
-    }
-
-    private var clock: String {
-        let total = Int(turn.elapsed)
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
@@ -264,8 +254,7 @@ struct ThreadAnswer: View {
     }
 }
 
-// The trust receipt for a finished turn: what it touched, typeset, with the wax seal and a "nothing sent,
-// nothing charged" line. Collapsed by default (the answer is the point); tap to read what it did.
+// The trust receipt for a finished turn: what it touched, typeset, collapsed by default. Tap to read it.
 struct LedgerDisclosure: View {
     let turn: Turn
     @State private var open = false
@@ -321,8 +310,68 @@ struct FailureNote: View {
     }
 }
 
+// The composer's controls: permissions (Ask first / Read only / Full access) and the model + effort. Both
+// set the conversation on the daemon, mid-thread or before the first message, so the phone is not stuck on
+// whatever defaults the Mac had. Flat native menus (no submenus) so a tap is instant and always registers.
+struct ComposerControls: View {
+    let model: ThreadModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                picked("Ask first", on: model.accessLevel == "ask") { model.setAccess("ask") }
+                picked("Read only", on: model.accessLevel == "read") { model.setAccess("read") }
+                picked("Full access", on: model.accessLevel == "full") { model.setAccess("full") }
+                Text("Opening a website or app, email, and the shell always ask, even on Full.")
+            } label: {
+                pill("checkmark.shield", model.accessLabel)
+            }
+            Menu {
+                ForEach(model.models) { choice in
+                    if choice.efforts.isEmpty {
+                        picked(choice.label, on: model.modelId == choice.id) { model.setModel(choice.id, effort: nil) }
+                    } else {
+                        ForEach(choice.efforts) { effort in
+                            picked("\(choice.label) \u{00B7} \(effort.label)",
+                                   on: model.modelId == choice.id && model.effort == effort.value) {
+                                model.setModel(choice.id, effort: effort.value)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                pill("cpu", model.modelLabel)
+            }
+            .disabled(model.models.isEmpty)
+            Spacer()
+        }
+        .padding(.horizontal, 14).padding(.top, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.paper)
+        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
+    }
+
+    private func picked(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    private func pill(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 11))
+            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+        }
+        .foregroundStyle(Ink.ink2)
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
 // The composer: a growing field and a send. The placeholder adapts so steering a running task reads
-// naturally. Pinned to the bottom with a hairline, paper background, safe-area aware.
+// naturally. Pinned to the bottom, paper background, safe-area aware.
 struct Composer: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
@@ -353,88 +402,5 @@ struct Composer: View {
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .background(Ink.paper)
-    }
-}
-
-// The composer's controls: permissions (Ask first / Read only / Full access) and the model + effort. Both
-// set the conversation on the daemon, mid-thread or before the first message, so the phone is not stuck on
-// whatever defaults the Mac had. Native menus, on paper, carrying the top hairline of the composer area.
-struct ComposerControls: View {
-    let model: ThreadModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Menu {
-                accessButton("ask", "Ask first", "hand.raised")
-                accessButton("read", "Read only", "eye")
-                accessButton("full", "Full access", "bolt")
-            } label: {
-                pill("checkmark.shield", model.accessLabel)
-            }
-            Menu {
-                ForEach(model.models) { choice in
-                    if choice.efforts.isEmpty {
-                        Button { model.setModel(choice.id, effort: nil) } label: { Text(choice.label) }
-                    } else {
-                        Menu(choice.label) {
-                            ForEach(choice.efforts) { effort in
-                                Button { model.setModel(choice.id, effort: effort.value) } label: { Text(effort.label) }
-                            }
-                        }
-                    }
-                }
-            } label: {
-                pill("cpu", model.modelLabel)
-            }
-            .disabled(model.models.isEmpty)
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.top, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.paper)
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-    }
-
-    private func accessButton(_ level: String, _ label: String, _ icon: String) -> some View {
-        Button { model.setAccess(level) } label: {
-            Label(label, systemImage: model.accessLevel == level ? "checkmark" : icon)
-        }
-    }
-
-    private func pill(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 11))
-            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-        }
-        .foregroundStyle(Ink.ink2)
-        .padding(.horizontal, 11).padding(.vertical, 7)
-        .background(Ink.sunk, in: Capsule())
-        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
-    }
-}
-
-// The slim trust line under the thread title: the work runs on your own Mac, free, the product's pitch.
-struct TrustLine: View {
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "house").font(.system(size: 9)).foregroundStyle(Ink.ink3)
-            Text("on your Mac").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.ink3)
-            Circle().fill(Ink.ink3).frame(width: 2.5, height: 2.5)
-            Text("$0").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Ink.ok)
-        }
-    }
-}
-
-// The empty state for a brand-new thread: a calm invitation, so the first thing is not a blank page.
-struct EmptyThreadHint: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("What should I take off your plate?").font(.serif(20)).foregroundStyle(Ink.ink)
-            Text("Ask me to plan something, dig through your files, fill out a form, or operate an app on your Mac. You will see every step, and I will ask before anything risky.")
-                .font(.system(size: 14)).foregroundStyle(Ink.ink2).lineSpacing(3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 24).padding(.bottom, 8)
     }
 }
