@@ -9,6 +9,7 @@ import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../access/level";
 import { modelOfSession } from "../providers/selection";
+import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
@@ -121,9 +122,12 @@ export async function runTurn(
   // The conversation's chosen model + reasoning effort (also a projection over its log). Null means
   // none chosen, so the provider's configured default is used - this turn looks exactly like today.
   const selection = modelOfSession(priorEvents);
+  // Default reasoning effort to low when the conversation has not chosen one, so out of the box a turn
+  // is fast and cheap (the user raises it per chat from the composer pill). The model itself stays the
+  // provider's configured default (gpt-5.5) unless a model was chosen.
   const modelOpts = selection
-    ? { model: selection.model, ...(selection.effort ? { effort: selection.effort } : {}) }
-    : {};
+    ? { model: selection.model, effort: selection.effort ?? DEFAULT_EFFORT }
+    : { effort: DEFAULT_EFFORT };
   // Where the file tools may read and write this turn: the project's folder for a code project,
   // else the workspace. Resolved once from the log; path confinement holds the agent inside it.
   const fileRoot = await resolveFileRoot(priorEvents, services);

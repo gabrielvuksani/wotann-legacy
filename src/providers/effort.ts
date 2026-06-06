@@ -8,6 +8,10 @@ export type ReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ["minimal", "low", "medium", "high", "xhigh"];
 
+/** The effort a turn uses when the conversation has not chosen one: a fast, cheap default the user can
+ * raise per chat from the composer pill. Keeps the out-of-the-box experience snappy; hard tasks bump up. */
+export const DEFAULT_EFFORT: ReasoningEffort = "low";
+
 export function isReasoningEffort(value: unknown): value is ReasoningEffort {
   return typeof value === "string" && (REASONING_EFFORTS as readonly string[]).includes(value);
 }

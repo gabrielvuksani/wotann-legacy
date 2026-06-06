@@ -101,6 +101,8 @@ struct MissionControlView: View {
             title: seed.isEmpty ? "New" : shortTitle(seed),
             link: app.link,
             seedText: seed,
+            modelId: "gpt-5.5",
+            effort: "low", // the default the daemon also runs; the pill shows GPT-5.5 / Low out of the box
             isNew: true
         )
     }

@@ -41,8 +41,8 @@ final class AppModel {
     var defaultModelId = ""
     /// The new-conversation draft config set from the Today composer's pills; applied when you ask.
     var draftAccess: AccessLevel = .ask
-    var draftModel: String?
-    var draftEffort: String?
+    var draftModel: String? = "gpt-5.5" // the default the daemon also runs; the pill shows it out of the box
+    var draftEffort: String? = "low"
     var draftProject: String?
     /// Whether the Mac has granted Wotann the Accessibility permission its computer-use needs. nil until
     /// first checked, true when granted, false when the user has not allowed it yet (so Today can offer to

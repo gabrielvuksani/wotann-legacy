@@ -246,7 +246,7 @@ describe("runtime/driver", () => {
     expect(seen.effort).toBe("high");
   });
 
-  test("with no model_set, no model override is sent (the provider uses its configured default)", async () => {
+  test("with no model_set, no model override is sent but effort defaults to low", async () => {
     let seen: { model?: string; effort?: string } = { model: "unset" };
     const provider: ModelProvider = {
       id: "capture2",
@@ -256,8 +256,8 @@ describe("runtime/driver", () => {
       },
     };
     await runTurn(services(provider), "turnNoModel", "hi");
-    expect(seen.model).toBeUndefined();
-    expect(seen.effort).toBeUndefined();
+    expect(seen.model).toBeUndefined(); // the provider uses its configured default model (gpt-5.5)
+    expect(seen.effort).toBe("low"); // the out-of-the-box reasoning default
   });
 
   test("a loose chat (no project) composes no project block and never asks for one", async () => {
