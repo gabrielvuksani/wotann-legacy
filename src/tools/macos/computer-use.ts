@@ -9,8 +9,10 @@ import { desktopStageFrame, type DesktopElement } from "../../stage/frame";
 // synthesized input. The daemon spawns the Swift sidecar (wotann-cu) per command - the desktop analogue
 // of the osascript runner - so the cross-platform brain stays clean and the Mac-native hands live behind
 // a small JSON protocol. Read the screen, then act on an element by role + title, the same shape as the
-// browser's a11y perception. Every verb is caution and ALWAYS asks first (even at Full access), like
-// opening an off-allowlist site: a permission level never silently lets the agent operate your screen.
+// browser's a11y perception. Every verb is caution: at the default (ask) and read levels it asks before
+// it acts on your screen. Full access is the explicit exception the user opts into - it grants the
+// conversation autonomy and these run without a per-action prompt, the same as the shell and the browser;
+// the structural sandbox and the one-time macOS Accessibility grant still gate what is possible.
 
 interface CuResult {
   readonly ok: boolean;

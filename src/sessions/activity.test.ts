@@ -107,3 +107,42 @@ describe("sessions/activity native-app actions are audited", () => {
     expect(line.trimStart().startsWith("*")).toBe(true); // consequential
   });
 });
+
+describe("sessions/activity deep computer-use is audited", () => {
+  const CU_SESSION: SessionEvent[] = [
+    ev(1, "user_message", { text: "open Notes and add a line" }),
+    ev(2, "tool_call", { id: "r", name: "desktop_read", arguments: { app: "Notes" } }),
+    ev(3, "tool_result", { id: "r", ok: true, content: "Screen of Notes", data: null }),
+    ev(4, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
+    ev(5, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
+    ev(6, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
+    ev(7, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
+    ev(8, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(9, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+  ];
+
+  test("describes the screen verbs in plain past tense", () => {
+    const out = formatActivity(CU_SESSION);
+    expect(out).toContain("read the screen in Notes");
+    expect(out).toContain('clicked Body on screen');
+    expect(out).toContain("typed on the screen");
+    expect(out).toContain("read the clipboard");
+  });
+
+  test("marks the invasive screen + clipboard verbs consequential; a screen read is not", () => {
+    const out = formatActivity(CU_SESSION);
+    const click = out.split("\n").find((l) => l.includes("clicked Body on screen")) ?? "";
+    const read = out.split("\n").find((l) => l.includes("read the screen")) ?? "";
+    const clip = out.split("\n").find((l) => l.includes("read the clipboard")) ?? "";
+    expect(click.trimStart().startsWith("*")).toBe(true);
+    expect(clip.trimStart().startsWith("*")).toBe(true); // reading the clipboard exposes private data
+    expect(read.trimStart().startsWith("*")).toBe(false); // a screen read is perception, not an action
+  });
+
+  test("tallies screen actions as machine actions", () => {
+    // desktop_click + desktop_type are screen actions; desktop_read counts as a page read.
+    const s = summarizeActivity(CU_SESSION);
+    expect(s.appActions).toBe(2);
+    expect(s.pagesRead).toBe(1);
+  });
+});

@@ -12,6 +12,21 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "create_note",
   "draft_email",
   "run_command",
+  // Deep computer-use: clicking, typing, and key presses act on the real screen; reading the clipboard
+  // exposes private data and writing it changes it. All worth an audit mark.
+  "desktop_click",
+  "desktop_type",
+  "desktop_key",
+  "clipboard_read",
+  "clipboard_write",
+]);
+
+/** Deep computer-use verbs that act on the user's actual screen - tallied as machine actions. */
+const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
+  "desktop_click",
+  "desktop_type",
+  "desktop_key",
+  "clipboard_write",
 ]);
 
 /** The native-app automation verbs - acting on the user's real apps/personal data, tallied together. */
@@ -96,6 +111,22 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       // Anchor the audit line to the actual command, not the model-supplied purpose (which a hijacked
       // model controls and could make sound benign for a destructive command).
       return `ran: ${truncate(s("command"), 90)}`;
+    case "desktop_read":
+      return `read the screen${args["app"] ? ` in ${s("app")}` : ""}`;
+    case "desktop_click":
+      return `clicked ${s("title") || s("role") || "an element"} on screen`;
+    case "desktop_type":
+      return "typed on the screen";
+    case "desktop_key":
+      return `pressed ${s("key")} on screen`;
+    case "clipboard_read":
+      return "read the clipboard";
+    case "clipboard_write":
+      return "copied to the clipboard";
+    case "reveal_in_finder":
+      return `revealed ${s("path")} in Finder`;
+    case "make_comparison":
+      return `built a comparison: ${truncate(s("title"), 60)}`;
     default:
       return name;
   }
@@ -124,9 +155,9 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
     if (e.kind !== "tool_call") continue;
     const name = String(rec(e.data)["name"] ?? "");
     if (name === "files_write" || name === "files_restore") filesChanged += 1;
-    else if (name === "browse_read") pagesRead += 1;
+    else if (name === "browse_read" || name === "desktop_read") pagesRead += 1;
     else if (WEB_ACTIONS.has(name)) webActions += 1;
-    else if (NATIVE_APP_ACTIONS.has(name)) appActions += 1;
+    else if (NATIVE_APP_ACTIONS.has(name) || SCREEN_ACTIONS.has(name)) appActions += 1;
     else if (name === "remember") memories += 1;
   }
   return { filesChanged, pagesRead, webActions, appActions, memories };
