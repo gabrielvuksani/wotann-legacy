@@ -7,6 +7,7 @@ import UIKit
 struct PairingView: View {
     @Environment(AppModel.self) private var app
     @State private var entered = ""
+    @State private var scanning = false
 
     var body: some View {
         ZStack {
@@ -78,7 +79,31 @@ struct PairingView: View {
     }
 
     private var form: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
+            // The easy path: point the camera at the QR code on the Mac's "Connect your phone" screen.
+            Button { scanning = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "qrcode.viewfinder").font(.system(size: 15, weight: .semibold))
+                    Text("Scan the QR code")
+                }
+            }
+            .buttonStyle(InkButton())
+
+            Text("Point your phone at the QR code on your Mac's \u{201C}Connect your phone\u{201D} screen.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Ink.ink3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+
+            // The fallback: paste or type the id by hand.
+            HStack(spacing: 10) {
+                Rectangle().fill(Ink.hair).frame(height: 0.5)
+                Text("or enter it by hand").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).fixedSize()
+                Rectangle().fill(Ink.hair).frame(height: 0.5)
+            }
+            .padding(.horizontal, 40)
+            .padding(.top, 2)
+
             HStack(spacing: 8) {
                 Image(systemName: "link").font(.system(size: 13)).foregroundStyle(Ink.ink3)
                 TextField("Your Mac's pairing id", text: $entered, axis: .vertical)
@@ -100,10 +125,16 @@ struct PairingView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
             .padding(.horizontal, 24)
 
-            Button("Connect") { app.pair(nodeID: entered) }
-                .buttonStyle(InkButton())
-                .disabled(entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .opacity(entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
+            if !entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button("Connect") { app.pair(nodeID: entered) }
+                    .buttonStyle(InkButton())
+            }
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            QRScanSheet(
+                onScan: { id in scanning = false; app.pair(nodeID: id) },
+                onCancel: { scanning = false }
+            )
         }
     }
 }
