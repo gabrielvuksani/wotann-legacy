@@ -112,7 +112,7 @@ struct AccountView: View {
             ScreenHeader(title: "You")
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    row("Connection", value: "Connected to your Mac", valueColor: Ink.ok, symbol: "checkmark.circle")
+                    row("Connection", value: "Connected to \(app.macName ?? "your Mac")", valueColor: Ink.ok, symbol: "checkmark.circle")
                     if let mac = app.homeNodeID {
                         row("Your Mac", value: shortID(mac), symbol: "desktopcomputer", mono: true)
                     }

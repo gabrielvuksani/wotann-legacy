@@ -20,6 +20,7 @@ final class AppModel {
     var sessions: [SessionSummary] = []
     var approvals: [ApprovalRequest] = []
     var deviceID: String?
+    var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
 
     private let nodeKey = "wotann.homeNodeID"
 
@@ -59,8 +60,11 @@ final class AppModel {
         connection = .connecting
         do {
             try await link.connect(nodeId: nodeID)
-            _ = try await link.rpc("health")
+            let health = try await link.rpc("health")
             connection = .connected
+            if let name = (health["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+                macName = name
+            }
             deviceID = await link.deviceID()
             await refresh()
         } catch {

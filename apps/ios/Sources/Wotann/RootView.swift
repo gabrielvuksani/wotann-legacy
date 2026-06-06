@@ -20,61 +20,29 @@ struct RootView: View {
     }
 }
 
-// The signed-in shell: Mission Control plus the calm bottom nav from the locked design (Workspace,
-// Activity, Memory, You). The Stage and the Ledger are full-screen pushes from Mission Control, so the
-// nav belongs to the four roots, not to the watch surfaces.
+// The signed-in shell: the four roots in the system tab bar. On iOS 26 this is the native Liquid Glass
+// tab bar (the system chrome adopts it automatically, the one place glass belongs per the design); the
+// same code renders the standard tab bar on any earlier OS, so it degrades on its own with no fallback to
+// maintain. The thread is a full-screen cover from the workspace, so it sits above the tabs.
 struct WorkspaceShell: View {
-    enum Tab: Hashable { case workspace, activity, memory, you }
-    @State private var tab: Tab = .workspace
+    enum Root: Hashable { case workspace, activity, memory, you }
+    @State private var root: Root = .workspace
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Ink.paper.ignoresSafeArea()
-            content
-                .safeAreaInset(edge: .bottom) { BottomNav(tab: $tab) }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch tab {
-        case .workspace: MissionControlView()
-        case .activity: ActivityView()
-        case .memory: MemoryView()
-        case .you: AccountView()
-        }
-    }
-}
-
-// The bottom nav: paper with a hairline top, the active item in clay. SF Symbols stand in for the
-// design's crafted line icons (native, and the "crafted icons, never emoji" rule).
-struct BottomNav: View {
-    @Binding var tab: WorkspaceShell.Tab
-
-    var body: some View {
-        HStack(spacing: 0) {
-            item(.workspace, "square.grid.2x2", "Workspace")
-            item(.activity, "waveform.path.ecg", "Activity")
-            item(.memory, "bookmark", "Memory")
-            item(.you, "person.crop.circle", "You")
-        }
-        .padding(.top, 10)
-        .padding(.horizontal, 6)
-        .background(Ink.card.opacity(0.94))
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-    }
-
-    private func item(_ which: WorkspaceShell.Tab, _ symbol: String, _ label: String) -> some View {
-        let on = tab == which
-        return Button {
-            tab = which
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .regular))
-                Text(label).font(.system(size: 9.5, weight: .semibold))
+        TabView(selection: $root) {
+            Tab("Workspace", systemImage: "square.grid.2x2", value: Root.workspace) {
+                MissionControlView()
             }
-            .foregroundStyle(on ? Ink.clay : Ink.ink3)
-            .frame(maxWidth: .infinity)
+            Tab("Activity", systemImage: "waveform.path.ecg", value: Root.activity) {
+                ActivityView()
+            }
+            Tab("Memory", systemImage: "bookmark", value: Root.memory) {
+                MemoryView()
+            }
+            Tab("You", systemImage: "person.crop.circle", value: Root.you) {
+                AccountView()
+            }
         }
-        .buttonStyle(.plain)
+        .tint(Ink.clay)
     }
 }
