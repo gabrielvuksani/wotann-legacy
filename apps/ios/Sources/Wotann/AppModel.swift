@@ -1,0 +1,90 @@
+import SwiftUI
+import Foundation
+
+// The app's shared state: the link to the home Mac, whether a Mac is paired, the connection status,
+// and the Mission Control data (running and recent work, parked approvals). One instance, handed down
+// through the environment. The agent's intelligence is all on the Mac; this orchestrates the surfaces.
+@MainActor
+@Observable
+final class AppModel {
+    enum Connection: Equatable {
+        case idle
+        case connecting
+        case connected
+        case failed(String)
+    }
+
+    let link = HomeLink()
+    var homeNodeID: String?
+    var connection: Connection = .idle
+    var sessions: [SessionSummary] = []
+    var approvals: [ApprovalRequest] = []
+    var deviceID: String?
+
+    private let nodeKey = "wotann.homeNodeID"
+
+    init() {
+        // A real pairing persists in UserDefaults; WOTANN_HOME_NODE is a dev/testing seed (e.g. to point
+        // the Simulator at a bridge on this Mac) that neither persists nor overrides a real pairing.
+        homeNodeID = UserDefaults.standard.string(forKey: nodeKey)
+            ?? ProcessInfo.processInfo.environment["WOTANN_HOME_NODE"]
+    }
+
+    var isPaired: Bool { homeNodeID != nil }
+
+    // Pair with the home Mac by its node id (pasted or scanned in the pair-your-phone screen). The id is
+    // the Mac's permanent address, so pairing is once; persist it and connect.
+    func pair(nodeID: String) {
+        let trimmed = nodeID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        homeNodeID = trimmed
+        UserDefaults.standard.set(trimmed, forKey: nodeKey)
+        Task { await connect() }
+    }
+
+    func unpair() {
+        homeNodeID = nil
+        UserDefaults.standard.removeObject(forKey: nodeKey)
+        link.disconnect()
+        connection = .idle
+        sessions = []
+        approvals = []
+    }
+
+    // Connect to the paired Mac and load the workspace. Proves the link with a health round trip before
+    // declaring connected, so a Mac that is asleep or not yet serving the bridge surfaces as a clear
+    // failure rather than a half-open state.
+    func connect() async {
+        guard let nodeID = homeNodeID else { return }
+        connection = .connecting
+        do {
+            try await link.connect(nodeId: nodeID)
+            _ = try await link.rpc("health")
+            connection = .connected
+            deviceID = await link.deviceID()
+            await refresh()
+        } catch {
+            connection = .failed((error as? LinkError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    // Reload Mission Control: the conversations and any parked consent requests.
+    func refresh() async {
+        if let result = try? await link.rpc("sessions.list") {
+            sessions = (result["sessions"] as? [[String: Any]] ?? []).compactMap { SessionSummary(json: $0) }
+        }
+        if let result = try? await link.rpc("approvals.pending") {
+            approvals = (result["approvals"] as? [[String: Any]] ?? []).compactMap { ApprovalRequest(json: $0) }
+        }
+    }
+
+    // A fresh session id for new work. The daemon creates the session on the first chat.send (the same
+    // way the Mac app does), so there is no separate create call; the "ios-" prefix marks the origin.
+    func newSessionID() -> String { "ios-\(UUID().uuidString)" }
+
+    // Approve or deny a parked consent request from Mission Control, then refresh so the card clears.
+    func respond(to approval: ApprovalRequest, approved: Bool) async {
+        _ = try? await link.rpc("chat.approve", ["callId": approval.id, "decision": approved ? "approve" : "deny"])
+        await refresh()
+    }
+}

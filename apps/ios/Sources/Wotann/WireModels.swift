@@ -1,0 +1,180 @@
+import Foundation
+
+// The shapes the daemon fills over the wire. The phone is a thin client: these mirror what the
+// daemon already emits (the same RPC results and SSE frames the Mac app consumes), parsed from the
+// JSON the bridge forwards. Plain Sendable values so they cross from the transport to the main actor.
+
+// One Server-Sent Events frame, as the daemon sends it and the bridge forwards it raw. The payload
+// stays a String so the frame is Sendable; it decodes lazily on whichever actor reads `data`.
+struct SSEFrame: Sendable {
+    let event: String
+    let payloadJSON: String
+    // The daemon stamps each published frame's data with a monotonic per-session `seq`; parsed once
+    // here so a reconnect can resume from it. Nil on the ready handshake and heartbeat comments.
+    let seq: Int?
+
+    var data: [String: Any] {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(payloadJSON.utf8)) else { return [:] }
+        return obj as? [String: Any] ?? [:]
+    }
+
+    // Parse one raw SSE frame ("event: x\ndata: {json}"), the form the bridge forwards verbatim.
+    // Returns nil for an empty or comment-only frame (a heartbeat), which the client ignores.
+    static func parse(_ raw: String) -> SSEFrame? {
+        var event = "message"
+        var payload = ""
+        var sawData = false
+        for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("event: ") { event = String(line.dropFirst("event: ".count)) }
+            else if line.hasPrefix("data: ") { payload = String(line.dropFirst("data: ".count)); sawData = true }
+        }
+        guard sawData else { return nil } // a ": keep-alive" comment carries no data line
+        return SSEFrame(event: event, payloadJSON: payload, seq: seqOf(payload))
+    }
+
+    private static func seqOf(_ payload: String) -> Int? {
+        guard !payload.isEmpty,
+              let obj = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any]
+        else { return nil }
+        return obj["seq"] as? Int
+    }
+}
+
+// One element of the agent's accessibility-tree perception, the unit the Work Stage re-renders as a
+// native row (role + name, indented by depth, the acted-on one flagged). Mirrors src/browser/stage.ts.
+struct StageElement: Identifiable, Sendable, Hashable {
+    let id = UUID()
+    let role: String
+    let name: String
+    let depth: Int
+    let isTarget: Bool
+
+    init(role: String, name: String, depth: Int, isTarget: Bool) {
+        self.role = role
+        self.name = name
+        self.depth = depth
+        self.isTarget = isTarget
+    }
+
+    init?(json: [String: Any]) {
+        guard let role = json["role"] as? String else { return nil }
+        self.role = role
+        self.name = json["name"] as? String ?? ""
+        self.depth = json["depth"] as? Int ?? 0
+        self.isTarget = json["target"] as? Bool ?? false
+    }
+}
+
+// One frame of the Work Stage: the page the agent is on, what it is doing, in plain language, and the
+// elements it perceives with the acted-on target marked. A semantic re-render, never a screenshot.
+struct StageFrame: Sendable {
+    let url: String
+    let title: String
+    let verb: String       // "read" | "click" | "type" | ...
+    let intent: String     // a plain-language line: "Opening the nonstop"
+    let elements: [StageElement]
+    let targetRole: String?
+    let targetName: String?
+
+    init?(json: [String: Any]) {
+        guard let url = json["url"] as? String else { return nil }
+        self.url = url
+        self.title = json["title"] as? String ?? ""
+        self.verb = json["verb"] as? String ?? "read"
+        self.intent = json["intent"] as? String ?? ""
+        self.elements = (json["elements"] as? [[String: Any]] ?? []).compactMap { StageElement(json: $0) }
+        let target = json["target"] as? [String: Any]
+        self.targetRole = target?["role"] as? String
+        self.targetName = target?["name"] as? String
+    }
+
+    // The host shown in the Stage's address bar (the bare domain), from the full url.
+    var host: String {
+        guard let comps = URLComponents(string: url), let host = comps.host else {
+            return url.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")
+        }
+        return host
+    }
+}
+
+// A past or running conversation, from sessions.list. On Mission Control a running one is a live tile;
+// a settled one is a recent ledger page.
+struct SessionSummary: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let preview: String
+    let messageCount: Int
+    let lastActivity: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        let rawTitle = json["title"] as? String ?? ""
+        self.title = rawTitle.isEmpty ? "Untitled" : rawTitle
+        self.preview = json["preview"] as? String ?? ""
+        self.messageCount = json["messageCount"] as? Int ?? 0
+        self.lastActivity = json["lastActivity"] as? String ?? ""
+    }
+}
+
+// A consent request parked on the daemon, from approvals.pending: the agent needs a yes before a
+// risky or irreversible step. Drives Mission Control's needs-you card and the Stage's approval gate.
+struct ApprovalRequest: Identifiable, Sendable {
+    let id: String // the callId
+    let sessionId: String
+    let name: String
+    let risk: String
+    let summary: String
+
+    init?(json: [String: Any]) {
+        guard let callId = json["callId"] as? String else { return nil }
+        self.id = callId
+        self.sessionId = json["sessionId"] as? String ?? ""
+        self.name = json["name"] as? String ?? "action"
+        self.risk = json["risk"] as? String ?? "caution"
+        let args = json["arguments"] as? [String: Any] ?? [:]
+        self.summary = ApprovalRequest.describe(name: self.name, args: args)
+    }
+
+    // A plain-language summary so the user reads what will happen, never a tool name. Mirrors the
+    // Mac app's consent copy for the cross-platform "one surface" rule.
+    private static func describe(name: String, args: [String: Any]) -> String {
+        if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
+        if name == "draft_email", let to = args["to"] as? String { return "Draft an email to \(to)" }
+        if name == "add_reminder", let text = args["text"] as? String { return "Add a reminder: \(text)" }
+        if name == "run_command", let purpose = args["purpose"] as? String { return purpose }
+        if let path = args["path"] as? String { return "\(name): \(path)" }
+        return name.replacingOccurrences(of: "_", with: " ")
+    }
+}
+
+// One typeset line of the Ledger: a serif verb and a monospaced target ("Opened  google.com/flights"),
+// projected from the session's activity log.
+struct LedgerLine: Identifiable, Sendable {
+    let id = UUID()
+    let verb: String
+    let target: String
+}
+
+// "Good morning / afternoon / evening, Gabriel" by local time, matching the Mac app's greeting.
+func greeting() -> String {
+    let hour = Calendar.current.component(.hour, from: Date())
+    let part = hour < 12 ? "morning" : (hour < 18 ? "afternoon" : "evening")
+    return "Good \(part)"
+}
+
+// Short relative time ("now", "6m", "2h", "3d", "Jun 1") from an ISO-8601 timestamp.
+func shortRelative(_ iso: String) -> String {
+    let withFraction = ISO8601DateFormatter()
+    withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let date = withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    guard let date else { return "" }
+    let seconds = Date().timeIntervalSince(date)
+    if seconds < 60 { return "now" }
+    if seconds < 3600 { return "\(Int(seconds / 60))m" }
+    if seconds < 86_400 { return "\(Int(seconds / 3600))h" }
+    if seconds < 7 * 86_400 { return "\(Int(seconds / 86_400))d" }
+    let formatter = DateFormatter()
+    formatter.dateFormat = "MMM d"
+    return formatter.string(from: date)
+}

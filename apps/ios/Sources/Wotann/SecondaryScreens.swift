@@ -1,0 +1,219 @@
+import SwiftUI
+
+// A plain serif screen header in the locked language, for the secondary tabs (which have no pushes,
+// so they need no navigation bar).
+struct ScreenHeader: View {
+    let title: String
+    var body: some View {
+        HStack {
+            Text(title).font(.serif(28)).foregroundStyle(Ink.ink)
+            Spacer()
+        }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
+    }
+}
+
+// Activity: the cross-session feed of what the agent has been doing, from activity.recent.
+struct ActivityView: View {
+    @Environment(AppModel.self) private var app
+    @State private var items: [ActivityItem] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Activity")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if items.isEmpty {
+                        EmptyNote(text: "Nothing yet. What your agent does will show up here.")
+                    }
+                    ForEach(items) { item in
+                        HStack(alignment: .top, spacing: 11) {
+                            ClayGlyph(symbol: item.symbol)
+                            VStack(alignment: .leading, spacing: 3) {
+                                if !item.title.isEmpty {
+                                    Text(item.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink)
+                                }
+                                Text(item.text).font(.system(size: 12.5)).foregroundStyle(Ink.ink2).lineLimit(3)
+                                Text(shortRelative(item.at)).font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(13)
+                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+                        .padding(.horizontal, 18).padding(.bottom, 10)
+                    }
+                }
+            }
+        }
+        .background(Ink.paper)
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let result = try? await app.link.rpc("activity.recent", ["limit": 60]) else { return }
+        items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+    }
+}
+
+// Memory: what the agent knows about you (the continuity surface), from memory.list, with forget.
+struct MemoryView: View {
+    @Environment(AppModel.self) private var app
+    @State private var items: [MemoryItem] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Memory")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if items.isEmpty {
+                        EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
+                    }
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(item.kindLabel.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(Ink.clay)
+                                Spacer()
+                                Button { Task { await forget(item) } } label: {
+                                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
+                                }.buttonStyle(.plain)
+                            }
+                            Text(item.text).font(.system(size: 13.5)).foregroundStyle(Ink.ink).lineSpacing(2)
+                        }
+                        .padding(13)
+                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+                        .padding(.horizontal, 18).padding(.bottom, 10)
+                    }
+                }
+            }
+        }
+        .background(Ink.paper)
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let result = try? await app.link.rpc("memory.list", ["limit": 300]) else { return }
+        items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+    }
+
+    private func forget(_ item: MemoryItem) async {
+        _ = try? await app.link.rpc("memory.forget", ["id": item.id])
+        items.removeAll { $0.id == item.id }
+    }
+}
+
+// You: account and devices. Connection status, this phone's id, the paired Mac, and unpair.
+struct AccountView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "You")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    row("Connection", value: "Connected to your Mac", valueColor: Ink.ok, symbol: "checkmark.circle")
+                    if let mac = app.homeNodeID {
+                        row("Your Mac", value: shortID(mac), symbol: "desktopcomputer", mono: true)
+                    }
+                    if let device = app.deviceID {
+                        row("This phone", value: shortID(device), symbol: "iphone", mono: true)
+                    }
+                    Button(role: .destructive) { app.unpair() } label: {
+                        Text("Unpair this Mac")
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.clayInk)
+                            .frame(maxWidth: .infinity).padding(.vertical, 13)
+                            .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+                            .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.clayLine, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 8)
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "house").font(.system(size: 11))
+                        Text("Everything runs on your Mac. Nothing is stored on our servers.")
+                    }
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.ink3)
+                    .padding(.top, 6)
+                }
+                .padding(.horizontal, 18).padding(.top, 4)
+            }
+        }
+        .background(Ink.paper)
+    }
+
+    private func row(_ label: String, value: String, valueColor: Color = Ink.ink, symbol: String, mono: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Ink.ink2).frame(width: 24)
+            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.ink2)
+            Spacer()
+            Text(value).font(mono ? .monoUI(12) : .system(size: 13, weight: .semibold)).foregroundStyle(valueColor)
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    private func shortID(_ id: String) -> String {
+        id.count > 14 ? "\(id.prefix(8))\u{2026}\(id.suffix(4))" : id
+    }
+}
+
+// A centered empty-state note for the secondary screens.
+struct EmptyNote: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13)).foregroundStyle(Ink.ink2)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity).padding(.vertical, 50).padding(.horizontal, 34)
+    }
+}
+
+// One activity feed entry, from activity.recent.
+struct ActivityItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let text: String
+    let kind: String
+    let at: String
+
+    init?(json: [String: Any]) {
+        guard let text = json["text"] as? String else { return nil }
+        self.title = json["title"] as? String ?? ""
+        self.text = text
+        self.kind = json["kind"] as? String ?? "action"
+        self.at = json["at"] as? String ?? ""
+    }
+
+    var symbol: String {
+        switch kind {
+        case "memory": return "bookmark"
+        case "error": return "exclamationmark.triangle"
+        default: return "waveform.path.ecg"
+        }
+    }
+}
+
+// One thing the agent remembers, from memory.list.
+struct MemoryItem: Identifiable {
+    let id: String
+    let kind: String
+    let text: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+    }
+
+    var kindLabel: String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+}
