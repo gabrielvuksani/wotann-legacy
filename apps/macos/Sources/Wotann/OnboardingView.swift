@@ -38,11 +38,7 @@ struct OnboardingView: View {
     }
 
     private var mark: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 17).fill(Theme.ink)
-            Text("W").font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
-        }
-        .frame(width: 66, height: 66)
+        BrandMark(size: 66)
     }
 
     // The action adapts to the sign-in state: install the helper if it's missing, show progress while

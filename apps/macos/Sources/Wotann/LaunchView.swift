@@ -10,13 +10,9 @@ struct LaunchView: View {
         ZStack {
             Theme.paper.ignoresSafeArea()
             VStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 15).fill(Theme.ink)
-                    Text("W").font(.system(size: 27, weight: .bold)).foregroundStyle(.white)
-                }
-                .frame(width: 58, height: 58)
-                .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
-                .padding(.bottom, 4)
+                BrandMark(size: 58)
+                    .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+                    .padding(.bottom, 4)
 
                 switch phase {
                 case .starting:
