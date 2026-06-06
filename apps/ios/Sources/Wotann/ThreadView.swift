@@ -284,7 +284,7 @@ struct LedgerDisclosure: View {
     private var receiptText: String {
         let reads = turn.ledger.filter { $0.verb == "Read" || $0.verb == "Opened" }.count
         let prefix = reads > 0 ? "\(reads) read \u{00B7} " : ""
-        return prefix + "nothing sent \u{00B7} nothing charged"
+        return prefix + "nothing sent" // a privacy statement, not a price tag (the $0/free framing is gone)
     }
 }
 

@@ -299,7 +299,7 @@ struct ReadyHero: View {
             HStack(spacing: 11) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hand your Mac something to do").font(.serif(16)).foregroundStyle(Ink.ink)
-                    Text("on \(macName ?? "your Mac") \u{00B7} $0 \u{00B7} free").font(.system(size: 11.5)).foregroundStyle(Ink.ink2)
+                    Text("on \(macName ?? "your Mac")").font(.system(size: 11.5)).foregroundStyle(Ink.ink2)
                 }
                 Spacer(minLength: 6)
                 Image(systemName: "plus.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.ink)

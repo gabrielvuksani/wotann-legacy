@@ -40,8 +40,6 @@ struct PairingView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "house").font(.system(size: 11))
                     Text("on your Mac").foregroundStyle(Ink.ink)
-                    Circle().fill(Ink.ink3).frame(width: 3, height: 3)
-                    Text("$0").foregroundStyle(Ink.ok).fontWeight(.bold)
                 }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Ink.ink2)
