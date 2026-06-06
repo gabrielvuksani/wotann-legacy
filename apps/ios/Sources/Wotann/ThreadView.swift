@@ -98,49 +98,54 @@ struct StagePane: View {
     private var watching: Bool { turn?.watching ?? false }
 
     var body: some View {
-        VStack(spacing: 0) {
-            statusStrip
-            content
+        VStack(spacing: 12) {
+            trustStrip
+            window
+            if running, !nowText.isEmpty { nowLine }
         }
+        .padding(.top, 11).padding(.bottom, 13)
         .frame(maxWidth: .infinity)
-        .background(Ink.card)
+        .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
         .animation(.easeOut(duration: 0.25), value: running)
         .animation(.easeOut(duration: 0.25), value: watching)
     }
 
-    // A thin strip naming the live state: Watching live / Working / Ready, with the host and a heartbeat.
-    private var statusStrip: some View {
+    // The trust line from the design: this runs on your own Mac, for free, with a live clock + heartbeat.
+    private var trustStrip: some View {
         HStack(spacing: 7) {
-            Circle().fill(running ? Ink.clay : Ink.ink3).frame(width: 6, height: 6)
-            Text(statusText).font(.system(size: 10.5, weight: .heavy)).tracking(0.7).foregroundStyle(running ? Ink.clay : Ink.ink3)
-            if let host = turn?.frame?.host, !host.isEmpty {
-                Text("\u{00B7} \(host)").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.ink3).lineLimit(1)
-            }
+            Image(systemName: "house").font(.system(size: 11)).foregroundStyle(Ink.ink3)
+            Text("on your Mac").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink)
+            Circle().fill(Ink.ink3).frame(width: 3, height: 3)
+            Text("$0 \u{00B7} free").font(.system(size: 12, weight: .bold)).foregroundStyle(Ink.ok)
             Spacer()
-            Text("on your Mac").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.ink3)
+            if let turn, turn.elapsed >= 1 {
+                Text(clock(turn.elapsed)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink2).monospacedDigit()
+            }
             if running { Heartbeat() }
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+        .padding(.horizontal, 16)
     }
 
-    @ViewBuilder private var content: some View {
+    // The persistent hero window. When the agent operates an app or the web it is the semantic re-render
+    // (the watch-it-work card); otherwise it is a clean lifted card that is working or at rest. Always
+    // present and prominent, so watching the work is the default, not something to uncover.
+    @ViewBuilder private var window: some View {
         if watching, let frame = turn?.frame {
-            // The agent is operating an app or the web: the semantic re-render, the watch-it-work hero.
             StageCanvas(frame: frame, running: running)
-                .padding(.horizontal, 14).padding(.bottom, 13)
+                .lift()
+                .padding(.horizontal, 16)
         } else if running, let turn {
-            // Working without a visual surface (files, reminders, the shell): the live step feed.
-            workingFeed(turn)
+            workingCard(turn)
         } else {
-            restingState
+            restingCard
         }
     }
 
-    private func workingFeed(_ turn: Turn) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func workingCard(_ turn: Turn) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
             if !turn.thinking.isEmpty {
-                Text(turn.thinking).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2).transition(.opacity)
+                Text(turn.thinking).font(.serif(15)).foregroundStyle(Ink.ink).lineLimit(3).transition(.opacity)
             }
             ForEach(turn.steps.suffix(5)) { step in
                 StepRow(step: step)
@@ -149,38 +154,60 @@ struct StagePane: View {
             if turn.steps.isEmpty, turn.thinking.isEmpty {
                 HStack(spacing: 9) {
                     ProgressView().controlSize(.small).tint(Ink.clay)
-                    Text("Thinking\u{2026}").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                    Text("Thinking\u{2026}").font(.system(size: 14)).foregroundStyle(Ink.ink3)
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-        .padding(.horizontal, 16).padding(.bottom, 14)
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .padding(16)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+        .lift()
+        .padding(.horizontal, 16)
         .animation(.easeOut(duration: 0.22), value: turn.steps.count)
-        .animation(.easeOut(duration: 0.22), value: turn.thinking)
     }
 
-    // Nothing running: a calm, centered window so the hero is never an empty box. Shows the last thing it
-    // did, or an invitation on a fresh thread.
-    private var restingState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "sparkles").font(.system(size: 22)).foregroundStyle(Ink.clay.opacity(0.8))
+    private var restingCard: some View {
+        VStack(spacing: 11) {
+            Image(systemName: "sparkles").font(.system(size: 24)).foregroundStyle(Ink.clay.opacity(0.85))
             Text(restingText).font(.serif(15)).foregroundStyle(Ink.ink2)
                 .multilineTextAlignment(.center).lineLimit(3).frame(maxWidth: 280)
         }
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .padding(.horizontal, 20).padding(.vertical, 18)
+        .frame(maxWidth: .infinity, minHeight: 160)
+        .padding(20)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair, lineWidth: 0.5))
+        .lift()
+        .padding(.horizontal, 16)
     }
 
-    private var statusText: String {
-        if watching { return running ? "Watching live" : "Watched" }
-        if running { return "Working" }
-        return "Ready"
+    // The current step as ledger marginalia under the window (a clay margin rule + the line), the way the
+    // locked design shows "Starting".
+    private var nowLine: some View {
+        HStack(spacing: 11) {
+            Text(nowText).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(1)
+            Spacer()
+        }
+        .padding(.leading, 11)
+        .overlay(Rectangle().fill(Ink.clay).frame(width: 2), alignment: .leading)
+        .padding(.horizontal, 16)
+    }
+
+    private var nowText: String {
+        if let thinking = turn?.thinking, !thinking.isEmpty { return thinking }
+        if let last = turn?.steps.last { return last.text }
+        return running ? "Starting" : ""
     }
 
     private var restingText: String {
         if let last = turn?.steps.last { return "Last: \(last.text)" }
         if turn == nil { return "Ask me to do something on your Mac. You will watch it happen here." }
         return "Done. Ask for the next thing below."
+    }
+
+    private func clock(_ elapsed: TimeInterval) -> String {
+        let total = Int(elapsed)
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
@@ -193,7 +220,7 @@ struct TurnBubbles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let user = turn.userText { UserBubble(text: user) }
-            if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer) }
+            if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer, live: turn.running && !turn.finished) }
             if turn.running, turn.answer.isEmpty, turn.userText != nil { workingNote }
             if turn.finished, !turn.ledger.isEmpty { LedgerDisclosure(turn: turn) }
             if let failure = turn.failure { FailureNote(text: failure) }
@@ -242,17 +269,22 @@ struct StepRow: View {
     }
 }
 
-// The agent's answer, rendered inline as markdown in the editorial serif, tuned for the thread's width.
+// The agent's answer in the editorial serif. While the reply is still streaming we render PLAIN text:
+// parsing the whole answer to markdown on every token is O(n^2) on the main thread and is what froze the
+// view mid-reply. Markdown is parsed once, when the turn settles.
 struct ThreadAnswer: View {
     let text: String
+    var live: Bool = false
     var body: some View {
-        Text(rendered)
-            .font(.serif(16))
-            .foregroundStyle(Ink.ink)
-            .lineSpacing(4)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 2)
+        Group {
+            if live { Text(text) } else { Text(rendered) }
+        }
+        .font(.serif(16))
+        .foregroundStyle(Ink.ink)
+        .lineSpacing(4)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 2)
     }
 
     private var rendered: AttributedString {

@@ -111,10 +111,13 @@ final class ThreadModel: Identifiable {
             // last seq rather than treating a quiet close as a turn failure. Only a genuine MID-turn drop
             // surfaces to the user, in plain language - never the raw transport context like "read event
             // frame" (that string leaking into a finished turn was the bug this fixes).
+            var backoff: UInt64 = 800_000_000
             while !Task.isCancelled {
                 let stream = self.link.events(session: self.sessionId, sinceSeq: self.lastSeq)
+                var gotFrame = false
                 do {
                     for try await frame in stream {
+                        gotFrame = true
                         if let seq = frame.seq { self.lastSeq = seq }
                         self.handle(frame)
                     }
@@ -126,7 +129,10 @@ final class ThreadModel: Identifiable {
                 }
                 self.resumeReady() // never leave a pending send waiting on a dead attempt
                 if Task.isCancelled { break }
-                try? await Task.sleep(nanoseconds: 1_200_000_000) // a brief pause before re-subscribing
+                // Back off when the stream keeps ending with no frames, so a bad link never hammers the
+                // shared transport runtime (a cause of the app freezing); reset the moment frames flow.
+                backoff = gotFrame ? 800_000_000 : min(backoff * 2, 8_000_000_000)
+                try? await Task.sleep(nanoseconds: backoff)
             }
         }
         startTicker()
