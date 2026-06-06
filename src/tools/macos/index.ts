@@ -3,6 +3,7 @@ import { addReminder } from "./reminders";
 import { addCalendarEvent } from "./calendar";
 import { createNote } from "./notes";
 import { draftEmail } from "./mail";
+import { desktopRead, desktopClick, desktopType, desktopKey } from "./computer-use";
 
 /**
  * The native-app automation verbs - the next rung of deep computer-use (#46): the agent can put things
@@ -16,5 +17,16 @@ import { draftEmail } from "./mail";
  */
 export function macosTools(): readonly RegisteredTool[] {
   if (process.platform !== "darwin") return [];
-  return [addReminder, addCalendarEvent, createNote, draftEmail];
+  return [
+    addReminder,
+    addCalendarEvent,
+    createNote,
+    draftEmail,
+    // Rung 3: operate any app's native UI through the Accessibility sidecar (read the screen, click,
+    // type, press a key). Each asks first.
+    desktopRead,
+    desktopClick,
+    desktopType,
+    desktopKey,
+  ];
 }

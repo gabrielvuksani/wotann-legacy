@@ -526,6 +526,9 @@ private func stepLabel(for tool: String) -> String {
     case "create_note": return "Making a note"
     case "draft_email": return "Drafting an email"
     case "run_command": return "Running a command"
+    case "desktop_read": return "Reading the screen"
+    case "desktop_click": return "Clicking on the screen"
+    case "desktop_type", "desktop_key": return "Typing on the screen"
     default: return "Working (\(tool))"
     }
 }
@@ -557,6 +560,16 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
     case "run_command":
         // The plain-language intent the agent must supply; the exact command shows underneath on the card.
         return text("purpose") ?? "Run a command"
+    case "desktop_read":
+        if let app = text("app") { return "Read what is on your screen in \(app)" }
+        return "Read what is on your screen"
+    case "desktop_click":
+        return "Click \(text("title") ?? text("role") ?? "an element") on the screen"
+    case "desktop_type":
+        if let typed = text("text") { return "Type on the screen: \(firstLine(typed))" }
+        return "Type on the screen"
+    case "desktop_key":
+        return "Press the \(text("key") ?? "a") key"
     default:
         return nil
     }

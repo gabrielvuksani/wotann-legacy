@@ -67,10 +67,24 @@ describe("verb tool specs", () => {
 });
 
 describe("macosTools", () => {
-  test("offers the four verbs on macOS, nothing on other platforms", () => {
+  test("offers the verbs plus the rung-3 computer-use tools on macOS, nothing elsewhere", () => {
     const names = macosTools().map((t) => t.name);
     if (process.platform === "darwin") {
-      expect(names).toEqual(["add_reminder", "add_calendar_event", "create_note", "draft_email"]);
+      expect(names).toEqual([
+        "add_reminder",
+        "add_calendar_event",
+        "create_note",
+        "draft_email",
+        "desktop_read",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+      ]);
+      // Every computer-use verb asks first (caution), even at Full access - operating the screen never
+      // happens silently.
+      for (const t of macosTools().filter((t) => t.name.startsWith("desktop_"))) {
+        expect(t.risk).toBe("caution");
+      }
     } else {
       expect(names).toEqual([]);
     }

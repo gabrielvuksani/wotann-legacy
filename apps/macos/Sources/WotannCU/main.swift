@@ -1,0 +1,48 @@
+import Foundation
+
+// The Wotann computer-use sidecar. The Bun daemon spawns this per command to drive the Mac's native UI
+// where AppleScript cannot reach (any app), through the Accessibility API and synthesized input - the
+// desktop analogue of the browser's accessibility-tree perception. One JSON command in (argv[1]), one
+// JSON result out (stdout); stateless per call, like the osascript runner: read the tree, then act on
+// an element by role + title.
+//
+// It needs the Accessibility permission (System Settings > Privacy & Security > Accessibility). The
+// daemon gates every command behind a plain-language consent (caution, always prompts), so a permission
+// level never silently lets the agent operate your screen, and prompt injection cannot quietly act.
+//
+//   wotann-cu '{"cmd":"ax_tree"}'
+//   wotann-cu '{"cmd":"ax_tree","app":"Safari"}'
+//   wotann-cu '{"cmd":"ax_click","role":"AXButton","title":"Send"}'
+//   wotann-cu '{"cmd":"type","text":"hello"}'
+//   wotann-cu '{"cmd":"key","key":"return"}'
+
+func emit(_ object: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: object),
+          let text = String(data: data, encoding: .utf8) else {
+        print("{\"ok\":false,\"error\":\"could not encode the result\"}")
+        return
+    }
+    print(text)
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count >= 2,
+      let payload = arguments[1].data(using: .utf8),
+      let command = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+      let cmd = command["cmd"] as? String else {
+    emit(["ok": false, "error": "usage: wotann-cu '<json command>'"])
+    exit(2)
+}
+
+switch cmd {
+case "ax_tree":
+    emit(readTree(app: command["app"] as? String))
+case "ax_click":
+    emit(clickElement(role: command["role"] as? String, title: command["title"] as? String))
+case "type":
+    emit(typeString(command["text"] as? String ?? ""))
+case "key":
+    emit(pressKey(command["key"] as? String ?? ""))
+default:
+    emit(["ok": false, "error": "unknown command: \(cmd)"])
+}

@@ -20,6 +20,14 @@ let package = Package(
                     "-Xlinker", "Resources/Info.plist"
                 ])
             ]
+        ),
+        // The computer-use sidecar (#46 rung 3): the daemon spawns this per command to drive any app's
+        // native UI through the Accessibility API and synthesized input. A separate tiny binary so the
+        // brain (the cross-platform daemon) stays clean and the Mac-native hands live behind a JSON
+        // protocol, the same shape as the osascript runner.
+        .executableTarget(
+            name: "wotann-cu",
+            path: "Sources/WotannCU"
         )
     ]
 )

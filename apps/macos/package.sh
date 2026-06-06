@@ -35,6 +35,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$MACOS/.build/release/Wotann" "$APP/Contents/MacOS/Wotann"
 cp "$DIST/wotann-daemon" "$APP/Contents/Resources/wotann-daemon"
 cp "$REPO/crates/wotann-net/target/release/wotann-bridge" "$APP/Contents/Resources/wotann-bridge"
+# The computer-use sidecar (#46 rung 3); the release swift build above produces it as a second target.
+cp "$MACOS/.build/release/wotann-cu" "$APP/Contents/Resources/wotann-cu"
 cp "$MACOS/Resources/Info.plist" "$APP/Contents/Info.plist"
 
 echo "[5/5] Ad-hoc signing the app bundle..."

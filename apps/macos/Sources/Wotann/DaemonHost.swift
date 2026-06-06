@@ -22,6 +22,15 @@ enum Workspace {
     // True when a compiled daemon is bundled (a shipped app), false in a dev build.
     static var isShipped: Bool { bundledDaemonURL() != nil }
 
+    // The computer-use sidecar (#46 rung 3) the daemon spawns to drive native UI: bundled in a shipped
+    // .app, or the dev build under the repo. Passed to the daemon as AGENT_CU_BIN so it finds it without
+    // depending on its working directory. Nil when not built yet (the desktop verbs then say so cleanly).
+    static func cuBinaryURL() -> URL? {
+        if let url = Bundle.main.url(forResource: "wotann-cu", withExtension: nil) { return url }
+        let dev = URL(fileURLWithPath: repoPath).appendingPathComponent("apps/macos/.build/debug/wotann-cu")
+        return FileManager.default.isExecutableFile(atPath: dev.path) ? dev : nil
+    }
+
     // The repo, for the dev fallback that runs `bun run daemon`.
     static var repoPath: String {
         env["AGENT_REPO"] ?? (NSHomeDirectory() + "/Projects/agentic-agent")
@@ -124,6 +133,9 @@ final class DaemonHost {
         env["AGENT_HOME"] = Workspace.dataDir
         env["AGENT_WORKSPACE"] = Workspace.workspaceRoot
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        // Tell the daemon where the computer-use sidecar is, so rung-3 desktop verbs work from a shipped
+        // app (no repo) and a dev run alike.
+        if let cu = Workspace.cuBinaryURL() { env["AGENT_CU_BIN"] = cu.path }
         if let daemon = Workspace.bundledDaemonURL() {
             // Shipped app: run the bundled, compiled daemon directly. No bun, no codebase needed.
             task.executableURL = daemon

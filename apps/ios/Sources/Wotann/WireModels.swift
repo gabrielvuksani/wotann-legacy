@@ -143,6 +143,14 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "draft_email", let to = args["to"] as? String { return "Draft an email to \(to)" }
         if name == "add_reminder", let text = args["text"] as? String { return "Add a reminder: \(text)" }
         if name == "run_command", let purpose = args["purpose"] as? String { return purpose }
+        if name == "desktop_read" {
+            return "Read what is on your screen" + ((args["app"] as? String).map { " in \($0)" } ?? "")
+        }
+        if name == "desktop_click" {
+            return "Click \((args["title"] as? String) ?? (args["role"] as? String) ?? "an element") on the screen"
+        }
+        if name == "desktop_type" { return "Type on the screen" }
+        if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
         if let path = args["path"] as? String { return "\(name): \(path)" }
         return name.replacingOccurrences(of: "_", with: " ")
     }
