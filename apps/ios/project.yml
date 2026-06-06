@@ -20,9 +20,10 @@ settings:
     # concurrency at its minimal default so the generated code builds; our own code is still written
     # @MainActor + structured-concurrency clean, so moving to Swift 6 mode later is a one-line flip.
     SWIFT_VERSION: "5.0"
-    # Simulator and CI compile without signing; a real-device build sets the team in Xcode (Gabriel's).
-    CODE_SIGNING_ALLOWED: "NO"
-    CODE_SIGNING_REQUIRED: "NO"
+    # Automatic signing so a device build is one-click in Xcode: open Wotann.xcodeproj, pick your team in
+    # Signing & Capabilities, select your iPhone, Run (Xcode handles the provisioning profile). Simulator
+    # and CI builds pass CODE_SIGNING_ALLOWED=NO on the xcodebuild command line, so they need no team.
+    CODE_SIGN_STYLE: Automatic
 targets:
   Wotann:
     type: application
