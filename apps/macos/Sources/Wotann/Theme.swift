@@ -34,6 +34,8 @@ enum Theme {
     static let accentSoft = Color(hex: 0xB0552F, opacity: 0.10)
     static let working = Color(hex: 0xC2823A)
     static let ok = Color(hex: 0x3F7D52)
+    // A muted brick red for a failed step in the work feed, kept in the warm family (not a bright system red).
+    static let danger = Color(hex: 0xB23A2F)
 
     enum Radius {
         static let card: CGFloat = 12

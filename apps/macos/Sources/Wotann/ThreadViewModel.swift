@@ -1,11 +1,8 @@
 import SwiftUI
 import Foundation
 
-// One step the agent took this turn, shown as a quiet receipt (e.g. "Reading a web page").
-struct TurnStep: Identifiable, Hashable {
-    let id = UUID()
-    let text: String
-}
+// TurnStep (one line in the live work feed) now lives in StepFeed.swift, enriched with a symbol, a
+// specific target label, an optional verbatim detail, and a live state.
 
 // A consent request the agent is parked on, awaiting approve or deny.
 struct PendingApproval: Identifiable {
@@ -44,6 +41,14 @@ final class AgentTurn: Identifiable {
     var failure: String?
 
     init(turnId: String) { self.turnId = turnId }
+
+    // When the turn ends, any step still showing as running is settled to done, so the feed never leaves
+    // a row spinning if its result frame was the last thing in flight.
+    func settleRunningSteps() {
+        for index in steps.indices where steps[index].tone == .running {
+            steps[index].tone = .ok
+        }
+    }
 }
 
 enum ThreadEntry: Identifiable {
@@ -107,6 +112,11 @@ final class ThreadViewModel: Identifiable {
     /// knows to reload the Canvas. Cleared after the reload. Avoids a needless refetch on normal turns.
     private var pendingArtifactReload = false
     private var turns: [String: AgentTurn] = [:]
+    /// Frames that arrived for a turn we have not registered yet. Events stream over SSE the instant the
+    /// turn starts, which can beat the chat.send response that hands us the turnId; buffering here and
+    /// replaying on registration is what makes a fast first tool call always show (the fix for the
+    /// "tool calls appear inconsistently" bug). Bounded per turn so a foreign/never-claimed turn cannot grow it.
+    private var pendingFrames: [String: [SSEFrame]] = [:]
     private var streamTask: Task<Void, Never>?
     private var streamReady = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
@@ -272,6 +282,7 @@ final class ThreadViewModel: Identifiable {
                 let turn = AgentTurn(turnId: turnId)
                 turns[turnId] = turn
                 entries.append(.agent(turn))
+                flushPending(turnId) // replay any frames that beat the send response here
             }
         } catch {
             connectionError = friendly(error)
@@ -385,11 +396,17 @@ final class ThreadViewModel: Identifiable {
     }
 
     private func handle(_ frame: SSEFrame) {
+        // The ready handshake is global (no turn) and unblocks the first send.
+        if frame.event == "ready" { markReady(); return }
         let data = frame.data
         let turnId = data["turnId"] as? String
+        // A frame for a turn we have not registered yet: stash it and replay the moment the turn is
+        // registered (flushPending), so a fast first tool call is never dropped on the send/SSE race.
+        if let turnId, turns[turnId] == nil {
+            buffer(turnId, frame)
+            return
+        }
         switch frame.event {
-        case "ready":
-            markReady()
         case "delta":
             if let turn = turn(turnId), let text = data["text"] as? String {
                 turn.answer += text
@@ -410,6 +427,7 @@ final class ThreadViewModel: Identifiable {
             if let turn = turn(turnId) {
                 turn.finished = true
                 turn.elapsed = Date().timeIntervalSince(turn.startedAt)
+                turn.settleRunningSteps()
                 if (data["stopped"] as? Bool) == true { turn.stopped = true }
                 // A turn can settle un-ok without ever streaming an answer (e.g. the model rejects
                 // the request: the driver returns the error as the reply, not a stream). Surface
@@ -442,30 +460,80 @@ final class ThreadViewModel: Identifiable {
         }
     }
 
+    // Stash a frame for a not-yet-registered turn, bounded so a turn we never claim cannot grow it forever.
+    private func buffer(_ turnId: String, _ frame: SSEFrame) {
+        var frames = pendingFrames[turnId] ?? []
+        frames.append(frame)
+        if frames.count > 1000 { frames.removeFirst(frames.count - 1000) }
+        pendingFrames[turnId] = frames
+    }
+
+    // Replay buffered frames once the turn is registered, in arrival order, then drop the buffer.
+    private func flushPending(_ turnId: String) {
+        guard let frames = pendingFrames.removeValue(forKey: turnId) else { return }
+        for frame in frames { handle(frame) }
+    }
+
+    // Fold one streamed step frame into the turn's live work feed, so EVERY tool call, its result, and
+    // the agent's thinking between actions is visible (the addictive "watch it work" feed). The daemon
+    // already emits all of these tagged with the turnId; this surfaces them instead of only tool_call.
     private func handleStep(turnId: String?, data: [String: Any]) {
         guard let turn = turn(turnId) else { return }
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
-        if kind == "tool_call", let name = payload["name"] as? String {
-            let label = stepLabel(for: name)
-            // Dedup consecutive identical steps: the agent calling update_artifact twice in one turn
-            // reads as a single "Revising the document", not two rows.
-            if turn.steps.last?.text != label {
-                turn.steps.append(TurnStep(text: label))
-            }
-            // The agent is rewriting the open document; show the Canvas working state and reload when
-            // the turn settles.
+        switch kind {
+        case "model_response":
+            // Narration emitted alongside tool calls is the agent thinking out loud before it acts: show
+            // it as a thinking line, and clear it from the streamed answer so the final reply stays clean
+            // (the narration lives in the feed now). A response with no tool calls is the final answer,
+            // left untouched so it renders as the reply.
+            let calls = payload["toolCalls"] as? [[String: Any]] ?? []
+            guard !calls.isEmpty else { return }
+            let content = (payload["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty { turn.steps.append(thinkingStep(content)) }
+            if !turn.answer.isEmpty { turn.answer = "" }
+        case "tool_call":
+            guard let name = payload["name"] as? String else { return }
+            let args = payload["arguments"] as? [String: Any] ?? [:]
+            turn.steps.append(toolCallStep(name: name, args: args, callId: payload["id"] as? String))
+            // The agent is rewriting the open document; show the Canvas working state and reload on settle.
             if name == "update_artifact" {
                 pendingArtifactReload = true
                 artifactRevising = true
             }
-        }
-        // The agent built a structured artifact (e.g. a comparison): tie it to the turn so the transcript
-        // shows a card that opens it in the Canvas. The id + type ride in the tool result's data.
-        if kind == "tool_result", let result = payload["data"] as? [String: Any],
-           let artifactId = result["artifactId"] as? String, let type = result["type"] as? String {
-            turn.artifactId = artifactId
-            turn.artifactType = type
+        case "tool_result":
+            // Flip the matching step from running to its settled state, so the feed shows success/failure.
+            let ok = payload["ok"] as? Bool ?? true
+            if let callId = payload["id"] as? String,
+               let idx = turn.steps.lastIndex(where: { $0.callId == callId }) {
+                turn.steps[idx].tone = ok ? .ok : .failed
+            }
+            // A structured artifact (e.g. a comparison) rides in the result data: tie it to the turn so
+            // the transcript shows a card that opens it in the Canvas.
+            if let result = payload["data"] as? [String: Any],
+               let artifactId = result["artifactId"] as? String, let type = result["type"] as? String {
+                turn.artifactId = artifactId
+                turn.artifactType = type
+            }
+        case "retry":
+            let attempt = payload["attempt"] as? Int ?? 0
+            let of = payload["of"] as? Int ?? 0
+            turn.steps.append(noteStep(symbol: "arrow.clockwise", text: "Retrying the model (\(attempt) of \(of))"))
+        case "verification":
+            let verified = (payload["verdict"] as? String) == "verified"
+            turn.steps.append(noteStep(
+                symbol: verified ? "checkmark.seal" : "questionmark.circle",
+                text: verified ? "Checked its own work" : "Could not fully verify",
+                tone: verified ? .ok : .note))
+        case "approval":
+            let approved = (payload["decision"] as? String) == "approve"
+            turn.steps.append(noteStep(
+                symbol: approved ? "checkmark.shield" : "xmark.shield",
+                text: approved ? "You approved" : "You declined"))
+        case "memory_captured":
+            turn.steps.append(noteStep(symbol: "brain", text: "Saved something to memory"))
+        default:
+            break
         }
     }
 

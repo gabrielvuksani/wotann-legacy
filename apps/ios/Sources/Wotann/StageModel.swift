@@ -146,15 +146,30 @@ final class StageModel: Identifiable {
         }
     }
 
+    // Fold one streamed step into the now-line (what it is doing now) and the Ledger (every action it
+    // took, typeset). Shows EVERY tool call with its real target plus the agent's thinking before it acts,
+    // so watching from your pocket you see everything, the same idea as the Mac's work feed.
     private func handleStep(_ data: [String: Any]) {
-        guard (data["kind"] as? String) == "tool_call" else { return }
+        let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
-        guard let name = payload["name"] as? String else { return }
-        nowLine = stepCaption(name)
-        let line = LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, frame))
-        // Dedup consecutive identical actions so a tool called twice reads as one printed line.
-        if ledger.last?.verb != line.verb || ledger.last?.target != line.target {
-            ledger.append(line)
+        switch kind {
+        case "model_response":
+            // The agent thinking out loud before it acts: show the narration as the live intent caption,
+            // and clear it from the streamed answer so the Ledger summary stays the clean final reply.
+            let calls = payload["toolCalls"] as? [[String: Any]] ?? []
+            guard !calls.isEmpty else { return }
+            let content = (payload["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty {
+                nowLine = content.count > 120 ? String(content.prefix(120)) + "\u{2026}" : content
+                if !answer.isEmpty { answer = "" }
+            }
+        case "tool_call":
+            guard let name = payload["name"] as? String else { return }
+            let args = payload["arguments"] as? [String: Any] ?? [:]
+            nowLine = stepCaption(name, args)
+            ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, frame)))
+        default:
+            break
         }
     }
 
@@ -182,28 +197,61 @@ final class StageModel: Identifiable {
     }
 }
 
-// The current-step caption shown on the now-line, in plain language. Mirrors the Mac app's labels so
-// the same action reads identically on both surfaces.
-func stepCaption(_ tool: String) -> String {
+// The current-step caption shown on the now-line, in plain language WITH the real target (drawn from the
+// call's own arguments), so watching reads "Reading google.com", not a bare "Reading the page". Mirrors
+// the Mac app's work-feed labels so the same action reads identically on both surfaces.
+func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
+    func s(_ key: String) -> String? {
+        guard let v = args[key] as? String else { return nil }
+        let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
     switch tool {
-    case "files_search": return "Searching your files"
-    case "files_read", "files_read_many": return "Reading a file"
-    case "files_write": return "Writing a file"
-    case "browse_read": return "Reading the page"
-    case "browse_click": return "Clicking"
+    case "files_search": return s("query").map { "Searching for \(shortArg($0))" } ?? "Searching your files"
+    case "files_read", "files_read_many": return "Reading \(s("path").map(baseName) ?? "a file")"
+    case "files_write": return "Writing \(s("path").map(baseName) ?? "a file")"
+    case "files_list": return "Listing the folder"
+    case "browse_read": return "Reading \(s("url").map(hostOf) ?? "the page")"
+    case "browse_click": return "Clicking \(s("name") ?? s("role") ?? "an element")"
     case "browse_type", "browse_press": return "Filling in a field"
     case "browse_scroll": return "Scrolling"
     case "browse_back", "browse_undo": return "Going back"
-    case "open_website": return "Opening a site"
+    case "open_website": return "Opening \(s("host") ?? "a site")"
     case "open_item": return "Opening it on your Mac"
     case "add_reminder": return "Adding a reminder"
     case "add_calendar_event": return "Adding a calendar event"
     case "create_note": return "Making a note"
-    case "draft_email": return "Drafting an email"
-    case "run_command": return "Running a command"
+    case "draft_email": return s("to").map { "Drafting an email to \($0)" } ?? "Drafting an email"
+    case "run_command": return s("purpose") ?? "Running a command"
+    case "desktop_read": return s("app").map { "Reading the screen in \($0)" } ?? "Reading the screen"
+    case "desktop_click": return "Clicking \(s("title") ?? s("role") ?? "on screen")"
+    case "desktop_type": return "Typing on the screen"
+    case "desktop_key": return "Pressing the \(s("key") ?? "a") key"
+    case "clipboard_read": return "Reading the clipboard"
+    case "clipboard_write": return "Copying to the clipboard"
     case "remember", "recall", "forget": return "Updating its memory"
     default: return "Working"
     }
+}
+
+// A short, one-line, length-capped form of an argument for a caption.
+private func shortArg(_ s: String) -> String {
+    let one = s.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? s
+    return one.count > 40 ? String(one.prefix(40)) + "\u{2026}" : one
+}
+
+// The last path component, so a long file path reads as just its name.
+private func baseName(_ path: String) -> String {
+    let name = (path as NSString).lastPathComponent
+    return name.isEmpty ? path : name
+}
+
+// A URL without scheme or trailing slash, capped, for a tidy caption/target.
+private func hostOf(_ url: String) -> String {
+    var u = url
+    for p in ["https://", "http://"] where u.hasPrefix(p) { u = String(u.dropFirst(p.count)) }
+    if u.hasSuffix("/") { u = String(u.dropLast()) }
+    return u.count > 38 ? String(u.prefix(38)) + "\u{2026}" : u
 }
 
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.
@@ -225,9 +273,26 @@ func ledgerVerb(_ tool: String) -> String {
     }
 }
 
-// The Ledger's monospaced target, drawn from the live perception for a browse action (the host) so the
-// printed line reads "Read  google.com" rather than a bare verb.
-func ledgerTarget(_ tool: String, _ frame: StageFrame?) -> String {
-    if tool.hasPrefix("browse_") || tool == "open_website" { return frame?.host ?? "the page" }
-    return ""
+// The Ledger's monospaced target, drawn from the call's own arguments (falling back to the live
+// perception for a browse action), so the printed line reads "Read  google.com/flights", not a bare verb.
+func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -> String {
+    func s(_ key: String) -> String? {
+        guard let v = args[key] as? String else { return nil }
+        let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+    switch tool {
+    case "browse_read": return s("url").map(hostOf) ?? frame?.host ?? "the page"
+    case "open_website": return s("host") ?? frame?.host ?? "a site"
+    case "browse_click": return s("name") ?? s("role") ?? ""
+    case "browse_type", "browse_press": return s("text").map(shortArg) ?? ""
+    case "files_read", "files_read_many", "files_write": return s("path").map(baseName) ?? ""
+    case "files_search": return s("query").map(shortArg) ?? ""
+    case "run_command": return s("command").map(shortArg) ?? ""
+    case "draft_email": return s("to") ?? ""
+    case "open_item": return s("app") ?? s("target") ?? ""
+    case "desktop_click": return s("title") ?? s("role") ?? ""
+    case "desktop_read": return s("app") ?? ""
+    default: return ""
+    }
 }

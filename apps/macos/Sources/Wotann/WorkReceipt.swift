@@ -1,24 +1,14 @@
 import SwiftUI
 
-// The collapsible work-receipt: the first layer of a turn. While the agent is working it shows the
-// live steps; once finished it collapses to a one-line summary ("Worked for 9s, 4 steps") you can
-// expand to see exactly what it did. Transparency on demand, not a wall of steps. Matches the locked
-// design's .receipt.
+// The work feed: the first layer of a turn. While the agent works it shows EVERY step live (each tool
+// call with its real target, the agent's thinking between actions, results, retries) so you watch it
+// work; once finished it collapses to a one-line summary ("Worked for 9s, 4 steps") you can expand to
+// see exactly what it did. Transparency you can watch live, then tidy away. Matches the locked .receipt.
 struct WorkReceipt: View {
     let steps: [TurnStep]
     let elapsed: TimeInterval?
     let isRunning: Bool
     @State private var expanded = false
-
-    // Collapse consecutive identical steps so an agent that calls the same tool twice in a row (e.g.
-    // revising a document, then revising it again) reads as one "Revising the document", not two rows.
-    private var displaySteps: [TurnStep] {
-        var collapsed: [TurnStep] = []
-        for step in steps where collapsed.last?.text != step.text {
-            collapsed.append(step)
-        }
-        return collapsed
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,6 +20,7 @@ struct WorkReceipt: View {
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
         .padding(.bottom, 13)
+        .animation(.easeOut(duration: 0.2), value: steps.count)
     }
 
     private var summaryRow: some View {
@@ -43,6 +34,7 @@ struct WorkReceipt: View {
                 Text(summaryText)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
                 Spacer(minLength: 8)
                 if !isRunning {
                     Image(systemName: "chevron.down")
@@ -61,8 +53,8 @@ struct WorkReceipt: View {
 
     // The latest action while running; a tidy tally once finished.
     private var summaryText: String {
-        if isRunning { return displaySteps.last?.text ?? "Working" }
-        let n = displaySteps.count
+        if isRunning { return steps.last?.text ?? "Working" }
+        let n = steps.count
         let phrase = "\(n) step\(n == 1 ? "" : "s")"
         if let elapsed, elapsed >= 1 {
             return "Worked for \(Int(elapsed.rounded()))s \u{00B7} \(phrase)"
@@ -73,41 +65,80 @@ struct WorkReceipt: View {
     private var stepsList: some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle().fill(Theme.hair).frame(height: 0.5)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(displaySteps.enumerated()), id: \.element.id) { index, step in
-                    let live = isRunning && index == displaySteps.count - 1
-                    HStack(spacing: 9) {
-                        if live {
-                            Circle().fill(Theme.working).frame(width: 7, height: 7)
-                                .frame(width: 13)
-                        } else {
-                            Image(systemName: icon(for: step.text))
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.ink3)
-                                .frame(width: 13)
-                        }
-                        Text(step.text)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(live ? Theme.working : Theme.ink2)
-                    }
-                    .padding(.vertical, 3)
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(steps) { step in
+                    StepRow(step: step, isLast: step.id == steps.last?.id, running: isRunning)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
     }
+}
 
-    private func icon(for text: String) -> String {
-        let t = text.lowercased()
-        if t.contains("web") || t.contains("page") { return "globe" }
-        if t.contains("read") { return "doc.text" }
-        if t.contains("writ") { return "square.and.pencil" }
-        if t.contains("search") { return "magnifyingglass" }
-        if t.contains("form") || t.contains("click") { return "hand.tap" }
-        if t.contains("memory") { return "brain" }
-        if t.contains("open") { return "arrow.up.forward.app" }
-        if t.contains("back") || t.contains("undo") { return "arrow.uturn.backward" }
-        return "circle.fill"
+// One line in the feed: a state glyph, the specific label, and (for run_command) the verbatim command.
+private struct StepRow: View {
+    let step: TurnStep
+    let isLast: Bool
+    let running: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            glyph
+                .frame(width: 13)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.text)
+                    .font(step.tone == .thinking
+                          ? .system(size: 12.5).italic()
+                          : .system(size: 12.5))
+                    .foregroundStyle(textColor)
+                if let detail = step.detail {
+                    Text(detail)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .padding(.vertical, 1)
+        .transition(.opacity)
+    }
+
+    // A pulsing dot for the one still running; otherwise the step's own symbol, tinted by its outcome.
+    @ViewBuilder private var glyph: some View {
+        if step.tone == .running {
+            PulsingDot()
+        } else if step.tone == .failed {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.danger)
+        } else {
+            Image(systemName: step.symbol)
+                .font(.system(size: 11))
+                .foregroundStyle(step.tone == .thinking ? Theme.ink3 : Theme.ink3)
+        }
+    }
+
+    private var textColor: Color {
+        switch step.tone {
+        case .running: return Theme.working
+        case .failed: return Theme.danger
+        case .thinking, .note: return Theme.ink3
+        case .ok: return Theme.ink2
+        }
+    }
+}
+
+// A gently pulsing dot marking the step in flight, so the feed reads as alive without a busy spinner.
+private struct PulsingDot: View {
+    @State private var on = false
+    var body: some View {
+        Circle()
+            .fill(Theme.working)
+            .frame(width: 7, height: 7)
+            .opacity(on ? 0.4 : 1)
+            .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: on)
+            .onAppear { on = true }
     }
 }

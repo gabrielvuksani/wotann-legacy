@@ -1,0 +1,157 @@
+import SwiftUI
+
+// The live work feed: one step per thing the agent does, so the user sees EVERYTHING (every tool call,
+// every result, and the agent's thinking between actions) as it happens. The addictive "watch it work"
+// surface, in the app's restrained voice. Built from the daemon's tool_call / tool_result /
+// model_response frames, all of which already carry the turnId and the real arguments.
+
+// How a step is rendered, and how it evolves: a step starts thinking or running and settles to ok or
+// failed once its result arrives, so the feed shows progress, not a flat list. `note` is for the quiet
+// asides (a retry, a verify pass, your own approval).
+enum StepTone: Hashable { case thinking, running, ok, failed, note }
+
+// One line in a turn's work feed: a symbol, a specific plain-language label naming the REAL target (so
+// you read "Read google.com/flights", not "Reading a web page"), an optional verbatim detail (the shell
+// command for run_command), and its live state. `callId` ties a tool_call to its tool_result so the row
+// can flip from running to ok/failed in place.
+struct TurnStep: Identifiable, Hashable {
+    let id = UUID()
+    var callId: String?
+    var symbol: String
+    var text: String
+    var detail: String?
+    var tone: StepTone
+
+    init(symbol: String, text: String, detail: String? = nil, tone: StepTone = .ok, callId: String? = nil) {
+        self.symbol = symbol
+        self.text = text
+        self.detail = detail
+        self.tone = tone
+        self.callId = callId
+    }
+}
+
+// Build a feed step from a tool call's name + arguments. The step starts `.running`; its tool_result
+// later flips it to `.ok` or `.failed`. The label names the concrete target from the call's own args.
+func toolCallStep(name: String, args: [String: Any], callId: String?) -> TurnStep {
+    let described = describeToolCall(name: name, args: args)
+    return TurnStep(symbol: described.symbol, text: described.text, detail: described.detail, tone: .running, callId: callId)
+}
+
+// The agent's narration before it acts, shown as a quiet "thinking" line so the reasoning is visible,
+// not just the actions. Only the intermediate narration (a round that also calls a tool) becomes a step;
+// the final answer is the answer, not a thinking line.
+func thinkingStep(_ text: String) -> TurnStep {
+    TurnStep(symbol: "sparkles", text: clipThought(text), tone: .thinking)
+}
+
+// A short, settled aside (retry / verification / approval / memory) that is not a tool call but still
+// belongs in the feed so nothing the agent does is hidden.
+func noteStep(symbol: String, text: String, tone: StepTone = .note) -> TurnStep {
+    TurnStep(symbol: symbol, text: text, tone: tone)
+}
+
+// The symbol + specific label + optional verbatim detail for a tool call, drawn from its own arguments.
+// One place, so the work feed, the live now-line, and any other surface read identically.
+func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, text: String, detail: String?) {
+    func s(_ key: String) -> String? {
+        guard let value = args[key] as? String else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+    switch name {
+    case "files_search":
+        return ("magnifyingglass", s("query").map { "Searched your files for \(quoted($0))" } ?? "Searched your files", nil)
+    case "files_read", "files_read_many":
+        if let p = s("path") { return ("doc.text", "Read \(lastComponent(p))", nil) }
+        if let paths = args["paths"] as? [String], let first = paths.first {
+            let extra = paths.count > 1 ? " +\(paths.count - 1)" : ""
+            return ("doc.text", "Read \(lastComponent(first))\(extra)", nil)
+        }
+        return ("doc.text", "Read a file", nil)
+    case "files_write":
+        return ("square.and.pencil", "Wrote \(lastComponent(s("path") ?? "a file"))", nil)
+    case "files_list":
+        return ("folder", s("path").map { "Listed \(lastComponent($0))" } ?? "Listed the folder", nil)
+    case "files_restore":
+        return ("arrow.uturn.backward", "Undid a change", nil)
+    case "browse_read":
+        return ("globe", "Read \(hostPath(s("url") ?? "a page"))", nil)
+    case "browse_click":
+        return ("hand.tap", "Clicked \(quoted(s("name") ?? s("role") ?? "an element"))", nil)
+    case "browse_type", "browse_press":
+        return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Filled in a field", nil)
+    case "browse_scroll":
+        return ("arrow.down", "Scrolled the page", nil)
+    case "browse_back", "browse_undo":
+        return ("arrow.uturn.backward", "Went back", nil)
+    case "open_website":
+        return ("globe", "Opened \(s("host") ?? "a site")", nil)
+    case "remember":
+        return ("brain", s("text").map { "Remembered \(quoted($0))" } ?? "Saved a memory", nil)
+    case "recall":
+        return ("brain", s("query").map { "Recalled \(quoted($0))" } ?? "Searched its memory", nil)
+    case "forget":
+        return ("brain", "Forgot a memory", nil)
+    case "update_artifact":
+        return ("square.and.pencil", "Revised the document", nil)
+    case "make_comparison":
+        return ("tablecells", "Built a comparison", nil)
+    case "open_item":
+        return ("arrow.up.forward.app", "Opened \(openTarget(args))", nil)
+    case "run_command":
+        return ("terminal", s("purpose") ?? "Ran a command", s("command"))
+    case "add_reminder":
+        return ("checklist", nativeActionSummary(name, args) ?? "Added a reminder", nil)
+    case "add_calendar_event":
+        return ("calendar", nativeActionSummary(name, args) ?? "Added a calendar event", nil)
+    case "create_note":
+        return ("note.text", nativeActionSummary(name, args) ?? "Made a note", nil)
+    case "draft_email":
+        return ("envelope", nativeActionSummary(name, args) ?? "Drafted an email", nil)
+    case "desktop_read":
+        return ("macwindow", s("app").map { "Read the screen in \($0)" } ?? "Read what is on the screen", nil)
+    case "desktop_click":
+        return ("cursorarrow.click", "Clicked \(quoted(s("title") ?? s("role") ?? "on the screen"))", nil)
+    case "desktop_type":
+        return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)
+    case "desktop_key":
+        return ("keyboard", "Pressed the \(s("key") ?? "a") key", nil)
+    case "clipboard_read":
+        return ("doc.on.clipboard", "Read your clipboard", nil)
+    case "clipboard_write":
+        return ("doc.on.clipboard", "Copied to your clipboard", nil)
+    case "reveal_in_finder":
+        return ("folder", "Showed it in Finder", nil)
+    default:
+        return ("circle.fill", "Used \(name.replacingOccurrences(of: "_", with: " "))", nil)
+    }
+}
+
+// Wrap a value in curly quotes for a label, trimmed to one line and capped so a long argument cannot
+// blow out the row.
+func quoted(_ raw: String) -> String {
+    let one = firstLine(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+    let capped = one.count > 48 ? String(one.prefix(48)) + "\u{2026}" : one
+    return "\u{201C}\(capped)\u{201D}"
+}
+
+// The last path component, so a long file path reads as just its name in the feed.
+private func lastComponent(_ path: String) -> String {
+    let name = (path as NSString).lastPathComponent
+    return name.isEmpty ? path : name
+}
+
+// A URL without its scheme or trailing slash, capped, so a browse step reads "google.com/flights".
+private func hostPath(_ url: String) -> String {
+    var u = url
+    for prefix in ["https://", "http://"] where u.hasPrefix(prefix) { u = String(u.dropFirst(prefix.count)) }
+    if u.hasSuffix("/") { u = String(u.dropLast()) }
+    return u.count > 42 ? String(u.prefix(42)) + "\u{2026}" : u
+}
+
+// A thinking line, trimmed so a long narration stays one tidy paragraph in the feed.
+private func clipThought(_ text: String) -> String {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.count > 180 ? String(t.prefix(180)) + "\u{2026}" : t
+}
