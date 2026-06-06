@@ -59,6 +59,50 @@ describe("runtime/history", () => {
     ]);
   });
 
+  test("a consequential action's outcome is replayed so a later turn knows it happened (#138)", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "remind me to buy milk" }),
+      ev(2, "tool_call", { id: "c1", name: "add_reminder", arguments: { text: "buy milk" } }),
+      ev(3, "tool_result", { id: "c1", ok: true, content: "Added a reminder: buy milk.", data: null }),
+      ev(4, "assistant_message", { text: "Done." }),
+    ]);
+    expect(msgs).toEqual([
+      { role: "user", content: "remind me to buy milk" },
+      {
+        role: "assistant",
+        content: "Done.\n\n[Tool actions from this turn: Added a reminder: buy milk.]",
+        toolCalls: [],
+      },
+    ]);
+  });
+
+  test("a failed consequential action is replayed as failed, not silently dropped (#138)", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "save the note" }),
+      ev(2, "tool_call", { id: "c1", name: "files_write", arguments: {} }),
+      ev(3, "tool_result", { id: "c1", ok: false, content: "permission denied", data: null }),
+      ev(4, "assistant_message", { text: "I hit a problem." }),
+    ]);
+    expect(msgs[1]).toEqual({
+      role: "assistant",
+      content: "I hit a problem.\n\n[Tool actions from this turn: permission denied (failed)]",
+      toolCalls: [],
+    });
+  });
+
+  test("a read (non-consequential) is still left out, so reads do not bloat later turns (#138)", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "what is in notes.md" }),
+      ev(2, "tool_call", { id: "c1", name: "files_read", arguments: {} }),
+      ev(3, "tool_result", { id: "c1", ok: true, content: "a very long file body ".repeat(50), data: null }),
+      ev(4, "assistant_message", { text: "It says hello." }),
+    ]);
+    expect(msgs).toEqual([
+      { role: "user", content: "what is in notes.md" },
+      { role: "assistant", content: "It says hello.", toolCalls: [] },
+    ]);
+  });
+
   test("entries with a missing or non-string text are skipped, not crashed on", () => {
     const msgs = conversationFromEvents([
       ev(1, "user_message", { text: 123 }), // wrong type

@@ -7,7 +7,10 @@ describe("providers/openai-wire", () => {
     expect(toWireMessage({ role: "user", content: "u" })).toEqual({ role: "user", content: "u" });
     expect(
       toWireMessage({ role: "tool", toolCallId: "c1", toolName: "t", content: "r", ok: true }),
-    ).toEqual({ role: "tool", tool_call_id: "c1", content: "r" });
+    ).toEqual({ role: "tool", tool_call_id: "c1", content: "Succeeded: r" });
+    expect(
+      toWireMessage({ role: "tool", toolCallId: "c2", toolName: "t", content: "nope", ok: false }),
+    ).toEqual({ role: "tool", tool_call_id: "c2", content: "Failed: nope" });
   });
 
   test("maps an assistant message with tool calls, stringifying arguments", () => {

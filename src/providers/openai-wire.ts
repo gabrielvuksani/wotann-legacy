@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Json } from "../shared/json";
 import type { Message, ModelResponse, ToolCall } from "../core/types";
 import type { ToolSchema } from "./types";
+import { formatToolOutput } from "./tool-output";
 
 /** Map a neutral transcript message to an OpenAI chat-completions wire message. */
 export function toWireMessage(message: Message): Json {
@@ -26,7 +27,7 @@ export function toWireMessage(message: Message): Json {
       };
     }
     case "tool":
-      return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+      return { role: "tool", tool_call_id: message.toolCallId, content: formatToolOutput(message) };
     default: {
       const exhaustive: never = message;
       throw new Error(`unhandled message ${JSON.stringify(exhaustive)}`);

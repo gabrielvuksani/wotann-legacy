@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Json } from "../shared/json";
 import type { Message, ModelResponse, ToolCall } from "../core/types";
 import type { ToolSchema } from "./types";
+import { formatToolOutput } from "./tool-output";
 
 /**
  * Map a neutral transcript to the Responses API request fields. System messages
@@ -41,7 +42,7 @@ export function toResponsesInput(messages: readonly Message[]): {
         }
         break;
       case "tool":
-        input.push({ type: "function_call_output", call_id: m.toolCallId, output: m.content });
+        input.push({ type: "function_call_output", call_id: m.toolCallId, output: formatToolOutput(m) });
         break;
       default: {
         const exhaustive: never = m;

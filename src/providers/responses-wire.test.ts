@@ -25,7 +25,7 @@ describe("providers/responses-wire", () => {
     expect(input).toEqual([
       { type: "message", role: "user", content: [{ type: "input_text", text: "find notes" }] },
       { type: "function_call", name: "files_search", arguments: '{"query":"n"}', call_id: "c1" },
-      { type: "function_call_output", call_id: "c1", output: "notes.md" },
+      { type: "function_call_output", call_id: "c1", output: "Succeeded: notes.md" },
       { type: "message", role: "assistant", content: [{ type: "output_text", text: "Found it." }] },
     ]);
   });
