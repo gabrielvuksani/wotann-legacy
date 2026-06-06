@@ -105,6 +105,8 @@ struct StagePane: View {
         .frame(maxWidth: .infinity)
         .background(Ink.card)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
+        .animation(.easeOut(duration: 0.25), value: running)
+        .animation(.easeOut(duration: 0.25), value: watching)
     }
 
     // A thin strip naming the live state: Watching live / Working / Ready, with the host and a heartbeat.
@@ -138,9 +140,12 @@ struct StagePane: View {
     private func workingFeed(_ turn: Turn) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if !turn.thinking.isEmpty {
-                Text(turn.thinking).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2)
+                Text(turn.thinking).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2).transition(.opacity)
             }
-            ForEach(turn.steps.suffix(4)) { step in StepRow(step: step) }
+            ForEach(turn.steps.suffix(5)) { step in
+                StepRow(step: step)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
+            }
             if turn.steps.isEmpty, turn.thinking.isEmpty {
                 HStack(spacing: 9) {
                     ProgressView().controlSize(.small).tint(Ink.clay)
@@ -148,20 +153,22 @@ struct StagePane: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
         .padding(.horizontal, 16).padding(.bottom, 14)
+        .animation(.easeOut(duration: 0.22), value: turn.steps.count)
+        .animation(.easeOut(duration: 0.22), value: turn.thinking)
     }
 
-    // Nothing running: a calm window so the hero is never an empty box. Shows the last thing it did, or an
-    // invitation on a fresh thread.
+    // Nothing running: a calm, centered window so the hero is never an empty box. Shows the last thing it
+    // did, or an invitation on a fresh thread.
     private var restingState: some View {
-        HStack(spacing: 11) {
-            Image(systemName: "sparkle").font(.system(size: 15)).foregroundStyle(Ink.clay.opacity(0.7))
-            Text(restingText).font(.system(size: 13)).foregroundStyle(Ink.ink2).lineLimit(2)
-            Spacer(minLength: 0)
+        VStack(spacing: 10) {
+            Image(systemName: "sparkles").font(.system(size: 22)).foregroundStyle(Ink.clay.opacity(0.8))
+            Text(restingText).font(.serif(15)).foregroundStyle(Ink.ink2)
+                .multilineTextAlignment(.center).lineLimit(3).frame(maxWidth: 280)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .padding(.horizontal, 20).padding(.vertical, 18)
     }
 
     private var statusText: String {
