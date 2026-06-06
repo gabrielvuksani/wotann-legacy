@@ -84,9 +84,13 @@ describe("rpc/dispatch (generated router)", () => {
     ]);
   });
 
-  test("health returns ok", async () => {
+  test("health returns ok with the host name", async () => {
     const res = await dispatch({ id: 1, method: "health", params: {} }, ctx(scriptedProvider([])));
-    expect(res).toEqual({ id: 1, ok: true, result: { status: "ok" } });
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    expect(res.result).toMatchObject({ status: "ok" });
+    // The name is the machine's host name, so assert its type rather than a fixed value.
+    expect(typeof (res.result as { name: string }).name).toBe("string");
   });
 
   test("chat.send returns a turnId immediately (fire-and-forget)", async () => {
