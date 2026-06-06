@@ -73,16 +73,17 @@ final class DaemonHost {
 
     func start() async {
         phase = .starting
-        if await isHealthy() { phase = .ready; return } // reuse a daemon that is already up
+        if await isHealthy() { phase = .ready; BridgeHost.shared.start(); return } // reuse a daemon that is already up
         guard launch() else { return } // launch sets .failed on its own
         for _ in 0..<80 { // up to ~40s, enough for a cold start
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if await isHealthy() { phase = .ready; return }
+            if await isHealthy() { phase = .ready; BridgeHost.shared.start(); return }
         }
         phase = .failed("Wotann's engine did not come up in time. Try reopening the app.")
     }
 
     func stop() {
+        BridgeHost.shared.stop() // our bridge is always ours to stop, even when we reused the daemon
         guard spawned else { return } // never stop a daemon we did not start
         process?.terminate()
         process = nil
