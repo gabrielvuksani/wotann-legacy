@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use iroh::{EndpointAddr, EndpointId};
 use tokio::runtime::Runtime;
 
 use crate::{Node, WOTANN_ALPN};
@@ -55,5 +56,42 @@ impl WotannNode {
     /// The Wotann protocol ALPN, so a client can display or verify which protocol the link speaks.
     pub fn alpn(&self) -> String {
         String::from_utf8_lossy(WOTANN_ALPN).to_string()
+    }
+}
+
+/// A client connected to a home Mac, exposed to the iOS app. Holds this device's endpoint and the
+/// home's address (its public key); each rpc dials the home over iroh, which finds it by key (a
+/// direct hole-punch when possible, else a relay) even when the two are on different networks.
+#[derive(uniffi::Object)]
+pub struct WotannClient {
+    node: Node,
+    peer: EndpointAddr,
+}
+
+#[uniffi::export]
+impl WotannClient {
+    /// Connect to the home Mac by its node id (its public key, obtained at pairing). Binds this
+    /// device's endpoint; the dial itself happens per rpc. Blocks on the shared runtime.
+    #[uniffi::constructor]
+    pub fn connect(home_node_id: String) -> Result<Arc<Self>, NetError> {
+        let id: EndpointId = home_node_id
+            .trim()
+            .parse()
+            .map_err(|_| NetError::Net("that does not look like a valid pairing id".to_string()))?;
+        let node = runtime().block_on(Node::bind())?;
+        Ok(Arc::new(Self { node, peer: EndpointAddr::new(id) }))
+    }
+
+    /// This device's own node id.
+    pub fn device_id(&self) -> String {
+        self.node.id()
+    }
+
+    /// Run one RPC against the home daemon. `body` is the daemon's own `{"method","params"}` envelope
+    /// (the same one the desktop client sends); returns the daemon's JSON response. Blocks on the
+    /// runtime; the async-facing variant lands when the iOS app wires its concurrency.
+    pub fn rpc(&self, body: String) -> Result<String, NetError> {
+        let response = runtime().block_on(self.node.bridge_rpc(self.peer.clone(), body.as_bytes()))?;
+        Ok(String::from_utf8_lossy(&response).to_string())
     }
 }
