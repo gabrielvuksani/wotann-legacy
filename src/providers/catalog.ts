@@ -16,16 +16,18 @@ export interface ModelOption {
 }
 
 // The reasoning ladder offered on the pill, labelled by the model's own scale (no marketing names like
-// "Fast"): Low / Medium / High. "minimal" is left off the consumer pill (too terse for real agent work).
+// "Fast"): Low / Medium / High / Xhigh - the model's full deliberation range, with xhigh for the hardest
+// asks. "minimal" is left off the consumer pill (too terse for real agent work).
 const SPEED_LADDER: readonly EffortOption[] = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
+  { value: "xhigh", label: "Xhigh" },
 ];
 
 /**
  * The models the composer pill offers. Curated and honest: ONLY models verified to work on the
- * configured provider path. Today that is gpt-5.5 with the Fast/High/Max effort ladder, all proven
+ * configured provider path. Today that is gpt-5.5 with the Low/Medium/High/Xhigh effort ladder, all proven
  * live on the ChatGPT-subscription endpoint (config.ts's default). gpt-5.5-codex was offered once
  * and pulled: the endpoint rejects it ("not supported when using Codex with a ChatGPT account",
  * 400) - a reminder that served ids are volatile (#82). The list is the pill's MENU, not a hard

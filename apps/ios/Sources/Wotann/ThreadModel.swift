@@ -70,6 +70,7 @@ final class ThreadModel: Identifiable {
                 EffortChoice(value: "low", label: "Low"),
                 EffortChoice(value: "medium", label: "Medium"),
                 EffortChoice(value: "high", label: "High"),
+                EffortChoice(value: "xhigh", label: "Xhigh"),
             ],
             isDefault: true
         )

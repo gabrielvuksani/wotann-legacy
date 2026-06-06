@@ -16,7 +16,7 @@ export const method = defineMethod({
   params: z.object({
     sessionId: z.string().min(1).max(128),
     model: z.string().min(1).max(128),
-    effort: z.enum(["minimal", "low", "medium", "high"]).optional(),
+    effort: z.enum(["minimal", "low", "medium", "high", "xhigh"]).optional(),
   }),
   async handle(params, ctx) {
     const data: Record<string, Json> = { model: params.model, ...(params.effort ? { effort: params.effort } : {}) };
