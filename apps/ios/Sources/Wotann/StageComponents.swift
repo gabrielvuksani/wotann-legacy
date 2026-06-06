@@ -40,7 +40,7 @@ struct StageCanvas: View {
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5))
     }
 
-    // A browser: traffic lights, then a lock and the host in an address pill.
+    // A browser: traffic lights, then a lock and the host in an address pill, and a LIVE tag while it acts.
     private var browserChrome: some View {
         HStack(spacing: 8) {
             trafficLights
@@ -52,16 +52,17 @@ struct StageCanvas: View {
             .padding(.vertical, 4)
             .background(Color.white, in: RoundedRectangle(cornerRadius: 7))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Ink.hair, lineWidth: 0.5))
+            if running { LiveTag() }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(Ink.sunk)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
 
-    // A native Mac app window: traffic lights and the app's name centered, no address bar, no lock.
+    // A native Mac app window: traffic lights, the app's name centered, no address bar, a LIVE tag while acting.
     private var appChrome: some View {
         ZStack {
-            HStack { trafficLights; Spacer() }
+            HStack { trafficLights; Spacer(); if running { LiveTag() } }
             HStack(spacing: 6) {
                 Image(systemName: "macwindow").font(.system(size: 10)).foregroundStyle(Ink.ink3)
                 Text(appName).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink2).lineLimit(1)
@@ -149,6 +150,21 @@ struct InkTrailCursor: View {
         .onAppear {
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathing = true }
         }
+    }
+}
+
+// A small LIVE tag with a breathing clay dot, shown in the Stage chrome while the agent is acting, so the
+// window reads as a live view onto your Mac rather than a static mock.
+struct LiveTag: View {
+    @State private var on = false
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(Ink.clay).frame(width: 5, height: 5).opacity(on ? 1 : 0.4)
+            Text("LIVE").font(.system(size: 8.5, weight: .heavy)).tracking(0.6).foregroundStyle(Ink.clay)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(Ink.clayTint, in: Capsule())
+        .onAppear { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { on = true } }
     }
 }
 
