@@ -98,6 +98,13 @@ impl Node {
     }
 }
 
+/// The UniFFI surface: the Swift/Kotlin-callable wrapper over [`Node`].
+mod ffi;
+
+// Generates the FFI scaffolding for the `#[uniffi::export]` items in this crate. Must live at the
+// crate root. uniffi-bindgen reads the resulting cdylib to emit the Swift (and later Kotlin) binding.
+uniffi::setup_scaffolding!();
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,14 @@ name = "wotann-net"
 version = "0.1.0"
 edition = "2024"
 
+# lib: the Rust API + cargo tests. cdylib: the FFI dynamic library uniffi-bindgen reads and the Mac
+# app loads. staticlib: the form an iOS xcframework links. One core, every client.
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
 [dependencies]
 anyhow = "1.0.102"
 iroh = "0.98.2"
+thiserror = "2.0.18"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync", "time"] }
+uniffi = { version = "0.31.1", features = ["cli"] }
