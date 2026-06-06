@@ -92,9 +92,11 @@ struct WorkWindow: View {
                 if running { HStack { Spacer(); InkTrailCursor().scaleEffect(0.75) }.padding(.top, 2) }
             }
         } else {
+            // At rest the window still shows the agent's cursor breathing on your Mac, so the home reads
+            // as present and ready rather than an empty box.
             VStack(spacing: 12) {
-                if running { InkTrailCursor() }
-                Text(running ? "Looking at your Mac\u{2026}" : "Waiting to start")
+                InkTrailCursor()
+                Text(running ? "Looking at your Mac\u{2026}" : "Ready on your Mac")
                     .font(.system(size: 13)).foregroundStyle(Ink.ink3)
             }
         }
