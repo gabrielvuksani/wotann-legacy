@@ -39,7 +39,7 @@ struct MissionControlView: View {
         .refreshable { await app.refresh() }
         .sheet(isPresented: $dispatching, onDismiss: openPendingStage) {
             DispatchSheet { text in pendingText = text; dispatching = false }
-                .presentationDetents([.height(300)])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: $activeStage) { model in
@@ -228,7 +228,11 @@ struct DispatchSheet: View {
             .padding(16)
         }
         .background(Ink.paper.ignoresSafeArea())
-        .onAppear { focused = true }
+        .onAppear {
+            // Focus after the sheet finishes presenting; focusing during the transition is unreliable and
+            // was part of the "bugs out when I tap the box" feel.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+        }
     }
 }
 

@@ -9,6 +9,7 @@ struct StageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var steering = false
     @State private var steerText = ""
+    @State private var replyText = ""
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -18,10 +19,23 @@ struct StageView: View {
                 header
                 TrustHUD(host: model.frame?.host, elapsed: model.elapsed, running: model.running)
                 ScrollView {
-                    VStack(spacing: 0) {
-                        StageCanvas(frame: model.frame, running: model.running)
-                            .padding(.horizontal, 16)
-                        NowLine(text: model.nowLine, running: model.running)
+                    VStack(alignment: .leading, spacing: 0) {
+                        // The "watch it work" canvas only when the agent is actually operating a page or app
+                        // (a real perception frame). A conversational turn has none, so it never hangs here.
+                        if model.frame != nil {
+                            StageCanvas(frame: model.frame, running: model.running)
+                                .padding(.horizontal, 16)
+                        }
+                        // The agent's answer, inline (rendered markdown), so a reply or a question is read
+                        // right here rather than buried behind "See what it did".
+                        if !model.answer.isEmpty {
+                            AnswerBlock(text: model.answer)
+                        }
+                        // A calm thinking state before the first answer or frame, so it reads as working.
+                        if model.answer.isEmpty, model.frame == nil, model.running {
+                            ThinkingState()
+                        }
+                        if model.running { NowLine(text: model.nowLine, running: true) }
                         if let failure = model.failure { failureNote(failure) }
                         Color.clear.frame(height: 12)
                     }
@@ -54,15 +68,20 @@ struct StageView: View {
 
     @ViewBuilder private var controls: some View {
         if model.finished {
-            HStack(spacing: 10) {
-                NavigationLink {
-                    LedgerView(live: model)
-                } label: {
-                    controlLabel("checkmark.seal", "See what it did", primary: true)
+            // The agent often answers in text or asks a clarifying question, so the finished state leads
+            // with a reply (the back-and-forth), and keeps the Ledger one tap away underneath.
+            VStack(spacing: 9) {
+                replyBox
+                NavigationLink { LedgerView(live: model) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal").font(.system(size: 11.5))
+                        Text("See what it did").font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Ink.ink2)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         } else {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
@@ -116,6 +135,28 @@ struct StageView: View {
         .padding(.horizontal, 15).padding(.bottom, 10)
     }
 
+    private var replyBox: some View {
+        HStack(spacing: 10) {
+            TextField("Reply to Wotann", text: $replyText, axis: .vertical)
+                .font(.system(size: 14)).foregroundStyle(Ink.ink).lineLimit(1...4)
+            Button {
+                let trimmed = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                replyText = ""
+                model.reply(trimmed)
+            } label: {
+                Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.onInk)
+                    .frame(width: 32, height: 32).background(Ink.ink, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
+    }
+
     private func controlLabel(_ symbol: String, _ text: String, primary: Bool) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
@@ -136,6 +177,41 @@ struct StageView: View {
             .padding(13)
             .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16).padding(.top, 10)
+    }
+}
+
+// The agent's answer, shown inline on the Stage so a text reply or a clarifying question is read right
+// here. Renders inline markdown (so "**TIA**" reads as bold) and preserves line breaks, in the editorial
+// serif voice the rest of the surface uses.
+struct AnswerBlock: View {
+    let text: String
+
+    var body: some View {
+        Text(rendered)
+            .font(.serif(16))
+            .foregroundStyle(Ink.ink)
+            .lineSpacing(4)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+    }
+
+    private var rendered: AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+// A calm thinking state for a conversational turn before the first answer or frame, so it never reads as
+// stuck on the empty browser canvas.
+struct ThinkingState: View {
+    var body: some View {
+        HStack(spacing: 9) {
+            ProgressView().controlSize(.small).tint(Ink.clay)
+            Text("Thinking\u{2026}").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+        }
+        .frame(maxWidth: .infinity, minHeight: 120)
     }
 }
 

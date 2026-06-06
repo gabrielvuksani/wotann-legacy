@@ -91,6 +91,18 @@ final class StageModel: Identifiable {
         }
     }
 
+    // Reply to the agent (it often answers in text or asks a clarifying question). Resets the shown
+    // answer + perception so the new response reads fresh; the full exchange stays in the Ledger. Sent on
+    // the same session, so the agent has the whole context.
+    func reply(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        answer = ""
+        frame = nil
+        nowLine = "Thinking"
+        steer(trimmed)
+    }
+
     // Steer in plain language (a quick chip or voice), threaded as another message on this session.
     func steer(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
