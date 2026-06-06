@@ -10,6 +10,11 @@ struct StageView: View {
     @State private var steering = false
     @State private var steerText = ""
     @State private var replyText = ""
+    @State private var showLedger = false
+
+    // Watch mode (the agent is operating a page/app, so there is perception to render) vs a plain
+    // conversational turn (it answered or asked, no browser). The surface adapts to the shape of the turn.
+    private var watching: Bool { model.frame != nil }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,7 +27,7 @@ struct StageView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         // The "watch it work" canvas only when the agent is actually operating a page or app
                         // (a real perception frame). A conversational turn has none, so it never hangs here.
-                        if model.frame != nil {
+                        if watching {
                             StageCanvas(frame: model.frame, running: model.running)
                                 .padding(.horizontal, 16)
                         }
@@ -31,11 +36,14 @@ struct StageView: View {
                         if !model.answer.isEmpty {
                             AnswerBlock(text: model.answer)
                         }
-                        // A calm thinking state before the first answer or frame, so it reads as working.
-                        if model.answer.isEmpty, model.frame == nil, model.running {
+                        // A calm thinking state before the first answer, so a conversational turn reads as
+                        // working rather than stuck.
+                        if model.answer.isEmpty, !watching, model.running {
                             ThinkingState()
                         }
-                        if model.running { NowLine(text: model.nowLine, running: true) }
+                        // The browser step caption belongs only to watch mode; never show a stale "Starting"
+                        // now-line on a conversational turn.
+                        if watching, model.running { NowLine(text: model.nowLine, running: true) }
                         if let failure = model.failure { failureNote(failure) }
                         Color.clear.frame(height: 12)
                     }
@@ -51,6 +59,7 @@ struct StageView: View {
         }
         .onAppear { model.start(initialText: model.initialText) }
         .onDisappear { model.stop() }
+        .fullScreenCover(isPresented: $showLedger) { LedgerView(live: model) }
     }
 
     private var header: some View {
@@ -58,8 +67,9 @@ struct StageView: View {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
             }
-            Text(model.title).font(.serif(17)).foregroundStyle(Ink.ink).lineLimit(1)
-            Spacer()
+            Text(model.title).font(.serif(17)).foregroundStyle(Ink.ink)
+                .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -69,10 +79,11 @@ struct StageView: View {
     @ViewBuilder private var controls: some View {
         if model.finished {
             // The agent often answers in text or asks a clarifying question, so the finished state leads
-            // with a reply (the back-and-forth), and keeps the Ledger one tap away underneath.
+            // with a reply (the back-and-forth), and keeps the Ledger one tap away underneath. The Ledger
+            // opens as a cover (not a push) so there is a single back button, not two.
             VStack(spacing: 9) {
                 replyBox
-                NavigationLink { LedgerView(live: model) } label: {
+                Button { showLedger = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.seal").font(.system(size: 11.5))
                         Text("See what it did").font(.system(size: 12.5, weight: .semibold))
@@ -82,7 +93,8 @@ struct StageView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-        } else {
+        } else if watching {
+            // Watch mode: take the wheel or pause, with quick steer chips.
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Button { steering.toggle() } label: {
@@ -96,6 +108,13 @@ struct StageView: View {
 
                 if steering { steerBox } else { steerChips }
             }
+        } else {
+            // A conversational turn still thinking: a single calm Stop, none of the watch chrome.
+            Button { model.cancelTurn() } label: {
+                controlLabel("pause.fill", "Stop", primary: false)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 12)
         }
     }
 
