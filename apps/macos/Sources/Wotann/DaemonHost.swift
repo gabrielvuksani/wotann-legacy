@@ -27,11 +27,15 @@ enum Workspace {
         env["AGENT_REPO"] ?? (NSHomeDirectory() + "/Projects/agentic-agent")
     }
 
-    // Per-user state: token, sessions, memory, projects. A shipped app uses Application Support so it
-    // needs no codebase on disk; a dev build keeps using the repo's .agent so existing state stays.
+    // Per-user state: token, sessions, memory, projects. ONE location for every variant (a dev run and
+    // the shipped .app) under Application Support, so there is a single continuous memory and history
+    // wherever you open Wotann - the product's continuity promise - with no dependence on a codebase on
+    // disk. An AGENT_HOME override still wins (tests, power users, and a terminal `bun run daemon` that
+    // wants to share this state). The token-discovery in isHealthy() still adopts a daemon a terminal
+    // started at its own default (.agent), so a running daemon is reused wherever it put its token.
     static var dataDir: String {
         if let home = env["AGENT_HOME"] { return home }
-        return isShipped ? (NSHomeDirectory() + "/Library/Application Support/Wotann") : (repoPath + "/.agent")
+        return NSHomeDirectory() + "/Library/Application Support/Wotann"
     }
 
     // The agent's default file root for loose chats (a code project overrides it with its folder). A
