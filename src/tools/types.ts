@@ -46,6 +46,13 @@ export interface ToolContext {
    * (the frame is regenerable from the page). The browser tools call it after each action.
    */
   readonly onStage?: (frame: StageFrame) => void;
+  /**
+   * Ask the user a question and wait for their answer (the `ask_question` tool uses this). Set by the
+   * driver from the turn hub; the daemon shows the question as a card and resumes the turn with the
+   * reply. Resolves to the answer text, or null if the user did not answer (timed out, dismissed, or
+   * the turn was cancelled). Absent off the daemon (the CLI), where the tool reports it cannot ask.
+   */
+  readonly askUser?: (question: string, options: readonly string[]) => Promise<string | null>;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

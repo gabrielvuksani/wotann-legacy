@@ -101,6 +101,12 @@ export interface RuntimeServices {
   readonly browserAllowlist?: readonly string[];
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   /**
+   * Ask the user a question mid-turn and wait for their answer (the `ask_question` tool reaches this
+   * through `ToolContext.askUser`). Provided per-turn by the daemon's turn hub; absent on the CLI,
+   * where the tool reports it cannot ask. Resolves to the answer text, or null if unanswered.
+   */
+  readonly askUser?: (question: string, options: readonly string[]) => Promise<string | null>;
+  /**
    * When true, a second model call verifies the final answer against what the agent
    * actually did (anti-silent-failure), surfacing a confidence verdict. Runs only on
    * turns that used tools. Off by default (and forced off in scripted/demo runs).

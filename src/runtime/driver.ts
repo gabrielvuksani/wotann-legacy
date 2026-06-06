@@ -294,6 +294,9 @@ export async function runTurn(
               // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry
               // only - routed to the `stage` event, never persisted (the frame is regenerable).
               onStage: (frame) => services.onEvent?.("stage", frame as unknown as Json),
+              // Let a tool ask the user a question mid-turn (the ask_question tool); the daemon parks
+              // the turn and resumes with the answer. Absent on the CLI, where the tool says it can't.
+              askUser: services.askUser,
               // Bound to the open document only when one is open and the store is wired; the
               // update_artifact tool calls this, and it records a version on each change.
               ...(artifactOpen && services.saveArtifact

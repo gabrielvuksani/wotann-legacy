@@ -51,6 +51,44 @@ describe("runtime/driver", () => {
     };
   }
 
+  test("ask_question pauses the turn, then feeds the user's answer back to the model", async () => {
+    const provider = scriptedProvider([
+      call("q1", "ask_question", { question: "Which city?", options: ["Lisbon", "Porto"] }),
+      { content: "Great, I'll plan Porto.", toolCalls: [] },
+    ]);
+    let askedQuestion: string | undefined;
+    let askedOptions: readonly string[] | undefined;
+    const result = await runTurn(
+      services(provider, {
+        askUser: async (question, options) => {
+          askedQuestion = question;
+          askedOptions = options;
+          return "Porto";
+        },
+      }),
+      "turnQ",
+      "Plan me a weekend trip.",
+    );
+    expect(result.ok).toBe(true);
+    expect(askedQuestion).toBe("Which city?");
+    expect(askedOptions).toEqual(["Lisbon", "Porto"]);
+    expect(result.reply).toBe("Great, I'll plan Porto.");
+    // the user's answer reached the model as the tool result it continued from
+    const toolMsg = provider.calls[1]?.messages.find((m) => m.role === "tool");
+    expect(JSON.stringify(toolMsg)).toContain("Porto");
+  });
+
+  test("ask_question reports honestly when there is no way to ask (e.g. the CLI, no askUser wired)", async () => {
+    const provider = scriptedProvider([
+      call("q1", "ask_question", { question: "Which city?" }),
+      { content: "I could not ask, so here is my best guess.", toolCalls: [] },
+    ]);
+    const result = await runTurn(services(provider), "turnQ2", "Plan me a trip."); // no askUser
+    expect(result.ok).toBe(true);
+    const toolMsg = provider.calls[1]?.messages.find((m) => m.role === "tool");
+    expect(JSON.stringify(toolMsg).toLowerCase()).toContain("cannot ask");
+  });
+
   test("drives a full find-and-summarize turn, running real tools and logging every step", async () => {
     const provider = scriptedProvider([
       call("c1", "files_search", { query: "notes" }),

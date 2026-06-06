@@ -10,6 +10,7 @@ import { method as artifactsUpsert } from "./methods/artifacts-upsert";
 import { method as authInstallCli } from "./methods/auth-install-cli";
 import { method as authLogin } from "./methods/auth-login";
 import { method as authStatus } from "./methods/auth-status";
+import { method as chatAnswer } from "./methods/chat-answer";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
@@ -22,6 +23,7 @@ import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
 import { method as projectsUpdate } from "./methods/projects-update";
+import { method as questionsPending } from "./methods/questions-pending";
 import { method as sessionAccess } from "./methods/session-access";
 import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionHistory } from "./methods/session-history";
@@ -38,6 +40,7 @@ export const methods: readonly RegisteredMethod[] = [
   authInstallCli,
   authLogin,
   authStatus,
+  chatAnswer,
   chatApprove,
   chatCancel,
   chatSend,
@@ -50,6 +53,7 @@ export const methods: readonly RegisteredMethod[] = [
   projectsList,
   projectsReorder,
   projectsUpdate,
+  questionsPending,
   sessionAccess,
   sessionAssign,
   sessionHistory,

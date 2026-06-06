@@ -22,6 +22,13 @@ export interface TurnWiring {
   readonly onEvent: (kind: string, data: Json) => void;
   readonly onDelta: (text: string) => void;
   readonly approve: (call: ToolCall, risk: Risk) => Promise<boolean>;
+  /**
+   * Ask the user a question mid-turn and wait for their typed/tapped answer (the `ask_question` tool
+   * calls this). Parks like an approval - publishes a `question_request`, races the client's reply
+   * against the turn's abort signal and a timeout - but resolves to the answer TEXT, or null if the
+   * user never answered (timed out, dismissed, or the turn was cancelled).
+   */
+  readonly ask: (question: string, options: readonly string[]) => Promise<string | null>;
   readonly signal: AbortSignal;
 }
 
@@ -37,6 +44,19 @@ export interface ApprovalInfo {
   readonly name: string;
   readonly risk: Risk;
   readonly arguments: Json;
+}
+
+/**
+ * A question the agent asked that is currently parked, waiting for the user's answer. Kept (like a
+ * parked approval) so a client can show "what needs me right now?" across every session - the agent
+ * asked something and is still waiting, even if the user has closed the conversation it asked in.
+ */
+export interface QuestionInfo {
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly callId: string;
+  readonly question: string;
+  readonly options: readonly string[];
 }
 
 /**
@@ -66,6 +86,10 @@ export interface TurnHub {
   resolveApproval(callId: string, approved: boolean): boolean;
   /** Every approval currently parked, across all sessions (for the Needs-you surface). */
   pendingApprovals(): readonly ApprovalInfo[];
+  /** Settle a parked question by callId with the user's answer. Returns whether one was waiting. */
+  resolveQuestion(callId: string, answer: string): boolean;
+  /** Every question the agent is currently waiting on, across all sessions (for the Needs-you surface). */
+  pendingQuestions(): readonly QuestionInfo[];
   /** Abort a session's active turn (and deny any approval it is parked on). Returns whether one was active. */
   cancel(sessionId: string): boolean;
   /** Whether a turn is in progress for a session. */
@@ -115,6 +139,8 @@ export function createTurnHub(opts?: {
   const subscribers = new Map<string, Set<EventSink>>();
   const pending = new Map<string, (approved: boolean) => void>();
   const pendingInfo = new Map<string, ApprovalInfo>();
+  const pendingQuestion = new Map<string, (answer: string | null) => void>();
+  const pendingQuestionInfo = new Map<string, QuestionInfo>();
   const active = new Map<string, AbortController>();
   const queues = new Map<string, Array<{ turnId: string; text: string; artifactId?: string }>>();
   // Per-session replay state: a monotonic seq and a bounded ring of recent frames. The Map is itself
@@ -200,11 +226,42 @@ export function createTurnHub(opts?: {
         publish(sessionId, "approval_request", { turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
       });
 
+    // The sibling of `approve`, but for a free-text answer: park the question, publish a
+    // `question_request` for whatever client is watching, and race the user's reply against the
+    // turn's abort signal and the timeout. Resolves to the answer, or null when no answer comes
+    // (a vanished or silent client can never wedge the turn).
+    const ask = (question: string, options: readonly string[]): Promise<string | null> =>
+      new Promise<string | null>((resolve) => {
+        if (signal.aborted) {
+          resolve(null); // already cancelled - do not ask
+          return;
+        }
+        const callId = randomUUID();
+        let settled = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const finish = (answer: string | null): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          pendingQuestion.delete(callId);
+          pendingQuestionInfo.delete(callId);
+          signal.removeEventListener("abort", onAbort);
+          resolve(answer);
+        };
+        const onAbort = (): void => finish(null); // cancel while awaiting an answer -> null + unwind
+        timer = setTimeout(() => finish(null), approvalTimeoutMs);
+        pendingQuestion.set(callId, finish);
+        pendingQuestionInfo.set(callId, { sessionId, turnId, callId, question, options });
+        signal.addEventListener("abort", onAbort);
+        publish(sessionId, "question_request", { turnId, callId, question, options });
+      });
+
     return {
       turnId,
       onEvent: (kind, data) => publish(sessionId, "event", { turnId, kind, data }),
       onDelta: (text) => publish(sessionId, "delta", { turnId, text }),
       approve,
+      ask,
       signal,
     };
   };
@@ -217,6 +274,15 @@ export function createTurnHub(opts?: {
   };
 
   const pendingApprovals = (): readonly ApprovalInfo[] => Array.from(pendingInfo.values());
+
+  const resolveQuestion = (callId: string, answer: string): boolean => {
+    const settle = pendingQuestion.get(callId);
+    if (!settle) return false;
+    settle(answer);
+    return true;
+  };
+
+  const pendingQuestions = (): readonly QuestionInfo[] => Array.from(pendingQuestionInfo.values());
 
   const cancel = (sessionId: string): boolean => {
     const aborter = active.get(sessionId);
@@ -248,5 +314,18 @@ export function createTurnHub(opts?: {
     active.delete(sessionId);
   };
 
-  return { subscribe, publish, begin, resolveApproval, pendingApprovals, cancel, isActive, enqueue, dequeue, end };
+  return {
+    subscribe,
+    publish,
+    begin,
+    resolveApproval,
+    pendingApprovals,
+    resolveQuestion,
+    pendingQuestions,
+    cancel,
+    isActive,
+    enqueue,
+    dequeue,
+    end,
+  };
 }

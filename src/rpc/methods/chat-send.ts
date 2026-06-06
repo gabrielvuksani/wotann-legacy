@@ -11,7 +11,14 @@ import { runTurn } from "../../runtime/driver";
 function startTurn(ctx: RpcContext, sessionId: string, text: string, turnId?: string, artifactId?: string): string {
   const turn = ctx.turns.begin(sessionId, turnId);
   void runTurn(
-    { ...ctx.services, onEvent: turn.onEvent, onDelta: turn.onDelta, approve: turn.approve, signal: turn.signal },
+    {
+      ...ctx.services,
+      onEvent: turn.onEvent,
+      onDelta: turn.onDelta,
+      approve: turn.approve,
+      askUser: turn.ask,
+      signal: turn.signal,
+    },
     sessionId,
     text,
     artifactId, // the open Canvas document, so a "make it warmer" rewrites it in place

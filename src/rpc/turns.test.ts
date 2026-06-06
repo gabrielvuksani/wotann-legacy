@@ -90,6 +90,102 @@ describe("rpc/turns - consent over RPC", () => {
   });
 });
 
+describe("rpc/turns - questions over RPC (the agent asks, the user answers)", () => {
+  test("ask streams a question_request, then resolveQuestion settles it with the answer text", async () => {
+    const hub = createTurnHub();
+    const a = collectingSink();
+    hub.subscribe("s1", a.sink);
+    const turn = hub.begin("s1");
+
+    const answer = turn.ask("Which seat do you want?", ["Aisle", "Window"]);
+    const req = a.events.find((e) => e.event === "question_request");
+    expect(req).toBeDefined();
+    const data = req?.data as { callId?: string; question?: string; options?: string[] };
+    expect(data.question).toBe("Which seat do you want?");
+    expect(data.options).toEqual(["Aisle", "Window"]);
+    const callId = data.callId!;
+
+    expect(hub.resolveQuestion(callId, "Window")).toBe(true);
+    expect(await answer).toBe("Window");
+  });
+
+  test("resolving an unknown question is a no-op (returns false)", () => {
+    const hub = createTurnHub();
+    expect(hub.resolveQuestion("nope", "anything")).toBe(false);
+  });
+
+  test("a parked question auto-resolves to null after the timeout (a vanished client can't wedge the turn)", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 30 });
+    const turn = hub.begin("s1");
+    expect(await turn.ask("still there?", [])).toBeNull();
+  });
+
+  test("an answer given before the timeout is NOT overridden by it", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 1000 });
+    const turn = hub.begin("s1");
+    const answer = turn.ask("pick one", ["a", "b"]);
+    const callId = hub.pendingQuestions()[0]!.callId;
+    hub.resolveQuestion(callId, "a");
+    expect(await answer).toBe("a");
+  });
+
+  test("cancel resolves a parked question to null and aborts the turn", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1");
+    const answer = turn.ask("which one?", ["a", "b"]);
+    expect(hub.cancel("s1")).toBe(true);
+    expect(turn.signal.aborted).toBe(true);
+    expect(await answer).toBeNull();
+  });
+
+  test("ask after cancel resolves null immediately (already-aborted turn)", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1");
+    hub.cancel("s1");
+    expect(await turn.ask("late?", [])).toBeNull();
+  });
+});
+
+describe("rpc/turns - pending questions (the live Needs-you surface)", () => {
+  test("a parked question is listed with its details; answering removes it", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1", "T1");
+    const answer = turn.ask("Pick a date", ["Thu", "Fri"]);
+
+    const pending = hub.pendingQuestions();
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toEqual({
+      sessionId: "s1",
+      turnId: "T1",
+      callId: expect.any(String),
+      question: "Pick a date",
+      options: ["Thu", "Fri"],
+    });
+
+    hub.resolveQuestion(pending[0]!.callId, "Fri");
+    await answer;
+    expect(hub.pendingQuestions()).toHaveLength(0);
+  });
+
+  test("cancel clears a session's pending question", async () => {
+    const hub = createTurnHub();
+    const turn = hub.begin("s1");
+    const answer = turn.ask("which?", ["a", "b"]);
+    expect(hub.pendingQuestions()).toHaveLength(1);
+    hub.cancel("s1");
+    await answer;
+    expect(hub.pendingQuestions()).toHaveLength(0);
+  });
+
+  test("the timeout clears a pending question", async () => {
+    const hub = createTurnHub({ approvalTimeoutMs: 20 });
+    const turn = hub.begin("s1");
+    const answer = turn.ask("still there?", []);
+    expect(await answer).toBeNull(); // timed out
+    expect(hub.pendingQuestions()).toHaveLength(0);
+  });
+});
+
 describe("rpc/turns - abort over RPC (the kill switch reaches a parked turn)", () => {
   test("cancel denies a PENDING approval and aborts the turn signal", async () => {
     const hub = createTurnHub();
