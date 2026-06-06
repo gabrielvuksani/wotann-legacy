@@ -207,6 +207,56 @@ mod tests {
         Ok(())
     }
 
+    // Multi-device: one server node serves TWO clients dialing it concurrently, using the same accept
+    // loop shape as serve_bridge (accept each connection, spawn per stream). This is what lets a phone
+    // and a simulator (or two phones) pair with one Mac at the same time - the regression guard for it.
+    #[tokio::test]
+    async fn one_node_serves_two_clients_concurrently() -> Result<()> {
+        let server = Node::bind().await?;
+        let server_addr = server.loopback_addr()?;
+
+        let serving = {
+            let endpoint = server.endpoint.clone();
+            tokio::spawn(async move {
+                while let Some(incoming) = endpoint.accept().await {
+                    tokio::spawn(async move {
+                        let Ok(conn) = incoming.await else { return };
+                        while let Ok((send, recv)) = conn.accept_bi().await {
+                            tokio::spawn(echo(send, recv));
+                        }
+                    });
+                }
+            })
+        };
+
+        // Two independent clients (distinct ids, like two paired devices) dial the SAME server at once.
+        let phone = Node::bind().await?;
+        let simulator = Node::bind().await?;
+        assert_ne!(phone.id(), simulator.id());
+
+        let (from_phone, from_sim) = tokio::join!(
+            phone.request(server_addr.clone(), b"phone"),
+            simulator.request(server_addr.clone(), b"simulator"),
+        );
+        assert_eq!(from_phone?, b"phone", "the phone is served");
+        assert_eq!(from_sim?, b"simulator", "the simulator is served at the same time");
+
+        // And a device can keep making requests after the other connected (no single-device lockout).
+        assert_eq!(phone.request(server_addr.clone(), b"again").await?, b"again");
+
+        serving.abort();
+        Ok(())
+    }
+
+    // Echo one stream's request back, the minimal stand-in for the bridge's per-stream handler.
+    async fn echo(mut send: iroh::endpoint::SendStream, mut recv: iroh::endpoint::RecvStream) {
+        if let Ok(req) = recv.read_to_end(MAX_MESSAGE_BYTES).await {
+            let _ = send.write_all(&req).await;
+            let _ = send.finish();
+            let _ = send.stopped().await;
+        }
+    }
+
     // A unique scratch dir per test (same process, so the pid plus a per-test label avoids collisions).
     fn scratch(label: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("wotann-net-{label}-{}", std::process::id()));

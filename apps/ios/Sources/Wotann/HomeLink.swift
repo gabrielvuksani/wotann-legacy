@@ -45,8 +45,14 @@ final class HomeLink: @unchecked Sendable {
     // it by key over any network. Blocks while binding this device's endpoint, so it runs off the main
     // thread; throws if the id is malformed or the endpoint cannot bind.
     func connect(nodeId: String) async throws {
-        let connected = try await background { try WotannClient.connect(homeNodeId: nodeId) }
-        store(connected)
+        do {
+            let connected = try await background { try WotannClient.connect(homeNodeId: nodeId) }
+            store(connected)
+        } catch {
+            // The FFI throws a raw NetError ("connect to peer" etc.); never show that. A failed dial means
+            // the Mac is asleep, Wotann is not open on it, or the pairing id is stale - say so plainly.
+            throw LinkError.transport("Couldn't reach your Mac. Make sure it is awake and Wotann is open on it, then try again.")
+        }
     }
 
     func disconnect() {
