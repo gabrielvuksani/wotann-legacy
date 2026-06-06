@@ -281,10 +281,14 @@ struct LedgerDisclosure: View {
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
     }
 
+    // A plain, honest one-line summary of what the turn actually did - the chevron expands the full
+    // ledger. No vague reassurances ("nothing sent / charged"): a pure-read turn says how many pages it
+    // read, anything else is counted as steps, so the line is always true to what happened.
     private var receiptText: String {
+        let steps = turn.ledger.count
         let reads = turn.ledger.filter { $0.verb == "Read" || $0.verb == "Opened" }.count
-        let prefix = reads > 0 ? "\(reads) read \u{00B7} " : ""
-        return prefix + "nothing sent" // a privacy statement, not a price tag (the $0/free framing is gone)
+        if reads > 0 && reads == steps { return "Read \(reads) \(reads == 1 ? "page" : "pages")" }
+        return "\(steps) \(steps == 1 ? "step" : "steps")"
     }
 }
 
