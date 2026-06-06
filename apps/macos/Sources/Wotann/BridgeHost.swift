@@ -11,40 +11,82 @@ extension Workspace {
 }
 
 // Runs the home-side P2P bridge so a paired phone can reach this Mac's daemon over an encrypted iroh
-// link. DaemonHost starts it once the daemon is healthy and stops it on quit. The bridge prints its
-// node id (the pairing address) on its first stdout line; we capture that and expose it for the
-// pair-your-phone screen. The daemon token is passed as a FILE PATH (never inline), so the bridge
-// reads it itself and it never appears in this process's arguments or the bridge's.
+// link, and keeps it running so pairing JUST WORKS - no babysitting, no re-pairing:
+//
+//   - SINGLE bridge across app instances. The node id (the pairing address) is derived from a key file
+//     shared by every variant, so two bridges running at once present the SAME id and their dials race
+//     and fail. A non-blocking file lock makes exactly one instance the bridge owner; a second instance
+//     (a dev build open next to the shipped app) does not spawn its own, it reads the owner's published
+//     node id so its pair screen still works.
+//   - A WATCHDOG. If the bridge process dies (a crash, an OS reap), it used to stay dead until the app
+//     was relaunched, which read as "couldn't reach your Mac". It now respawns automatically, with a
+//     backoff and a crash-loop guard so a genuinely broken bridge surfaces instead of spinning.
+//
+// The daemon token is passed as a FILE PATH (never inline), so the bridge reads it itself and it never
+// appears in this process's arguments or the bridge's. The key persists the node id across restarts.
 @MainActor
 @Observable
 final class BridgeHost {
     static let shared = BridgeHost()
 
-    // The pairing address for this Mac, once the bridge has bound its endpoint.
+    // The pairing address for this Mac, once the bridge has bound its endpoint (or read from the owner).
     var nodeID: String?
     // A human-readable reason the bridge could not start, if it did not (the app still works locally).
     var unavailable: String?
 
     private var process: Process?
+    private var started = false           // start() has run and we have not stopped: idempotency guard
+    private var intentionalStop = false   // a deliberate stop must not trigger the watchdog respawn
+    private var lockFD: Int32 = -1        // held for our lifetime when we are the bridge owner
+    private var restarts = 0              // consecutive rapid respawns, for the crash-loop guard
+    private var lastStart = Date.distantPast
 
+    private var lockPath: String { Workspace.dataDir + "/bridge.lock" }
+    private var nodePath: String { Workspace.dataDir + "/bridge.node" }
+    private var keyPath: String { Workspace.dataDir + "/bridge.key" }
+
+    // Start serving (idempotent). Acquire the single-bridge lock; the owner spawns and supervises the
+    // bridge, a non-owner shows the owner's published node id.
     func start() {
-        guard process == nil else { return } // already serving
+        guard !started else { return }
+        started = true
+        intentionalStop = false
+        lockFD = acquireLock()
+        if lockFD >= 0 {
+            spawn()
+        } else {
+            adoptPublishedNode()
+        }
+    }
+
+    func stop() {
+        intentionalStop = true
+        started = false
+        process?.terminationHandler = nil // do not let the watchdog fire on a deliberate stop
+        process?.terminate()
+        process = nil
+        nodeID = nil
+        if lockFD >= 0 {
+            flock(lockFD, LOCK_UN)
+            close(lockFD)
+            lockFD = -1
+        }
+    }
+
+    // Launch the bridge once. Its first stdout line is the node id; capture and publish it. A
+    // terminationHandler turns an exit into a watchdog respawn unless we stopped it on purpose.
+    private func spawn() {
         guard let bin = Workspace.bridgeBinaryURL() else {
             unavailable = "The phone bridge has not been built yet, so this Mac is not reachable from your phone."
             return
         }
         let task = Process()
         task.executableURL = bin
-        // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon
-        // is running), so the bridge injects the right bearer rather than this variant's own path.
+        // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon is
+        // running), so the bridge injects the right bearer rather than this variant's own path.
         let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
-        // The bridge persists its iroh key here so this Mac's pairing id is the SAME on every launch.
-        // It lives in the one unified data dir (not a variant-specific path), so a dev build and the
-        // shipped app present the same id and a paired phone keeps reaching this Mac across restarts.
-        let keyPath = Workspace.dataDir + "/bridge.key"
         task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath]
 
-        // Read the bridge's first stdout line (its node id) and stop listening once we have it.
         let out = Pipe()
         task.standardOutput = out
         out.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -53,20 +95,76 @@ final class BridgeHost {
             let id = text.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let id, !id.isEmpty else { return }
             handle.readabilityHandler = nil
-            Task { @MainActor [weak self] in self?.nodeID = id }
+            Task { @MainActor [weak self] in self?.publishNode(id) }
+        }
+        task.terminationHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in self?.handleExit() }
         }
 
         do {
+            lastStart = Date()
             try task.run()
             process = task
+            unavailable = nil
         } catch {
             unavailable = "Could not start the phone bridge: \(error.localizedDescription)"
         }
     }
 
-    func stop() {
-        process?.terminate()
+    // The bridge exited. If we did not stop it on purpose, bring it back so the link self-heals. A run
+    // that lasted a while is healthy, so reset the counter; otherwise back off, and after several rapid
+    // deaths give up and say so rather than spin forever.
+    private func handleExit() {
         process = nil
-        nodeID = nil
+        guard started, !intentionalStop, lockFD >= 0 else { return }
+        if Date().timeIntervalSince(lastStart) > 30 { restarts = 0 }
+        restarts += 1
+        guard restarts <= 5 else {
+            unavailable = "The phone bridge keeps stopping. Reopen Wotann to try again."
+            return
+        }
+        let delaySeconds = min(pow(2.0, Double(restarts - 1)), 30) // 1, 2, 4, 8, 16, capped at 30
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+            guard let self, self.started, !self.intentionalStop, self.process == nil else { return }
+            self.spawn()
+        }
+    }
+
+    // Remember the node id and publish it so a non-owner instance can show the same pairing address.
+    private func publishNode(_ id: String) {
+        nodeID = id
+        Workspace.ensureDataDir()
+        try? id.write(toFile: nodePath, atomically: true, encoding: .utf8)
+    }
+
+    // Another instance owns the bridge; surface its published node id (it may take a moment to appear).
+    private func adoptPublishedNode() {
+        unavailable = nil
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            for _ in 0..<20 {
+                if let id = try? String(contentsOfFile: self.nodePath, encoding: .utf8)
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty {
+                    self.nodeID = id
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+
+    // A non-blocking exclusive lock: the first instance gets it and owns the bridge; a later instance
+    // fails and becomes a reader. The lock is an open fd held for our lifetime - the OS releases it if we
+    // crash, so a stale lock never strands the bridge.
+    private func acquireLock() -> Int32 {
+        Workspace.ensureDataDir()
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { return -1 }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            close(fd)
+            return -1
+        }
+        return fd
     }
 }
