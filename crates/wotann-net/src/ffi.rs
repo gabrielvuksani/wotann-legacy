@@ -7,8 +7,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use iroh::{EndpointAddr, EndpointId};
+use iroh::{endpoint::Connection, EndpointAddr, EndpointId};
 use tokio::runtime::Runtime;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::JoinHandle;
 
 use crate::{Node, WOTANN_ALPN};
@@ -101,19 +102,23 @@ impl WotannNode {
     }
 }
 
-/// A client connected to a home Mac, exposed to the iOS app. Holds this device's endpoint and the
-/// home's address (its public key); each rpc dials the home over iroh, which finds it by key (a
-/// direct hole-punch when possible, else a relay) even when the two are on different networks.
+/// A client connected to a home Mac, exposed to the iOS app. Holds this device's endpoint, the home's
+/// address (its public key), and a CACHED connection. iroh multiplexes streams over one connection, so
+/// every rpc and the event stream share a single connection instead of each paying a fresh QUIC
+/// handshake - dialing per call was the phone's lag and what churned the OS network reporter. iroh finds
+/// the home by key (a direct hole-punch when possible, else a relay), even across networks.
 #[derive(uniffi::Object)]
 pub struct WotannClient {
     node: Node,
     peer: EndpointAddr,
+    conn: Arc<AsyncMutex<Option<Connection>>>,
 }
 
 #[uniffi::export]
 impl WotannClient {
-    /// Connect to the home Mac by its node id (its public key, obtained at pairing). Binds this
-    /// device's endpoint; the dial itself happens per rpc. Blocks on the shared runtime.
+    /// Connect to the home Mac by its node id (its public key, obtained at pairing). Binds this device's
+    /// endpoint; the first rpc or subscribe dials the home and the connection is then reused. Blocks on
+    /// the shared runtime.
     #[uniffi::constructor]
     pub fn connect(home_node_id: String) -> Result<Arc<Self>, NetError> {
         let id: EndpointId = home_node_id
@@ -121,7 +126,7 @@ impl WotannClient {
             .parse()
             .map_err(|_| NetError::Net("that does not look like a valid pairing id".to_string()))?;
         let node = runtime().block_on(Node::bind())?;
-        Ok(Arc::new(Self { node, peer: EndpointAddr::new(id) }))
+        Ok(Arc::new(Self { node, peer: EndpointAddr::new(id), conn: Arc::new(AsyncMutex::new(None)) }))
     }
 
     /// This device's own node id.
@@ -129,21 +134,31 @@ impl WotannClient {
         self.node.id()
     }
 
-    /// Run one RPC against the home daemon. `body` is the daemon's own `{"method","params"}` envelope
-    /// (the same one the desktop client sends); returns the daemon's JSON response. Blocks on the
-    /// runtime; the async-facing variant lands when the iOS app wires its concurrency.
+    /// Run one RPC against the home daemon over the shared connection. `body` is the daemon's own
+    /// `{"method","params"}` envelope (the same one the desktop client sends); returns the daemon's JSON
+    /// response. Blocks on the runtime. A cached connection can die between calls (sleep, a network
+    /// change); a transport failure clears it and redials once before surfacing the error.
     pub fn rpc(&self, body: String) -> Result<String, NetError> {
-        let response = runtime().block_on(self.node.bridge_rpc(self.peer.clone(), body.as_bytes()))?;
-        Ok(String::from_utf8_lossy(&response).to_string())
+        let node = self.node.clone();
+        let peer = self.peer.clone();
+        let cache = self.conn.clone();
+        runtime().block_on(async move {
+            match rpc_once(&node, &peer, &cache, body.as_bytes()).await {
+                Ok(response) => Ok(response),
+                Err(_) => {
+                    *cache.lock().await = None;
+                    rpc_once(&node, &peer, &cache, body.as_bytes()).await
+                }
+            }
+        })
     }
 
     /// Subscribe to a session's live event stream and deliver each SSE frame to `sink` as it arrives:
     /// the agent's reply deltas, the `stage` perception frames the Work Stage re-renders, approval
     /// prompts, and the done frame, in order. `last_seq` resumes after a reconnect (the daemon replays
-    /// the gap it kept, then continues live), or `None` to start at the live edge. Returns immediately
-    /// with a handle; the reader runs on the shared runtime until the stream ends or the handle is
-    /// cancelled or dropped, at which point `sink.on_end` fires once. Non-blocking, so the app's UI
-    /// thread is never held; the sink's methods are what cross back onto it.
+    /// the gap it kept, then continues live), or `None` to start at the live edge. The stream rides the
+    /// shared connection. Returns immediately with a handle; the reader runs on the shared runtime until
+    /// the stream ends or the handle is cancelled or dropped, at which point `sink.on_end` fires once.
     pub fn subscribe(
         &self,
         session: String,
@@ -152,15 +167,53 @@ impl WotannClient {
     ) -> Arc<Subscription> {
         let node = self.node.clone();
         let peer = self.peer.clone();
+        let cache = self.conn.clone();
         let task = runtime().spawn(async move {
-            let result = node
-                .bridge_subscribe(peer, &session, last_seq, |frame| {
+            let result: Result<(), NetError> = match live_conn(&node, &peer, &cache).await {
+                Ok(conn) => Node::subscribe_on(&conn, &session, last_seq, |frame| {
                     sink.on_frame(String::from_utf8_lossy(&frame).to_string());
                     true
                 })
-                .await;
+                .await
+                .map_err(NetError::from),
+                Err(err) => Err(err),
+            };
+            // A dead connection clears the cache so the app's re-subscribe redials rather than reusing it.
+            if result.is_err() {
+                *cache.lock().await = None;
+            }
             sink.on_end(result.err().map(|err| err.to_string()));
         });
         Arc::new(Subscription { task: Mutex::new(Some(task)) })
     }
+}
+
+/// Return a live connection to the home Mac, reusing the cached one or dialing a fresh one. iroh
+/// multiplexes streams over a single connection, so every rpc and the event stream share this one
+/// connection instead of each paying a fresh QUIC handshake. The caller clears the cache on a transport
+/// failure so the next call redials.
+async fn live_conn(
+    node: &Node,
+    peer: &EndpointAddr,
+    cache: &AsyncMutex<Option<Connection>>,
+) -> Result<Connection, NetError> {
+    let mut guard = cache.lock().await;
+    if let Some(conn) = guard.as_ref() {
+        return Ok(conn.clone());
+    }
+    let conn = node.dial(peer.clone()).await?;
+    *guard = Some(conn.clone());
+    Ok(conn)
+}
+
+/// One RPC over the shared connection (dialing if there is none yet), as a JSON string.
+async fn rpc_once(
+    node: &Node,
+    peer: &EndpointAddr,
+    cache: &AsyncMutex<Option<Connection>>,
+    body: &[u8],
+) -> Result<String, NetError> {
+    let conn = live_conn(node, peer, cache).await?;
+    let response = Node::rpc_on(&conn, body).await?;
+    Ok(String::from_utf8_lossy(&response).to_string())
 }

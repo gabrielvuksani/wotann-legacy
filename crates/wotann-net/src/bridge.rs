@@ -9,7 +9,7 @@
 //! SSE frames are self-delimiting (`\n\n`), so the client parses them the usual way.
 
 use anyhow::{Context, Result};
-use iroh::EndpointAddr;
+use iroh::{endpoint::Connection, EndpointAddr};
 
 use crate::{Node, MAX_MESSAGE_BYTES, WOTANN_ALPN};
 
@@ -17,29 +17,35 @@ pub(crate) const OP_RPC: u8 = b'R';
 pub(crate) const OP_EVENTS: u8 = b'E';
 
 impl Node {
-    /// Device side: dial `peer` and run one RPC. `rpc_body` is the daemon's own `{"method","params"}`
-    /// envelope; the home bridge adds the token. Returns the daemon's response bytes.
-    pub async fn bridge_rpc(&self, peer: EndpointAddr, rpc_body: &[u8]) -> Result<Vec<u8>> {
-        let conn = self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")?;
+    /// Device side: dial `peer` and return a live connection. iroh multiplexes many streams over ONE
+    /// connection, so the live client dials ONCE (WotannClient caches this) and opens a stream per
+    /// request rather than reconnecting per call. A fresh connection is a full QUIC handshake, which on
+    /// a real network is the dominant cost; reconnecting per rpc is what made the phone laggy and churned
+    /// the OS network reporter. The home bridge already accepts many streams per connection.
+    pub(crate) async fn dial(&self, peer: EndpointAddr) -> Result<Connection> {
+        self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")
+    }
+
+    /// One RPC over an existing connection: open a fresh bi stream, send the op-tagged body, read the
+    /// response. Does NOT close the connection - the caller owns its lifetime so it can be reused.
+    /// `rpc_body` is the daemon's own `{"method","params"}` envelope; the home bridge adds the token.
+    pub(crate) async fn rpc_on(conn: &Connection, rpc_body: &[u8]) -> Result<Vec<u8>> {
         let (mut send, mut recv) = conn.open_bi().await.context("open stream")?;
         let mut framed = Vec::with_capacity(rpc_body.len() + 1);
         framed.push(OP_RPC);
         framed.extend_from_slice(rpc_body);
         send.write_all(&framed).await.context("write request")?;
         send.finish().context("finish request")?;
-        let response = recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read response")?;
-        conn.close(0u8.into(), b"done");
-        Ok(response)
+        recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read response")
     }
 
-    /// Device side: subscribe to `session`'s live event channel and deliver every SSE frame to
-    /// `on_frame` as it arrives, until the stream closes or `on_frame` returns `false` to stop early.
-    /// `last_seq` resumes after a reconnect (the daemon replays the gap then continues live), or `None`
-    /// to start at the live edge. This is the streaming path the iOS Work Stage rides: deltas, the
-    /// `stage` perception frames, approval prompts, and the done frame all arrive here in order.
-    pub async fn bridge_subscribe<F>(
-        &self,
-        peer: EndpointAddr,
+    /// Subscribe over an existing connection: open a bi stream, request `session`'s events, and deliver
+    /// every SSE frame to `on_frame` as it arrives, until it returns `false` to stop early or the stream
+    /// ends. Does NOT close the connection. `last_seq` resumes after a reconnect (the daemon replays the
+    /// gap then continues live), or `None` to start at the live edge. This is the path the iOS Work Stage
+    /// rides: deltas, the `stage` perception frames, approval prompts, and the done frame, in order.
+    pub(crate) async fn subscribe_on<F>(
+        conn: &Connection,
         session: &str,
         last_seq: Option<u64>,
         mut on_frame: F,
@@ -47,7 +53,6 @@ impl Node {
     where
         F: FnMut(Vec<u8>) -> bool,
     {
-        let conn = self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")?;
         let (mut send, mut recv) = conn.open_bi().await.context("open stream")?;
         let mut framed = vec![OP_EVENTS];
         framed.extend_from_slice(session.as_bytes());
@@ -71,8 +76,34 @@ impl Node {
                 }
             }
         }
-        conn.close(0u8.into(), b"done");
         Ok(())
+    }
+
+    /// Device side: dial `peer`, run one RPC, then close the connection. The one-shot form the examples
+    /// and tests use; the live app reuses a connection via WotannClient instead of dialing per call.
+    pub async fn bridge_rpc(&self, peer: EndpointAddr, rpc_body: &[u8]) -> Result<Vec<u8>> {
+        let conn = self.dial(peer).await?;
+        let response = Node::rpc_on(&conn, rpc_body).await;
+        conn.close(0u8.into(), b"done");
+        response
+    }
+
+    /// Device side: dial `peer`, subscribe to `session`'s events, then close the connection. The
+    /// one-shot form for the examples and tests; the live app reuses a connection via WotannClient.
+    pub async fn bridge_subscribe<F>(
+        &self,
+        peer: EndpointAddr,
+        session: &str,
+        last_seq: Option<u64>,
+        on_frame: F,
+    ) -> Result<()>
+    where
+        F: FnMut(Vec<u8>) -> bool,
+    {
+        let conn = self.dial(peer).await?;
+        let result = Node::subscribe_on(&conn, session, last_seq, on_frame).await;
+        conn.close(0u8.into(), b"done");
+        result
     }
 
     /// Device side: subscribe and return only the FIRST frame (the daemon's `ready` handshake). Proves
@@ -197,6 +228,46 @@ mod tests {
         assert!(got[0].contains("ready"), "first frame: {:?}", got[0]);
         assert!(got[1].contains("\"url\":\"ex\""), "middle frame reassembled across writes: {:?}", got[1]);
         assert!(got[2].contains("done"), "last frame: {:?}", got[2]);
+        Ok(())
+    }
+
+    // Connection reuse: one dialed connection serves many RPCs as separate multiplexed streams, so the
+    // client does not pay a fresh QUIC handshake per call - the per-call dial was the phone's lag and the
+    // OS network-reporter churn. The home bridge already accepts many streams per connection.
+    #[tokio::test]
+    async fn one_connection_serves_many_rpcs() -> Result<()> {
+        let server = Node::bind().await?;
+        let client = Node::bind().await?;
+        let addr = server.loopback_addr()?;
+
+        let server_task = tokio::spawn(async move {
+            let conn = server.endpoint.accept().await.expect("a connection").await.expect("accept");
+            let mut served = 0u32;
+            // Each rpc is its own bi stream on the SAME connection; answer two, then stop.
+            while let Ok((mut send, mut recv)) = conn.accept_bi().await {
+                let _ = recv.read_to_end(1024).await.expect("read request");
+                served += 1;
+                send.write_all(format!("reply{served}").as_bytes()).await.unwrap();
+                send.finish().unwrap();
+                if served == 2 {
+                    break;
+                }
+            }
+            conn.closed().await;
+            server.close().await;
+            served
+        });
+
+        let conn = client.dial(addr).await?;
+        let r1 = Node::rpc_on(&conn, b"one").await?;
+        let r2 = Node::rpc_on(&conn, b"two").await?;
+        conn.close(0u8.into(), b"done");
+        let served = server_task.await.expect("the server task completes");
+        client.close().await;
+
+        assert_eq!(r1, b"reply1", "first rpc reply");
+        assert_eq!(r2, b"reply2", "second rpc reply over the SAME connection");
+        assert_eq!(served, 2, "both rpcs were served as two streams on one dialed connection");
         Ok(())
     }
 }
