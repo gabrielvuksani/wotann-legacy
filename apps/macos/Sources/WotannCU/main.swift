@@ -43,6 +43,12 @@ case "type":
     emit(typeString(command["text"] as? String ?? ""))
 case "key":
     emit(pressKey(command["key"] as? String ?? ""))
+case "ax_prompt":
+    // Ask macOS for Accessibility permission (shows the system grant dialog if not yet trusted).
+    emit(["ok": true, "trusted": accessibilityTrusted(prompt: true)])
+case "ax_status":
+    // Check the grant without prompting (for the app to poll until the user has allowed it).
+    emit(["ok": true, "trusted": accessibilityTrusted(prompt: false)])
 default:
     emit(["ok": false, "error": "unknown command: \(cmd)"])
 }

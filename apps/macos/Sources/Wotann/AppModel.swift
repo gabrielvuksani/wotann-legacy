@@ -44,6 +44,12 @@ final class AppModel {
     var draftModel: String?
     var draftEffort: String?
     var draftProject: String?
+    /// Whether the Mac has granted Wotann the Accessibility permission its computer-use needs. nil until
+    /// first checked, true when granted, false when the user has not allowed it yet (so Today can offer to
+    /// ask). Checked without prompting; the user is prompted only when they tap Allow.
+    var computerControlReady: Bool?
+    /// True while the grant dialog is up and we are polling for the user to allow it.
+    var requestingComputerControl = false
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -151,6 +157,37 @@ final class AppModel {
             } else {
                 self.signInError = "Couldn't install the sign-in helper automatically. See the steps below."
             }
+        }
+    }
+
+    // Check whether the Mac has granted the Accessibility permission computer-use needs, without
+    // prompting, so Today can quietly offer to set it up. Leaves the state unknown (no offer) when the
+    // helper is not installed. Safe to call repeatedly.
+    func checkComputerControl() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let result = try? await client.desktopPermission(prompt: false) else { return }
+            self.computerControlReady = result.available ? result.trusted : nil
+        }
+    }
+
+    // Ask macOS for the grant: this shows the system dialog (with its own "Open System Settings" button),
+    // then polls so the offer clears itself the moment the user allows it, no manual refresh needed.
+    func requestComputerControl() {
+        guard let client, !requestingComputerControl else { return }
+        requestingComputerControl = true
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await client.desktopPermission(prompt: true) // shows the macOS grant dialog
+            for _ in 0..<24 { // poll for a while as the user allows it in System Settings
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if let result = try? await client.desktopPermission(prompt: false), result.trusted {
+                    self.computerControlReady = true
+                    break
+                }
+            }
+            self.requestingComputerControl = false
         }
     }
 

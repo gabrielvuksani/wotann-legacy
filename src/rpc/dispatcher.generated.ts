@@ -13,6 +13,7 @@ import { method as authStatus } from "./methods/auth-status";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatSend } from "./methods/chat-send";
+import { method as cuPermission } from "./methods/cu-permission";
 import { method as health } from "./methods/health";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
@@ -40,6 +41,7 @@ export const methods: readonly RegisteredMethod[] = [
   chatApprove,
   chatCancel,
   chatSend,
+  cuPermission,
   health,
   memoryForget,
   memoryList,

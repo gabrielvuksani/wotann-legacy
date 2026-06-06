@@ -19,6 +19,8 @@ interface CuResult {
   readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
   readonly acted?: string;
   readonly needsPermission?: string;
+  /** Whether the Accessibility grant is in place (from the ax_status / ax_prompt commands). */
+  readonly trusted?: boolean;
   /** Set when the click description matched more than one element: the grounding gate refused to guess. */
   readonly ambiguous?: boolean;
   /** What a click resolved to (role + name + center point), so the Work Stage can place the cursor on it. */
@@ -61,6 +63,16 @@ async function runCu(command: Record<string, unknown>): Promise<CuResult> {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+// Ask macOS for (or just check) the Accessibility grant the desktop verbs need. `prompt` true shows the
+// system grant dialog when it is not yet trusted, so the user is ASKED instead of finding the setting
+// themselves. Spawned through the same daemon -> sidecar path the real computer-use uses, so the grant
+// attaches to the right process identity. `available` is false when the helper is not installed.
+export async function requestDesktopPermission(prompt: boolean): Promise<{ available: boolean; trusted: boolean }> {
+  if (!existsSync(sidecarPath())) return { available: false, trusted: false };
+  const result = await runCu({ cmd: prompt ? "ax_prompt" : "ax_status" });
+  return { available: true, trusted: result.ok && result.trusted === true };
 }
 
 // Turn the sidecar's flat element list into a readable, indented outline (role + name), capped so a busy

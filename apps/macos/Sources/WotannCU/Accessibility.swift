@@ -63,7 +63,7 @@ private func frame(of element: AXUIElement) -> CGRect? {
 
 // Read the target app's accessibility tree into a flat, depth-tagged list of meaningful elements.
 func readTree(app named: String?) -> [String: Any] {
-    guard AXIsProcessTrusted() else {
+    guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to read the screen.", "needsPermission": "accessibility"]
     }
     guard let (pid, name) = targetApp(named) else {
@@ -112,7 +112,7 @@ private func isInteractive(_ role: String) -> Bool {
 // computer-use agent does the wrong thing; refusing on ambiguity is the desktop analogue of the browser
 // refusing an off-allowlist navigation, and it costs nothing because the read already shows the choices.
 func clickElement(role wantedRole: String?, title wantedTitle: String?) -> [String: Any] {
-    guard AXIsProcessTrusted() else {
+    guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to act on the screen.", "needsPermission": "accessibility"]
     }
     guard let (pid, name) = targetApp(nil) else {

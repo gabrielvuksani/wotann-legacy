@@ -67,6 +67,7 @@ describe("rpc/dispatch (generated router)", () => {
       "chat.approve",
       "chat.cancel",
       "chat.send",
+      "cu.permission",
       "health",
       "memory.forget",
       "memory.list",

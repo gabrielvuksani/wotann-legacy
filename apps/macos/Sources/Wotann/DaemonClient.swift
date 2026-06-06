@@ -146,6 +146,14 @@ actor DaemonClient {
         return r["ok"] as? Bool ?? false
     }
 
+    // Ask macOS for (prompt: true, shows the system grant dialog) or just check (prompt: false) the
+    // Accessibility grant the desktop computer-use verbs need, so the app can prompt the user instead of
+    // making them find the setting. Returns whether the helper is installed and whether it is now trusted.
+    func desktopPermission(prompt: Bool) async throws -> (available: Bool, trusted: Bool) {
+        let r = try await rpc("cu.permission", ["prompt": prompt])
+        return (r["available"] as? Bool ?? false, r["trusted"] as? Bool ?? false)
+    }
+
     // The most recent things the agent did across sessions, for the Activity tab and Today.
     func recentActivity(limit: Int = 60) async throws -> [ActivityEntry] {
         let r = try await rpc("activity.recent", ["limit": limit])

@@ -7,7 +7,7 @@ import ApplicationServices
 // permission; the daemon gates it behind consent.
 
 func typeString(_ text: String) -> [String: Any] {
-    guard AXIsProcessTrusted() else {
+    guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to type.", "needsPermission": "accessibility"]
     }
     let source = CGEventSource(stateID: .hidSystemState)
@@ -40,7 +40,7 @@ func clickAt(_ point: CGPoint) {
 }
 
 func pressKey(_ key: String) -> [String: Any] {
-    guard AXIsProcessTrusted() else {
+    guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to press keys.", "needsPermission": "accessibility"]
     }
     guard let code = keyCodes[key.lowercased()] else {
