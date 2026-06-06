@@ -105,6 +105,9 @@ struct SessionSummary: Identifiable, Sendable {
     let preview: String
     let messageCount: Int
     let lastActivity: String
+    let accessLevel: String
+    let model: String?
+    let effort: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -114,6 +117,38 @@ struct SessionSummary: Identifiable, Sendable {
         self.preview = json["preview"] as? String ?? ""
         self.messageCount = json["messageCount"] as? Int ?? 0
         self.lastActivity = json["lastActivity"] as? String ?? ""
+        self.accessLevel = json["accessLevel"] as? String ?? "ask"
+        self.model = json["model"] as? String
+        self.effort = json["effort"] as? String
+    }
+}
+
+// One reasoning-effort choice for a model, from models.list (e.g. "low" / "Low").
+struct EffortChoice: Identifiable, Sendable, Hashable {
+    let value: String
+    let label: String
+    var id: String { value }
+}
+
+// One model the composer can offer, from models.list: its id, a friendly label, the provider it belongs
+// to, and its effort options. Picking one sets the conversation's model via session.model.
+struct ModelChoice: Identifiable, Sendable {
+    let id: String
+    let label: String
+    let provider: String
+    let efforts: [EffortChoice]
+    let isDefault: Bool
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.label = json["label"] as? String ?? id
+        self.provider = json["provider"] as? String ?? ""
+        self.efforts = (json["efforts"] as? [[String: Any]] ?? []).compactMap { e in
+            guard let value = e["value"] as? String, let label = e["label"] as? String else { return nil }
+            return EffortChoice(value: value, label: label)
+        }
+        self.isDefault = json["isDefault"] as? Bool ?? false
     }
 }
 

@@ -17,6 +17,7 @@ struct ThreadView: View {
             VStack(spacing: 0) {
                 header
                 thread
+                ComposerControls(model: model)
                 Composer(
                     text: $composer,
                     focused: $composerFocused,
@@ -140,7 +141,9 @@ struct UserBubble: View {
 struct WorkCard: View {
     let turn: Turn
     let onStop: () -> Void
-    @State private var expanded = false
+    // The work feed is shown by DEFAULT (watch-as-you-work is a staple, not something to go find): you
+    // see every step as it happens and it stays visible when the turn settles. The chevron collapses it.
+    @State private var expanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -348,9 +351,66 @@ struct Composer: View {
             .buttonStyle(.plain)
             .disabled(!canSend)
         }
-        .padding(.horizontal, 14).padding(.top, 9).padding(.bottom, 8)
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .background(Ink.paper)
+    }
+}
+
+// The composer's controls: permissions (Ask first / Read only / Full access) and the model + effort. Both
+// set the conversation on the daemon, mid-thread or before the first message, so the phone is not stuck on
+// whatever defaults the Mac had. Native menus, on paper, carrying the top hairline of the composer area.
+struct ComposerControls: View {
+    let model: ThreadModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Menu {
+                accessButton("ask", "Ask first", "hand.raised")
+                accessButton("read", "Read only", "eye")
+                accessButton("full", "Full access", "bolt")
+            } label: {
+                pill("checkmark.shield", model.accessLabel)
+            }
+            Menu {
+                ForEach(model.models) { choice in
+                    if choice.efforts.isEmpty {
+                        Button { model.setModel(choice.id, effort: nil) } label: { Text(choice.label) }
+                    } else {
+                        Menu(choice.label) {
+                            ForEach(choice.efforts) { effort in
+                                Button { model.setModel(choice.id, effort: effort.value) } label: { Text(effort.label) }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                pill("cpu", model.modelLabel)
+            }
+            .disabled(model.models.isEmpty)
+            Spacer()
+        }
+        .padding(.horizontal, 14).padding(.top, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
+    }
+
+    private func accessButton(_ level: String, _ label: String, _ icon: String) -> some View {
+        Button { model.setAccess(level) } label: {
+            Label(label, systemImage: model.accessLevel == level ? "checkmark" : icon)
+        }
+    }
+
+    private func pill(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 11))
+            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+        }
+        .foregroundStyle(Ink.ink2)
+        .padding(.horizontal, 11).padding(.vertical, 7)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 

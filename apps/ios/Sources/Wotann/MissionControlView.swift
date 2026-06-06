@@ -62,9 +62,18 @@ struct MissionControlView: View {
         )
     }
 
-    // Reopen a past conversation as a thread: it loads its history, then you can keep going.
+    // Reopen a past conversation as a thread: it loads its history and its saved permissions/model, then
+    // you can keep going.
     private func openExisting(_ session: SessionSummary) {
-        activeThread = ThreadModel(sessionId: session.id, title: session.title, link: app.link, isNew: false)
+        activeThread = ThreadModel(
+            sessionId: session.id,
+            title: session.title,
+            link: app.link,
+            accessLevel: session.accessLevel,
+            modelId: session.model,
+            effort: session.effort,
+            isNew: false
+        )
     }
 
     private var header: some View {

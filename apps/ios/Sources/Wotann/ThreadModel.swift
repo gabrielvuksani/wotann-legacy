@@ -59,18 +59,29 @@ final class ThreadModel: Identifiable {
     var approval: ApprovalRequest?   // a parked consent request, shown inline at the active turn
     var loadingHistory = false
 
+    // The conversation's permissions and model, settable from the composer (before the first message or
+    // mid-thread). Set via session.access / session.model; the daemon persists them on the session log.
+    var accessLevel: String
+    var modelId: String?
+    var effort: String?
+    var models: [ModelChoice] = []
+
     private var streamTask: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
     private var ready = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
 
-    init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "", isNew: Bool) {
+    init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "",
+         accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil, isNew: Bool) {
         self.sessionId = sessionId
         self.title = title
         self.link = link
         self.initialText = initialText
         self.seedText = seedText
+        self.accessLevel = accessLevel
+        self.modelId = modelId
+        self.effort = effort
         self.isNew = isNew
     }
 
@@ -84,6 +95,7 @@ final class ThreadModel: Identifiable {
     // the opening task. Subscribing before sending means no early frame is missed.
     func start() {
         guard streamTask == nil else { return }
+        Task { [weak self] in await self?.loadModels() }
         streamTask = Task { [weak self] in
             guard let self else { return }
             if !self.isNew {
@@ -91,18 +103,27 @@ final class ThreadModel: Identifiable {
                 await self.loadHistory()
                 self.loadingHistory = false
             }
-            let stream = self.link.events(session: self.sessionId, sinceSeq: self.lastSeq)
-            defer { self.resumeReady() }
-            do {
-                for try await frame in stream {
-                    if let seq = frame.seq { self.lastSeq = seq }
-                    self.handle(frame)
+            // Stay subscribed for the life of the thread. The event stream can end quietly between turns
+            // (the daemon closes an idle channel, or the link blips), so re-subscribe and resume from the
+            // last seq rather than treating a quiet close as a turn failure. Only a genuine MID-turn drop
+            // surfaces to the user, in plain language - never the raw transport context like "read event
+            // frame" (that string leaking into a finished turn was the bug this fixes).
+            while !Task.isCancelled {
+                let stream = self.link.events(session: self.sessionId, sinceSeq: self.lastSeq)
+                do {
+                    for try await frame in stream {
+                        if let seq = frame.seq { self.lastSeq = seq }
+                        self.handle(frame)
+                    }
+                } catch {
+                    if let turn = self.active, turn.running, !turn.finished, !Task.isCancelled {
+                        turn.failure = "Lost the link to your Mac."
+                        turn.running = false
+                    }
                 }
-            } catch {
-                if !Task.isCancelled {
-                    self.active?.failure = (error as? LinkError)?.errorDescription ?? "Lost the link to your Mac."
-                    self.active?.running = false
-                }
+                self.resumeReady() // never leave a pending send waiting on a dead attempt
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 1_200_000_000) // a brief pause before re-subscribing
             }
         }
         startTicker()
@@ -142,6 +163,50 @@ final class ThreadModel: Identifiable {
         Task { [weak self] in
             _ = try? await self?.link.rpc("chat.approve", ["callId": pending.id, "decision": approved ? "approve" : "deny"])
         }
+    }
+
+    // Load the model catalog the picker offers, and adopt the default if none is chosen yet.
+    func loadModels() async {
+        guard let result = try? await link.rpc("models.list") else { return }
+        models = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
+        if modelId == nil { modelId = result["defaultModel"] as? String }
+    }
+
+    // Set the conversation's permission level (Ask first / Read only / Full access). Optimistic locally,
+    // persisted on the daemon. The egress gate still always prompts regardless of this, by design.
+    func setAccess(_ level: String) {
+        accessLevel = level
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await self.link.rpc("session.access", ["sessionId": self.sessionId, "level": level])
+        }
+    }
+
+    // Set the conversation's model and reasoning effort. Optimistic locally, persisted on the daemon.
+    func setModel(_ id: String, effort newEffort: String?) {
+        modelId = id
+        effort = newEffort
+        var params: [String: Any] = ["sessionId": sessionId, "model": id]
+        if let newEffort { params["effort"] = newEffort }
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await self.link.rpc("session.model", params)
+        }
+    }
+
+    // Friendly labels for the composer pills.
+    var accessLabel: String {
+        switch accessLevel {
+        case "read": return "Read only"
+        case "full": return "Full access"
+        default: return "Ask first"
+        }
+    }
+
+    var modelLabel: String {
+        let name = models.first(where: { $0.id == modelId })?.label ?? modelId ?? "Model"
+        if let effort, !effort.isEmpty { return "\(name) \u{00B7} \(effort)" }
+        return name
     }
 
     private func dispatch(_ text: String) async {
