@@ -3,7 +3,7 @@ import type { Json } from "../shared/json";
 import type { Risk } from "../core/types";
 import type { MemoryStore } from "../memory/types";
 import type { BrowserSession } from "../browser/session";
-import type { StageFrame } from "../browser/stage";
+import type { StageFrame } from "../stage/frame";
 
 /** The outcome of running a tool. `content` is the text fed back to the model. */
 export interface ToolResult {

@@ -7,31 +7,11 @@
  * over the `stage` event (telemetry, not persisted - it is regenerable).
  */
 
-/** One element of the re-rendered page: its accessibility role + name + nesting depth. */
-export interface StageElement {
-  readonly role: string;
-  readonly name: string;
-  readonly depth: number;
-  /** True for the element the agent is acting on this frame (the cursor's target). */
-  readonly target?: boolean;
-}
-
-/** What the agent is doing this frame. `intent` is the plain-language line a human reads. */
-export interface StageAction {
-  readonly verb: string; // machine: read | click | type | press | scroll | back | undo
-  readonly intent: string; // human: 'Clicking "Sign in"'
-  readonly target?: { readonly role: string; readonly name: string };
-}
-
-/** A single frame of the Stage: the page the agent perceives + the action it is taking on it. */
-export interface StageFrame {
-  readonly url: string;
-  readonly title: string;
-  readonly verb: string;
-  readonly intent: string;
-  readonly elements: readonly StageElement[];
-  readonly target?: { readonly role: string; readonly name: string };
-}
+// The frame types are shared with desktop computer-use (a watcher renders browser and desktop the same
+// way), so they live in `../stage/frame`. This module keeps the browser-specific projection: parsing the
+// `formatAxTree` outline into elements and building a frame from a page view.
+import type { StageElement, StageAction, StageFrame } from "../stage/frame";
+export type { StageElement, StageAction, StageFrame };
 
 /** The minimal page view a frame is built from (a subset of the browser's `PageView`). */
 export interface StagePage {

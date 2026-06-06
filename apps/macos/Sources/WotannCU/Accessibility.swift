@@ -104,7 +104,13 @@ private func isInteractive(_ role: String) -> Bool {
 }
 
 // Find an element by role (optional) and title (case-insensitive contains), then press it. Falls back to
-// a synthesized click at its center when it exposes no press action.
+// a synthesized click at its center when it exposes no press action. Returns what it acted on (role +
+// name + the element's center point) so the daemon can show the cursor's target on the Work Stage.
+//
+// Grounding gate: if the description matches MORE than one element, it refuses to act and asks the model
+// to disambiguate, rather than guessing. Acting on the wrong one of several look-alikes is exactly how a
+// computer-use agent does the wrong thing; refusing on ambiguity is the desktop analogue of the browser
+// refusing an off-allowlist navigation, and it costs nothing because the read already shows the choices.
 func clickElement(role wantedRole: String?, title wantedTitle: String?) -> [String: Any] {
     guard AXIsProcessTrusted() else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to act on the screen.", "needsPermission": "accessibility"]
@@ -113,29 +119,50 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?) -> [Stri
         return ["ok": false, "error": "There is no frontmost app to act on."]
     }
     let root = AXUIElementCreateApplication(pid)
-    guard let found = find(root, role: wantedRole, title: wantedTitle, depth: 0) else {
+    var matches: [AXUIElement] = []
+    findAll(root, role: wantedRole, title: wantedTitle, depth: 0, into: &matches)
+    if matches.isEmpty {
         return ["ok": false, "error": "Could not find that element in \(name)."]
     }
+    if matches.count > 1 {
+        let choices = matches.prefix(6).map { "\(role(of: $0)) \"\(label(of: $0))\"" }
+        return [
+            "ok": false,
+            "ambiguous": true,
+            "error": "That matches \(matches.count) elements in \(name): \(choices.joined(separator: ", ")). "
+                + "Say which one by giving its role and exact title.",
+        ]
+    }
+    let found = matches[0]
+    let box = frame(of: found)
+    var target: [String: Any] = ["role": role(of: found), "name": label(of: found)]
+    if let box { target["x"] = Int(box.midX); target["y"] = Int(box.midY) }
     // Prefer the element's own press action (more reliable than a coordinate click).
     if AXUIElementPerformAction(found, kAXPressAction as CFString) == .success {
-        return ["ok": true, "acted": "pressed", "app": name]
+        return ["ok": true, "acted": "pressed", "app": name, "target": target]
     }
-    if let box = frame(of: found) {
+    if let box {
         clickAt(CGPoint(x: box.midX, y: box.midY))
-        return ["ok": true, "acted": "clicked", "app": name]
+        return ["ok": true, "acted": "clicked", "app": name, "target": target]
     }
     return ["ok": false, "error": "That element cannot be pressed or located."]
 }
 
-private func find(_ element: AXUIElement, role wantedRole: String?, title wantedTitle: String?, depth: Int) -> AXUIElement? {
-    if depth > maxDepth { return nil }
+// Collect every element matching the role (optional) and title (case-insensitive contains), bounded so a
+// pathological tree cannot stall. A matched element's subtree is not descended into, so a control and its
+// own inner label do not count as two; this is what makes the ambiguity count meaningful.
+private func findAll(
+    _ element: AXUIElement, role wantedRole: String?, title wantedTitle: String?, depth: Int,
+    into matches: inout [AXUIElement]
+) {
+    if depth > maxDepth || matches.count >= 12 { return }
     let roleOk = wantedRole == nil || role(of: element).caseInsensitiveCompare(wantedRole!) == .orderedSame
     let titleOk = wantedTitle == nil || label(of: element).range(of: wantedTitle!, options: .caseInsensitive) != nil
     if roleOk && titleOk && (wantedRole != nil || wantedTitle != nil) {
-        return element
+        matches.append(element)
+        return
     }
     for child in childElements(of: element) {
-        if let hit = find(child, role: wantedRole, title: wantedTitle, depth: depth + 1) { return hit }
+        findAll(child, role: wantedRole, title: wantedTitle, depth: depth + 1, into: &matches)
     }
-    return nil
 }
