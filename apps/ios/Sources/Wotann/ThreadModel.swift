@@ -268,11 +268,6 @@ final class ThreadModel: Identifiable {
         case "ready":
             ready = true
             resumeReady()
-        case "stage":
-            if let stageFrame = StageFrame(json: data) {
-                active?.frame = stageFrame
-                if !stageFrame.intent.isEmpty { active?.thinking = stageFrame.intent }
-            }
         case "delta":
             if let text = data["text"] as? String { active?.answer += text }
         case "event":
@@ -330,6 +325,15 @@ final class ThreadModel: Identifiable {
             guard let callId = payload["callId"] as? String,
                   let index = active?.steps.firstIndex(where: { $0.id == callId }) else { return }
             active?.steps[index].running = false
+        case "stage":
+            // The agent's live perception of the page or app it is operating (the Work Stage). It arrives
+            // as an `event` with kind "stage" - the daemon wraps every onEvent frame that way - so it is
+            // folded HERE, not at the top level. Routing it to the wrong level is why the semantic
+            // perception never actually rendered in the watch window before.
+            if let f = StageFrame(json: payload) {
+                active?.frame = f
+                if !f.intent.isEmpty { active?.thinking = f.intent }
+            }
         case "memory_captured":
             // The agent learned something durable about you this turn. Show it as a settled step so the
             // "I'll remember that" moment is visible here, not only later in the Memory tab.

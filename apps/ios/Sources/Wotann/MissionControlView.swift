@@ -192,16 +192,18 @@ final class LiveWork {
     private func fold(_ frame: SSEFrame) {
         let data = frame.data
         switch frame.event {
-        case "stage":
-            if let f = StageFrame(json: data) {
-                self.frame = f
-                place = f.host
-                if !f.intent.isEmpty { action = f.intent }
-            }
         case "event":
+            // Every live frame (a tool call, the model's narration, the Stage perception) arrives wrapped
+            // as an `event` with an inner kind - so the perception is read here, not at a top-level "stage".
             let kind = data["kind"] as? String ?? ""
             let payload = data["data"] as? [String: Any] ?? [:]
-            if kind == "tool_call", let name = payload["name"] as? String {
+            if kind == "stage" {
+                if let f = StageFrame(json: payload) {
+                    self.frame = f
+                    place = f.host
+                    if !f.intent.isEmpty { action = f.intent }
+                }
+            } else if kind == "tool_call", let name = payload["name"] as? String {
                 symbol = symbolFor(name)
                 action = stepCaption(name, payload["arguments"] as? [String: Any] ?? [:])
             } else if kind == "model_response" {

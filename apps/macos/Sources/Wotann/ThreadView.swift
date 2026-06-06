@@ -214,6 +214,15 @@ private struct AgentTurnView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.ink2)
 
+            // Layer 0: the live Work Stage - a semantic re-render of what the agent perceives while it
+            // operates a page or app, the acted-on element ringed with the clay cursor on it. Shown only
+            // while the turn is working and a perception frame is present, so you literally watch your
+            // computer being operated; it clears when the turn settles, leaving the work-receipt below.
+            if isWorking, let stage = turn.stage {
+                WorkStage(frame: stage)
+                    .transition(.opacity)
+            }
+
             // Layer 1: the collapsible work-receipt (only when the agent actually used tools).
             if !turn.steps.isEmpty {
                 WorkReceipt(steps: turn.steps, elapsed: turn.elapsed, isRunning: isWorking)

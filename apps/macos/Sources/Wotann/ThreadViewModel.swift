@@ -35,6 +35,11 @@ final class AgentTurn: Identifiable {
     var artifactType: String?
     var answer: String = ""
     var steps: [TurnStep] = []
+    /// The agent's latest live perception while it operates a page or app (the Work Stage): the elements
+    /// it sees with the acted-on one marked. Set from the `stage` event each frame, cleared when the turn
+    /// settles so a finished turn shows the work-receipt, not a frozen window. Nil for a turn that never
+    /// drove the browser or the desktop.
+    var stage: StageFrame?
     var approval: PendingApproval?
     var finished = false
     var stopped = false
@@ -43,11 +48,13 @@ final class AgentTurn: Identifiable {
     init(turnId: String) { self.turnId = turnId }
 
     // When the turn ends, any step still showing as running is settled to done, so the feed never leaves
-    // a row spinning if its result frame was the last thing in flight.
+    // a row spinning if its result frame was the last thing in flight. The live Work Stage is also cleared
+    // here: a finished turn collapses to its work-receipt, never a frozen perception window.
     func settleRunningSteps() {
         for index in steps.indices where steps[index].tone == .running {
             steps[index].tone = .ok
         }
+        stage = nil
     }
 }
 
@@ -445,7 +452,10 @@ final class ThreadViewModel: Identifiable {
                 reloadOpenArtifact()
             }
         case "error":
-            turn(turnId)?.failure = data["message"] as? String ?? "Something went wrong."
+            if let turn = turn(turnId) {
+                turn.failure = data["message"] as? String ?? "Something went wrong."
+                turn.stage = nil // a failed turn collapses to its receipt, never a frozen Work Stage
+            }
             isRunning = false
             // If a revise was mid-flight, reload (it may have saved before the error) and end the
             // working state, so the Canvas never stays stuck on "Revising...".
@@ -492,6 +502,12 @@ final class ThreadViewModel: Identifiable {
             let content = (payload["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !content.isEmpty { turn.steps.append(thinkingStep(content)) }
             if !turn.answer.isEmpty { turn.answer = "" }
+        case "stage":
+            // The agent's live perception while it operates a page or app: re-render it as the inline Work
+            // Stage (the elements it sees, the acted-on one ringed, the clay cursor on it). The daemon
+            // streams a frame on every browser and desktop computer-use action; this is where "watch your
+            // agent operate your machine" finally shows on the Mac. Telemetry only - never persisted.
+            if let frame = StageFrame(json: payload) { turn.stage = frame }
         case "tool_call":
             guard let name = payload["name"] as? String else { return }
             let args = payload["arguments"] as? [String: Any] ?? [:]
