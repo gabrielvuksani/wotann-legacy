@@ -3,6 +3,7 @@ import type { Json } from "../shared/json";
 import type { Risk } from "../core/types";
 import type { MemoryStore } from "../memory/types";
 import type { BrowserSession } from "../browser/session";
+import type { StageFrame } from "../browser/stage";
 
 /** The outcome of running a tool. `content` is the text fed back to the model. */
 export interface ToolResult {
@@ -39,6 +40,12 @@ export interface ToolContext {
    * calls this; the driver binds the session + project. Returns the new id, or null if unavailable.
    */
   readonly createArtifact?: (input: { type: string; title: string; content: string }) => Promise<{ id: string } | null>;
+  /**
+   * Stream a Stage frame (the agent's current perception + the action it is taking) to watching
+   * clients - the iOS Work Stage re-renders it. Set by the driver; telemetry only, never persisted
+   * (the frame is regenerable from the page). The browser tools call it after each action.
+   */
+  readonly onStage?: (frame: StageFrame) => void;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

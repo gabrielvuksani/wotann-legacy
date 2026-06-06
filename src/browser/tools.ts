@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import { defineTool } from "../tools/define";
-import type { RegisteredTool } from "../tools/types";
+import type { RegisteredTool, ToolContext } from "../tools/types";
 import { webHost, normalizeUrl } from "./allowlist";
 import type { PageView } from "./session";
+import { toStageFrame, type StageAction } from "./stage";
 
 const MAX_TEXT = 8000;
 
@@ -15,6 +16,15 @@ function formatPage(view: PageView): string {
     `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
     `## Visible text\n${text}`
   );
+}
+
+/**
+ * Stream a Stage frame for this browse action, when a client is watching. Telemetry only - the
+ * driver routes it to the `stage` event (never persisted). The frame is a projection over the same
+ * accessibility outline the model reads, so it costs nothing extra.
+ */
+function emitStage(ctx: ToolContext, view: PageView, action: StageAction): void {
+  ctx.onStage?.(toStageFrame(view, action));
 }
 
 /**
@@ -45,6 +55,7 @@ export const browseRead = defineTool({
       browser.allow(host);
     }
     const view = await browser.read(url);
+    emitStage(ctx, view, { verb: "read", intent: `Reading ${host}` });
     return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title } };
   },
 });
@@ -73,6 +84,11 @@ export const browseClick = defineTool({
           `allowed-sites list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
       };
     }
+    emitStage(ctx, view, {
+      verb: "click",
+      intent: `Clicking "${args.name}"`,
+      target: { role: args.role, name: args.name },
+    });
     return {
       ok: true,
       content: `Clicked ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
@@ -95,6 +111,11 @@ export const browseType = defineTool({
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text);
+    emitStage(ctx, view, {
+      verb: "type",
+      intent: `Typing into "${args.name}"`,
+      target: { role: args.role, name: args.name },
+    });
     return {
       ok: true,
       content: `Typed into ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
@@ -119,6 +140,7 @@ export const browsePress = defineTool({
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.press(args.key);
+    emitStage(ctx, view, { verb: "press", intent: `Pressing ${args.key}` });
     return {
       ok: true,
       content: `Pressed ${args.key}. Now on ${view.url}\n\n${formatPage(view)}`,
@@ -142,6 +164,7 @@ export const browseScroll = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const direction = args.direction ?? "down";
     const view = await ctx.browser.scroll(direction);
+    emitStage(ctx, view, { verb: "scroll", intent: `Scrolling ${direction}` });
     return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url } };
   },
 });
@@ -158,6 +181,7 @@ export const browseBack = defineTool({
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.back();
+    emitStage(ctx, view, { verb: "back", intent: "Going back" });
     return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
   },
 });
@@ -177,6 +201,7 @@ export const browseUndo = defineTool({
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.undo();
+    emitStage(ctx, view, { verb: "undo", intent: "Undoing the last action" });
     return { ok: true, content: `Undid the last action. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
   },
 });

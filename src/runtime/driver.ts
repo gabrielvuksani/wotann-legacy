@@ -291,6 +291,9 @@ export async function runTurn(
               browser: services.browserFor?.(sessionId) ?? services.browser,
               allowlist: services.browserAllowlist,
               confirmSiteAccess,
+              // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry
+              // only - routed to the `stage` event, never persisted (the frame is regenerable).
+              onStage: (frame) => services.onEvent?.("stage", frame as unknown as Json),
               // Bound to the open document only when one is open and the store is wired; the
               // update_artifact tool calls this, and it records a version on each change.
               ...(artifactOpen && services.saveArtifact
