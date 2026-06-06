@@ -33,9 +33,13 @@ async fn main() -> anyhow::Result<()> {
 
     // The device dials the home node and sends the daemon's own RPC envelope over the encrypted link.
     let device = Node::bind().await?;
-    let request = br#"{"method":"health","params":{}}"#.to_vec();
-    let response = device.request(home_addr, &request).await?;
 
-    println!("health response over iroh: {}", String::from_utf8_lossy(&response));
+    // 1) RPC over iroh: ask the real daemon for its health.
+    let health = device.bridge_rpc(home_addr.clone(), br#"{"method":"health","params":{}}"#).await?;
+    println!("rpc health over iroh: {}", String::from_utf8_lossy(&health));
+
+    // 2) Events over iroh: subscribe and receive the daemon's first live frame (the ready handshake).
+    let frame = device.bridge_subscribe_first(home_addr, "proof-session").await?;
+    println!("first event frame over iroh: {}", String::from_utf8_lossy(&frame));
     Ok(())
 }

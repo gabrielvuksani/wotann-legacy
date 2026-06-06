@@ -4585,6 +4585,7 @@ name = "wotann-net"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "futures-util",
  "iroh",
  "reqwest",
  "thiserror",
