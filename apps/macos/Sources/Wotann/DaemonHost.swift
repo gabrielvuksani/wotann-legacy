@@ -46,6 +46,21 @@ enum Workspace {
         env["AGENT_TOKEN_PATH"] ?? (dataDir + "/token")
     }
 
+    // Every place a daemon may have written its token, this variant's own first. A daemon can be
+    // started three ways - a dev `swift run` app (repo .agent), a shipped .app (Application Support),
+    // or a terminal `bun run daemon` (repo .agent) - and they all bind the same loopback port. So an
+    // app of one variant should ADOPT whichever daemon is already running rather than spawn a second
+    // that fights for the port and then stalls. DaemonHost probes these against the live daemon and
+    // uses whichever token authenticates. Most users only ever run one variant, so the own path wins;
+    // this just makes mixing them (and the phone) reliably share one engine.
+    static var candidateTokenPaths: [String] {
+        var paths = [tokenPath]
+        let appSupport = NSHomeDirectory() + "/Library/Application Support/Wotann/token"
+        let repoAgent = repoPath + "/.agent/token"
+        for candidate in [appSupport, repoAgent] where !paths.contains(candidate) { paths.append(candidate) }
+        return paths
+    }
+
     // Make sure the state dir exists before the daemon writes its token there on first run.
     static func ensureDataDir() {
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
@@ -70,6 +85,10 @@ final class DaemonHost {
     var phase: Phase = .starting
     private var process: Process?
     private var spawned = false
+    // The token file that actually authenticated against the running daemon (this variant's path, or
+    // another variant's when we adopted its daemon). AppModel and BridgeHost read it so they talk to the
+    // exact daemon the health check found. nil until the first successful health check.
+    private(set) var activeTokenPath: String?
 
     func start() async {
         phase = .starting
@@ -128,8 +147,22 @@ final class DaemonHost {
         }
     }
 
+    // Is a daemon reachable? Tries each candidate token in turn; the daemon requires a valid bearer, so
+    // a wrong or stale token returns non-2xx and we move on. The first token that authenticates is the
+    // one belonging to the live daemon, so we remember its path and the app adopts that daemon - this is
+    // what lets a dev run and a shipped .app (and a terminal `bun run daemon`) share one engine.
     private func isHealthy() async -> Bool {
-        guard let token = DaemonConfig.loadToken(at: Workspace.tokenPath) else { return false }
+        for path in Workspace.candidateTokenPaths {
+            guard let token = DaemonConfig.loadToken(at: path) else { continue }
+            if await healthCheck(token: token) {
+                activeTokenPath = path
+                return true
+            }
+        }
+        return false
+    }
+
+    private func healthCheck(token: String) async -> Bool {
         var request = URLRequest(url: DaemonConfig.defaultBaseURL.appendingPathComponent("rpc"))
         request.httpMethod = "POST"
         request.timeoutInterval = 2

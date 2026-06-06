@@ -28,6 +28,7 @@ struct Sidebar: View {
     @Bindable var app: AppModel
     let section: SidebarSection
     let onPick: (SidebarSection) -> Void
+    @State private var showPairing = false
 
     private var openSessionId: String? { app.openThread?.sessionId }
 
@@ -74,10 +75,11 @@ struct Sidebar: View {
                 .padding(.bottom, 8)
             }
 
-            SidebarFooter()
+            SidebarFooter(onPair: { showPairing = true })
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { app.refreshShell() }
+        .sheet(isPresented: $showPairing) { PairPhoneView() }
         .sheet(item: $app.projectSheet) { sheet in
             // One editor for both: a new project (create on save) or an existing one (update on save).
             ProjectEditor(
@@ -154,10 +156,23 @@ private struct NavRow: View {
 }
 
 private struct SidebarFooter: View {
+    let onPair: () -> Void
+    @State private var hover = false
+
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Theme.ink2)
-            Text("Settings").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink2)
+            Button(action: onPair) {
+                HStack(spacing: 9) {
+                    Image(systemName: "iphone").font(.system(size: 13)).foregroundStyle(Theme.ink2)
+                    Text("Pair your phone").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink2)
+                }
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 7).fill(hover ? Theme.ink.opacity(0.05) : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help("Show this Mac's pairing code for the iPhone app")
             Spacer()
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(Theme.ink)
@@ -165,7 +180,7 @@ private struct SidebarFooter: View {
             }
             .frame(width: 22, height: 22)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 11)
         .padding(.vertical, 10)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hair).frame(height: 0.5) }
     }

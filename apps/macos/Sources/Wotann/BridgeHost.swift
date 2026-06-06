@@ -35,7 +35,10 @@ final class BridgeHost {
         }
         let task = Process()
         task.executableURL = bin
-        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, Workspace.tokenPath]
+        // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon
+        // is running), so the bridge injects the right bearer rather than this variant's own path.
+        let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
+        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath]
 
         // Read the bridge's first stdout line (its node id) and stop listening once we have it.
         let out = Pipe()

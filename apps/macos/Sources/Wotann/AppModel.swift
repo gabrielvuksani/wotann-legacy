@@ -50,9 +50,11 @@ final class AppModel {
     // and host the daemon itself.
     func connectIfNeeded() {
         guard client == nil else { return }
-        // The same per-user token path the daemon writes to (Workspace resolves dev vs shipped), so the
-        // app connects to its own engine wherever it was set up - no hardcoded repo path.
-        guard let token = DaemonConfig.loadToken(at: Workspace.tokenPath) else {
+        // Use the token DaemonHost actually authenticated against (it probes the known locations, so an
+        // app of one variant can adopt a daemon another variant or a terminal `bun run daemon` started),
+        // falling back to this variant's own path before the host has resolved one.
+        let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
+        guard let token = DaemonConfig.loadToken(at: tokenPath) else {
             connectionError = "Wotann's engine isn't ready yet. Try reopening the app."
             return
         }
