@@ -98,6 +98,9 @@ impl Node {
     }
 }
 
+/// The home-side bridge: proxy iroh connections to the loopback daemon.
+mod bridge;
+
 /// The UniFFI surface: the Swift/Kotlin-callable wrapper over [`Node`].
 mod ffi;
 
