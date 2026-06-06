@@ -82,114 +82,74 @@ struct ThreadView: View {
                 .padding(.horizontal, 16).padding(.top, 14)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: model.turns.count) { _, _ in scrollDown(proxy) }
-            .onChange(of: model.running) { _, _ in scrollDown(proxy) }
+            // Follow the latest message. One combined signal (turns, the streaming answer, new steps, the
+            // running state, a pending question) keeps the newest content in view, in a single onChange so
+            // the modifier chain stays short enough for the type-checker.
+            .onChange(of: scrollSignal) { _, _ in scrollDown(proxy) }
+            .onAppear { scrollDown(proxy, animated: false) }
         }
     }
 
-    private func scrollDown(_ proxy: ScrollViewProxy) {
-        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) }
+    // A compact value that changes whenever the conversation grows, so one onChange follows it all.
+    private var scrollSignal: String {
+        let t = model.latest
+        return "\(model.turns.count).\(t?.answer.count ?? 0).\(t?.steps.count ?? 0).\(model.running).\(model.question?.callId ?? "")"
+    }
+
+    private func scrollDown(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) { proxy.scrollTo("bottom", anchor: .bottom) }
+        } else {
+            proxy.scrollTo("bottom", anchor: .bottom)
+        }
     }
 }
 
-// The Stage pane: the live window onto your Mac, the default hero of the thread. It adapts to what the
-// latest turn is doing - the semantic perception when the agent operates an app or the web, the live
-// see-everything step feed while it works, and a calm resting state when nothing is running. Always
-// present, so the watch-it-work view is the center of the surface rather than something to uncover.
+// The Stage pane: the live window onto your Mac, the hero of the thread while the agent works. When a turn
+// is running or being watched it shows the WorkWindow (the semantic perception, or the per-action
+// animation); when nothing is active it collapses to one calm resting line so the conversation has the
+// room. No trust bar above it and no caption under it - the window's own chrome carries where the agent
+// is and the live clock, and the current action animates inside the window.
 struct StagePane: View {
     let model: ThreadModel
 
     private var turn: Turn? { model.latest }
-    private var running: Bool { turn?.running ?? false }
-    private var watching: Bool { turn?.watching ?? false }
+    private var active: Bool { (turn?.running ?? false) || (turn?.watching ?? false) }
 
     var body: some View {
-        VStack(spacing: 12) {
-            trustStrip
-            window
-            if running, !nowText.isEmpty { nowLine }
+        VStack(spacing: 0) {
+            if let turn, active {
+                WorkWindow(
+                    frame: turn.frame,
+                    thinking: turn.thinking,
+                    steps: turn.steps,
+                    running: turn.running,
+                    elapsed: turn.elapsed
+                )
+                .lift()
+            } else {
+                restingStrip
+            }
         }
-        .padding(.top, 11).padding(.bottom, 13)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
         .frame(maxWidth: .infinity)
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
-        .animation(.easeOut(duration: 0.25), value: running)
-        .animation(.easeOut(duration: 0.25), value: watching)
+        .animation(.easeOut(duration: 0.28), value: active)
     }
 
-    // The trust line from the design: this runs on your own Mac, for free, with a live clock + heartbeat.
-    private var trustStrip: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "house").font(.system(size: 11)).foregroundStyle(Ink.ink3)
-            Text("on your Mac").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink)
-            Circle().fill(Ink.ink3).frame(width: 3, height: 3)
-            Text("$0 \u{00B7} free").font(.system(size: 12, weight: .bold)).foregroundStyle(Ink.ok)
-            Spacer()
-            if let turn, turn.elapsed >= 1 {
-                Text(clock(turn.elapsed)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink2).monospacedDigit()
-            }
-            if running { Heartbeat() }
-        }
-        .padding(.horizontal, 16)
-    }
-
-    // The persistent hero window. When the agent operates an app or the web it is the semantic re-render
-    // (the watch-it-work card); otherwise it is a clean lifted card that is working or at rest. Always
-    // present and prominent, so watching the work is the default, not something to uncover.
-    // The watch card: always a computer window onto your Mac while there is work. The semantic re-render
-    // when the agent operates a page or app, the live step feed (inside the same window) otherwise, so it
-    // consistently reads as "watching your computer work". A calm resting card when nothing is running.
-    @ViewBuilder private var window: some View {
-        if let turn, (turn.running || turn.watching) {
-            WorkWindow(frame: turn.frame, thinking: turn.thinking, steps: turn.steps, running: turn.running)
-                .lift()
-                .padding(.horizontal, 16)
-        } else {
-            restingCard
-        }
-    }
-
-    private var restingCard: some View {
-        VStack(spacing: 11) {
-            Image(systemName: "sparkles").font(.system(size: 24)).foregroundStyle(Ink.clay.opacity(0.85))
-            Text(restingText).font(.serif(15)).foregroundStyle(Ink.ink2)
-                .multilineTextAlignment(.center).lineLimit(3).frame(maxWidth: 280)
-        }
-        .frame(maxWidth: .infinity, minHeight: 160)
-        .padding(20)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair, lineWidth: 0.5))
-        .lift()
-        .padding(.horizontal, 16)
-    }
-
-    // The current step as ledger marginalia under the window (a clay margin rule + the line), the way the
-    // locked design shows "Starting".
-    private var nowLine: some View {
-        HStack(spacing: 11) {
-            Text(nowText).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(1)
+    // When nothing is running, a quiet single line (the cursor resting on your Mac) instead of a big empty
+    // card, so the conversation leads and the pane does not shout.
+    private var restingStrip: some View {
+        HStack(spacing: 10) {
+            InkTrailCursor().scaleEffect(0.7)
+            Text(turn == nil ? "Ask me to do something on your Mac" : "Ready on your Mac")
+                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.ink3)
             Spacer()
         }
-        .padding(.leading, 11)
-        .overlay(Rectangle().fill(Ink.clay).frame(width: 2), alignment: .leading)
-        .padding(.horizontal, 16)
-    }
-
-    private var nowText: String {
-        if let thinking = turn?.thinking, !thinking.isEmpty { return thinking }
-        if let last = turn?.steps.last { return last.text }
-        return running ? "Starting" : ""
-    }
-
-    private var restingText: String {
-        if let last = turn?.steps.last { return "Last: \(last.text)" }
-        if turn == nil { return "Ask me to do something on your Mac. You will watch it happen here." }
-        return "Done. Ask for the next thing below."
-    }
-
-    private func clock(_ elapsed: TimeInterval) -> String {
-        let total = Int(elapsed)
-        return String(format: "%d:%02d", total / 60, total % 60)
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 
@@ -266,9 +226,11 @@ struct ThreadAnswer: View {
         Group {
             if live { Text(text) } else { Text(parsed) }
         }
-        .font(.serif(16))
+        // The answer is body text, so it is a clean sans at a comfortable reading size, not the big
+        // editorial serif - serif is reserved for headlines and the Ledger. Professional, not shouty.
+        .font(.system(size: 15))
         .foregroundStyle(Ink.ink)
-        .lineSpacing(4)
+        .lineSpacing(5)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)

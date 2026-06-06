@@ -217,28 +217,23 @@ final class LiveWork {
     }
 }
 
-// The running hero: the live Work Stage window (the same window the thread uses), with a caption below it
-// naming the task and the current action, and a Watch button. Tap anywhere to open the full thread.
+// The running hero: ONE cohesive card. The Work Stage window (the same window the thread uses, with the
+// per-action animation inside), and an integrated footer with the task title + a Watch button. Tap
+// anywhere to open the full thread.
 struct RunningHero: View {
     let session: SessionSummary
     let link: HomeLink
     let onWatch: () -> Void
     @State private var live = LiveWork()
 
+    private var liveStep: [TurnStep] {
+        [TurnStep(id: "now", symbol: live.symbol, text: live.action, running: true)]
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            WorkWindow(frame: live.frame, thinking: live.frame == nil ? live.action : "", steps: [], running: true)
-                .lift()
+        WorkWindow(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed) {
             HStack(spacing: 11) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(session.title).font(.serif(16)).foregroundStyle(Ink.ink).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(live.action).font(.system(size: 11.5)).foregroundStyle(Ink.ink2).lineLimit(1)
-                        if live.elapsed >= 1 {
-                            Text("\u{00B7} \(clockText(live.elapsed))").font(.system(size: 11.5)).foregroundStyle(Ink.ink3).monospacedDigit()
-                        }
-                    }
-                }
+                Text(session.title).font(.serif(16)).foregroundStyle(Ink.ink).lineLimit(1)
                 Spacer(minLength: 6)
                 HStack(spacing: 6) {
                     Image(systemName: "eye").font(.system(size: 12, weight: .semibold))
@@ -246,10 +241,12 @@ struct RunningHero: View {
                 }
                 .foregroundStyle(Ink.onInk)
                 .padding(.horizontal, 13).padding(.vertical, 9)
-                .background(Ink.ink, in: RoundedRectangle(cornerRadius: 11)).liftSmall()
+                .background(Ink.ink, in: RoundedRectangle(cornerRadius: 11))
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
         }
+        .lift()
         .contentShape(Rectangle())
         .onTapGesture { onWatch() }
         .padding(.horizontal, 16).padding(.bottom, 13)
@@ -286,30 +283,29 @@ struct RunningRow: View {
     }
 }
 
-// The idle hero: the same Work Stage window, at rest, with the agent's cursor present on your Mac, and a
-// caption inviting a task. The window motif is on the home even when nothing runs, so it always reads as
-// "your Mac, ready" rather than an empty launcher.
+// The idle hero: the same Work Stage window as ONE cohesive card - the window at rest (the agent's cursor
+// present on your Mac) with an integrated footer inviting a task. The window motif is on the home even
+// when nothing runs, so it always reads as "your Mac, ready" rather than an empty launcher.
 struct ReadyHero: View {
     let macName: String?
     let onNew: () -> Void
 
     var body: some View {
-        Button { onNew() } label: {
-            VStack(alignment: .leading, spacing: 11) {
-                WorkWindow(frame: nil, thinking: "", steps: [], running: false)
-                    .lift()
-                HStack(spacing: 11) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Hand your Mac something to do").font(.serif(16)).foregroundStyle(Ink.ink)
-                        Text("on \(macName ?? "your Mac") \u{00B7} $0 \u{00B7} free").font(.system(size: 11.5)).foregroundStyle(Ink.ink2)
-                    }
-                    Spacer(minLength: 6)
-                    Image(systemName: "plus.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.ink)
+        WorkWindow(frame: nil, thinking: "", steps: [], running: false) {
+            HStack(spacing: 11) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hand your Mac something to do").font(.serif(16)).foregroundStyle(Ink.ink)
+                    Text("on \(macName ?? "your Mac") \u{00B7} $0 \u{00B7} free").font(.system(size: 11.5)).foregroundStyle(Ink.ink2)
                 }
-                .padding(.horizontal, 4)
+                Spacer(minLength: 6)
+                Image(systemName: "plus.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.ink)
             }
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
         }
-        .buttonStyle(.plain)
+        .lift()
+        .contentShape(Rectangle())
+        .onTapGesture { onNew() }
         .padding(.horizontal, 16).padding(.top, 14)
     }
 }
