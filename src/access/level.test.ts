@@ -59,7 +59,7 @@ describe("access/level", () => {
       expect(consulted).toBe(false);
     });
 
-    test("full STILL prompts to open a new website (the egress boundary is never bypassed)", async () => {
+    test("full auto-approves opening a website too (full means full autonomy)", async () => {
       let consulted = false;
       const base = () => {
         consulted = true;
@@ -67,7 +67,7 @@ describe("access/level", () => {
       };
       const approve = approverFor("full", base);
       expect(await approve(call("open_website"), "caution")).toBe(true);
-      expect(consulted).toBe(true);
+      expect(consulted).toBe(false);
     });
 
     test("read denies an in-sandbox non-safe action but still prompts to open a website", async () => {

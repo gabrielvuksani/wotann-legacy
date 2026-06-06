@@ -15,11 +15,11 @@ export const ACCESS_SET = "access_set";
 
 /**
  * Actions that cross a containment boundary out of the sandbox onto the wider world: opening an
- * off-allowlist site (the egress firewall), opening something on the machine (open_item), and acting
- * on the user's real apps and personal data (adding a reminder / calendar event / note, drafting an
- * email - none of which are path-confined like a file write). These ALWAYS prompt, at every access
- * level - even `full` - so a permission setting never silently widens the blast radius, and prompt
- * injection can't quietly write to your calendar or email someone.
+ * off-allowlist site (the egress firewall), opening something on the machine (open_item), and acting on
+ * the user's real apps and personal data (adding a reminder / calendar event / note, drafting an email).
+ * At `ask` (the default) and `read` these always go to the consent gate, so a permission setting never
+ * silently widens the blast radius and prompt injection can't quietly act. `full` is the explicit
+ * exception: the user has granted that conversation full autonomy, so even these run without a prompt.
  */
 const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
   "open_website",
@@ -68,16 +68,18 @@ export function toolAllowed(level: AccessLevel, risk: Risk): boolean {
 }
 
 /**
- * Wrap the base consent function with the level's policy. `full` auto-approves in-sandbox actions;
- * `read` denies them (a backstop, since they are also filtered from the toolset); both still defer
- * opening a new website to the base approver, so the egress boundary is never crossed without a
- * prompt. `ask` defers everything to the base approver (the real consent gate).
+ * Wrap the base consent function with the level's policy. `full` auto-approves EVERY action: the user
+ * has granted this conversation full autonomy, so nothing prompts (the structural sandbox still applies -
+ * a dedicated browser profile, path confinement, the loopback-only daemon, the AGENT_SHELL kill switch).
+ * `read` allows only safe tools and denies in-sandbox writes, but still defers opening a website to the
+ * base approver so a read conversation can be widened with a prompt. `ask` (the default) defers every
+ * decision to the base approver, the real consent gate.
  */
 export function approverFor(
   level: AccessLevel,
   base: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>,
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
-  if (level === "full") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : true);
+  if (level === "full") return () => true;
   if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
   return base;
 }
@@ -93,9 +95,10 @@ export function renderAccessNote(level: AccessLevel): string | null {
   }
   if (level === "full") {
     return (
-      "This conversation has full access: your actions run without asking each time, within the " +
-      "safety sandbox (path confinement and the site allowlist still apply, and opening a new website " +
-      "still asks first)."
+      "This conversation has full access: act without asking each time, including opening apps and " +
+      "websites and running commands. The structural sandbox still applies (a dedicated browser profile, " +
+      "path confinement, the local-only daemon). The user chose this, so move efficiently; still confirm " +
+      "in plain language before anything genuinely high-stakes or hard to undo."
     );
   }
   return null;
