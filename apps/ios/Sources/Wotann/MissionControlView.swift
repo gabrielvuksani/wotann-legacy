@@ -1,14 +1,13 @@
 import SwiftUI
 
-// Home: where you land. A calm editorial launchpad, not a chatbot list. The greeting invites a task, the
-// "+" opens a fresh thread, parked consent shows as needs-you, and recent work reopens as a thread you can
-// keep going. Everything opens the one thread view: the hand off, the watching, and the reply all live
-// there now. You freed the iOS UX, so this is the best version of the home rather than a fixed mockup.
+// Home: an editorial command surface, not a chatbot list. A serif masthead, one prominent way to hand off
+// a task, the things that need you, and your recent work set as a grid of ledger pages. Everything opens
+// the one thread view (new or resumed). Gabriel unlocked the iOS UX, so this is a deliberate redesign:
+// structurally different from a plain title + button + row list, presence-forward, in the locked language.
 struct MissionControlView: View {
     @Environment(AppModel.self) private var app
     @State private var activeThread: ThreadModel?
 
-    // Proactive starters: tap to open a fresh thread with the task already in the composer (edit, then send).
     private let suggestions = [
         "Plan a weekend trip for two",
         "Draft a polite email declining a meeting",
@@ -16,14 +15,17 @@ struct MissionControlView: View {
         "Summarize a web page for me",
     ]
 
+    private let grid = [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)]
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
-                hero
+                masthead
+                askCard
+                suggestionStrip
 
                 if !app.approvals.isEmpty {
-                    Kicker("Needs you").padding(.horizontal, 21).padding(.top, 18).padding(.bottom, 11)
+                    Kicker("Needs you").padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 11)
                     ForEach(app.approvals) { approval in
                         NeedsYouCard(approval: approval) { approved in
                             Task { await app.respond(to: approval, approved: approved) }
@@ -31,16 +33,16 @@ struct MissionControlView: View {
                     }
                 }
 
-                Kicker("Try something").padding(.horizontal, 21).padding(.top, 22).padding(.bottom, 11)
-                suggestionStrip
-
                 if !app.sessions.isEmpty {
-                    Kicker("Recent").padding(.horizontal, 21).padding(.top, 24).padding(.bottom, 11)
-                    ForEach(app.sessions.prefix(14)) { session in
-                        ResultCard(session: session).onTapGesture { openExisting(session) }
+                    Kicker("Recent").padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 12)
+                    LazyVGrid(columns: grid, spacing: 11) {
+                        ForEach(app.sessions.prefix(12)) { session in
+                            LedgerPageCard(session: session).onTapGesture { openExisting(session) }
+                        }
                     }
+                    .padding(.horizontal, 18)
                 }
-                Color.clear.frame(height: 16)
+                Color.clear.frame(height: 24)
             }
         }
         .background(Ink.paper)
@@ -50,8 +52,6 @@ struct MissionControlView: View {
         }
     }
 
-    // Open a brand-new thread. An optional seed pre-fills the composer (a tapped suggestion); empty for a
-    // blank start. The composer focuses itself so a new thread is ready to type into.
     private func openNew(seed: String = "") {
         activeThread = ThreadModel(
             sessionId: app.newSessionID(),
@@ -62,8 +62,6 @@ struct MissionControlView: View {
         )
     }
 
-    // Reopen a past conversation as a thread: it loads its history and its saved permissions/model, then
-    // you can keep going.
     private func openExisting(_ session: SessionSummary) {
         activeThread = ThreadModel(
             sessionId: session.id,
@@ -76,47 +74,51 @@ struct MissionControlView: View {
         )
     }
 
-    private var header: some View {
-        HStack(spacing: 9) {
-            Text("Wotann").font(.serif(21))
-            Spacer()
-            ConnPill()
-            Button { openNew() } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Ink.onInk)
-                    .frame(width: 34, height: 34)
-                    .background(Ink.ink, in: Circle())
-                    .liftSmall()
+    // The masthead: a large serif wordmark over a hairline rule, with the connection pill and a "+", set
+    // like the head of a printed page. The editorial anchor the rest of the home hangs from.
+    private var masthead: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("Wotann").font(.serif(34, .bold)).foregroundStyle(Ink.ink)
+                Spacer()
+                ConnPill()
+                Button { openNew() } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
+                        .frame(width: 32, height: 32).background(Ink.ink, in: Circle()).liftSmall()
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 20).padding(.top, 10)
+            Rectangle().fill(Ink.hair2).frame(height: 0.5).padding(.horizontal, 20).padding(.top, 11)
+            Text(greeting()).font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.ink3)
+                .padding(.horizontal, 20).padding(.top, 9)
         }
-        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 6)
     }
 
-    // The greeting hero: an editorial welcome and the inviting way to start, so the home leads with an
-    // invitation to work rather than a bare list.
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(greeting()).font(.serif(28)).foregroundStyle(Ink.ink)
-                Text("What should I take off your plate?").font(.system(size: 14.5)).foregroundStyle(Ink.ink2)
-            }
-            Button { openNew() } label: {
-                HStack(spacing: 11) {
-                    Image(systemName: "sparkles").font(.system(size: 16)).foregroundStyle(Ink.clay)
-                    Text("Hand your Mac a task").font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink2)
+    // The one prominent way in: a hero card that reads like an invitation, lifted off the paper with the
+    // clay edge, so handing off a task is unmistakably the main action.
+    private var askCard: some View {
+        Button { openNew() } label: {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("What should I take off your plate?")
+                    .font(.serif(22)).foregroundStyle(Ink.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 9) {
+                    Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(Ink.clay)
+                    Text("Hand your Mac a task").font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.ink2)
                     Spacer()
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 23)).foregroundStyle(Ink.ink)
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 27)).foregroundStyle(Ink.ink)
                 }
-                .padding(.horizontal, 15).padding(.vertical, 13)
-                .background(Ink.card, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.clayLine, lineWidth: 0.5))
-                .liftSmall()
             }
-            .buttonStyle(.plain)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.clayLine, lineWidth: 0.5))
+            .lift()
         }
-        .padding(.horizontal, 18).padding(.top, 4)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 18).padding(.top, 18)
     }
 
     private var suggestionStrip: some View {
@@ -135,11 +137,12 @@ struct MissionControlView: View {
             }
             .padding(.horizontal, 18)
         }
+        .padding(.top, 13)
     }
 }
 
-// The "connected to your Mac" pill: a calm green dot the Mac surface does not have, because the phone is
-// a remote and the trust point is that the work runs on your own machine. Shows the Mac's real name once
+// The "connected to your Mac" pill: a calm dot the Mac surface does not have, because the phone is a
+// remote and the trust point is that the work runs on your own machine. Shows the Mac's real name once
 // the link reports it, falling back to "your Mac" until then.
 struct ConnPill: View {
     @Environment(AppModel.self) private var app
@@ -187,30 +190,30 @@ struct NeedsYouCard: View {
     }
 }
 
-// A finished piece of work, set as a little ledger page with a wax seal. Tap to reopen its thread.
-struct ResultCard: View {
+// A finished piece of work as a small ledger page in the recent grid: a seal and time across the top, the
+// serif title, and a preview line. Tap to reopen its thread.
+struct LedgerPageCard: View {
     let session: SessionSummary
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(session.title).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(2)
-                Text(metaLine).font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "checkmark.seal").font(.system(size: 13)).foregroundStyle(Ink.clay.opacity(0.8))
+                Spacer()
+                Text(shortRelative(session.lastActivity)).font(.system(size: 10)).foregroundStyle(Ink.ink3)
             }
-            Spacer(minLength: 8)
-            Image(systemName: "checkmark.seal").font(.system(size: 15)).foregroundStyle(Ink.clay.opacity(0.8))
+            Text(session.title).font(.serif(15)).foregroundStyle(Ink.ink)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            if !session.preview.isEmpty {
+                Text(session.preview).font(.system(size: 11.5)).foregroundStyle(Ink.ink3).lineLimit(2)
+            }
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
         .padding(13)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
         .contentShape(Rectangle())
-        .padding(.horizontal, 18).padding(.bottom, 10)
-    }
-
-    private var metaLine: String {
-        let when = shortRelative(session.lastActivity)
-        let count = "\(session.messageCount) message\(session.messageCount == 1 ? "" : "s")"
-        return when.isEmpty ? count : "\(count) \u{00B7} \(when)"
     }
 }
 
