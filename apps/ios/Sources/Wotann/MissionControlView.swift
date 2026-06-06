@@ -7,13 +7,24 @@ struct MissionControlView: View {
     @Environment(AppModel.self) private var app
     @State private var dispatching = false
     @State private var pendingText: String?
+    @State private var prefill = ""
     @State private var activeStage: StageModel?
     @State private var ledgerSession: SessionSummary?
+
+    // Proactive starters that pre-fill the hand-off (tweak before you send), so the home invites work
+    // rather than waiting for it.
+    private let suggestions = [
+        "Plan a weekend trip for two",
+        "Draft a polite email declining a meeting",
+        "Find the cheapest flight this month",
+        "Summarize a web page for me",
+    ]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
+                hero
 
                 if !app.approvals.isEmpty {
                     Kicker("Needs you").padding(.horizontal, 21).padding(.top, 18).padding(.bottom, 11)
@@ -24,10 +35,11 @@ struct MissionControlView: View {
                     }
                 }
 
-                Kicker("Recent").padding(.horizontal, 21).padding(.top, 20).padding(.bottom, 11)
-                if app.sessions.isEmpty {
-                    emptyState
-                } else {
+                Kicker("Try something").padding(.horizontal, 21).padding(.top, 22).padding(.bottom, 11)
+                suggestionStrip
+
+                if !app.sessions.isEmpty {
+                    Kicker("Recent").padding(.horizontal, 21).padding(.top, 24).padding(.bottom, 11)
                     ForEach(app.sessions.prefix(14)) { session in
                         ResultCard(session: session).onTapGesture { ledgerSession = session }
                     }
@@ -37,8 +49,8 @@ struct MissionControlView: View {
         }
         .background(Ink.paper)
         .refreshable { await app.refresh() }
-        .sheet(isPresented: $dispatching, onDismiss: openPendingStage) {
-            DispatchSheet { text in pendingText = text; dispatching = false }
+        .sheet(isPresented: $dispatching, onDismiss: { prefill = ""; openPendingStage() }) {
+            DispatchSheet(initialText: prefill) { text in pendingText = text; dispatching = false }
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -84,17 +96,48 @@ struct MissionControlView: View {
         .padding(.bottom, 6)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text("Nothing yet").font(.serif(18)).foregroundStyle(Ink.ink)
-            Text("Tap + to hand your Mac something to do, then watch it work.")
-                .font(.system(size: 13))
-                .foregroundStyle(Ink.ink2)
-                .multilineTextAlignment(.center)
+    // The greeting hero: an editorial welcome and the inviting way to hand off a task, so the home leads
+    // with an invitation to work rather than a bare list.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(greeting()).font(.serif(28)).foregroundStyle(Ink.ink)
+                Text("What should I take off your plate?").font(.system(size: 14.5)).foregroundStyle(Ink.ink2)
+            }
+            Button { dispatching = true } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: "sparkles").font(.system(size: 16)).foregroundStyle(Ink.clay)
+                    Text("Hand your Mac a task").font(.system(size: 15, weight: .medium)).foregroundStyle(Ink.ink2)
+                    Spacer()
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 23)).foregroundStyle(Ink.ink)
+                }
+                .padding(.horizontal, 15).padding(.vertical, 13)
+                .background(Ink.card, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.clayLine, lineWidth: 0.5))
+                .liftSmall()
+            }
+            .buttonStyle(.plain)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 44)
-        .padding(.horizontal, 34)
+        .padding(.horizontal, 18).padding(.top, 4)
+    }
+
+    // Proactive starters: tap to open the hand-off pre-filled, so there is always an easy way in.
+    private var suggestionStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                ForEach(suggestions, id: \.self) { suggestion in
+                    Button { prefill = suggestion; dispatching = true } label: {
+                        Text(suggestion)
+                            .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.ink)
+                            .lineLimit(1)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(Ink.card, in: Capsule())
+                            .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
     }
 }
 
@@ -189,6 +232,7 @@ struct ClayGlyph: View {
 // The "+" entry: a single plain-language task, handed off (not a chat). On send it closes and the Stage
 // opens to watch the work. This is how you start work in a workspace that has no composer.
 struct DispatchSheet: View {
+    var initialText: String = ""
     let onSend: (String) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -229,6 +273,7 @@ struct DispatchSheet: View {
         }
         .background(Ink.paper.ignoresSafeArea())
         .onAppear {
+            if text.isEmpty { text = initialText } // a tapped suggestion pre-fills the hand-off
             // Focus after the sheet finishes presenting; focusing during the transition is unreliable and
             // was part of the "bugs out when I tap the box" feel.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
