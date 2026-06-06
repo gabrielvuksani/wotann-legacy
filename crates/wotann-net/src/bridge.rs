@@ -9,7 +9,6 @@
 //! SSE frames are self-delimiting (`\n\n`), so the client parses them the usual way.
 
 use anyhow::{Context, Result};
-use iroh::endpoint::RecvStream;
 use iroh::EndpointAddr;
 
 use crate::{Node, MAX_MESSAGE_BYTES, WOTANN_ALPN};
@@ -33,39 +32,171 @@ impl Node {
         Ok(response)
     }
 
-    /// Device side: subscribe to `session`'s event channel and return the FIRST frame received (the
-    /// daemon's `ready` handshake). Proves the streaming path end to end; a real client keeps reading.
-    pub async fn bridge_subscribe_first(&self, peer: EndpointAddr, session: &str) -> Result<Vec<u8>> {
+    /// Device side: subscribe to `session`'s live event channel and deliver every SSE frame to
+    /// `on_frame` as it arrives, until the stream closes or `on_frame` returns `false` to stop early.
+    /// `last_seq` resumes after a reconnect (the daemon replays the gap then continues live), or `None`
+    /// to start at the live edge. This is the streaming path the iOS Work Stage rides: deltas, the
+    /// `stage` perception frames, approval prompts, and the done frame all arrive here in order.
+    pub async fn bridge_subscribe<F>(
+        &self,
+        peer: EndpointAddr,
+        session: &str,
+        last_seq: Option<u64>,
+        mut on_frame: F,
+    ) -> Result<()>
+    where
+        F: FnMut(Vec<u8>) -> bool,
+    {
         let conn = self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")?;
         let (mut send, mut recv) = conn.open_bi().await.context("open stream")?;
         let mut framed = vec![OP_EVENTS];
         framed.extend_from_slice(session.as_bytes());
         framed.push(b'\n');
+        if let Some(seq) = last_seq {
+            framed.extend_from_slice(seq.to_string().as_bytes());
+        }
         send.write_all(&framed).await.context("write subscribe")?;
         send.finish().context("finish subscribe")?;
-        let frame = read_first_frame(&mut recv).await?;
+
+        let mut frames = FrameBuffer::new();
+        let mut chunk = [0u8; 8192];
+        'read: while let Some(n) = recv.read(&mut chunk).await.context("read event frame")? {
+            if n == 0 {
+                continue;
+            }
+            frames.push(&chunk[..n]);
+            while let Some(frame) = frames.next_frame() {
+                if !on_frame(frame) {
+                    break 'read;
+                }
+            }
+        }
         conn.close(0u8.into(), b"done");
-        Ok(frame)
+        Ok(())
+    }
+
+    /// Device side: subscribe and return only the FIRST frame (the daemon's `ready` handshake). Proves
+    /// the streaming path end to end without a long-lived reader; the bridge proof example uses it.
+    pub async fn bridge_subscribe_first(&self, peer: EndpointAddr, session: &str) -> Result<Vec<u8>> {
+        let mut first: Option<Vec<u8>> = None;
+        self.bridge_subscribe(peer, session, None, |frame| {
+            first = Some(frame);
+            false // one frame is enough; stop reading
+        })
+        .await?;
+        first.context("the event stream closed before any frame arrived")
     }
 }
 
-/// Read from the stream until the first SSE frame boundary (`\n\n`), returning the frame without it.
-/// Bounded so a peer cannot make us buffer forever.
-pub(crate) async fn read_first_frame(recv: &mut RecvStream) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    let mut chunk = [0u8; 8192];
-    while let Some(n) = recv.read(&mut chunk).await.context("read event frame")? {
-        if n == 0 {
-            continue;
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if let Some(end) = buf.windows(2).position(|w| w == b"\n\n") {
-            buf.truncate(end);
-            break;
-        }
-        if buf.len() > MAX_MESSAGE_BYTES {
-            break;
-        }
+/// Accumulates streamed bytes and yields complete SSE frames (each delimited by a blank line, `\n\n`).
+/// A single network read may carry a partial frame, several frames, or a boundary mid-chunk, so the
+/// split has to be stateful. Isolating it here keeps it a pure, unit-testable unit, separate from the
+/// async read loop that feeds it (functional core, imperative shell).
+pub(crate) struct FrameBuffer {
+    buf: Vec<u8>,
+}
+
+impl FrameBuffer {
+    pub(crate) fn new() -> Self {
+        Self { buf: Vec::new() }
     }
-    Ok(buf)
+
+    /// Append freshly-read bytes from the stream.
+    pub(crate) fn push(&mut self, data: &[u8]) {
+        self.buf.extend_from_slice(data);
+    }
+
+    /// Take the next complete frame (the bytes before the next `\n\n`), or `None` if no full frame is
+    /// buffered yet. The delimiter is consumed; a comment/keep-alive frame is returned verbatim.
+    pub(crate) fn next_frame(&mut self) -> Option<Vec<u8>> {
+        let boundary = self.buf.windows(2).position(|pair| pair == b"\n\n")?;
+        let frame: Vec<u8> = self.buf.drain(..boundary).collect();
+        self.buf.drain(..2); // drop the `\n\n` delimiter
+        Some(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn frame_buffer_yields_only_complete_frames() {
+        let mut fb = FrameBuffer::new();
+        fb.push(b"event: a\ndata: 1");
+        assert!(fb.next_frame().is_none(), "a frame with no boundary yet is not yielded");
+        fb.push(b"\n\nevent: b\ndata: 2\n\n");
+        assert_eq!(fb.next_frame().unwrap(), b"event: a\ndata: 1");
+        assert_eq!(fb.next_frame().unwrap(), b"event: b\ndata: 2");
+        assert!(fb.next_frame().is_none());
+    }
+
+    #[test]
+    fn frame_buffer_splits_several_frames_from_one_push() {
+        let mut fb = FrameBuffer::new();
+        fb.push(b"one\n\ntwo\n\nthree\n\n");
+        assert_eq!(fb.next_frame().unwrap(), b"one");
+        assert_eq!(fb.next_frame().unwrap(), b"two");
+        assert_eq!(fb.next_frame().unwrap(), b"three");
+        assert!(fb.next_frame().is_none());
+    }
+
+    #[test]
+    fn frame_buffer_keeps_a_keepalive_comment_frame() {
+        let mut fb = FrameBuffer::new();
+        fb.push(b": keep-alive\n\n");
+        assert_eq!(fb.next_frame().unwrap(), b": keep-alive");
+        assert!(fb.next_frame().is_none());
+    }
+
+    #[test]
+    fn frame_buffer_empty_yields_none() {
+        let mut fb = FrameBuffer::new();
+        assert!(fb.next_frame().is_none());
+    }
+
+    // The streaming path end to end over a real iroh link: a stub "home" emits several SSE frames
+    // (deliberately splitting one across writes), and the device-side reader must reassemble and
+    // deliver each frame, in order, exactly once. No daemon: the stub stands in for the home bridge.
+    #[tokio::test]
+    async fn subscribe_delivers_every_frame_in_order() -> Result<()> {
+        let server = Node::bind().await?;
+        let client = Node::bind().await?;
+        let addr = server.loopback_addr()?;
+
+        let server_task = tokio::spawn(async move {
+            let incoming = server.endpoint.accept().await.expect("an incoming connection");
+            let conn = incoming.await.expect("accept the connection");
+            let (mut send, mut recv) = conn.accept_bi().await.expect("accept the stream");
+            let request = recv.read_to_end(1024).await.expect("read the subscribe request");
+            assert_eq!(request.first(), Some(&OP_EVENTS), "the request is an events subscribe");
+            // Three frames. The middle one is written in two halves so its boundary lands mid-read,
+            // and the third write carries the tail of frame two plus all of frame three.
+            send.write_all(b"event: ready\ndata: {}\n\n").await.unwrap();
+            send.write_all(b"event: stage\ndata: {\"url\"").await.unwrap();
+            send.write_all(b":\"ex\"}\n\nevent: done\ndata: {}\n\n").await.unwrap();
+            send.finish().unwrap();
+            conn.closed().await;
+            server.close().await;
+        });
+
+        let frames = Arc::new(Mutex::new(Vec::<String>::new()));
+        let collected = frames.clone();
+        client
+            .bridge_subscribe(addr, "s1", Some(7), |frame| {
+                collected.lock().unwrap().push(String::from_utf8_lossy(&frame).to_string());
+                true
+            })
+            .await?;
+        server_task.await.expect("the server task completes");
+        client.close().await;
+
+        let got = frames.lock().unwrap();
+        assert_eq!(got.len(), 3, "all three frames are delivered");
+        assert!(got[0].contains("ready"), "first frame: {:?}", got[0]);
+        assert!(got[1].contains("\"url\":\"ex\""), "middle frame reassembled across writes: {:?}", got[1]);
+        assert!(got[2].contains("done"), "last frame: {:?}", got[2]);
+        Ok(())
+    }
 }

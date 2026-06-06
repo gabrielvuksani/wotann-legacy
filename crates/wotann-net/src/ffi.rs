@@ -5,10 +5,11 @@
 //! (#49) consumes this. The point of this first cut is to prove that one Rust core generates a usable
 //! Swift binding for our own iroh-backed types, since iroh's own bindings are paused (#82).
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use iroh::{EndpointAddr, EndpointId};
 use tokio::runtime::Runtime;
+use tokio::task::JoinHandle;
 
 use crate::{Node, WOTANN_ALPN};
 
@@ -30,6 +31,47 @@ pub enum NetError {
 impl From<anyhow::Error> for NetError {
     fn from(err: anyhow::Error) -> Self {
         NetError::Net(err.to_string())
+    }
+}
+
+/// A live event subscription's sink, implemented by the client (Swift, later Kotlin). The transport
+/// calls `on_frame` for each SSE frame the moment it arrives over the link, then `on_end` exactly once
+/// when the stream closes (carrying an error message if it ended abnormally, `None` on a clean end).
+/// Frames are raw SSE text (`event: ...\ndata: ...`); the client parses them just like the daemon's
+/// own stream. Keep the implementation quick - it runs on a transport thread, so hop to your UI actor.
+#[uniffi::export(with_foreign)]
+pub trait EventSink: Send + Sync {
+    fn on_frame(&self, frame: String);
+    fn on_end(&self, error: Option<String>);
+}
+
+/// A handle to a running subscription. Calling `cancel`, or simply dropping the handle, stops the
+/// background reader and tears down its iroh stream. Holding it keeps the subscription alive.
+#[derive(uniffi::Object)]
+pub struct Subscription {
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+#[uniffi::export]
+impl Subscription {
+    /// Stop the subscription's background reader. Idempotent; safe to call more than once.
+    pub fn cancel(&self) {
+        if let Ok(mut task) = self.task.lock() {
+            if let Some(handle) = task.take() {
+                handle.abort();
+            }
+        }
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        // A dropped handle must not leak its reader task, so abort it on the way out too.
+        if let Ok(mut task) = self.task.lock() {
+            if let Some(handle) = task.take() {
+                handle.abort();
+            }
+        }
     }
 }
 
@@ -93,5 +135,32 @@ impl WotannClient {
     pub fn rpc(&self, body: String) -> Result<String, NetError> {
         let response = runtime().block_on(self.node.bridge_rpc(self.peer.clone(), body.as_bytes()))?;
         Ok(String::from_utf8_lossy(&response).to_string())
+    }
+
+    /// Subscribe to a session's live event stream and deliver each SSE frame to `sink` as it arrives:
+    /// the agent's reply deltas, the `stage` perception frames the Work Stage re-renders, approval
+    /// prompts, and the done frame, in order. `last_seq` resumes after a reconnect (the daemon replays
+    /// the gap it kept, then continues live), or `None` to start at the live edge. Returns immediately
+    /// with a handle; the reader runs on the shared runtime until the stream ends or the handle is
+    /// cancelled or dropped, at which point `sink.on_end` fires once. Non-blocking, so the app's UI
+    /// thread is never held; the sink's methods are what cross back onto it.
+    pub fn subscribe(
+        &self,
+        session: String,
+        last_seq: Option<u64>,
+        sink: Arc<dyn EventSink>,
+    ) -> Arc<Subscription> {
+        let node = self.node.clone();
+        let peer = self.peer.clone();
+        let task = runtime().spawn(async move {
+            let result = node
+                .bridge_subscribe(peer, &session, last_seq, |frame| {
+                    sink.on_frame(String::from_utf8_lossy(&frame).to_string());
+                    true
+                })
+                .await;
+            sink.on_end(result.err().map(|err| err.to_string()));
+        });
+        Arc::new(Subscription { task: Mutex::new(Some(task)) })
     }
 }

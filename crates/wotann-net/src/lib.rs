@@ -23,7 +23,10 @@ pub const WOTANN_ALPN: &[u8] = b"wotann/link/0";
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 /// A bound iroh endpoint: this device's presence on the P2P network. Its [`Node::id`] is the stable
-/// public address other devices dial by; it does not change once the device is paired.
+/// public address other devices dial by; it does not change once the device is paired. Cloning is
+/// cheap (iroh's `Endpoint` is reference-counted) and shares the one endpoint, so a background event
+/// reader can hold its own handle without a second bind.
+#[derive(Clone)]
 pub struct Node {
     endpoint: Endpoint,
 }
