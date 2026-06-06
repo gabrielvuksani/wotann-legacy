@@ -68,6 +68,19 @@ final class AppModel {
         }
     }
 
+    // Reconnect when it makes sense to (the app came back to the foreground, or a prior attempt failed)
+    // without stacking attempts: act only when paired and not already connected or mid-connect. Because
+    // the Mac's pairing id is now stable across its restarts (the bridge persists its key), a reconnect
+    // reliably finds the same address again, recovering the common asleep / network-changed / Mac-
+    // restarted drops that previously surfaced as "couldn't reach your Mac".
+    func reconnectIfNeeded() async {
+        guard isPaired else { return }
+        switch connection {
+        case .connected, .connecting: return
+        case .idle, .failed: await connect()
+        }
+    }
+
     // Reload Mission Control: the conversations and any parked consent requests.
     func refresh() async {
         if let result = try? await link.rpc("sessions.list") {

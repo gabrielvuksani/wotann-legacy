@@ -11,9 +11,10 @@
 //! verdict is to own a thin UniFFI wrapper crate. This is that crate's foundation.
 
 use std::net::SocketAddr;
+use std::path::Path;
 
 use anyhow::{Context, Result};
-use iroh::{endpoint::presets, Endpoint, EndpointAddr};
+use iroh::{endpoint::presets, Endpoint, EndpointAddr, SecretKey};
 
 /// The ALPN that identifies the Wotann control protocol on the wire. Both ends must agree on it,
 /// so an endpoint only accepts Wotann connections and a Wotann client only dials Wotann peers.
@@ -41,6 +42,23 @@ impl Node {
             .bind()
             .await
             .context("bind iroh endpoint")?;
+        Ok(Self { endpoint })
+    }
+
+    /// Bind an endpoint with a PERSISTED secret key loaded from (or created at) `key_path`, so this
+    /// node's id stays STABLE across restarts. The home bridge uses this: a paired phone stores the id
+    /// once and keeps reaching this Mac after a reboot or a bridge restart. Without it iroh generates a
+    /// fresh key (and a new id) on every bind, which silently invalidates the phone's stored pairing -
+    /// the "couldn't reach your Mac" failure. A client still uses [`bind`]: only the dialed host needs a
+    /// stable id, and an ephemeral client id avoids persisting an identity on the phone.
+    pub async fn bind_with_key(key_path: &Path) -> Result<Self> {
+        let secret_key = load_or_create_secret_key(key_path)?;
+        let endpoint = Endpoint::builder(presets::N0)
+            .alpns(vec![WOTANN_ALPN.to_vec()])
+            .secret_key(secret_key)
+            .bind()
+            .await
+            .context("bind iroh endpoint with a persisted key")?;
         Ok(Self { endpoint })
     }
 
@@ -101,6 +119,42 @@ impl Node {
     }
 }
 
+/// Load this node's persisted 32-byte secret key from `path`, creating and saving one on first run so
+/// the node id is stable across restarts. The file is this device's private identity (only the derived
+/// public id is ever shared), so it is written owner-only (0600). A file of the wrong length is treated
+/// as corrupt and regenerated rather than failing the bridge - a stale key just means re-pairing once,
+/// which is better than the link never starting.
+fn load_or_create_secret_key(path: &Path) -> Result<SecretKey> {
+    if let Ok(bytes) = std::fs::read(path) {
+        if let Ok(array) = <[u8; 32]>::try_from(bytes.as_slice()) {
+            return Ok(SecretKey::from_bytes(&array));
+        }
+    }
+    let key = SecretKey::generate();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("create the key directory {}", parent.display()))?;
+    }
+    std::fs::write(path, key.to_bytes())
+        .with_context(|| format!("write the node key {}", path.display()))?;
+    set_owner_only(path)?;
+    Ok(key)
+}
+
+/// Restrict the key file to its owner (0600). The private identity must not be world-readable.
+#[cfg(unix)]
+fn set_owner_only(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        .with_context(|| format!("restrict the key permissions on {}", path.display()))
+}
+
+/// Non-Unix has no POSIX mode; the OS default applies. (The home bridge runs on macOS today.)
+#[cfg(not(unix))]
+fn set_owner_only(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
 /// The device-side client over the iroh transport (dial, RPC, subscribe). Every platform.
 mod bridge;
 
@@ -150,6 +204,73 @@ mod tests {
 
         server_task.await.context("server task panicked")??;
         client.close().await;
+        Ok(())
+    }
+
+    // A unique scratch dir per test (same process, so the pid plus a per-test label avoids collisions).
+    fn scratch(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("wotann-net-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    // The persisted key round-trips: the first load creates it, the second returns the SAME bytes (so
+    // the id will be stable), and a corrupt (wrong-length) file is regenerated instead of failing.
+    #[test]
+    fn persisted_key_round_trips_and_recovers_from_corruption() -> Result<()> {
+        let dir = scratch("key");
+        let path = dir.join("bridge.key");
+
+        let first = load_or_create_secret_key(&path)?;
+        assert!(path.exists(), "the key file is created on first use");
+        let second = load_or_create_secret_key(&path)?;
+        assert_eq!(first.to_bytes(), second.to_bytes(), "the persisted key is reused, not regenerated");
+
+        std::fs::write(&path, b"too short to be a key")?;
+        let regenerated = load_or_create_secret_key(&path)?;
+        assert_ne!(regenerated.to_bytes(), first.to_bytes(), "a corrupt key file is replaced");
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    // The private key file is owner-only; it must never be world-readable.
+    #[cfg(unix)]
+    #[test]
+    fn persisted_key_file_is_owner_only() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("keyperm");
+        let path = dir.join("bridge.key");
+        load_or_create_secret_key(&path)?;
+        let mode = std::fs::metadata(&path)?.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "the private key is readable only by its owner");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    // The fix itself: binding with the SAME persisted key yields the SAME node id across restarts, while
+    // an ephemeral bind still gets its own id. This is exactly what makes a phone's stored pairing keep
+    // working after the Mac (and its bridge) restarts.
+    #[tokio::test]
+    async fn bind_with_key_keeps_a_stable_id_across_restarts() -> Result<()> {
+        let dir = scratch("bind");
+        let path = dir.join("bridge.key");
+
+        let first = Node::bind_with_key(&path).await?;
+        let id1 = first.id();
+        first.close().await;
+
+        let second = Node::bind_with_key(&path).await?;
+        let id2 = second.id();
+        second.close().await;
+
+        assert_eq!(id1, id2, "a persisted key gives the same node id on every bind");
+
+        let ephemeral = Node::bind().await?;
+        assert_ne!(id1, ephemeral.id(), "an ephemeral bind still gets its own distinct id");
+        ephemeral.close().await;
+
+        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 }

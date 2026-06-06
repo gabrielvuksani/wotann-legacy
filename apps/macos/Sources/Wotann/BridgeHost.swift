@@ -38,7 +38,11 @@ final class BridgeHost {
         // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon
         // is running), so the bridge injects the right bearer rather than this variant's own path.
         let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
-        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath]
+        // The bridge persists its iroh key here so this Mac's pairing id is the SAME on every launch.
+        // It lives in the one unified data dir (not a variant-specific path), so a dev build and the
+        // shipped app present the same id and a paired phone keeps reaching this Mac across restarts.
+        let keyPath = Workspace.dataDir + "/bridge.key"
+        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath]
 
         // Read the bridge's first stdout line (its node id) and stop listening once we have it.
         let out = Pipe()

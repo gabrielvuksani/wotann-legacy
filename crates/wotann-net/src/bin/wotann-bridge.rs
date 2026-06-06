@@ -6,8 +6,13 @@
 //! token injected here so the token never leaves this machine. The token is read from a FILE, not a
 //! command-line argument, so it never appears in `ps`. Runs until the host app kills it.
 //!
-//!   wotann-bridge <daemon-base-url> <token-file>
-//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token
+//! An optional third argument is a key file: the bridge persists its iroh secret key there so its node
+//! id (the pairing address) stays the same across restarts. Without it the id is regenerated each run,
+//! which silently invalidates a paired phone ("couldn't reach your Mac"). The host app passes a stable
+//! path under Application Support; omitting it (tests, examples) keeps the old ephemeral behaviour.
+//!
+//!   wotann-bridge <daemon-base-url> <token-file> [key-file]
+//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token ./.agent/bridge.key
 
 use std::io::Write;
 
@@ -26,7 +31,12 @@ async fn main() -> anyhow::Result<()> {
         .trim()
         .to_string();
 
-    let node = Node::bind().await?;
+    // With a key file, the node id is persisted and stable across restarts (the host app passes one);
+    // without it, fall back to an ephemeral key so tests and examples need no on-disk state.
+    let node = match std::env::args().nth(3) {
+        Some(key_file) => Node::bind_with_key(std::path::Path::new(&key_file)).await?,
+        None => Node::bind().await?,
+    };
     // First line of stdout is the pairing node id; the host app reads exactly this line.
     println!("{}", node.id());
     std::io::stdout().flush().ok();

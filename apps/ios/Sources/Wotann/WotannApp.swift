@@ -6,12 +6,19 @@ import SwiftUI
 @main
 struct WotannApp: App {
     @State private var app = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(app)
                 .tint(Ink.clay)
+                // Returning to the foreground (from sleep, an app switch, or a network change) reconnects
+                // if the link dropped, so a returning user lands back in their work instead of a stale
+                // "couldn't reach your Mac". The first connect on cold launch is handled by RootView.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await app.reconnectIfNeeded() } }
+                }
         }
     }
 }
