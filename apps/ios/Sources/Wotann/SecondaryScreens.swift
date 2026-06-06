@@ -112,7 +112,7 @@ struct AccountView: View {
             ScreenHeader(title: "You")
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    row("Connection", value: "Connected to \(app.macName ?? "your Mac")", valueColor: Ink.ok, symbol: "checkmark.circle")
+                    row("Connection", value: connectionValue, valueColor: connectionColor, symbol: connectionSymbol)
                     if let mac = app.homeNodeID {
                         row("Your Mac", value: shortID(mac), symbol: "desktopcomputer", mono: true)
                     }
@@ -156,6 +156,30 @@ struct AccountView: View {
 
     private func shortID(_ id: String) -> String {
         id.count > 14 ? "\(id.prefix(8))\u{2026}\(id.suffix(4))" : id
+    }
+
+    // The connection row reflects the real link state, not a hardcoded "connected".
+    private var connectionValue: String {
+        switch app.connection {
+        case .connected: return "Connected to \(app.macName ?? "your Mac")"
+        case .connecting: return "Connecting\u{2026}"
+        case .failed: return "Not connected"
+        case .idle: return "Not connected"
+        }
+    }
+    private var connectionColor: Color {
+        switch app.connection {
+        case .connected: return Ink.ok
+        case .connecting: return Ink.warm
+        default: return Ink.ink3
+        }
+    }
+    private var connectionSymbol: String {
+        switch app.connection {
+        case .connected: return "checkmark.circle"
+        case .connecting: return "arrow.triangle.2.circlepath"
+        default: return "exclamationmark.circle"
+        }
     }
 }
 
