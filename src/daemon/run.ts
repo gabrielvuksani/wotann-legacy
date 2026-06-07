@@ -3,6 +3,7 @@ import { buildServices } from "../index";
 import { createAuthSession } from "../providers/auth-session";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
+import { startJournalScheduler } from "../autonomy/scheduler";
 
 /**
  * Start the loopback RPC daemon against the configured model. Shared by the `bun run daemon` entry
@@ -29,14 +30,27 @@ export async function runDaemon(): Promise<void> {
     port: config.port,
     allowedOrigins: config.allowedOrigins,
   });
+  const journalScheduler = config.autonomyEnabled
+    ? startJournalScheduler({
+        services,
+        statePath: config.autonomyPath,
+        hourLocal: config.journalHourLocal,
+        nightBudget: config.nightBudget,
+        selfImproveEnabled: config.selfImproveEnabled,
+      })
+    : null;
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);
+  if (journalScheduler !== null) {
+    console.log(`nightly journal enabled at local hour ${config.journalHourLocal}`);
+  }
   if (config.provider === null) {
     console.log("Not signed in yet - the daemon is up, but a turn needs a model. Sign in (or set OPENAI_API_KEY).");
   }
 
   // Shut down cleanly so we don't leave Chrome subprocesses behind.
   const shutdown = async (): Promise<void> => {
+    journalScheduler?.stop();
     daemon.stop();
     await services.closeBrowsers?.();
     process.exit(0);

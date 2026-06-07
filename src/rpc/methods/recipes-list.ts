@@ -15,6 +15,7 @@ export const method = defineMethod({
         id: recipe.id,
         name: recipe.name,
         description: recipe.description,
+        status: recipe.status,
         sourceSessionId: recipe.sourceSessionId,
         stepCount: recipe.steps.length,
         createdAt: recipe.createdAt,

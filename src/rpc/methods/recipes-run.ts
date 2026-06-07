@@ -18,6 +18,7 @@ export const method = defineMethod({
     if (path === undefined) throw new RpcInvalidParams("recipes store is not configured");
     const recipe = recipeById(await readRecipes(path), params.id);
     if (recipe === undefined) throw new RpcInvalidParams(`unknown recipe: ${params.id}`);
+    if (recipe.status !== "active") throw new RpcInvalidParams(`recipe is not active: ${params.id}`);
     const sessionId = params.sessionId ?? `recipe-${randomUUID()}`;
     await appendEvent(ctx.services.sessionsDir, sessionId, {
       kind: "recipe_run",

@@ -60,39 +60,84 @@ struct ActivityView: View {
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
+    @State private var mode: MemoryMode = .memory
+    @State private var activeThread: ThreadModel?
+
+    enum MemoryMode: String, CaseIterable, Identifiable {
+        case memory = "Memory"
+        case recipes = "Recipes"
+        var id: String { rawValue }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Memory")
+            Picker("Memory", selection: $mode) {
+                ForEach(MemoryMode.allCases) { mode in Text(mode.rawValue).tag(mode) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 18).padding(.bottom, 12)
+
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if items.isEmpty {
-                        EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
-                    }
-                    ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(item.kindLabel.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(Ink.clay)
-                                Spacer()
-                                Button { Task { await forget(item) } } label: {
-                                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                                }.buttonStyle(.plain)
-                            }
-                            Text(item.text).font(.system(size: 13.5)).foregroundStyle(Ink.ink).lineSpacing(2)
+                    switch mode {
+                    case .memory:
+                        if items.isEmpty {
+                            EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
                         }
-                        .padding(13)
-                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
-                        .padding(.horizontal, 18).padding(.bottom, 10)
+                        ForEach(items) { item in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(item.kindLabel.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(Ink.clay)
+                                    Spacer()
+                                    Button { Task { await forget(item) } } label: {
+                                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
+                                    }.buttonStyle(.plain)
+                                }
+                                Text(item.text).font(.system(size: 13.5)).foregroundStyle(Ink.ink).lineSpacing(2)
+                            }
+                            .padding(13)
+                            .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+                            .padding(.horizontal, 18).padding(.bottom, 10)
+                        }
+                    case .recipes:
+                        if app.recipes.isEmpty {
+                            EmptyNote(text: "Saved repeatable work will land here.")
+                        } else {
+                            ForEach(app.recipes) { recipe in
+                                RecipeLibraryRow(
+                                    recipe: recipe,
+                                    run: { runRecipe(recipe) },
+                                    openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
+                                    delete: { Task { await app.deleteRecipe(recipe.id) } }
+                                )
+                            }
+                        }
                     }
                 }
+                .padding(.horizontal, mode == .recipes ? 18 : 0)
             }
         }
         .background(Ink.paper)
         .task { await load() }
+        .onChange(of: mode) { _, _ in Task { await load() } }
+        .refreshable { await load() }
+        .fullScreenCover(item: $activeThread, onDismiss: { Task { await load() } }) { model in
+            ThreadView(model: model)
+        }
     }
 
     private func load() async {
+        switch mode {
+        case .memory:
+            await loadMemories()
+        case .recipes:
+            await app.loadRecipes()
+        }
+    }
+
+    private func loadMemories() async {
         guard let result = try? await app.link.rpc("memory.list", ["limit": 300]) else { return }
         items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
     }
@@ -100,6 +145,194 @@ struct MemoryView: View {
     private func forget(_ item: MemoryItem) async {
         _ = try? await app.link.rpc("memory.forget", ["id": item.id])
         items.removeAll { $0.id == item.id }
+    }
+
+    private func runRecipe(_ recipe: RecipeSummary) {
+        guard recipe.isActive else { return }
+        Task {
+            guard let sessionId = await app.runRecipe(recipe) else { return }
+            openSession(sessionId, title: recipe.name)
+        }
+    }
+
+    private func openSession(_ sessionId: String, title: String) {
+        activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+    }
+}
+
+// Artifacts: retained documents and drafts, using the same daemon store as the Mac app.
+struct ArtifactsView: View {
+    @Environment(AppModel.self) private var app
+    @State private var activeThread: ThreadModel?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Artifacts")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if app.artifacts.isEmpty {
+                        EmptyNote(text: "Documents Wotann makes will land here.")
+                    } else {
+                        ForEach(app.artifacts) { artifact in
+                            ArtifactLibraryRow(
+                                artifact: artifact,
+                                open: { openArtifact(artifact) },
+                                delete: { Task { await app.deleteArtifact(artifact.id) } }
+                            )
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+        .background(Ink.paper)
+        .task { await app.loadArtifacts() }
+        .task(id: app.selectedProjectId) { await app.loadArtifacts() }
+        .refreshable { await app.loadArtifacts() }
+        .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadArtifacts() } }) { model in
+            ThreadView(model: model)
+        }
+    }
+
+    private func openArtifact(_ summary: ArtifactSummary) {
+        Task {
+            guard let result = try? await app.link.rpc("artifacts.get", ["id": summary.id]),
+                  let json = result["artifact"] as? [String: Any],
+                  let artifact = Artifact(json: json) else { return }
+            let model = ThreadModel(
+                sessionId: artifact.sessionId ?? app.newSessionID(),
+                title: artifact.title,
+                link: app.link,
+                projectId: artifact.projectId,
+                isNew: false
+            )
+            model.openArtifact = artifact
+            activeThread = model
+        }
+    }
+}
+
+private struct ArtifactLibraryRow: View {
+    let artifact: ArtifactSummary
+    let open: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        libraryRow(
+            symbol: artifact.type == "comparison" ? "tablecells" : "doc.text",
+            title: artifact.title,
+            detail: artifact.preview.isEmpty ? "Document" : artifact.preview,
+            foot: artifactFoot,
+            primary: open,
+            trailing: delete,
+            trailingSymbol: "trash"
+        )
+    }
+
+    private var artifactFoot: String {
+        let when = shortRelative(artifact.updatedAt)
+        let edits = artifact.versionCount == 0 ? "" : "\(artifact.versionCount) edit\(artifact.versionCount == 1 ? "" : "s")"
+        return [when, edits].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+    }
+}
+
+private struct RecipeLibraryRow: View {
+    let recipe: RecipeSummary
+    let run: () -> Void
+    let openSource: (() -> Void)?
+    let delete: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button(action: run) {
+                LibraryRowBody(
+                    symbol: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars",
+                    title: recipe.name,
+                    detail: recipeDetail,
+                    foot: recipeFoot
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!recipe.isActive)
+            .opacity(recipe.isActive ? 1 : 0.72)
+
+            VStack(spacing: 10) {
+                if let openSource {
+                    Button(action: openSource) {
+                        Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: delete) {
+                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 13)
+        }
+        .padding(.bottom, 10)
+    }
+
+    private var recipeDetail: String {
+        if !recipe.isActive && recipe.note.isEmpty { return "Drafted from self-improvement. Review before running." }
+        if recipe.note.isEmpty { return "Runs as a normal guarded chat." }
+        return recipe.note
+    }
+
+    private var recipeFoot: String {
+        let when = shortRelative(recipe.lastRunAt ?? recipe.updatedAt)
+        let status = recipe.isActive ? "" : "Draft \u{00B7} "
+        return "\(status)\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s") \u{00B7} Run \(recipe.runCount)x\(when.isEmpty ? "" : " \u{00B7} \(when)")"
+    }
+}
+
+private func libraryRow(
+    symbol: String,
+    title: String,
+    detail: String,
+    foot: String,
+    primary: @escaping () -> Void,
+    trailing: @escaping () -> Void,
+    trailingSymbol: String
+) -> some View {
+    HStack(alignment: .top, spacing: 10) {
+        Button(action: primary) {
+            LibraryRowBody(symbol: symbol, title: title, detail: detail, foot: foot)
+        }
+        .buttonStyle(.plain)
+
+        Button(action: trailing) {
+            Image(systemName: trailingSymbol).font(.system(size: 12)).foregroundStyle(Ink.ink3)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 13)
+    }
+    .padding(.bottom, 10)
+}
+
+private struct LibraryRowBody: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let foot: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            ClayGlyph(symbol: symbol)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(Ink.ink2).lineLimit(2)
+                if !foot.isEmpty {
+                    Text(foot).font(.system(size: 10.5)).foregroundStyle(Ink.ink3).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+        .contentShape(Rectangle())
     }
 }
 
@@ -121,6 +354,8 @@ struct AccountView: View {
                     }
 
                     appearanceControl
+
+                    activityLink
 
                     capabilities
 
@@ -145,6 +380,15 @@ struct AccountView: View {
             }
         }
         .background(Ink.paper)
+    }
+
+    private var activityLink: some View {
+        NavigationLink {
+            ActivityView()
+        } label: {
+            row("Activity", value: "Open", symbol: "waveform.path.ecg")
+        }
+        .buttonStyle(.plain)
     }
 
     // The light / dark / auto switch. Dark is the app default; this is where the user changes it (it moves

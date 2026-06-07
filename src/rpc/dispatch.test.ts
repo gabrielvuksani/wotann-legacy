@@ -71,6 +71,8 @@ describe("rpc/dispatch (generated router)", () => {
       "chat.send",
       "cu.permission",
       "health",
+      "improvements.latest",
+      "journal.latest",
       "memory.forget",
       "memory.list",
       "models.list",

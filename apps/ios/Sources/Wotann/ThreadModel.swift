@@ -95,6 +95,7 @@ final class ThreadModel: Identifiable {
     var accessLevel: String
     var modelId: String?
     var effort: String?
+    var projectId: String?
     var models: [ModelChoice] = ThreadModel.fallbackModels
 
     private var streamTask: Task<Void, Never>?
@@ -102,13 +103,15 @@ final class ThreadModel: Identifiable {
     private var ready = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
+    private var initialConfigPersisted = false
     // Frames for a turn can arrive before chat.send returns that turn's id (the daemon starts the turn
     // the instant it is queued, which can beat the RPC response). They are buffered here by turnId and
     // replayed the moment the turn registers, so nothing is dropped or misrouted. (#142)
     private var pendingFrames: [String: [SSEFrame]] = [:]
 
     init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "",
-         accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil, isNew: Bool) {
+         accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil,
+         projectId: String? = nil, isNew: Bool) {
         self.sessionId = sessionId
         self.title = title
         self.link = link
@@ -117,6 +120,7 @@ final class ThreadModel: Identifiable {
         self.accessLevel = accessLevel
         self.modelId = modelId
         self.effort = effort
+        self.projectId = projectId
         self.isNew = isNew
     }
 
@@ -327,13 +331,15 @@ final class ThreadModel: Identifiable {
         // a real model name (never a bare "Model") even before a pick or before the catalog loads.
         let chosen = models.first(where: { $0.id == modelId }) ?? models.first(where: { $0.isDefault }) ?? models.first
         let name = chosen?.label ?? modelId ?? "Model"
-        let effortLabel = chosen?.efforts.first(where: { $0.value == effort })?.label ?? effort
+        let resolvedEffort = effort ?? chosen?.efforts.first?.value
+        let effortLabel = chosen?.efforts.first(where: { $0.value == resolvedEffort })?.label ?? resolvedEffort
         if let effortLabel, !effortLabel.isEmpty { return "\(name) \u{00B7} \(effortLabel)" }
         return name
     }
 
     private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil) async {
         await awaitReady()
+        await persistInitialConfig()
         do {
             var params: [String: Any] = ["sessionId": sessionId, "text": text]
             if let artifactId { params["artifactId"] = artifactId } // revise the open Canvas doc in place
@@ -347,6 +353,22 @@ final class ThreadModel: Identifiable {
         } catch {
             turn.failure = (error as? LinkError)?.errorDescription ?? "Could not reach your Mac."
             turn.running = false
+        }
+    }
+
+    private func persistInitialConfig() async {
+        guard !initialConfigPersisted else { return }
+        initialConfigPersisted = true
+        if accessLevel != "ask" {
+            _ = try? await link.rpc("session.access", ["sessionId": sessionId, "level": accessLevel])
+        }
+        if let modelId {
+            var params: [String: Any] = ["sessionId": sessionId, "model": modelId]
+            if let effort { params["effort"] = effort }
+            _ = try? await link.rpc("session.model", params)
+        }
+        if let projectId {
+            _ = try? await link.rpc("session.assign", ["sessionId": sessionId, "projectId": projectId])
         }
     }
 
@@ -409,8 +431,18 @@ final class ThreadModel: Identifiable {
     private func route(_ turnId: String?, _ frame: SSEFrame) -> Turn? {
         guard let turnId else { return active }
         if let turn = turns.first(where: { $0.turnId == turnId }) { return turn }
+        if canAdoptUnknownTurn {
+            let turn = Turn(userText: nil, running: true)
+            turn.turnId = turnId
+            turns.append(turn)
+            return turn
+        }
         buffer(turnId, frame)
         return nil
+    }
+
+    private var canAdoptUnknownTurn: Bool {
+        !turns.contains { $0.running && $0.turnId == nil }
     }
 
     private func buffer(_ turnId: String, _ frame: SSEFrame) {
@@ -441,6 +473,7 @@ final class ThreadModel: Identifiable {
             guard !calls.isEmpty, !content.isEmpty else { return }
             let thought = content.count > 160 ? String(content.prefix(160)) + "\u{2026}" : content
             turn.thinking = thought
+            if !turn.answer.isEmpty { turn.answer = "" }
             if turn.steps.last?.text != thought {
                 turn.steps.append(TurnStep(id: "thought-\(UUID().uuidString)", symbol: "bubble.left.fill",
                                            text: thought, running: false, kind: .thought))

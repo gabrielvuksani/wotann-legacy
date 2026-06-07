@@ -4,6 +4,7 @@ export const recipeSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   description: z.string(),
+  status: z.enum(["draft", "active"]).default("active"),
   sourceSessionId: z.string().min(1),
   prompt: z.string().min(1),
   steps: z.array(z.string()),

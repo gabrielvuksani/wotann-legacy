@@ -17,6 +17,8 @@ import { method as chatEdit } from "./methods/chat-edit";
 import { method as chatSend } from "./methods/chat-send";
 import { method as cuPermission } from "./methods/cu-permission";
 import { method as health } from "./methods/health";
+import { method as improvementsLatest } from "./methods/improvements-latest";
+import { method as journalLatest } from "./methods/journal-latest";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
 import { method as modelsList } from "./methods/models-list";
@@ -55,6 +57,8 @@ export const methods: readonly RegisteredMethod[] = [
   chatSend,
   cuPermission,
   health,
+  improvementsLatest,
+  journalLatest,
   memoryForget,
   memoryList,
   modelsList,

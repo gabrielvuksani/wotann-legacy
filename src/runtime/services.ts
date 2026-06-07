@@ -36,6 +36,10 @@ export interface RuntimeServices {
   readonly artifactsPath?: string;
   /** JSON document of captured recipes. Daemon only. */
   readonly recipesPath?: string;
+  /** JSON document of local autonomy state. Daemon only. */
+  readonly autonomyPath?: string;
+  /** JSON document of persona overrides. Daemon only. */
+  readonly personaPath?: string;
   /**
    * Load the title + content of the artifact the user has open in the Canvas this turn, so the driver
    * can show it to the model and let it be revised. Injected (not a direct store import) so the driver

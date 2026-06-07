@@ -19,6 +19,8 @@ export interface AppConfig {
   readonly artifactsPath: string;
   /** JSON document of recipes captured from demonstrated sessions. */
   readonly recipesPath: string;
+  /** JSON document for local autonomy state, including the latest nightly journal. */
+  readonly autonomyPath: string;
   readonly tokenPath: string;
   /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
@@ -51,6 +53,14 @@ export interface AppConfig {
   readonly verifyEnabled: boolean;
   /** Safety backstop on model round-trips (NOT tool calls). High by default; env-overridable. */
   readonly maxModelCalls?: number;
+  /** Off by default. When enabled, the daemon may run prepare-only local autonomy jobs. */
+  readonly autonomyEnabled: boolean;
+  /** Runs safe local self-improvement after the nightly journal. Enabled only by `AGENT_AUTONOMY=on`. */
+  readonly selfImproveEnabled: boolean;
+  /** Local hour when the nightly journal is due. */
+  readonly journalHourLocal: number;
+  /** Bound how much recent activity the nightly journal reads. */
+  readonly nightBudget: number;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -137,6 +147,9 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
   const origins = env["AGENT_ALLOWED_ORIGINS"];
   const maxModelCalls = env["AGENT_MAX_MODEL_CALLS"];
   const historyMaxChars = env["AGENT_HISTORY_MAX_CHARS"];
+  const journalHour = Number(env["AGENT_JOURNAL_HOUR"] ?? "6");
+  const nightBudget = Number(env["AGENT_NIGHT_BUDGET"] ?? "40");
+  const autonomyMode = (env["AGENT_AUTONOMY"] ?? "off").toLowerCase();
   const allowlistEnv = env["AGENT_BROWSER_ALLOWLIST"];
   const browserAllowlist = allowlistEnv
     ? allowlistEnv.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
@@ -148,6 +161,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     projectsPath: join(home, "projects.json"),
     artifactsPath: join(home, "artifacts.json"),
     recipesPath: join(home, "recipes.json"),
+    autonomyPath: join(home, "autonomy.json"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,
@@ -160,6 +174,10 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     browserProfileDir: join(home, "browser-profile"),
     browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",
     verifyEnabled: env["AGENT_VERIFY"] !== "off",
+    autonomyEnabled: autonomyMode === "journal" || autonomyMode === "prepare" || autonomyMode === "on",
+    selfImproveEnabled: autonomyMode === "on",
+    journalHourLocal: Number.isFinite(journalHour) ? Math.max(0, Math.min(23, Math.floor(journalHour))) : 6,
+    nightBudget: Number.isFinite(nightBudget) ? Math.max(1, Math.min(200, Math.floor(nightBudget))) : 40,
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
     ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),

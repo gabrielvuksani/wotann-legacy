@@ -22,6 +22,8 @@ final class AppModel {
     var projects: [Project] = []
     var selectedProjectId: String?   // the home's active context (the project chip); nil = All work
     var tools: [ToolInfo] = []       // the agent's abilities (tools.list), for the "what Wotann can do" surface
+    var artifacts: [ArtifactSummary] = []
+    var recipes: [RecipeSummary] = []
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
 
@@ -147,6 +149,40 @@ final class AppModel {
               let project = Project(json: json) else { return }
         await refresh()
         selectedProjectId = project.id
+    }
+
+    func assignSession(_ sessionId: String, to projectId: String?) async {
+        _ = try? await link.rpc("session.assign", ["sessionId": sessionId, "projectId": projectId ?? NSNull()])
+        await refresh()
+    }
+
+    func loadArtifacts() async {
+        var params: [String: Any] = [:]
+        if let projectId = selectedProjectId { params["projectId"] = projectId }
+        guard let result = try? await link.rpc("artifacts.list", params) else { return }
+        artifacts = (result["artifacts"] as? [[String: Any]] ?? []).compactMap { ArtifactSummary(json: $0) }
+    }
+
+    func deleteArtifact(_ id: String) async {
+        _ = try? await link.rpc("artifacts.delete", ["id": id])
+        artifacts.removeAll { $0.id == id }
+    }
+
+    func loadRecipes() async {
+        guard let result = try? await link.rpc("recipes.list") else { return }
+        recipes = (result["recipes"] as? [[String: Any]] ?? []).compactMap { RecipeSummary(json: $0) }
+    }
+
+    func deleteRecipe(_ id: String) async {
+        _ = try? await link.rpc("recipes.delete", ["id": id])
+        recipes.removeAll { $0.id == id }
+    }
+
+    func runRecipe(_ recipe: RecipeSummary) async -> String? {
+        guard let result = try? await link.rpc("recipes.run", ["id": recipe.id]) else { return nil }
+        await refresh()
+        await loadRecipes()
+        return result["sessionId"] as? String
     }
 
     // Reload Mission Control: the conversations and any parked consent requests.

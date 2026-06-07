@@ -25,7 +25,7 @@ struct RootView: View {
 // same code renders the standard tab bar on any earlier OS, so it degrades on its own with no fallback to
 // maintain. The thread is a full-screen cover from the workspace, so it sits above the tabs.
 struct WorkspaceShell: View {
-    enum Root: Hashable { case workspace, activity, memory, you }
+    enum Root: Hashable { case workspace, artifacts, memory, you }
     @State private var root: Root = .workspace
 
     var body: some View {
@@ -33,14 +33,14 @@ struct WorkspaceShell: View {
             Tab("Workspace", systemImage: "square.grid.2x2", value: Root.workspace) {
                 MissionControlView()
             }
-            Tab("Activity", systemImage: "waveform.path.ecg", value: Root.activity) {
-                ActivityView()
+            Tab("Artifacts", systemImage: "doc.text", value: Root.artifacts) {
+                ArtifactsView()
             }
             Tab("Memory", systemImage: "bookmark", value: Root.memory) {
                 MemoryView()
             }
             Tab("You", systemImage: "person.crop.circle", value: Root.you) {
-                AccountView()
+                NavigationStack { AccountView() }
             }
         }
         .tint(Ink.clay)

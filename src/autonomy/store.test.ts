@@ -1,0 +1,57 @@
+import { test, expect, describe, beforeEach, afterEach } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { emptyAutonomyState, readAutonomyState, writeAutonomyState } from "./store";
+
+describe("autonomy store", () => {
+  let dir: string;
+  let path: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-autonomy-store-"));
+    path = join(dir, "autonomy.json");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("missing store reads as empty state", async () => {
+    expect(await readAutonomyState(path)).toEqual(emptyAutonomyState);
+  });
+
+  test("writes and reads the latest journal atomically", async () => {
+    const state = {
+      lastJournalRunAt: "2026-06-07T10:00:00.000Z",
+      latestJournal: {
+        id: "j1",
+        sessionId: "autonomy-2026-06-07-demo",
+        title: "Morning Briefing - Jun 7, 2026",
+        summary: "One useful summary.",
+        memoryId: "m1",
+        artifactId: "a1",
+        ranAt: "2026-06-07T10:00:00.000Z",
+      },
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+    };
+
+    await writeAutonomyState(path, state);
+
+    expect(await readAutonomyState(path)).toEqual(state);
+  });
+
+  test("old journal-only state files gain self-improvement defaults", async () => {
+    await writeFile(path, JSON.stringify({ lastJournalRunAt: null, latestJournal: null }), "utf8");
+
+    expect(await readAutonomyState(path)).toEqual(emptyAutonomyState);
+  });
+
+  test("corrupt JSON is surfaced loudly", async () => {
+    await writeFile(path, "{not-json", "utf8");
+
+    await expect(readAutonomyState(path)).rejects.toThrow("not valid JSON");
+  });
+});

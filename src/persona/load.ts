@@ -5,7 +5,7 @@ import { DEFAULT_PERSONA } from "./defaults";
 import type { Persona } from "./types";
 
 /** A persona override file: any subset of the triad's fields, deep-merged over the defaults. */
-const personaPatchSchema = z
+export const personaPatchSchema = z
   .object({
     identity: z.object({ name: z.string(), role: z.string() }).partial(),
     soul: z.object({ values: z.array(z.string()) }).partial(),
@@ -13,7 +13,9 @@ const personaPatchSchema = z
   })
   .partial();
 
-function merge(base: Persona, patch: z.infer<typeof personaPatchSchema>): Persona {
+export type PersonaPatch = z.infer<typeof personaPatchSchema>;
+
+function merge(base: Persona, patch: PersonaPatch): Persona {
   return {
     identity: {
       name: patch.identity?.name ?? base.identity.name,

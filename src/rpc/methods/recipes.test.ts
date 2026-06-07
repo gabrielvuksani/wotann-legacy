@@ -9,6 +9,7 @@ import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
 import { defaultRegistry } from "../../tools/index";
 import { appendEvent, readEvents } from "../../sessions/store";
+import { writeRecipes } from "../../recipes/store";
 
 describe("rpc recipes", () => {
   let dir: string;
@@ -89,5 +90,28 @@ describe("rpc recipes", () => {
     const events = await readEvents(dir, "run1");
     expect(events.map((e) => e.kind)).toContain("recipe_run");
     expect(events.some((e) => e.kind === "user_message" && JSON.stringify(e.data).includes("Weekly summary"))).toBe(true);
+  });
+
+  test("recipes.run refuses draft recipes", async () => {
+    const c = ctx();
+    await writeRecipes(recipesPath, [{
+      id: "draft",
+      name: "Draft recipe",
+      description: "",
+      status: "draft",
+      sourceSessionId: "demo",
+      prompt: "Do the draft.",
+      steps: ["Draft step"],
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      runCount: 0,
+      lastRunAt: null,
+    }]);
+
+    const res = await dispatch({ id: 6, method: "recipes.run", params: { id: "draft", sessionId: "run-draft" } }, c);
+
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
   });
 });

@@ -61,4 +61,35 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     expect(loadConfig({ AGENT_CODEX_AUTH: "/nope", AGENT_MAX_MODEL_CALLS: "250" }, "/tmp").maxModelCalls).toBe(250);
     expect(loadConfig({ AGENT_CODEX_AUTH: "/nope" }, "/tmp").maxModelCalls).toBeUndefined();
   });
+
+  test("autonomy is off by default with a local state path and bounded journal defaults", () => {
+    const cfg = loadConfig({ AGENT_CODEX_AUTH: "/nope" }, "/workspace");
+
+    expect(cfg.autonomyEnabled).toBe(false);
+    expect(cfg.selfImproveEnabled).toBe(false);
+    expect(cfg.autonomyPath).toBe("/workspace/.agent/autonomy.json");
+    expect(cfg.journalHourLocal).toBe(6);
+    expect(cfg.nightBudget).toBe(40);
+  });
+
+  test("autonomy can be enabled for prepare-only journal work with bounded settings", () => {
+    const cfg = loadConfig({
+      AGENT_CODEX_AUTH: "/nope",
+      AGENT_AUTONOMY: "JOURNAL",
+      AGENT_JOURNAL_HOUR: "30",
+      AGENT_NIGHT_BUDGET: "0",
+    }, "/workspace");
+
+    expect(cfg.autonomyEnabled).toBe(true);
+    expect(cfg.selfImproveEnabled).toBe(false);
+    expect(cfg.journalHourLocal).toBe(23);
+    expect(cfg.nightBudget).toBe(1);
+  });
+
+  test("AGENT_AUTONOMY=on enables local self-improvement too", () => {
+    const cfg = loadConfig({ AGENT_CODEX_AUTH: "/nope", AGENT_AUTONOMY: "on" }, "/workspace");
+
+    expect(cfg.autonomyEnabled).toBe(true);
+    expect(cfg.selfImproveEnabled).toBe(true);
+  });
 });

@@ -117,6 +117,7 @@ struct MissionControlView: View {
             seedText: seed,
             modelId: "gpt-5.5",
             effort: "low", // the default the daemon also runs; the pill shows GPT-5.5 / Low out of the box
+            projectId: app.selectedProjectId,
             isNew: true
         )
     }
@@ -129,6 +130,7 @@ struct MissionControlView: View {
             accessLevel: session.accessLevel,
             modelId: session.model,
             effort: session.effort,
+            projectId: session.projectId,
             isNew: false
         )
     }

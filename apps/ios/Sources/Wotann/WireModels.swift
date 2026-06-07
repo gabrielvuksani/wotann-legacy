@@ -192,6 +192,60 @@ struct Artifact: Identifiable, Sendable, Equatable {
     var isComparison: Bool { type == "comparison" }
 }
 
+// A lightweight artifact row for the iOS library. The full content is fetched only when the user opens
+// it, so a large artifact list stays cheap over the phone link.
+struct ArtifactSummary: Identifiable, Sendable {
+    let id: String
+    let type: String
+    let title: String
+    let preview: String
+    let sessionId: String?
+    let projectId: String?
+    let updatedAt: String
+    let versionCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.type = json["type"] as? String ?? "doc"
+        let rawTitle = json["title"] as? String ?? ""
+        self.title = rawTitle.isEmpty ? "Document" : rawTitle
+        self.preview = json["preview"] as? String ?? ""
+        self.sessionId = json["sessionId"] as? String
+        self.projectId = json["projectId"] as? String
+        self.updatedAt = json["updatedAt"] as? String ?? ""
+        self.versionCount = json["versionCount"] as? Int ?? 0
+    }
+}
+
+// A saved repeatable workflow. Running it starts a normal guarded turn on the Mac, not a silent replay.
+struct RecipeSummary: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let note: String
+    let status: String
+    let sourceSessionId: String
+    let stepCount: Int
+    let runCount: Int
+    let updatedAt: String
+    let lastRunAt: String?
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let name = json["name"] as? String else { return nil }
+        self.id = id
+        self.name = name
+        self.note = json["description"] as? String ?? ""
+        self.status = json["status"] as? String ?? "active"
+        self.sourceSessionId = json["sourceSessionId"] as? String ?? ""
+        self.stepCount = json["stepCount"] as? Int ?? 0
+        self.runCount = json["runCount"] as? Int ?? 0
+        self.updatedAt = json["updatedAt"] as? String ?? ""
+        self.lastRunAt = json["lastRunAt"] as? String
+    }
+
+    var isActive: Bool { status == "active" }
+}
+
 // A structured comparison the agent built (Magic 3): column headers and a row per option, parsed from a
 // "comparison" artifact's JSON content ({title, columns, rows}) and rendered as a table in the Canvas.
 struct Comparison: Sendable, Equatable {

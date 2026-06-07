@@ -292,6 +292,10 @@ struct ThreadAnswer: View {
 struct TurnWork: View {
     let turn: Turn
     @State private var open = false
+    @State private var rowLimit = 28
+
+    private var visibleSteps: [TurnStep] { Array(turn.steps.prefix(rowLimit)) }
+    private var hiddenCount: Int { max(0, turn.steps.count - visibleSteps.count) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -306,8 +310,20 @@ struct TurnWork: View {
             .buttonStyle(.plain)
 
             if open {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(turn.steps) { WorkStepRow(step: $0) }
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(visibleSteps) { WorkStepRow(step: $0) }
+                    if hiddenCount > 0 {
+                        Button { rowLimit += 28 } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "ellipsis").font(.system(size: 10, weight: .semibold))
+                                Text("Show \(min(hiddenCount, 28)) more")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .foregroundStyle(Ink.ink3)
+                            .padding(.top, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Text(receiptText).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).padding(.top, 2)
                 }
                 .padding(.top, 11)
@@ -356,6 +372,20 @@ struct ConsoleComposer: View {
     let onSend: () -> Void
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var accessSymbol: String {
+        switch model.accessLevel {
+        case "read": return "eye"
+        case "full": return "checkmark.shield.fill"
+        default: return "questionmark.shield"
+        }
+    }
+    private var accessTint: Color {
+        switch model.accessLevel {
+        case "read": return Ink.ok
+        case "full": return Ink.clay
+        default: return Ink.ink3
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -372,8 +402,9 @@ struct ConsoleComposer: View {
                     accessItem("Full access", "full")
                     Text("Opening a website or app, email, and the shell always ask, even on Full.")
                 } label: {
-                    Image(systemName: "checkmark.shield").font(.system(size: 16))
-                        .foregroundStyle(model.accessLevel == "full" ? Ink.clay : Ink.ink3)
+                    Image(systemName: accessSymbol).font(.system(size: 16))
+                        .foregroundStyle(accessTint)
+                        .frame(width: 24, height: 24)
                 }
                 Spacer(minLength: 6)
                 // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.

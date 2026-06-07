@@ -61,6 +61,7 @@ export function recipeFromSession(
     id: input.id ?? `rcp_${randomUUID()}`,
     name,
     description: input.description?.trim() ?? "",
+    status: "active",
     sourceSessionId,
     prompt,
     steps: demonstrated,

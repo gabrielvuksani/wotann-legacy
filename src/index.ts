@@ -101,6 +101,8 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     projectsPath: config.projectsPath,
     artifactsPath: config.artifactsPath,
     recipesPath: config.recipesPath,
+    autonomyPath: config.autonomyPath,
+    personaPath: config.personaPath,
     // Read the open document's current content for the prompt, and persist the agent's revision (which
     // records a version automatically via applyPatch). The driver only calls these when a document is
     // open this turn; a loose chat never touches the artifact store.
