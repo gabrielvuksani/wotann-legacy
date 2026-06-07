@@ -240,9 +240,56 @@ actor DaemonClient {
     }
 
     @discardableResult
+    func activateRecipe(id: String) async throws -> RecipeSummary? {
+        let r = try await rpc("recipes.activate", ["id": id])
+        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
+        return RecipeSummary(json: recipe)
+    }
+
+    @discardableResult
     func deleteRecipe(id: String) async throws -> Bool {
         let r = try await rpc("recipes.delete", ["id": id])
         return r["deleted"] as? Bool ?? false
+    }
+
+    func autonomySettings() async throws -> AutonomySettings {
+        let r = try await rpc("autonomy.settings", [:])
+        guard let settings = r["settings"] as? [String: Any],
+              let parsed = AutonomySettings(json: settings)
+        else { return AutonomySettings() }
+        return parsed
+    }
+
+    @discardableResult
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async throws -> AutonomySettings {
+        var params: [String: Any] = [:]
+        if let mode { params["mode"] = mode }
+        if let hourLocal { params["hourLocal"] = hourLocal }
+        if let nightBudget { params["nightBudget"] = nightBudget }
+        let r = try await rpc("autonomy.updateSettings", params)
+        guard let settings = r["settings"] as? [String: Any],
+              let parsed = AutonomySettings(json: settings)
+        else { return AutonomySettings() }
+        return parsed
+    }
+
+    func latestJournal() async throws -> JournalRecord? {
+        let r = try await rpc("journal.latest", [:])
+        guard let journal = r["journal"] as? [String: Any] else { return nil }
+        return JournalRecord(json: journal)
+    }
+
+    func latestSelfImprovement() async throws -> SelfImprovementRecord? {
+        let r = try await rpc("improvements.latest", [:])
+        guard let improvement = r["improvement"] as? [String: Any] else { return nil }
+        return SelfImprovementRecord(json: improvement)
+    }
+
+    @discardableResult
+    func revertLatestPersonaPatch() async throws -> SelfImprovementRecord? {
+        let r = try await rpc("persona.revertLatest", [:])
+        guard let improvement = r["improvement"] as? [String: Any] else { return nil }
+        return SelfImprovementRecord(json: improvement)
     }
 
     // Every consent request currently parked, for Today's Needs-you card.

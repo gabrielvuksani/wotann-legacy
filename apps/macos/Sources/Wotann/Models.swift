@@ -316,6 +316,7 @@ struct RecipeSummary: Sendable, Identifiable {
     let id: String
     let name: String
     let note: String
+    let status: String
     let sourceSessionId: String
     let stepCount: Int
     let createdAt: String
@@ -328,12 +329,91 @@ struct RecipeSummary: Sendable, Identifiable {
         self.id = id
         self.name = json["name"] as? String ?? "Recipe"
         self.note = json["description"] as? String ?? ""
+        self.status = json["status"] as? String ?? "active"
         self.sourceSessionId = json["sourceSessionId"] as? String ?? ""
         self.stepCount = json["stepCount"] as? Int ?? 0
         self.createdAt = json["createdAt"] as? String ?? ""
         self.updatedAt = json["updatedAt"] as? String ?? ""
         self.runCount = json["runCount"] as? Int ?? 0
         self.lastRunAt = json["lastRunAt"] as? String
+    }
+
+    var isActive: Bool { status == "active" }
+}
+
+struct AutonomySettings: Sendable, Equatable {
+    var mode: String
+    var hourLocal: Int
+    var nightBudget: Int
+
+    init(mode: String = "off", hourLocal: Int = 6, nightBudget: Int = 40) {
+        self.mode = mode
+        self.hourLocal = hourLocal
+        self.nightBudget = nightBudget
+    }
+
+    init?(json: [String: Any]) {
+        self.mode = json["mode"] as? String ?? "off"
+        self.hourLocal = json["hourLocal"] as? Int ?? 6
+        self.nightBudget = json["nightBudget"] as? Int ?? 40
+    }
+
+    var modeTitle: String {
+        switch mode {
+        case "journal": return "Journal"
+        case "on": return "On"
+        default: return "Off"
+        }
+    }
+}
+
+struct JournalRecord: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let summary: String
+    let memoryId: String?
+    let artifactId: String?
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Morning briefing"
+        self.summary = json["summary"] as? String ?? ""
+        self.memoryId = json["memoryId"] as? String
+        self.artifactId = json["artifactId"] as? String
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+}
+
+struct SelfImprovementRecord: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let summary: String
+    let appliedMemoryCount: Int
+    let hasPersonaPatch: Bool
+    let personaPatchRevertedAt: String?
+    let draftRecipeIds: [String]
+    let artifactId: String?
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Self-improvement"
+        self.summary = json["summary"] as? String ?? ""
+        self.appliedMemoryCount = (json["appliedMemoryIds"] as? [String] ?? []).count
+        let before = json["personaPatchBefore"]
+        let after = json["personaPatchAfter"]
+        self.hasPersonaPatch = before != nil && !(before is NSNull) && after != nil && !(after is NSNull)
+        self.personaPatchRevertedAt = json["personaPatchRevertedAt"] as? String
+        self.draftRecipeIds = json["draftRecipeIds"] as? [String] ?? []
+        self.artifactId = json["artifactId"] as? String
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+
+    var canRevertPersonaPatch: Bool {
+        hasPersonaPatch && personaPatchRevertedAt == nil
     }
 }
 

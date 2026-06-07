@@ -32,6 +32,7 @@ struct RecipesView: View {
                             RecipeRow(
                                 recipe: recipe,
                                 onRun: { app.runRecipe(recipe) },
+                                onActivate: { app.activateRecipe(recipe.id) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
                                 onOpenSource: { app.openSession(id: recipe.sourceSessionId) }
                             )
@@ -73,6 +74,7 @@ struct RecipesView: View {
 private struct RecipeRow: View {
     let recipe: RecipeSummary
     let onRun: () -> Void
+    let onActivate: () -> Void
     let onDelete: () -> Void
     let onOpenSource: () -> Void
     @State private var hover = false
@@ -81,9 +83,9 @@ private struct RecipeRow: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xE7ECE5))
-                Image(systemName: "arrow.triangle.2.circlepath")
+                Image(systemName: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars")
                     .font(.system(size: 15, weight: .light))
-                    .foregroundStyle(Theme.ok)
+                    .foregroundStyle(recipe.isActive ? Theme.ok : Theme.accent)
             }
             .frame(width: 40, height: 40)
 
@@ -96,6 +98,10 @@ private struct RecipeRow: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
+                    if !recipe.isActive {
+                        Text("Draft")
+                            .font(.caption).foregroundStyle(Theme.accent)
+                    }
                     Text("\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s")")
                         .font(.caption).foregroundStyle(Theme.ink3)
                     Text("Run \(recipe.runCount)x")
@@ -108,6 +114,15 @@ private struct RecipeRow: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 10) {
+                if !recipe.isActive {
+                    Button(action: onActivate) {
+                        Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(Theme.ok)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Activate draft")
+                }
+
                 Button(action: onOpenSource) {
                     Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Theme.ink3)
                 }
@@ -122,20 +137,20 @@ private struct RecipeRow: View {
                 .opacity(hover ? 1 : 0)
                 .help("Delete this recipe")
 
-                Button(action: onRun) {
+                Button(action: recipe.isActive ? onRun : onActivate) {
                     Image(systemName: "play.fill").font(.system(size: 11)).foregroundStyle(.white)
                         .frame(width: 26, height: 24)
-                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 7))
+                        .background(recipe.isActive ? Theme.ink : Theme.accent, in: RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
-                .help("Run recipe")
+                .help(recipe.isActive ? "Run recipe" : "Activate draft")
             }
         }
         .padding(15)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
         .contentShape(Rectangle())
-        .onTapGesture { onRun() }
+        .onTapGesture { recipe.isActive ? onRun() : onActivate() }
         .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
     }
 }

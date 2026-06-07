@@ -27,6 +27,9 @@ final class AppModel {
     var artifacts: [ArtifactSummary] = []
     /// Saved repeatable workflows, built from prior conversations.
     var recipes: [RecipeSummary] = []
+    var autonomySettings = AutonomySettings()
+    var latestJournal: JournalRecord?
+    var latestSelfImprovement: SelfImprovementRecord?
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
@@ -346,6 +349,7 @@ final class AppModel {
 
     // Run a recipe into a fresh conversation and open it immediately.
     func runRecipe(_ recipe: RecipeSummary) {
+        guard recipe.isActive else { return }
         connectIfNeeded()
         guard let client else { return }
         Task { [weak self] in
@@ -357,11 +361,47 @@ final class AppModel {
         }
     }
 
+    func activateRecipe(_ id: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.activateRecipe(id: id)
+            self?.refreshRecipes()
+        }
+    }
+
     func deleteRecipe(_ id: String) {
         guard let client else { return }
         Task { [weak self] in
             _ = try? await client.deleteRecipe(id: id)
             self?.refreshRecipes()
+        }
+    }
+
+    func refreshAutonomyReview() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
+            self.latestJournal = try? await client.latestJournal()
+            self.latestSelfImprovement = try? await client.latestSelfImprovement()
+        }
+    }
+
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if let settings = try? await client.updateAutonomySettings(mode: mode, hourLocal: hourLocal, nightBudget: nightBudget) {
+                self.autonomySettings = settings
+            }
+        }
+    }
+
+    func revertLatestPersonaPatch() {
+        guard let client else { return }
+        Task { [weak self] in
+            self?.latestSelfImprovement = try? await client.revertLatestPersonaPatch()
         }
     }
 

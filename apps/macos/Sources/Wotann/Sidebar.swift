@@ -9,6 +9,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case artifacts = "Artifacts"
     case recipes = "Recipes"
     case activity = "Activity"
+    case settings = "Settings"
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .artifacts: return "doc.on.doc"
         case .recipes: return "arrow.triangle.2.circlepath"
         case .activity: return "list.bullet"
+        case .settings: return "gearshape"
         }
     }
 }

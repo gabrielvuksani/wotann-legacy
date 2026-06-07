@@ -93,6 +93,8 @@ struct RootView: View {
                     onOpen: { app.openSession(id: $0) },
                     onRefresh: { app.refreshActivity() }
                 )
+            case .settings:
+                SettingsView(app: app)
             }
         }
     }
