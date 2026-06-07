@@ -42,6 +42,7 @@ describe("autonomy store", () => {
         hourLocal: 7,
         nightBudget: 12,
       },
+      goals: [],
     };
 
     await writeAutonomyState(path, state);

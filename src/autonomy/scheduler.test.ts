@@ -59,6 +59,7 @@ describe("journal scheduler", () => {
         hourLocal: 6,
         nightBudget: 6,
       },
+      goals: [],
     });
 
     const scheduler = startJournalScheduler({
@@ -109,6 +110,7 @@ describe("journal scheduler", () => {
         hourLocal: 6,
         nightBudget: 6,
       },
+      goals: [],
     });
 
     const scheduler = startJournalScheduler({
@@ -126,6 +128,68 @@ describe("journal scheduler", () => {
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(latest).not.toBeNull();
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test("runs due prepare-mode daily goals as read-only continuations", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{ content: "goal progress", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: {
+        mode: "journal",
+        hourLocal: 6,
+        nightBudget: 6,
+      },
+      goals: [{
+        id: "g1",
+        title: "Research one upgrade",
+        prompt: "Find one useful product improvement.",
+        status: "active",
+        cadence: "daily",
+        mode: "prepare",
+        projectId: null,
+        createdAt: "2026-06-07T00:00:00.000Z",
+        updatedAt: "2026-06-07T00:00:00.000Z",
+        lastRunAt: null,
+        lastSessionId: null,
+        runCount: 0,
+      }],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goals[0]?.runCount === 0 && i < 20; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(provider.calls).toHaveLength(1);
+      expect(state.goals[0]).toMatchObject({
+        runCount: 1,
+        lastSessionId: expect.stringContaining("goal-2026-06-07-g1-"),
+      });
     } finally {
       scheduler.stop();
       await rm(dir, { recursive: true, force: true });

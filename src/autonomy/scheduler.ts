@@ -2,6 +2,9 @@ import type { RuntimeServices } from "../runtime/services";
 import { readAutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
+import { goalCanRunWithSettings, runGoalDirect } from "./goals/run";
+
+const MAX_GOALS_PER_TICK = 3;
 
 export interface JournalSchedulerOptions {
   readonly services: RuntimeServices;
@@ -55,6 +58,22 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
           statePath: options.statePath,
           now: startedAt,
           nightBudget: updated.settings.nightBudget,
+        });
+      }
+      const latest = await readAutonomyState(options.statePath);
+      const dueGoals = latest.goals.filter((goal) =>
+        goal.cadence === "daily" &&
+        goalCanRunWithSettings(goal, latest.settings) &&
+        dueToRun(startedAt, goal.lastRunAt, latest.settings.hourLocal)
+      ).slice(0, MAX_GOALS_PER_TICK);
+      for (const goal of dueGoals) {
+        await runGoalDirect({
+          services: options.services,
+          statePath: options.statePath,
+          goal,
+          now: startedAt,
+          nightBudget: latest.settings.nightBudget,
+          source: "scheduler",
         });
       }
     } finally {

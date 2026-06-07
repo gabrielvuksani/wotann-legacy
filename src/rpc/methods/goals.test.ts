@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { readEvents } from "../../sessions/store";
+import { writeProjects } from "../../projects/store";
+import { scriptedProvider } from "../../providers/scripted";
+import { defaultRegistry } from "../../tools/index";
+import { dispatch } from "../dispatch";
+import type { RpcContext } from "../method";
+import { createTurnHub } from "../turns";
+
+describe("rpc goals", () => {
+  let dir: string;
+  let workspace: string;
+  let autonomyPath: string;
+  let projectsPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-rpc-goals-"));
+    workspace = await mkdtemp(join(tmpdir(), "agentic-rpc-goals-ws-"));
+    autonomyPath = join(dir, "autonomy.json");
+    projectsPath = join(dir, "projects.json");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+    await rm(workspace, { recursive: true, force: true });
+  });
+
+  function ctx(): RpcContext {
+    return {
+      services: {
+        provider: scriptedProvider([{ content: "goal ran", toolCalls: [] }]),
+        registry: defaultRegistry(),
+        sessionsDir: dir,
+        workspaceRoot: workspace,
+        autonomyPath,
+        projectsPath,
+      },
+      turns: createTurnHub(),
+    };
+  }
+
+  async function createGoal(c: RpcContext): Promise<string> {
+    const res = await dispatch({
+      id: 1,
+      method: "goals.create",
+      params: { title: "Daily research", prompt: "Find one useful improvement." },
+    }, c);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    return (res.result as { goal: { id: string } }).goal.id;
+  }
+
+  test("creates, lists, updates, and deletes a standing goal", async () => {
+    const c = ctx();
+    const id = await createGoal(c);
+
+    const list = await dispatch({ id: 2, method: "goals.list", params: {} }, c);
+    expect(list.ok).toBe(true);
+    if (!list.ok) throw new Error("unreachable");
+    expect((list.result as { goals: Array<{ id: string; mode: string }> }).goals[0]).toMatchObject({ id, mode: "prepare" });
+
+    const updated = await dispatch({
+      id: 3,
+      method: "goals.update",
+      params: { id, title: "Daily research v2", cadence: "manual" },
+    }, c);
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) throw new Error("unreachable");
+    expect((updated.result as { goal: { title: string; cadence: string } }).goal).toMatchObject({
+      title: "Daily research v2",
+      cadence: "manual",
+    });
+
+    const deleted = await dispatch({ id: 4, method: "goals.delete", params: { id } }, c);
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) throw new Error("unreachable");
+    expect((deleted.result as { deleted: boolean }).deleted).toBe(true);
+  });
+
+  test("validates project assignment when creating goals", async () => {
+    const c = ctx();
+    await writeProjects(projectsPath, [{
+      id: "p1",
+      name: "Wotann",
+      color: "#B0552F",
+      instructions: "",
+      folder: null,
+      branch: null,
+      order: 0,
+      createdAt: "2026-06-07T00:00:00.000Z",
+    }]);
+
+    const ok = await dispatch({
+      id: 5,
+      method: "goals.create",
+      params: { title: "Project goal", prompt: "Continue project.", projectId: "p1" },
+    }, c);
+    expect(ok.ok).toBe(true);
+
+    const bad = await dispatch({
+      id: 6,
+      method: "goals.create",
+      params: { title: "Bad goal", prompt: "Continue project.", projectId: "missing" },
+    }, c);
+    expect(bad.ok).toBe(false);
+    if (bad.ok) throw new Error("unreachable");
+    expect(bad.error.code).toBe("invalid_params");
+  });
+
+  test("goals.run starts a read-only continuation turn and records run metadata", async () => {
+    const c = ctx();
+    const id = await createGoal(c);
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("goal-run", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+
+    const run = await dispatch({ id: 7, method: "goals.run", params: { id, sessionId: "goal-run" } }, c);
+    expect(run.ok).toBe(true);
+    await done;
+
+    const events = await readEvents(dir, "goal-run");
+    expect(events.map((e) => e.kind).slice(0, 3)).toEqual(["access_set", "goal_run", "user_message"]);
+    expect(events.find((e) => e.kind === "access_set")?.data).toEqual({ level: "read" });
+    expect(events.some((e) => e.kind === "user_message" && JSON.stringify(e.data).includes("Daily research"))).toBe(true);
+
+    const list = await dispatch({ id: 8, method: "goals.list", params: {} }, c);
+    expect(list.ok).toBe(true);
+    if (!list.ok) throw new Error("unreachable");
+    expect((list.result as { goals: Array<{ runCount: number; lastSessionId: string | null }> }).goals[0]).toMatchObject({
+      runCount: 1,
+      lastSessionId: "goal-run",
+    });
+  });
+
+  test("goals.run refuses world-acting goals unless autonomy mode is on", async () => {
+    const c = ctx();
+    const created = await dispatch({
+      id: 9,
+      method: "goals.create",
+      params: { title: "Act later", prompt: "Do the thing.", mode: "act" },
+    }, c);
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("unreachable");
+    const id = (created.result as { goal: { id: string } }).goal.id;
+
+    const run = await dispatch({ id: 10, method: "goals.run", params: { id, sessionId: "act-run" } }, c);
+
+    expect(run.ok).toBe(false);
+    if (run.ok) throw new Error("unreachable");
+    expect(run.error.code).toBe("invalid_params");
+  });
+});

@@ -69,6 +69,7 @@ describe("rpc persona revert latest", () => {
         hourLocal: 6,
         nightBudget: 20,
       },
+      goals: [],
     });
 
     const first = await dispatch({ id: 1, method: "persona.revertLatest", params: {} }, ctx());

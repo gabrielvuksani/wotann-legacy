@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import { personaPatchSchema } from "../persona/load";
+import { autonomyGoalSchema } from "./goals/types";
 
 export const autonomyModeSchema = z.enum(["off", "journal", "on"]);
 
@@ -43,6 +44,7 @@ const autonomyStateSchema = z.object({
     hourLocal: 6,
     nightBudget: 40,
   }),
+  goals: z.array(autonomyGoalSchema).default([]),
 }).strict();
 
 export type JournalRecord = z.infer<typeof journalRecordSchema>;
@@ -63,6 +65,7 @@ export const emptyAutonomyState: AutonomyState = {
   lastSelfImprovementRunAt: null,
   latestSelfImprovement: null,
   settings: defaultAutonomySettings,
+  goals: [],
 };
 
 function isMissing(err: unknown): boolean {
