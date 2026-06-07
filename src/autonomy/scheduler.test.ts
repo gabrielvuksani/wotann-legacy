@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { scriptedProvider } from "../providers/scripted";
 import type { RuntimeServices } from "../runtime/services";
 import { defaultRegistry } from "../tools/index";
-import { dueToRun, startJournalScheduler } from "./scheduler";
+import { dueToRun, goalDueToRun, startJournalScheduler } from "./scheduler";
 import { readAutonomyState, writeAutonomyState } from "./store";
+import type { AutonomyGoal } from "./goals/types";
 
 describe("journal scheduler", () => {
   test("does not run before the configured local hour", () => {
@@ -36,6 +37,47 @@ describe("journal scheduler", () => {
 
   test("treats an unreadable prior timestamp as due", () => {
     expect(dueToRun(new Date("2026-06-07T15:00:00"), "not-a-date", 6)).toBe(true);
+  });
+
+  function goal(cadence: AutonomyGoal["cadence"], patch: Partial<AutonomyGoal> = {}): AutonomyGoal {
+    return {
+      id: "g1",
+      title: "Trigger goal",
+      prompt: "Keep an eye on the context.",
+      status: "active",
+      cadence,
+      mode: "prepare",
+      projectId: null,
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      lastRunAt: null,
+      lastSessionId: null,
+      runCount: 0,
+      ...patch,
+    };
+  }
+
+  test("manual goals are never scheduler-triggered", () => {
+    expect(goalDueToRun(new Date("2026-06-07T10:00:00"), goal("manual"), 6)).toBe(false);
+  });
+
+  test("weekday and weekend goal triggers respect local day type", () => {
+    expect(goalDueToRun(new Date("2026-06-08T10:00:00"), goal("weekdays"), 6)).toBe(true);
+    expect(goalDueToRun(new Date("2026-06-07T10:00:00"), goal("weekdays"), 6)).toBe(false);
+    expect(goalDueToRun(new Date("2026-06-07T10:00:00"), goal("weekends"), 6)).toBe(true);
+    expect(goalDueToRun(new Date("2026-06-08T10:00:00"), goal("weekends"), 6)).toBe(false);
+  });
+
+  test("weekly goals run on their created local weekday and only once after the hour", () => {
+    const sundayGoal = goal("weekly", { createdAt: "2026-06-07T00:00:00.000Z" });
+    expect(goalDueToRun(new Date("2026-06-08T10:00:00"), sundayGoal, 6)).toBe(false);
+    expect(goalDueToRun(new Date("2026-06-14T05:59:00"), sundayGoal, 6)).toBe(false);
+    expect(goalDueToRun(new Date("2026-06-14T10:00:00"), sundayGoal, 6)).toBe(true);
+    expect(goalDueToRun(
+      new Date("2026-06-14T15:00:00"),
+      { ...sundayGoal, lastRunAt: "2026-06-14T10:01:00.000Z" },
+      6,
+    )).toBe(false);
   });
 
   test("does not run when persisted autonomy mode is off", async () => {
@@ -135,7 +177,7 @@ describe("journal scheduler", () => {
     }
   });
 
-  test("runs due prepare-mode daily goals as read-only continuations", async () => {
+  test("runs due prepare-mode scheduled goals as read-only continuations", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-ws-"));
     const statePath = join(dir, "autonomy.json");
@@ -161,7 +203,7 @@ describe("journal scheduler", () => {
         title: "Research one upgrade",
         prompt: "Find one useful product improvement.",
         status: "active",
-        cadence: "daily",
+        cadence: "weekends",
         mode: "prepare",
         projectId: null,
         createdAt: "2026-06-07T00:00:00.000Z",

@@ -1,10 +1,19 @@
 import SwiftUI
 
+private let goalCadenceChoices: [(value: String, title: String)] = [
+    ("daily", "Daily"),
+    ("weekdays", "Weekdays"),
+    ("weekends", "Weekends"),
+    ("weekly", "Weekly"),
+    ("manual", "Manual"),
+]
+
 struct SettingsView: View {
     @Bindable var app: AppModel
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
+    @State private var goalCadence = "daily"
 
     var body: some View {
         ScrollView {
@@ -85,6 +94,7 @@ struct SettingsView: View {
                             run: { app.runAutonomyGoal(goal) },
                             toggleStatus: { app.toggleAutonomyGoalStatus(goal) },
                             toggleMode: { app.toggleAutonomyGoalMode(goal) },
+                            updateCadence: { app.updateAutonomyGoalCadence(goal, cadence: $0) },
                             delete: { app.deleteAutonomyGoal(goal) }
                         )
                     }
@@ -95,7 +105,11 @@ struct SettingsView: View {
 
     private var goalComposer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingTitle(symbol: "target", title: "New goal", value: goalMode == "act" ? "Act" : "Prepare")
+            SettingTitle(
+                symbol: "target",
+                title: "New goal",
+                value: "\(AutonomyGoal.cadenceTitle(goalCadence)) / \(goalMode == "act" ? "Act" : "Prepare")"
+            )
             TextField("Short title", text: $goalTitle)
                 .textFieldStyle(.roundedBorder)
             TextEditor(text: $goalPrompt)
@@ -112,15 +126,27 @@ struct SettingsView: View {
                             .padding(.vertical, 8)
                             .allowsHitTesting(false)
                     }
+            }
+            Menu {
+                ForEach(goalCadenceChoices, id: \.value) { choice in
+                    Button(choice.title) { goalCadence = choice.value }
                 }
+            } label: {
+                SettingTitle(symbol: "calendar", title: "Trigger", value: AutonomyGoal.cadenceTitle(goalCadence))
+                    .padding(10)
+                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 8) {
                 ModeButton(title: "Prepare", active: goalMode == "prepare") { goalMode = "prepare" }
                 ModeButton(title: "Act", active: goalMode == "act") { goalMode = "act" }
                 Button {
-                    app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode)
+                    app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode, cadence: goalCadence)
                     goalTitle = ""
                     goalPrompt = ""
                     goalMode = "prepare"
+                    goalCadence = "daily"
                 } label: {
                     Label("Add goal", systemImage: "plus")
                         .frame(maxWidth: .infinity)
@@ -271,6 +297,7 @@ private struct GoalCard: View {
     let run: () -> Void
     let toggleStatus: () -> Void
     let toggleMode: () -> Void
+    let updateCadence: (String) -> Void
     let delete: () -> Void
 
     var body: some View {
@@ -302,6 +329,17 @@ private struct GoalCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            Menu {
+                ForEach(goalCadenceChoices, id: \.value) { choice in
+                    Button(choice.title) { updateCadence(choice.value) }
+                }
+            } label: {
+                SettingTitle(symbol: "calendar", title: "Trigger", value: goal.cadenceTitle)
+                    .padding(10)
+                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 8) {
                 Button(action: run) {
                     Label("Run now", systemImage: "play.fill")

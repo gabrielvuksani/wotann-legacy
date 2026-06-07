@@ -3,6 +3,7 @@ import { readAutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
 import { goalCanRunWithSettings, runGoalDirect } from "./goals/run";
+import type { AutonomyGoal } from "./goals/types";
 
 const MAX_GOALS_PER_TICK = 3;
 
@@ -30,6 +31,32 @@ export function dueToRun(now: Date, lastRunAt: string | null, hourLocal: number)
   const last = new Date(lastRunAt);
   if (Number.isNaN(last.getTime())) return true;
   return last < scheduled;
+}
+
+function localDayOfWeek(iso: string): number | null {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date.getDay();
+}
+
+export function goalDueToRun(now: Date, goal: AutonomyGoal, hourLocal: number): boolean {
+  switch (goal.cadence) {
+    case "manual":
+      return false;
+    case "daily":
+      return dueToRun(now, goal.lastRunAt, hourLocal);
+    case "weekdays": {
+      const day = now.getDay();
+      return day >= 1 && day <= 5 && dueToRun(now, goal.lastRunAt, hourLocal);
+    }
+    case "weekends": {
+      const day = now.getDay();
+      return (day === 0 || day === 6) && dueToRun(now, goal.lastRunAt, hourLocal);
+    }
+    case "weekly": {
+      const createdDay = localDayOfWeek(goal.createdAt);
+      return createdDay !== null && now.getDay() === createdDay && dueToRun(now, goal.lastRunAt, hourLocal);
+    }
+  }
 }
 
 export function startJournalScheduler(options: JournalSchedulerOptions): RunningJournalScheduler {
@@ -62,9 +89,8 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
       }
       const latest = await readAutonomyState(options.statePath);
       const dueGoals = latest.goals.filter((goal) =>
-        goal.cadence === "daily" &&
         goalCanRunWithSettings(goal, latest.settings) &&
-        dueToRun(startedAt, goal.lastRunAt, latest.settings.hourLocal)
+        goalDueToRun(startedAt, goal, latest.settings.hourLocal)
       ).slice(0, MAX_GOALS_PER_TICK);
       for (const goal of dueGoals) {
         await runGoalDirect({

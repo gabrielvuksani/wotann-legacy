@@ -422,7 +422,17 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     var isActive: Bool { status == "active" }
     var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
     var statusTitle: String { isActive ? "Active" : "Paused" }
-    var cadenceTitle: String { cadence == "manual" ? "Manual" : "Daily" }
+    var cadenceTitle: String { Self.cadenceTitle(cadence) }
+
+    static func cadenceTitle(_ cadence: String) -> String {
+        switch cadence {
+        case "manual": return "Manual"
+        case "weekdays": return "Weekdays"
+        case "weekends": return "Weekends"
+        case "weekly": return "Weekly"
+        default: return "Daily"
+        }
+    }
 }
 
 struct JournalRecord: Identifiable, Sendable {

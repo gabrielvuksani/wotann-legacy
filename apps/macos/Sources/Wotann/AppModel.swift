@@ -429,14 +429,14 @@ final class AppModel {
         }
     }
 
-    func createAutonomyGoal(title: String, prompt: String, mode: String) {
+    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
         connectIfNeeded()
         guard let client else { return }
         Task { [weak self] in
-            _ = try? await client.createGoal(title: cleanTitle, prompt: cleanPrompt, mode: mode)
+            _ = try? await client.createGoal(title: cleanTitle, prompt: cleanPrompt, mode: mode, cadence: cadence)
             self?.refreshAutonomyReview()
         }
     }
@@ -455,6 +455,14 @@ final class AppModel {
         let next = goal.mode == "act" ? "prepare" : "act"
         Task { [weak self] in
             _ = try? await client.updateGoal(id: goal.id, mode: next)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func updateAutonomyGoalCadence(_ goal: AutonomyGoal, cadence: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.updateGoal(id: goal.id, cadence: cadence)
             self?.refreshAutonomyReview()
         }
     }

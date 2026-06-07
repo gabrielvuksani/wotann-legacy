@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const goalStatusSchema = z.enum(["active", "paused"]);
-export const goalCadenceSchema = z.enum(["manual", "daily"]);
+export const goalCadenceSchema = z.enum(["manual", "daily", "weekdays", "weekends", "weekly"]);
 export const goalRunModeSchema = z.enum(["prepare", "act"]);
 
 export const autonomyGoalSchema = z.object({

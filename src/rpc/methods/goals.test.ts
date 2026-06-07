@@ -66,13 +66,13 @@ describe("rpc goals", () => {
     const updated = await dispatch({
       id: 3,
       method: "goals.update",
-      params: { id, title: "Daily research v2", cadence: "manual" },
+      params: { id, title: "Daily research v2", cadence: "weekdays" },
     }, c);
     expect(updated.ok).toBe(true);
     if (!updated.ok) throw new Error("unreachable");
     expect((updated.result as { goal: { title: string; cadence: string } }).goal).toMatchObject({
       title: "Daily research v2",
-      cadence: "manual",
+      cadence: "weekdays",
     });
 
     const deleted = await dispatch({ id: 4, method: "goals.delete", params: { id } }, c);

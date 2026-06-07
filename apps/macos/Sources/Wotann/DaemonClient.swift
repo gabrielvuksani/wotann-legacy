@@ -317,10 +317,11 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func updateGoal(id: String, status: String? = nil, mode: String? = nil) async throws -> AutonomyGoal? {
+    func updateGoal(id: String, status: String? = nil, mode: String? = nil, cadence: String? = nil) async throws -> AutonomyGoal? {
         var params: [String: Any] = ["id": id]
         if let status { params["status"] = status }
         if let mode { params["mode"] = mode }
+        if let cadence { params["cadence"] = cadence }
         let r = try await rpc("goals.update", params)
         guard let goal = r["goal"] as? [String: Any] else { return nil }
         return AutonomyGoal(json: goal)

@@ -221,7 +221,7 @@ final class AppModel {
         }
     }
 
-    func createAutonomyGoal(title: String, prompt: String, mode: String) async {
+    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
@@ -229,7 +229,7 @@ final class AppModel {
             "title": cleanTitle,
             "prompt": cleanPrompt,
             "mode": mode,
-            "cadence": "daily",
+            "cadence": cadence,
         ])
         await loadAutonomyReview()
     }
@@ -243,6 +243,11 @@ final class AppModel {
     func toggleAutonomyGoalMode(_ goal: AutonomyGoal) async {
         let next = goal.mode == "act" ? "prepare" : "act"
         _ = try? await link.rpc("goals.update", ["id": goal.id, "mode": next])
+        await loadAutonomyReview()
+    }
+
+    func updateAutonomyGoalCadence(_ goal: AutonomyGoal, cadence: String) async {
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": cadence])
         await loadAutonomyReview()
     }
 

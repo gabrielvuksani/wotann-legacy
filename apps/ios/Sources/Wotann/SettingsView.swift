@@ -1,10 +1,19 @@
 import SwiftUI
 
+private let goalCadenceChoices: [(value: String, title: String)] = [
+    ("daily", "Daily"),
+    ("weekdays", "Weekdays"),
+    ("weekends", "Weekends"),
+    ("weekly", "Weekly"),
+    ("manual", "Manual"),
+]
+
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
+    @State private var goalCadence = "daily"
     @State private var activeThread: ThreadModel?
 
     var body: some View {
@@ -90,6 +99,7 @@ struct SettingsView: View {
                         run: { runGoal(goal) },
                         toggleStatus: { Task { await app.toggleAutonomyGoalStatus(goal) } },
                         toggleMode: { Task { await app.toggleAutonomyGoalMode(goal) } },
+                        updateCadence: { cadence in Task { await app.updateAutonomyGoalCadence(goal, cadence: cadence) } },
                         delete: { Task { await app.deleteAutonomyGoal(goal) } }
                     )
                 }
@@ -99,7 +109,11 @@ struct SettingsView: View {
 
     private var goalComposer: some View {
         VStack(alignment: .leading, spacing: 9) {
-            SettingTitle(symbol: "target", title: "New goal", value: goalMode == "act" ? "Act" : "Prepare")
+            SettingTitle(
+                symbol: "target",
+                title: "New goal",
+                value: "\(AutonomyGoal.cadenceTitle(goalCadence)) / \(goalMode == "act" ? "Act" : "Prepare")"
+            )
             TextField("Short title", text: $goalTitle)
                 .font(.system(size: 13.5))
                 .padding(10)
@@ -109,15 +123,26 @@ struct SettingsView: View {
                 .lineLimit(2...4)
                 .padding(10)
                 .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            Menu {
+                ForEach(goalCadenceChoices, id: \.value) { choice in
+                    Button(choice.title) { goalCadence = choice.value }
+                }
+            } label: {
+                SettingTitle(symbol: "calendar", title: "Trigger", value: AutonomyGoal.cadenceTitle(goalCadence))
+                    .padding(10)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 6) {
                 ModeButton(title: "Prepare", active: goalMode == "prepare") { goalMode = "prepare" }
                 ModeButton(title: "Act", active: goalMode == "act") { goalMode = "act" }
                 Button {
                     Task {
-                        await app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode)
+                        await app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode, cadence: goalCadence)
                         goalTitle = ""
                         goalPrompt = ""
                         goalMode = "prepare"
+                        goalCadence = "daily"
                     }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 12, weight: .bold))
@@ -298,6 +323,7 @@ private struct GoalCard: View {
     let run: () -> Void
     let toggleStatus: () -> Void
     let toggleMode: () -> Void
+    let updateCadence: (String) -> Void
     let delete: () -> Void
 
     var body: some View {
@@ -319,6 +345,16 @@ private struct GoalCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            Menu {
+                ForEach(goalCadenceChoices, id: \.value) { choice in
+                    Button(choice.title) { updateCadence(choice.value) }
+                }
+            } label: {
+                SettingTitle(symbol: "calendar", title: "Trigger", value: goal.cadenceTitle)
+                    .padding(10)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 6) {
                 goalButton("Run", "play.fill", disabled: !goal.isActive || (goal.mode == "act" && autonomyMode != "on"), action: run)
                 goalButton(goal.isActive ? "Pause" : "Resume", goal.isActive ? "pause.fill" : "play", action: toggleStatus)
