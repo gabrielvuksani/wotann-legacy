@@ -37,11 +37,14 @@ struct MissionControlView: View {
                 VStack(spacing: 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            if let first = running.first {
-                                WorkingHero(session: first, link: app.link) { openExisting(first) }
-                            } else {
-                                ReadyDeskHero { openNew() }
-                            }
+                            MissionSnapshot(
+                                needCount: app.approvals.count + app.questions.count,
+                                runningCount: running.count,
+                                recentCount: recent.count,
+                                contextName: app.selectedProject?.name ?? "All"
+                            )
+                            .padding(.top, 2)
+                            .padding(.bottom, 13)
 
                             if !app.approvals.isEmpty || !app.questions.isEmpty {
                                 SectionLabel("Needs you")
@@ -57,6 +60,12 @@ struct MissionControlView: View {
                                         answer: { answer in Task { await app.answer(question, with: answer) } }
                                     )
                                 }
+                            }
+
+                            if let first = running.first {
+                                WorkingHero(session: first, link: app.link) { openExisting(first) }
+                            } else {
+                                ReadyDeskHero { openNew() }
                             }
 
                             if running.count > 1 {
@@ -156,6 +165,72 @@ struct MissionControlView: View {
             pendingQuestion: question,
             isNew: false
         )
+    }
+}
+
+// The dashboard strip that makes the home read as mission control: real counts from the daemon, scoped by
+// the project chip, with clay only spent on live or waiting-for-you state.
+struct MissionSnapshot: View {
+    let needCount: Int
+    let runningCount: Int
+    let recentCount: Int
+    let contextName: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Kicker("Mission Control")
+                Spacer(minLength: 8)
+                Text(contextName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                    .lineLimit(1)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+            }
+            HStack(spacing: 8) {
+                MissionMetric(symbol: "hand.raised.fill", value: "\(needCount)", label: "Needs", highlighted: needCount > 0)
+                MissionMetric(symbol: "dot.radiowaves.left.and.right", value: "\(runningCount)", label: "Live", highlighted: runningCount > 0)
+                MissionMetric(symbol: "tray.full.fill", value: "\(recentCount)", label: "Recent", highlighted: false)
+            }
+        }
+        .padding(11)
+        .background(Ink.raised, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5))
+    }
+}
+
+struct MissionMetric: View {
+    let symbol: String
+    let value: String
+    let label: String
+    let highlighted: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 0) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(highlighted ? Ink.clay : Ink.ink3)
+                Spacer(minLength: 4)
+                if highlighted { PulseDot() }
+            }
+            Text(value)
+                .font(.serif(22))
+                .foregroundStyle(highlighted ? Ink.clayInk : Ink.ink)
+                .monospacedDigit()
+            Text(label)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Ink.ink3)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(highlighted ? Ink.clayTint : Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(highlighted ? Ink.clayLine : Ink.hair, lineWidth: 0.5))
     }
 }
 
@@ -388,26 +463,52 @@ struct WorkingHero: View {
 // The idle hero: a calm ready desk. The breathing clay cursor rests in a soft ring (your Mac, present and
 // ready), with an invitation. Tapping anywhere starts a new task. Never an empty launcher.
 struct ReadyDeskHero: View {
+    @Environment(AppModel.self) private var app
     let onNew: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
+        Button(action: onNew) {
+            HStack(spacing: 15) {
+                readyRing
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Ready on \(app.macName ?? "your Mac")")
+                        .font(.serif(20))
+                        .foregroundStyle(Ink.ink)
+                        .lineLimit(1)
+                    Text("Awaiting next task")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Ink.clay)
+                    .frame(width: 32, height: 32)
+                    .background(Ink.clayTint, in: Circle())
+                    .overlay(Circle().stroke(Ink.clayLine, lineWidth: 0.5))
+            }
+            .padding(15)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+            .liftSmall()
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+        .padding(.bottom, 2)
+    }
+
+    private var readyRing: some View {
+        ZStack {
             ZStack {
                 Circle()
                     .fill(RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.5, y: 0.45), startRadius: 2, endRadius: 62))
                     .overlay(Circle().stroke(Ink.hair2, lineWidth: 0.5))
-                    .frame(width: 96, height: 96)
-                DeskCursor(scale: 1.5)
-            }
-            VStack(spacing: 4) {
-                Text("Ready on your Mac").font(.serif(21)).foregroundStyle(Ink.ink)
-                Text("Hand me something, or pick one below").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                    .frame(width: 58, height: 58)
+                DeskCursor(scale: 1.05)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 30).padding(.bottom, 22)
-        .contentShape(Rectangle())
-        .onTapGesture { onNew() }
     }
 }
 
