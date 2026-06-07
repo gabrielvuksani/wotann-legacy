@@ -28,6 +28,8 @@ export interface RuntimeServices {
    */
   readonly auth?: AuthSession;
   readonly registry: ToolRegistry;
+  /** Names of RPC methods exposed by this daemon build, for live health/adoption checks. */
+  readonly rpcMethodNames?: readonly string[];
   readonly sessionsDir: string;
   readonly workspaceRoot: string;
   /** JSON document of the user's projects. Set on the daemon; absent for the single-session CLI. */

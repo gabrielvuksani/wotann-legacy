@@ -3,7 +3,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { dispatch } from "../dispatch";
+import { dispatch, methodNames } from "../dispatch";
 import type { RpcContext } from "../method";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
@@ -25,6 +25,7 @@ describe("rpc/health", () => {
       services: {
         provider: scriptedProvider([]),
         registry: defaultRegistry(),
+        rpcMethodNames: methodNames(),
         sessionsDir: join(tmpdir(), "agentic-health-sessions"),
         workspaceRoot: tmpdir(),
       },
@@ -32,10 +33,10 @@ describe("rpc/health", () => {
     };
   }
 
-  async function health(): Promise<{ status: string; name: string; computerUse: boolean }> {
+  async function health(): Promise<{ status: string; name: string; computerUse: boolean; rpcMethods: readonly string[] }> {
     const res = await dispatch({ id: "h", method: "health", params: {} }, ctx());
     if (!res.ok) throw new Error(`health failed: ${res.error.code}`);
-    return res.result as { status: string; name: string; computerUse: boolean };
+    return res.result as { status: string; name: string; computerUse: boolean; rpcMethods: readonly string[] };
   }
 
   test("reports liveness and the host name", async () => {
@@ -61,5 +62,13 @@ describe("rpc/health", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  test("reports the RPC methods exposed by this daemon build", async () => {
+    const r = await health();
+    expect(r.rpcMethods).toContain("health");
+    expect(r.rpcMethods).toContain("tools.list");
+    expect(r.rpcMethods).toContain("journal.latest");
+    expect(r.rpcMethods).toContain("improvements.latest");
   });
 });

@@ -74,6 +74,22 @@ enum Workspace {
         return paths
     }
 
+    // A running daemon that authenticates but lacks any of these is an older engine for this app build.
+    // Refuse to adopt it so source/bundle changes cannot be mistaken for live behavior (#130).
+    static let requiredDaemonMethods: Set<String> = [
+        "health",
+        "tools.list",
+        "sessions.list",
+        "approvals.pending",
+        "artifacts.list",
+        "artifacts.get",
+        "artifacts.delete",
+        "recipes.list",
+        "recipes.run",
+        "journal.latest",
+        "improvements.latest",
+    ]
+
     // Make sure the state dir exists before the daemon writes its token there on first run.
     static func ensureDataDir() {
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
@@ -98,6 +114,7 @@ final class DaemonHost {
     var phase: Phase = .starting
     private var process: Process?
     private var spawned = false
+    private var adoptionFailure: String?
     // The token file that actually authenticated against the running daemon (this variant's path, or
     // another variant's when we adopted its daemon). AppModel and BridgeHost read it so they talk to the
     // exact daemon the health check found. nil until the first successful health check.
@@ -105,11 +122,20 @@ final class DaemonHost {
 
     func start() async {
         phase = .starting
+        adoptionFailure = nil
         if await isHealthy() { phase = .ready; BridgeHost.shared.start(); return } // reuse a daemon that is already up
+        if let adoptionFailure {
+            phase = .failed(adoptionFailure)
+            return
+        }
         guard launch() else { return } // launch sets .failed on its own
         for _ in 0..<80 { // up to ~40s, enough for a cold start
             try? await Task.sleep(nanoseconds: 500_000_000)
             if await isHealthy() { phase = .ready; BridgeHost.shared.start(); return }
+            if let adoptionFailure {
+                phase = .failed(adoptionFailure)
+                return
+            }
         }
         phase = .failed("Wotann's engine did not come up in time. Try reopening the app.")
     }
@@ -170,15 +196,27 @@ final class DaemonHost {
     private func isHealthy() async -> Bool {
         for path in Workspace.candidateTokenPaths {
             guard let token = DaemonConfig.loadToken(at: path) else { continue }
-            if await healthCheck(token: token) {
+            switch await healthCheck(token: token) {
+            case .healthy:
                 activeTokenPath = path
                 return true
+            case .stale(let message):
+                adoptionFailure = message
+                return false
+            case .unreachable:
+                continue
             }
         }
         return false
     }
 
-    private func healthCheck(token: String) async -> Bool {
+    private enum HealthProbe {
+        case healthy
+        case stale(String)
+        case unreachable
+    }
+
+    private func healthCheck(token: String) async -> HealthProbe {
         var request = URLRequest(url: DaemonConfig.defaultBaseURL.appendingPathComponent("rpc"))
         request.httpMethod = "POST"
         request.timeoutInterval = 2
@@ -186,11 +224,22 @@ final class DaemonHost {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["method": "health", "params": [:]])
         do {
-            let (_, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else { return false }
-            return (200..<300).contains(http.statusCode)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return .unreachable }
+            guard let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (envelope["ok"] as? Bool) == true,
+                  let result = envelope["result"] as? [String: Any]
+            else { return .unreachable }
+            guard let methods = result["rpcMethods"] as? [String] else {
+                return .stale("An older Wotann engine is already running on port 7777. Quit the old app or restart the daemon so this build can use the current engine.")
+            }
+            let missing = Workspace.requiredDaemonMethods.subtracting(Set(methods)).sorted()
+            guard missing.isEmpty else {
+                return .stale("The Wotann engine already running on port 7777 is missing \(missing.joined(separator: ", ")). Restart Wotann or rebuild the app bundle before testing.")
+            }
+            return .healthy
         } catch {
-            return false
+            return .unreachable
         }
     }
 }

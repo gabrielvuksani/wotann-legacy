@@ -52,9 +52,11 @@ describe("daemon/server", () => {
   test("serves health with a valid token", async () => {
     const res = await post({ id: 1, method: "health", params: {} }, { authorization: `Bearer ${token}` });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; result: { status: string } };
+    const body = (await res.json()) as { ok: boolean; result: { status: string; rpcMethods: readonly string[] } };
     expect(body.ok).toBe(true);
     expect(body.result.status).toBe("ok");
+    expect(body.result.rpcMethods).toContain("journal.latest");
+    expect(body.result.rpcMethods).toContain("improvements.latest");
   });
 
   test("rejects a request with no token (401)", async () => {

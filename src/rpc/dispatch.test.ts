@@ -27,7 +27,7 @@ describe("rpc/dispatch (generated router)", () => {
 
   function ctx(provider: ModelProvider): RpcContext {
     return {
-      services: { provider, registry: defaultRegistry(), sessionsDir: dir, workspaceRoot: ws },
+      services: { provider, registry: defaultRegistry(), rpcMethodNames: methodNames(), sessionsDir: dir, workspaceRoot: ws },
       turns: createTurnHub(),
     };
   }
@@ -103,6 +103,7 @@ describe("rpc/dispatch (generated router)", () => {
     expect(res.result).toMatchObject({ status: "ok" });
     // The name is the machine's host name, so assert its type rather than a fixed value.
     expect(typeof (res.result as { name: string }).name).toBe("string");
+    expect((res.result as { rpcMethods: readonly string[] }).rpcMethods).toContain("health");
   });
 
   test("chat.send returns a turnId immediately (fire-and-forget)", async () => {

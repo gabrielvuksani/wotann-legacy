@@ -11,7 +11,12 @@ import { desktopAvailable } from "../../tools/macos/computer-use";
 export const method = defineMethod({
   name: "health",
   params: z.unknown(),
-  handle() {
-    return { status: "ok", name: hostname().replace(/\.local$/i, ""), computerUse: desktopAvailable() };
+  handle(_params, ctx) {
+    return {
+      status: "ok",
+      name: hostname().replace(/\.local$/i, ""),
+      computerUse: desktopAvailable(),
+      rpcMethods: ctx.services.rpcMethodNames ?? [],
+    };
   },
 });

@@ -1,4 +1,4 @@
-import { dispatch } from "../rpc/dispatch";
+import { dispatch, methodNames } from "../rpc/dispatch";
 import { parseRpcRequest } from "../rpc/types";
 import type { RpcContext } from "../rpc/method";
 import { createTurnHub } from "../rpc/turns";
@@ -48,7 +48,10 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
   // The per-session event hub lives for the life of the daemon: clients subscribe to it over
   // the SSE channel while turns started over /rpc stream their progress through it.
   const hub = createTurnHub();
-  const ctx: RpcContext = { services: options.services, turns: hub };
+  const ctx: RpcContext = {
+    services: { ...options.services, rpcMethodNames: methodNames() },
+    turns: hub,
+  };
   let boundPort = options.port ?? 7777;
 
   const authOf = (req: Request): AuthResult =>
