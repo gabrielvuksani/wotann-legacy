@@ -6,6 +6,7 @@ import SwiftUI
 struct ThreadView: View {
     @Bindable var model: ThreadModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @State private var composer = ""
     @FocusState private var composerFocused: Bool
 
@@ -59,15 +60,34 @@ struct ThreadView: View {
         model.send(text)
     }
 
+    private var headerTitle: String {
+        let typed = composer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if model.isNew, model.turns.isEmpty {
+            if !typed.isEmpty { return shortTitle(typed) }
+            if !model.seedText.isEmpty { return shortTitle(model.seedText) }
+            return "New task"
+        }
+        return model.title
+    }
+
     private var header: some View {
-        HStack(spacing: 11) {
+        HStack(alignment: .top, spacing: 11) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
+                    .frame(width: 28, height: 30)
             }
             .buttonStyle(.plain)
-            Text(model.title).font(.serif(17)).foregroundStyle(Ink.ink).lineLimit(1)
+            Text(headerTitle)
+                .font(.serif(17))
+                .foregroundStyle(Ink.ink)
+                .lineLimit(3)
+                .minimumScaleFactor(0.82)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Spacer(minLength: 8)
             ConnPill()
+                .padding(.top, 1)
+                .layoutPriority(0)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 9)
         .background(Ink.paper)
@@ -80,6 +100,16 @@ struct ThreadView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
+                    if model.turns.isEmpty {
+                        NewThreadPrimer(
+                            macName: app.macName ?? "your Mac",
+                            pick: { text in
+                                composer = text
+                                composerFocused = true
+                            }
+                        )
+                        .id("primer")
+                    }
                     ForEach(model.turns) { turn in
                         TurnBubbles(turn: turn, model: model).id(turn.id)
                     }
@@ -108,6 +138,74 @@ struct ThreadView: View {
         } else {
             proxy.scrollTo("bottom", anchor: .bottom)
         }
+    }
+}
+
+private struct NewThreadPrimer: View {
+    let macName: String
+    let pick: (String) -> Void
+
+    private let starters = [
+        "Summarize what changed today",
+        "Find the files I touched last",
+        "Plan the next product slice",
+        "Review my Downloads",
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(Ink.clayTint)
+                    DeskCursor(scale: 0.9)
+                }
+                .frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Ready on \(macName)")
+                        .font(.serif(20))
+                        .foregroundStyle(Ink.ink)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Your Mac is connected and ready.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+
+            VStack(spacing: 8) {
+                ForEach(starters, id: \.self) { starter in
+                    Button { pick(starter) } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "arrow.turn.down.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Ink.clay)
+                                .frame(width: 16)
+                            Text(starter)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Ink.ink)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Ink.ink3)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.hair2, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(15)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+        .liftSmall()
+        .padding(.top, 10)
     }
 }
 

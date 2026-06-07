@@ -474,7 +474,9 @@ struct ReadyDeskHero: View {
                     Text("Ready on \(app.macName ?? "your Mac")")
                         .font(.serif(20))
                         .foregroundStyle(Ink.ink)
-                        .lineLimit(1)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("Awaiting next task")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Ink.ink3)
@@ -525,8 +527,8 @@ struct RunningTile: View {
             HStack(spacing: 10) {
                 Circle().fill(Ink.warm).frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
-                    Text(live.action).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(1)
+                    Text(session.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(2)
+                    Text(live.action).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(2)
                 }
                 Spacer(minLength: 6)
                 HStack(spacing: 4) {
@@ -705,7 +707,13 @@ struct ConnPill: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(app.connection == .connected ? Ink.ok : Ink.ink3).frame(width: 6, height: 6)
-            Text(app.macName ?? "your Mac").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink2).lineLimit(1)
+            Text(app.macName ?? "your Mac")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Ink.ink2)
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+                .allowsTightening(true)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, 9).padding(.trailing, 11).padding(.vertical, 5)
         .background(Ink.card, in: Capsule())
@@ -821,9 +829,13 @@ struct ClayGlyph: View {
 // A short title from a task ("Find a quiet hotel in Alfama..." -> "Find a quiet hotel"), for a thread's
 // title before the agent names it.
 func shortTitle(_ text: String) -> String {
-    let words = text.split(separator: " ")
-    let head = words.prefix(5).joined(separator: " ")
-    return words.count > 5 ? head + "\u{2026}" : head
+    let normalized = text
+        .replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
+    let words = sentence.split(separator: " ").prefix(9).joined(separator: " ")
+    return words.isEmpty ? "New task" : words
 }
 
 // A m:ss elapsed clock for the live rows.
