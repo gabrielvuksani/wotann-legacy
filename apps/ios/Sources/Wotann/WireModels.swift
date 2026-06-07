@@ -63,6 +63,24 @@ struct StageElement: Identifiable, Sendable, Hashable {
         self.depth = json["depth"] as? Int ?? 0
         self.isTarget = json["target"] as? Bool ?? false
     }
+
+    // Worth drawing as a row? The accessibility tree is full of structural scaffolding (separators,
+    // unnamed groups, decorative images) that means nothing to a watching person. Keep the acted-on
+    // target, anything with a real name, and the interactive controls; drop the rest so the Work Stage
+    // reads as the page's actual content, not its skeleton. (#143)
+    var isMeaningful: Bool {
+        if isTarget { return true }
+        let r = role.lowercased()
+        if r.contains("separator") || r.contains("splitter") || r == "unknown" || r == "axunknown" { return false }
+        if !name.isEmpty { return true }
+        return StageElement.interactiveRoles.contains(r)
+    }
+
+    private static let interactiveRoles: Set<String> = [
+        "button", "axbutton", "link", "axlink", "textfield", "axtextfield", "securetextfield",
+        "checkbox", "axcheckbox", "radiobutton", "axradiobutton", "menuitem", "axmenuitem",
+        "menubutton", "popupbutton", "axpopupbutton", "tab", "axtab", "combobox", "searchfield", "slider",
+    ]
 }
 
 // One frame of the Work Stage: the page the agent is on, what it is doing, in plain language, and the

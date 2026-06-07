@@ -126,8 +126,14 @@ struct WorkWindow<Footer: View>: View {
                     VStack(spacing: 5) {
                         ForEach(steps.dropLast().suffix(2)) { step in
                             HStack(spacing: 6) {
-                                Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Ink.ok.opacity(0.7))
-                                Text(step.text).font(.system(size: 11)).foregroundStyle(Ink.ink3).lineLimit(1)
+                                // The trail mirrors the inline feed's vocabulary: a past thought reads as
+                                // a quiet italic line, a past action as a done check, so the window and the
+                                // conversation tell the same story. (#142/#144)
+                                Image(systemName: step.kind == .thought ? "bubble.left" : "checkmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(step.kind == .thought ? Ink.ink3 : Ink.ok.opacity(0.7))
+                                Text(step.text).font(.system(size: 11)).italic(step.kind == .thought)
+                                    .foregroundStyle(Ink.ink3).lineLimit(1)
                             }
                         }
                     }

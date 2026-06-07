@@ -7,13 +7,19 @@ import Foundation
 // only routes frames and sends, the iOS counterpart of the Mac app's ThreadViewModel. Everything that
 // used to be three screens (hand off, watch, the ledger) is one turn in this thread now.
 
+// Whether a feed line is the agent thinking out loud (its narration before it acts), an action it took
+// (a tool call), or a note (something it chose to remember). The thread draws the three differently so a
+// reader can tell thinking from doing from the result. (#142)
+enum StepKind { case thought, action, note }
+
 // One line of the agent's visible work within a turn: a tool call rendered in plain language with its
-// real target, or (transiently) what it narrated before acting. `running` flips to done on its result.
+// real target, a thought it narrated, or a note. `running` flips to done on its result.
 struct TurnStep: Identifiable {
     let id: String
     var symbol: String
     var text: String
     var running: Bool
+    var kind: StepKind = .action
 }
 
 // One exchange: your message and the agent's response to it. A class so streamed deltas mutate in place
@@ -22,6 +28,10 @@ struct TurnStep: Identifiable {
 @Observable
 final class Turn: Identifiable {
     let id = UUID()
+    // The daemon's id for this turn, set when chat.send returns. Every live frame is tagged with it, so
+    // frames route to THIS turn instead of always to the latest one - the fix for messages landing on
+    // the wrong turn (or vanishing) when a second message is queued while one is running. (#142)
+    var turnId: String?
     let userText: String?          // the message that began this turn (nil for a loaded standalone reply)
     var steps: [TurnStep] = []     // the see-everything feed
     var thinking = ""              // the agent's latest narration before it acts (the live caption)
@@ -38,9 +48,6 @@ final class Turn: Identifiable {
         self.userText = userText
         self.running = running
     }
-
-    // True when the agent is operating a page or app, so there is perception to draw as the inline Stage.
-    var watching: Bool { frame != nil }
 }
 
 @MainActor
@@ -88,6 +95,10 @@ final class ThreadModel: Identifiable {
     private var ready = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
+    // Frames for a turn can arrive before chat.send returns that turn's id (the daemon starts the turn
+    // the instant it is queued, which can beat the RPC response). They are buffered here by turnId and
+    // replayed the moment the turn registers, so nothing is dropped or misrouted. (#142)
+    private var pendingFrames: [String: [SSEFrame]] = [:]
 
     init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "",
          accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil, isNew: Bool) {
@@ -102,7 +113,8 @@ final class ThreadModel: Identifiable {
         self.isNew = isNew
     }
 
-    // The active (latest) turn the live frames fold into.
+    // The latest turn. Now a FALLBACK target only: a frame that carries no turnId (just the ready
+    // handshake) and the mid-turn link-drop path use it; every tagged frame routes by turnId instead. (#142)
     private var active: Turn? { turns.last }
 
     // The latest turn, for the Stage pane to render the current activity (perception / steps / resting).
@@ -168,9 +180,10 @@ final class ThreadModel: Identifiable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if turns.isEmpty, isNew { title = shortTitle(trimmed) }
-        turns.append(Turn(userText: trimmed, running: true))
+        let turn = Turn(userText: trimmed, running: true)
+        turns.append(turn)
         if ticker == nil { startTicker() }
-        Task { [weak self] in await self?.dispatch(trimmed) }
+        Task { [weak self] in await self?.dispatch(turn, trimmed) }
     }
 
     // Stop the running turn; the daemon unwinds it and emits a final done frame, which clears running.
@@ -253,26 +266,35 @@ final class ThreadModel: Identifiable {
         return name
     }
 
-    private func dispatch(_ text: String) async {
+    private func dispatch(_ turn: Turn, _ text: String) async {
         await awaitReady()
         do {
-            _ = try await link.rpc("chat.send", ["sessionId": sessionId, "text": text])
+            let result = try await link.rpc("chat.send", ["sessionId": sessionId, "text": text])
+            // Tag this turn with the daemon's id so its frames route to it, and replay any frames that
+            // already arrived under that id before this response did (the send/stream race). (#142)
+            if let id = result["turnId"] as? String {
+                turn.turnId = id
+                flushPending(id)
+            }
         } catch {
-            active?.failure = (error as? LinkError)?.errorDescription ?? "Could not reach your Mac."
-            active?.running = false
+            turn.failure = (error as? LinkError)?.errorDescription ?? "Could not reach your Mac."
+            turn.running = false
         }
     }
 
     private func handle(_ frame: SSEFrame) {
         let data = frame.data
+        let turnId = data["turnId"] as? String
         switch frame.event {
         case "ready":
             ready = true
             resumeReady()
         case "delta":
-            if let text = data["text"] as? String { active?.answer += text }
+            guard let turn = route(turnId, frame) else { return }
+            if let text = data["text"] as? String { turn.answer += text }
         case "event":
-            handleStep(data)
+            guard let turn = route(turnId, frame) else { return }
+            handleStep(turn, data)
         case "approval_request":
             approval = ApprovalRequest(json: data)
         case "question_request":
@@ -280,68 +302,107 @@ final class ThreadModel: Identifiable {
         case "queued":
             // A second message sent while a turn was running: the daemon queued it. Mark its turn so the
             // user sees "Queued, will run next" instead of a spinner that looks hung.
-            if let turn = active, turn.running, turn.steps.isEmpty {
+            if let turn = turnFor(turnId), turn.running, turn.steps.isEmpty {
                 turn.thinking = "Queued \u{2014} will run when the current task finishes"
             }
         case "done":
             question = nil // any question this turn asked is moot once it settles
-            if let turn = active {
-                turn.running = false
-                turn.finished = true
-                turn.thinking = ""
-                turn.steps = turn.steps.map { var step = $0; step.running = false; return step }
-                if turn.answer.isEmpty, (data["stopped"] as? Bool) == true { turn.answer = "Stopped." }
-                if turn.answer.isEmpty, (data["ok"] as? Bool) == false,
-                   let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
-            }
+            guard let turn = route(turnId, frame) else { return }
+            turn.running = false
+            turn.finished = true
+            turn.thinking = ""
+            turn.steps = turn.steps.map { var step = $0; step.running = false; return step }
+            if turn.answer.isEmpty, (data["stopped"] as? Bool) == true { turn.answer = "Stopped." }
+            if turn.answer.isEmpty, (data["ok"] as? Bool) == false,
+               let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
         case "error":
             question = nil
-            active?.failure = data["message"] as? String ?? "Something went wrong."
-            active?.running = false
+            if let turn = turnFor(turnId) {
+                turn.failure = data["message"] as? String ?? "Something went wrong."
+                turn.running = false
+            }
         default:
             break
         }
     }
 
-    // Fold one streamed step into the active turn: the agent's thinking before it acts (a transient
-    // caption), or a tool call (a feed line plus a typeset ledger entry). Mirrors the Mac's work feed.
-    private func handleStep(_ data: [String: Any]) {
+    // The turn a frame belongs to, by its daemon turnId. Frames with no id (only the ready handshake)
+    // fall back to the latest turn. Used for lookups that must not buffer (queued, error).
+    private func turnFor(_ turnId: String?) -> Turn? {
+        guard let turnId else { return active }
+        return turns.first(where: { $0.turnId == turnId })
+    }
+
+    // Route a content frame to its turn. If the turnId has not registered yet (its frames beat chat.send's
+    // response over the wire), buffer the frame and return nil; flushPending replays it the moment the turn
+    // registers, so a fast first step is never dropped and never lands on the wrong turn. (#142)
+    private func route(_ turnId: String?, _ frame: SSEFrame) -> Turn? {
+        guard let turnId else { return active }
+        if let turn = turns.first(where: { $0.turnId == turnId }) { return turn }
+        buffer(turnId, frame)
+        return nil
+    }
+
+    private func buffer(_ turnId: String, _ frame: SSEFrame) {
+        var frames = pendingFrames[turnId] ?? []
+        if frames.count < 256 { frames.append(frame) } // bounded: a stray id can never grow unchecked
+        pendingFrames[turnId] = frames
+    }
+
+    private func flushPending(_ turnId: String) {
+        guard let frames = pendingFrames.removeValue(forKey: turnId) else { return }
+        for frame in frames { handle(frame) }
+    }
+
+    // Fold one streamed step into its turn: the agent's thinking before it acts (a transient caption AND a
+    // recorded thought step), a tool call (a feed line plus a typeset ledger entry), or a note. Mirrors
+    // the Mac's work feed, now routed to the specific turn rather than always the latest. (#142)
+    private func handleStep(_ turn: Turn, _ data: [String: Any]) {
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
         switch kind {
         case "model_response":
             let calls = payload["toolCalls"] as? [[String: Any]] ?? []
             let content = (payload["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !calls.isEmpty, !content.isEmpty {
-                active?.thinking = content.count > 140 ? String(content.prefix(140)) + "\u{2026}" : content
+            // Narration that PRECEDES tool calls is the agent thinking out loud. (With no tool calls the
+            // content IS the answer and arrives via deltas, so it is not a thought.) Keep the latest as
+            // the live caption AND record it as a thought step, so a finished turn can show its thinking
+            // distinct from its actions. (#142)
+            guard !calls.isEmpty, !content.isEmpty else { return }
+            let thought = content.count > 160 ? String(content.prefix(160)) + "\u{2026}" : content
+            turn.thinking = thought
+            if turn.steps.last?.text != thought {
+                turn.steps.append(TurnStep(id: "thought-\(UUID().uuidString)", symbol: "bubble.left.fill",
+                                           text: thought, running: false, kind: .thought))
             }
         case "tool_call":
             guard let name = payload["name"] as? String else { return }
             let args = payload["arguments"] as? [String: Any] ?? [:]
             let callId = payload["callId"] as? String ?? UUID().uuidString
-            active?.steps.append(TurnStep(id: callId, symbol: symbolFor(name), text: stepCaption(name, args), running: true))
-            active?.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, active?.frame)))
-            active?.thinking = "" // the action supersedes the thought it narrated
+            turn.steps.append(TurnStep(id: callId, symbol: symbolFor(name), text: stepCaption(name, args),
+                                       running: true, kind: .action))
+            turn.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, turn.frame)))
+            turn.thinking = "" // the action supersedes the thought it narrated
         case "tool_result":
             guard let callId = payload["callId"] as? String,
-                  let index = active?.steps.firstIndex(where: { $0.id == callId }) else { return }
-            active?.steps[index].running = false
+                  let index = turn.steps.firstIndex(where: { $0.id == callId }) else { return }
+            turn.steps[index].running = false
         case "stage":
             // The agent's live perception of the page or app it is operating (the Work Stage). It arrives
             // as an `event` with kind "stage" - the daemon wraps every onEvent frame that way - so it is
             // folded HERE, not at the top level. Routing it to the wrong level is why the semantic
             // perception never actually rendered in the watch window before.
             if let f = StageFrame(json: payload) {
-                active?.frame = f
-                if !f.intent.isEmpty { active?.thinking = f.intent }
+                turn.frame = f
+                if !f.intent.isEmpty { turn.thinking = f.intent }
             }
         case "memory_captured":
-            // The agent learned something durable about you this turn. Show it as a settled step so the
-            // "I'll remember that" moment is visible here, not only later in the Memory tab.
+            // The agent learned something durable about you this turn. Show it as a settled note step so
+            // the "I'll remember that" moment is visible here, not only later in the Memory tab.
             let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
-            active?.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
-                                          text: "Remembered: \(shortArg(text))", running: false))
+            turn.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
+                                       text: "Remembered: \(shortArg(text))", running: false, kind: .note))
         default:
             break
         }

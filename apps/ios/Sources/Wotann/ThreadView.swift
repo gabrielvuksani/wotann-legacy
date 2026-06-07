@@ -114,7 +114,11 @@ struct StagePane: View {
     let model: ThreadModel
 
     private var turn: Turn? { model.latest }
-    private var active: Bool { (turn?.running ?? false) || (turn?.watching ?? false) }
+    // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running,
+    // then collapse to the resting strip. It used to stay open whenever a turn had ever produced a
+    // perception frame, so a finished computer-use turn left a stale window pinned at the top, on top of
+    // the answer below it - the overlap Gabriel saw. (#143)
+    private var active: Bool { turn?.running ?? false }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -162,9 +166,12 @@ struct TurnBubbles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let user = turn.userText { UserBubble(text: user) }
-            if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer, live: turn.running && !turn.finished) }
             if turn.running, turn.answer.isEmpty, turn.userText != nil { workingNote }
-            if turn.finished, !turn.ledger.isEmpty { LedgerDisclosure(turn: turn) }
+            if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer, live: turn.running && !turn.finished) }
+            // The work record (thinking + actions), differentiated and collapsed, once the turn settles.
+            // While the turn runs this same work is the live Stage above; here it becomes the tucked
+            // receipt under the answer, so the result leads and the detail is one tap away. (#142)
+            if turn.finished, !turn.steps.isEmpty { TurnWork(turn: turn) }
             if let failure = turn.failure { FailureNote(text: failure) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,16 +204,37 @@ struct UserBubble: View {
     }
 }
 
-// One line of the see-everything feed: a glyph, the plain-language step, and a running/done state.
-struct StepRow: View {
+// One line of the work feed, drawn by kind so thinking, doing, and remembering read differently: a
+// thought is the agent's quiet narration (a speech glyph, italic, no check); an action is something it
+// did (its own glyph, a done check or a live spinner); a note is a thing it chose to remember. This is
+// the "differentiate tool answers, thinking, results" ask, made visible per line. (#142)
+struct WorkStepRow: View {
     let step: TurnStep
+
+    private var textTint: Color {
+        switch step.kind {
+        case .thought: return Ink.ink3
+        case .note: return Ink.ink2
+        case .action: return step.running ? Ink.ink : Ink.ink2
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: step.symbol).font(.system(size: 12)).foregroundStyle(step.running ? Ink.clay : Ink.ink3).frame(width: 16)
-            Text(step.text).font(.system(size: 12.5)).foregroundStyle(step.running ? Ink.ink : Ink.ink2).lineLimit(1)
-            Spacer(minLength: 4)
-            if step.running { ProgressView().controlSize(.mini).tint(Ink.clay) }
-            else { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.ok.opacity(0.7)) }
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Image(systemName: step.symbol)
+                .font(.system(size: 11))
+                .foregroundStyle(step.kind == .thought ? Ink.ink3 : Ink.clay.opacity(0.85))
+                .frame(width: 15)
+            Text(step.text)
+                .font(.system(size: 12.5, weight: step.kind == .thought ? .regular : .medium))
+                .italic(step.kind == .thought)
+                .foregroundStyle(textTint)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if step.kind == .action {
+                if step.running { ProgressView().controlSize(.mini).tint(Ink.clay) }
+                else { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.ok.opacity(0.7)) }
+            }
         }
     }
 }
@@ -245,8 +273,10 @@ struct ThreadAnswer: View {
     }
 }
 
-// The trust receipt for a finished turn: what it touched, typeset, collapsed by default. Tap to read it.
-struct LedgerDisclosure: View {
+// The work record for a finished turn: the agent's thinking and the actions it took, collapsed to a
+// one-line receipt by default and expandable to the full, differentiated feed. The trust surface, tucked
+// under the answer so the result leads and the detail is one tap away. (#142)
+struct TurnWork: View {
     let turn: Turn
     @State private var open = false
 
@@ -263,17 +293,11 @@ struct LedgerDisclosure: View {
             .buttonStyle(.plain)
 
             if open {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(turn.ledger) { line in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(line.verb).font(.serif(13)).foregroundStyle(Ink.ink).frame(width: 64, alignment: .leading)
-                            Text(line.target.isEmpty ? "\u{2014}" : line.target).font(.monoUI(11)).foregroundStyle(Ink.ink2).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    Text(receiptText).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).padding(.top, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(turn.steps) { WorkStepRow(step: $0) }
+                    Text(receiptText).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).padding(.top, 2)
                 }
-                .padding(.top, 10)
+                .padding(.top, 11)
             }
         }
         .padding(.horizontal, 13).padding(.vertical, 10)
@@ -281,12 +305,14 @@ struct LedgerDisclosure: View {
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
     }
 
-    // A plain, honest one-line summary of what the turn actually did - the chevron expands the full
-    // ledger. No vague reassurances ("nothing sent / charged"): a pure-read turn says how many pages it
-    // read, anything else is counted as steps, so the line is always true to what happened.
+    // A plain, honest one-line summary of what the turn actually did - the chevron expands the full feed.
+    // No vague reassurances ("nothing sent / charged"): a pure-read turn says how many pages it read,
+    // anything else is counted as steps, so the line is always true. Counts the ACTIONS (the ledger), so
+    // a turn that only thought reads as exactly that, not a misleading "0 steps".
     private var receiptText: String {
         let steps = turn.ledger.count
         let reads = turn.ledger.filter { $0.verb == "Read" || $0.verb == "Opened" }.count
+        if steps == 0 { return "Thought it through" }
         if reads > 0 && reads == steps { return "Read \(reads) \(reads == 1 ? "page" : "pages")" }
         return "\(steps) \(steps == 1 ? "step" : "steps")"
     }
@@ -458,6 +484,17 @@ struct QuestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.clayLine).frame(height: 0.5), alignment: .top)
-        .onAppear { if question.options.isEmpty { focused = true } }
+        // Do NOT auto-raise the keyboard: it used to cover the whole card (the question and the tappable
+        // choices) the instant it appeared, with no way to dismiss it. The card now shows fully; tapping
+        // the field is what brings up the keyboard, and a Done key puts it away so the choices are always
+        // reachable. (#141)
+        .toolbar {
+            if focused {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focused = false }.font(.system(size: 14, weight: .semibold))
+                }
+            }
+        }
     }
 }
