@@ -67,8 +67,10 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   // Desktop - act on the wider machine and other apps' screens (macOS).
   open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },
   desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
+  desktop_screenshot: { label: "See the screen image", description: "Capture the screen as an image when visual fallback is needed." },
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear in a Mac app." },
   desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
+  desktop_click_point: { label: "Click a screen point", description: "Click a point chosen from the latest screen image." },
   desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
   desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },
   clipboard_read: { label: "Read your clipboard", description: "Read the text you last copied to the clipboard." },

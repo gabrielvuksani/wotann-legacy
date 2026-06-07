@@ -4,6 +4,7 @@ import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
 import type { ImageInput, ModelResponse, Risk } from "../core/types";
+import type { AgentState } from "../core/state";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
@@ -42,6 +43,25 @@ function errMessage(err: unknown): string {
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+function withToolImages(state: AgentState, toolName: string, images: readonly ImageInput[] | undefined): AgentState {
+  if (images === undefined || images.length === 0) return state;
+  return {
+    ...state,
+    messages: [
+      ...state.messages,
+      {
+        role: "user",
+        content: `Visual output from ${toolName}. Use this image only as evidence for that tool result.`,
+        images,
+      },
+    ],
+  };
+}
+
+function withUpdatedState(next: NextStep, state: AgentState): NextStep {
+  return next.type === "call_model" ? { type: "call_model", messages: state.messages } : next;
+}
 
 /**
  * Append a project's standing instructions to the base system prompt when this session is filed
@@ -371,8 +391,8 @@ export async function runTurn(
           ok: result.ok,
           content: result.content,
         });
-        state = transition.state;
-        next = transition.next;
+        state = withToolImages(transition.state, step.call.name, result.images);
+        next = withUpdatedState(transition.next, state);
         break;
       }
 

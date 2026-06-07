@@ -1,5 +1,11 @@
 import { expect, test, describe } from "bun:test";
-import { desktopElementMatches, requestDesktopPermission } from "./computer-use";
+import {
+  desktopClickPoint,
+  desktopElementMatches,
+  desktopScreenshot,
+  requestDesktopPermission,
+  scaleScreenshotPoint,
+} from "./computer-use";
 
 describe("requestDesktopPermission", () => {
   test("reports unavailable (never trusted) when the sidecar is not installed", async () => {
@@ -27,5 +33,41 @@ describe("desktopElementMatches", () => {
     expect(desktopElementMatches(element, { text: "export" })).toBe(true);
     expect(desktopElementMatches(element, { title: "complete" })).toBe(true);
     expect(desktopElementMatches(element, { text: "saved" })).toBe(false);
+  });
+});
+
+describe("scaleScreenshotPoint", () => {
+  test("maps screenshot pixels into screen coordinates with independent x/y scale", () => {
+    expect(scaleScreenshotPoint({
+      x: 600,
+      y: 300,
+      imageWidth: 1200,
+      imageHeight: 600,
+      screenWidth: 600,
+      screenHeight: 300,
+    })).toEqual({ x: 300, y: 150 });
+  });
+});
+
+describe("vision fallback tools", () => {
+  test("report unavailable cleanly when the sidecar is not installed", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    try {
+      const shot = await desktopScreenshot.invoke({}, { root: "/tmp" });
+      const click = await desktopClickPoint.invoke({
+        x: 10,
+        y: 20,
+        imageWidth: 100,
+        imageHeight: 200,
+      }, { root: "/tmp" });
+      expect(shot.ok).toBe(false);
+      expect(click.ok).toBe(false);
+      expect(shot.content).toContain("helper is not installed");
+      expect(click.content).toContain("helper is not installed");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
   });
 });

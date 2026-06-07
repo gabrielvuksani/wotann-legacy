@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { Json } from "../shared/json";
-import type { Risk } from "../core/types";
+import type { ImageInput, Risk } from "../core/types";
 import type { MemoryStore } from "../memory/types";
 import type { MemoryPrivacySettings } from "../memory/privacy";
 import type { BrowserSession } from "../browser/session";
@@ -10,6 +10,8 @@ import type { StageFrame } from "../stage/frame";
 export interface ToolResult {
   readonly ok: boolean;
   readonly content: string;
+  /** Optional images to feed into the next model call as visual evidence for this tool result. */
+  readonly images?: readonly ImageInput[];
   /** Optional structured payload for provenance / the activity log. */
   readonly data?: Json;
 }

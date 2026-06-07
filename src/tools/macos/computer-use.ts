@@ -28,6 +28,11 @@ interface CuResult {
   readonly ambiguous?: boolean;
   /** What a click resolved to (role + name + center point), so the Work Stage can place the cursor on it. */
   readonly target?: { readonly role: string; readonly name: string; readonly x?: number; readonly y?: number };
+  readonly imageUrl?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly screenWidth?: number;
+  readonly screenHeight?: number;
 }
 
 const TIMEOUT_MS = 20_000;
@@ -104,6 +109,22 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface ScreenshotPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly imageWidth: number;
+  readonly imageHeight: number;
+  readonly screenWidth: number;
+  readonly screenHeight: number;
+}
+
+export function scaleScreenshotPoint(point: ScreenshotPoint): { readonly x: number; readonly y: number } {
+  return {
+    x: Math.round(point.x * (point.screenWidth / point.imageWidth)),
+    y: Math.round(point.y * (point.screenHeight / point.imageHeight)),
+  };
+}
+
 function cleanRole(role: string): string {
   return role.trim().toLowerCase().replace(/^ax/, "");
 }
@@ -148,6 +169,14 @@ function failure(result: CuResult, fallback: string): { ok: false; content: stri
         "Privacy & Security > Accessibility, then try again.",
     };
   }
+  if (result.needsPermission === "screen_recording") {
+    return {
+      ok: false,
+      content:
+        "I need Screen Recording permission to see the pixels on screen. Grant Wotann access under " +
+        "System Settings > Privacy & Security > Screen Recording, then try again.",
+    };
+  }
   return { ok: false, content: result.error ? `${fallback}: ${result.error}` : fallback };
 }
 
@@ -168,6 +197,35 @@ export const desktopRead = defineTool({
     // operate a native Mac app the same way they watch it browse. Telemetry only, never persisted.
     ctx.onStage?.(desktopStageFrame(app, result.elements ?? [], { verb: "read", intent: `Reading ${app}` }));
     return { ok: true, content: formatScreen(result), data: { app } };
+  },
+});
+
+export const desktopScreenshot = defineTool({
+  name: "desktop_screenshot",
+  description:
+    "Capture the main Mac display as an image for visual fallback when the accessibility tree is not " +
+    "enough. Use this after desktop_read if important visual content is missing or coordinates matter. " +
+    "The screenshot is fed into the next model call as an image, not stored in the session log. Reads the " +
+    "user's screen, so it asks first.",
+  risk: "caution",
+  schema: z.object({}),
+  async run() {
+    const result = await runCu({ cmd: "screenshot" });
+    if (!result.ok) return failure(result, "Could not capture the screen");
+    if (result.imageUrl === undefined || result.width === undefined || result.height === undefined) {
+      return { ok: false, content: "The screen helper did not return an image." };
+    }
+    const screenWidth = result.screenWidth ?? result.width;
+    const screenHeight = result.screenHeight ?? result.height;
+    return {
+      ok: true,
+      content:
+        `Captured a screen image (${result.width}x${result.height}). ` +
+        `If you need to click a visual target, call desktop_click_point with x/y measured in this image ` +
+        `and imageWidth=${result.width}, imageHeight=${result.height}.`,
+      images: [{ imageUrl: result.imageUrl, detail: "high" }],
+      data: { width: result.width, height: result.height, screenWidth, screenHeight },
+    };
   },
 });
 
@@ -257,6 +315,34 @@ export const desktopClick = defineTool({
       );
     }
     return { ok: true, content: `${result.acted ?? "Clicked"} ${what} in ${app}.` };
+  },
+});
+
+export const desktopClickPoint = defineTool({
+  name: "desktop_click_point",
+  description:
+    "Click a point selected from the latest desktop_screenshot image. Pass x/y in screenshot pixels plus " +
+    "the screenshot imageWidth/imageHeight returned by desktop_screenshot; the helper scales to the real " +
+    "screen before clicking. Use only when desktop_click cannot target a visible element by role/title. " +
+    "Asks first; say what visual target you are clicking.",
+  risk: "caution",
+  schema: z.object({
+    x: z.number().min(0),
+    y: z.number().min(0),
+    imageWidth: z.number().positive(),
+    imageHeight: z.number().positive(),
+  }),
+  async run(args) {
+    const result = await runCu({
+      cmd: "click_point",
+      x: args.x,
+      y: args.y,
+      imageWidth: args.imageWidth,
+      imageHeight: args.imageHeight,
+    });
+    if (!result.ok) return failure(result, "Could not click that point");
+    const what = result.acted ?? "clicked";
+    return { ok: true, content: `${what[0]?.toUpperCase() ?? "C"}${what.slice(1)} the visual point.` };
   },
 });
 

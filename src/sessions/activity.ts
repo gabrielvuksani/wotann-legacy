@@ -18,6 +18,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   // Deep computer-use: clicking, typing, and key presses act on the real screen; reading the clipboard
   // exposes private data and writing it changes it. All worth an audit mark.
   "desktop_click",
+  "desktop_click_point",
   "desktop_type",
   "desktop_key",
   "clipboard_read",
@@ -27,6 +28,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
 /** Deep computer-use verbs that act on the user's actual screen - tallied as machine actions. */
 const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_click",
+  "desktop_click_point",
   "desktop_type",
   "desktop_key",
   "clipboard_write",
@@ -147,10 +149,14 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `ran: ${truncate(s("command"), 90)}`;
     case "desktop_read":
       return `read the screen${args["app"] ? ` in ${s("app")}` : ""}`;
+    case "desktop_screenshot":
+      return "captured the screen image";
     case "desktop_wait_for":
       return args["text"] ? `waited for "${s("text")}" on screen` : `waited for ${s("title") || s("role") || "a control"} on screen`;
     case "desktop_click":
       return `clicked ${s("title") || s("role") || "an element"} on screen`;
+    case "desktop_click_point":
+      return `clicked point (${s("x")}, ${s("y")}) on screen`;
     case "desktop_type":
       return "typed on the screen";
     case "desktop_key":
@@ -191,7 +197,7 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
     if (e.kind !== "tool_call") continue;
     const name = String(rec(e.data)["name"] ?? "");
     if (name === "files_write" || name === "files_restore" || name === "files_move") filesChanged += 1;
-    else if (BROWSER_READS.has(name) || name === "desktop_read" || name === "desktop_wait_for") pagesRead += 1;
+    else if (BROWSER_READS.has(name) || name === "desktop_read" || name === "desktop_screenshot" || name === "desktop_wait_for") pagesRead += 1;
     else if (WEB_ACTIONS.has(name)) webActions += 1;
     else if (NATIVE_APP_ACTIONS.has(name) || SCREEN_ACTIONS.has(name)) appActions += 1;
     else if (name === "remember") memories += 1;
