@@ -122,6 +122,8 @@ struct AccountView: View {
 
                     appearanceControl
 
+                    capabilities
+
                     Button(role: .destructive) { app.unpair() } label: {
                         Text("Unpair this Mac")
                             .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.clayInk)
@@ -170,6 +172,49 @@ struct AccountView: View {
         .padding(13)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    // What Wotann can do, from tools.list: the agent's real abilities in plain language, grouped by where
+    // they act, so a new user sees what they can ask for. An ability is greyed when it needs setup (the
+    // screen verbs need the computer-use helper on the Mac).
+    @ViewBuilder private var capabilities: some View {
+        if !app.tools.isEmpty {
+            HStack { Kicker("What Wotann can do"); Spacer() }.padding(.top, 8)
+            ForEach(capabilityGroups, id: \.title) { group in
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(group.title).font(.system(size: 11, weight: .heavy)).tracking(0.4).foregroundStyle(Ink.clay)
+                    ForEach(group.tools) { tool in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: tool.available ? "checkmark.circle" : "circle.dashed")
+                                .font(.system(size: 13)).foregroundStyle(tool.available ? Ink.ok : Ink.ink3).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tool.label).font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(tool.available ? Ink.ink : Ink.ink3)
+                                Text(tool.description).font(.system(size: 11.5)).foregroundStyle(Ink.ink3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+                .padding(13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+            }
+        }
+    }
+
+    // The ability categories in a sensible order with friendly headers; empty groups drop out.
+    private var capabilityGroups: [(title: String, tools: [ToolInfo])] {
+        let order: [(key: String, title: String)] = [
+            ("files", "Your files"), ("browser", "The web"), ("desktop", "Your Mac"),
+            ("memory", "Memory"), ("system", "System"), ("other", "In a chat"),
+        ]
+        return order.compactMap { entry in
+            let group = app.tools.filter { $0.category == entry.key }
+            return group.isEmpty ? nil : (title: entry.title, tools: group)
+        }
     }
 
     private func row(_ label: String, value: String, valueColor: Color = Ink.ink, symbol: String, mono: Bool = false) -> some View {

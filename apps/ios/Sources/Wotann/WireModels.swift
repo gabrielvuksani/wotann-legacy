@@ -210,6 +210,29 @@ struct Comparison: Sendable, Equatable {
     }
 }
 
+// One of the agent's abilities, from tools.list: a plain-language label and description, its risk, a
+// category to group by, and whether it is available on this Mac (the screen verbs need the computer-use
+// helper). The "what Wotann can do" surface renders these so a new user sees, in plain words, what to ask.
+struct ToolInfo: Identifiable, Sendable {
+    let name: String
+    let label: String
+    let description: String
+    let risk: String        // "safe" | "caution"
+    let category: String    // files | browser | desktop | memory | system | other
+    let available: Bool
+    var id: String { name }
+
+    init?(json: [String: Any]) {
+        guard let name = json["name"] as? String else { return nil }
+        self.name = name
+        self.label = json["label"] as? String ?? name
+        self.description = json["description"] as? String ?? ""
+        self.risk = json["risk"] as? String ?? "caution"
+        self.category = json["category"] as? String ?? "other"
+        self.available = json["available"] as? Bool ?? true
+    }
+}
+
 // One reasoning-effort choice for a model, from models.list (e.g. "low" / "Low").
 struct EffortChoice: Identifiable, Sendable, Hashable {
     let value: String

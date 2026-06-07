@@ -21,6 +21,7 @@ final class AppModel {
     var approvals: [ApprovalRequest] = []
     var projects: [Project] = []
     var selectedProjectId: String?   // the home's active context (the project chip); nil = All work
+    var tools: [ToolInfo] = []       // the agent's abilities (tools.list), for the "what Wotann can do" surface
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
 
@@ -106,6 +107,7 @@ final class AppModel {
                 macName = name
             }
             deviceID = await link.deviceID()
+            await loadTools()
             await refresh()
         } catch {
             connection = .failed((error as? LinkError)?.errorDescription ?? error.localizedDescription)
@@ -122,6 +124,14 @@ final class AppModel {
         switch connection {
         case .connected, .connecting: return
         case .idle, .failed: await connect()
+        }
+    }
+
+    // Load the agent's ability catalog once on connect (it is static for a session), for the You screen's
+    // "what Wotann can do" surface.
+    func loadTools() async {
+        if let result = try? await link.rpc("tools.list") {
+            tools = (result["tools"] as? [[String: Any]] ?? []).compactMap { ToolInfo(json: $0) }
         }
     }
 
