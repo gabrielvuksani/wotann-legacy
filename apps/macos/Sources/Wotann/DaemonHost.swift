@@ -81,13 +81,19 @@ enum Workspace {
         "tools.list",
         "sessions.list",
         "approvals.pending",
+        "questions.pending",
+        "chat.answer",
         "artifacts.list",
         "artifacts.get",
         "artifacts.delete",
+        "autonomy.settings",
+        "autonomy.updateSettings",
         "recipes.list",
+        "recipes.activate",
         "recipes.run",
         "journal.latest",
         "improvements.latest",
+        "persona.revertLatest",
     ]
 
     // Make sure the state dir exists before the daemon writes its token there on first run.

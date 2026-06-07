@@ -15,11 +15,18 @@ struct TodayView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 26) {
-                // Needs you, up top: when an approval is parked for you, it is the first thing you see.
-                if !app.pendingApprovals.isEmpty {
+                // Needs you, up top: approvals and questions are the first thing you see.
+                if !app.pendingApprovals.isEmpty || !app.pendingQuestions.isEmpty {
                     VStack(spacing: 10) {
                         ForEach(app.pendingApprovals) { request in
                             NeedsYouCard(request: request) { approved in app.respondToApproval(request, approved: approved) }
+                        }
+                        ForEach(app.pendingQuestions) { question in
+                            QuestionNeedsCard(
+                                question: question,
+                                onOpen: { app.openQuestion(question) },
+                                onAnswer: { answer in app.respondToQuestion(question, answer: answer) }
+                            )
                         }
                     }
                 }
@@ -241,6 +248,94 @@ private struct NeedsYouCard: View {
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
+    }
+}
+
+private struct QuestionNeedsCard: View {
+    let question: PendingQuestion
+    let onOpen: () -> Void
+    let onAnswer: (String) -> Void
+    @State private var answer = ""
+    @State private var hover = false
+
+    private var canSend: Bool { !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft)
+                Image(systemName: "questionmark.bubble.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.accent)
+            }
+            .frame(width: 36, height: 36)
+
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Waiting for your answer")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(0.4)
+                        .foregroundStyle(Theme.accent)
+                    Text(question.question)
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !question.options.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(question.options, id: \.self) { option in
+                            Button { onAnswer(option) } label: {
+                                Text(option)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.ink)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 8)
+                                    .background(Theme.paper, in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hair, lineWidth: 0.5))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        TextField("Type your answer", text: $answer)
+                            .textFieldStyle(.plain)
+                            .font(.subheadline)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .background(Theme.paper, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hair, lineWidth: 0.5))
+                            .onSubmit { submit() }
+                        Button("Send") { submit() }
+                            .buttonStyle(InkButtonStyle())
+                            .disabled(!canSend)
+                    }
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            Button("Open") { onOpen() }.buttonStyle(InkButtonStyle())
+        }
+        .padding(18)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card)
+                .strokeBorder(Theme.accent.opacity(hover ? 0.6 : 0.45), lineWidth: 1)
+        )
+        .onHover { isOn in
+            withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
+        }
+    }
+
+    private func submit() {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        onAnswer(trimmed)
+        answer = ""
     }
 }
 

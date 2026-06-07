@@ -120,6 +120,12 @@ actor DaemonClient {
         _ = try await rpc("chat.approve", ["callId": callId, "decision": approved ? "approve" : "deny"])
     }
 
+    @discardableResult
+    func answer(callId: String, answer: String) async throws -> Bool {
+        let r = try await rpc("chat.answer", ["callId": callId, "answer": answer])
+        return r["ok"] as? Bool ?? false
+    }
+
     func cancel(sessionId: String) async throws {
         _ = try await rpc("chat.cancel", ["sessionId": sessionId])
     }
@@ -297,6 +303,13 @@ actor DaemonClient {
         let r = try await rpc("approvals.pending", [:])
         let raw = r["approvals"] as? [[String: Any]] ?? []
         return raw.compactMap { ApprovalRequest(json: $0) }
+    }
+
+    // Every question the agent is parked on, for Today and thread resume.
+    func pendingQuestions() async throws -> [PendingQuestion] {
+        let r = try await rpc("questions.pending", [:])
+        let raw = r["questions"] as? [[String: Any]] ?? []
+        return raw.compactMap { PendingQuestion(json: $0) }
     }
 
     // Every session, newest activity first, for the Conversations list and Today.

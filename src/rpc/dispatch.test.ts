@@ -128,6 +128,39 @@ describe("rpc/dispatch (generated router)", () => {
     expect(result.reply).toBe("Hello!");
   });
 
+  test("questions.pending lists parked questions and chat.answer resumes them", async () => {
+    const c = ctx(scriptedProvider([]));
+    const turn = c.turns.begin("s-question", "t-question");
+    const waiting = turn.ask("Which window works?", ["Morning", "Afternoon"]);
+
+    const pending = await dispatch({ id: 1, method: "questions.pending", params: {} }, c);
+    expect(pending.ok).toBe(true);
+    if (!pending.ok) throw new Error("unreachable");
+    expect(pending.result).toEqual({
+      questions: [
+        {
+          sessionId: "s-question",
+          turnId: "t-question",
+          callId: expect.any(String),
+          question: "Which window works?",
+          options: ["Morning", "Afternoon"],
+        },
+      ],
+    });
+
+    const callId = (pending.result as { questions: Array<{ callId: string }> }).questions[0]!.callId;
+    const answered = await dispatch({ id: 2, method: "chat.answer", params: { callId, answer: "Afternoon" } }, c);
+    expect(answered.ok).toBe(true);
+    if (!answered.ok) throw new Error("unreachable");
+    expect(answered.result).toEqual({ ok: true });
+    expect(await waiting).toBe("Afternoon");
+
+    const after = await dispatch({ id: 3, method: "questions.pending", params: {} }, c);
+    expect(after.ok).toBe(true);
+    if (!after.ok) throw new Error("unreachable");
+    expect(after.result).toEqual({ questions: [] });
+  });
+
   test("session.history returns the logged events (after the streamed turn settles)", async () => {
     const c = ctx(scriptedProvider([{ content: "Hello!", toolCalls: [] }]));
     await sendAndAwaitDone(c, "s2", "hi");

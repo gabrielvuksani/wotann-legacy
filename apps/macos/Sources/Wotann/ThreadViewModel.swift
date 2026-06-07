@@ -113,6 +113,9 @@ final class ThreadViewModel: Identifiable {
     /// new version is loaded. Drives the Canvas's "Revising..." working state so it is clear the agent
     /// is at work, not just the composer's stop button.
     var artifactRevising = false
+    /// A question the agent asked and is waiting on. While present, the composer becomes an answer card;
+    /// answering calls chat.answer and resumes the parked turn instead of sending a new chat message.
+    var question: PendingQuestion?
 
     private let client: DaemonClient
     /// Set while a turn is revising the open artifact (it called update_artifact), so the done handler
@@ -136,6 +139,7 @@ final class ThreadViewModel: Identifiable {
         model: String? = nil,
         effort: String? = nil,
         projectId: String? = nil,
+        initialQuestion: PendingQuestion? = nil,
         isNew: Bool = false
     ) {
         self.title = title
@@ -145,6 +149,7 @@ final class ThreadViewModel: Identifiable {
         self.model = model
         self.effort = effort
         self.projectId = projectId
+        self.question = initialQuestion
         self.isNew = isNew
     }
 
@@ -368,6 +373,18 @@ final class ThreadViewModel: Identifiable {
         }
     }
 
+    func answer(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let pending = question, !trimmed.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let ok = (try? await self.client.answer(callId: pending.id, answer: trimmed)) ?? false
+            if ok, self.question?.id == pending.id {
+                self.question = nil
+            }
+        }
+    }
+
     // A title for an artifact promoted from this conversation: the conversation's title, or a plain
     // fallback for an untitled new chat.
     private func artifactTitle() -> String {
@@ -456,6 +473,9 @@ final class ThreadViewModel: Identifiable {
         if frame.event == "ready" { markReady(); return }
         let data = frame.data
         let turnId = data["turnId"] as? String
+        if frame.event == "question_request" {
+            question = PendingQuestion(json: data, fallbackSessionId: sessionId)
+        }
         // A frame for a turn we have not registered yet: stash it and replay the moment the turn is
         // registered (flushPending), so a fast first tool call is never dropped on the send/SSE race.
         if let turnId, turns[turnId] == nil {
@@ -477,9 +497,12 @@ final class ThreadViewModel: Identifiable {
                     detail: approvalDetail(data)
                 )
             }
+        case "question_request":
+            question = PendingQuestion(json: data, fallbackSessionId: sessionId)
         case "event":
             handleStep(turnId: turnId, data: data)
         case "done":
+            if question?.turnId == turnId || turnId == nil { question = nil }
             if let turn = turn(turnId) {
                 turn.finished = true
                 turn.elapsed = Date().timeIntervalSince(turn.startedAt)
@@ -501,6 +524,7 @@ final class ThreadViewModel: Identifiable {
                 reloadOpenArtifact()
             }
         case "error":
+            if question?.turnId == turnId || turnId == nil { question = nil }
             if let turn = turn(turnId) {
                 turn.failure = data["message"] as? String ?? "Something went wrong."
                 turn.stage = nil // a failed turn collapses to its receipt, never a frozen Work Stage

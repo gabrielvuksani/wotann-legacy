@@ -446,13 +446,17 @@ struct ApprovalRequest: Identifiable, Sendable {
 // The agent called ask_question; the answer is sent back with chat.answer to resume the turn. The
 // options are the offered choices (tappable chips); an empty list means a free-text answer.
 struct PendingQuestion: Identifiable, Sendable {
+    let sessionId: String
+    let turnId: String
     let callId: String
     let question: String
     let options: [String]
     var id: String { callId }
 
-    init?(json: [String: Any]) {
+    init?(json: [String: Any], fallbackSessionId: String? = nil) {
         guard let callId = json["callId"] as? String, let question = json["question"] as? String else { return nil }
+        self.sessionId = json["sessionId"] as? String ?? fallbackSessionId ?? ""
+        self.turnId = json["turnId"] as? String ?? ""
         self.callId = callId
         self.question = question
         self.options = (json["options"] as? [String]) ?? []

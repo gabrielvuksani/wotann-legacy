@@ -43,12 +43,19 @@ struct MissionControlView: View {
                                 ReadyDeskHero { openNew() }
                             }
 
-                            if !app.approvals.isEmpty {
+                            if !app.approvals.isEmpty || !app.questions.isEmpty {
                                 SectionLabel("Needs you")
                                 ForEach(app.approvals) { approval in
                                     NeedsYouCard(approval: approval) { approved in
                                         Task { await app.respond(to: approval, approved: approved) }
                                     }
+                                }
+                                ForEach(app.questions) { question in
+                                    QuestionNeedsCard(
+                                        question: question,
+                                        open: { openQuestion(question) },
+                                        answer: { answer in Task { await app.answer(question, with: answer) } }
+                                    )
                                 }
                             }
 
@@ -131,6 +138,22 @@ struct MissionControlView: View {
             modelId: session.model,
             effort: session.effort,
             projectId: session.projectId,
+            pendingQuestion: app.questions.first { $0.sessionId == session.id },
+            isNew: false
+        )
+    }
+
+    private func openQuestion(_ question: PendingQuestion) {
+        let summary = app.sessions.first { $0.id == question.sessionId }
+        activeThread = ThreadModel(
+            sessionId: question.sessionId,
+            title: summary?.title ?? "Conversation",
+            link: app.link,
+            accessLevel: summary?.accessLevel ?? "ask",
+            modelId: summary?.model,
+            effort: summary?.effort,
+            projectId: summary?.projectId,
+            pendingQuestion: question,
             isNew: false
         )
     }
@@ -450,6 +473,63 @@ struct NeedsYouCard: View {
         .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
         .padding(.bottom, 8)
+    }
+}
+
+// A parked question from ask_question. It is the dialogue sibling of the consent card: options can be
+// answered immediately, while free-text questions open the thread where the full question card replaces
+// the composer. Either path resumes the existing turn with chat.answer.
+struct QuestionNeedsCard: View {
+    let question: PendingQuestion
+    let open: () -> Void
+    let answer: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: "questionmark.bubble.fill").font(.system(size: 17)).foregroundStyle(Ink.clay)
+            VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(question.question).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.clayInk).lineLimit(3)
+                    Text("needs your answer").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+                }
+                if !question.options.isEmpty {
+                    FlowButtons(options: question.options) { answer($0) }
+                }
+            }
+            Spacer(minLength: 8)
+            Button { open() } label: {
+                Text("Answer").font(.system(size: 11, weight: .bold)).foregroundStyle(Ink.onInk)
+                    .padding(.horizontal, 13).padding(.vertical, 7)
+                    .background(Ink.clay, in: RoundedRectangle(cornerRadius: 9))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 13).padding(.vertical, 11)
+        .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
+        .padding(.bottom, 8)
+    }
+}
+
+private struct FlowButtons: View {
+    let options: [String]
+    let pick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(options, id: \.self) { option in
+                Button { pick(option) } label: {
+                    Text(option)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.clayLine, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 

@@ -200,6 +200,26 @@ struct ApprovalRequest: Identifiable, Sendable {
     }
 }
 
+// A question the agent asked and is currently waiting on, as questions.pending returns it. Answering it
+// calls chat.answer, which resumes the parked turn; it is not a new user message.
+struct PendingQuestion: Identifiable, Sendable {
+    let id: String // the callId
+    let sessionId: String
+    let turnId: String
+    let question: String
+    let options: [String]
+
+    init?(json: [String: Any], fallbackSessionId: String? = nil) {
+        guard let callId = json["callId"] as? String,
+              let question = json["question"] as? String else { return nil }
+        self.id = callId
+        self.sessionId = json["sessionId"] as? String ?? fallbackSessionId ?? ""
+        self.turnId = json["turnId"] as? String ?? ""
+        self.question = question
+        self.options = json["options"] as? [String] ?? []
+    }
+}
+
 // Whether the daemon is signed in and ready to run a turn, from auth.status. Drives the honest
 // "sign in to start" prompt instead of letting the first message fail with a cryptic error.
 struct AuthStatus: Sendable {

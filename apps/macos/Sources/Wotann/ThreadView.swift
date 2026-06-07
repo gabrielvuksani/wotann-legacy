@@ -59,7 +59,15 @@ struct ThreadView: View {
         VStack(spacing: 0) {
             header
             conversationScroll
-            composer
+            if let question = model.question {
+                QuestionCard(question: question) { model.answer($0) }
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, 18)
+            } else {
+                composer
+            }
         }
     }
 
@@ -427,6 +435,83 @@ private struct ConsentCard: View {
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.accent.opacity(0.4), lineWidth: 1))
+    }
+}
+
+private struct QuestionCard: View {
+    let question: PendingQuestion
+    let answer: (String) -> Void
+    @State private var draft = ""
+
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7).fill(Theme.accentSoft)
+                    Image(systemName: "questionmark.bubble.fill").font(.system(size: 13)).foregroundStyle(Theme.accent)
+                }
+                .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Waiting for your answer")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(0.4)
+                        .foregroundStyle(Theme.accent)
+                    Text(question.question)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if !question.options.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(question.options, id: \.self) { option in
+                        Button { answer(option) } label: {
+                            HStack(spacing: 8) {
+                                Text(option)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(Theme.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField(question.options.isEmpty ? "Type your answer" : "Or type your own", text: $draft)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+                    .onSubmit { submit() }
+                Button("Send") { submit() }
+                    .buttonStyle(InkButtonStyle())
+                    .disabled(!canSend)
+            }
+        }
+        .padding(13)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.accent.opacity(0.4), lineWidth: 1))
+    }
+
+    private func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        answer(text)
+        draft = ""
     }
 }
 

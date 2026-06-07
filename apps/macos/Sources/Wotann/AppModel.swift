@@ -31,6 +31,7 @@ final class AppModel {
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
     var pendingApprovals: [ApprovalRequest] = []
+    var pendingQuestions: [PendingQuestion] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
     /// readiness onto AppChrome so the title-bar New conversation button can hide during onboarding.
@@ -228,7 +229,8 @@ final class AppModel {
             accessLevel: summary.accessLevel,
             model: summary.model,
             effort: summary.effort,
-            projectId: summary.projectId
+            projectId: summary.projectId,
+            initialQuestion: pendingQuestions.first { $0.sessionId == summary.id }
         )
         thread.loadHistory()
         thread.startStream()
@@ -247,7 +249,27 @@ final class AppModel {
             accessLevel: summary?.accessLevel ?? .ask,
             model: summary?.model,
             effort: summary?.effort,
-            projectId: summary?.projectId
+            projectId: summary?.projectId,
+            initialQuestion: pendingQuestions.first { $0.sessionId == id }
+        )
+        thread.loadHistory()
+        thread.startStream()
+        openThread = thread
+    }
+
+    func openQuestion(_ question: PendingQuestion) {
+        connectIfNeeded()
+        guard let client else { return }
+        let summary = sessions.first { $0.id == question.sessionId }
+        let thread = ThreadViewModel(
+            title: summary?.title ?? "Conversation",
+            sessionId: question.sessionId,
+            client: client,
+            accessLevel: summary?.accessLevel ?? .ask,
+            model: summary?.model,
+            effort: summary?.effort,
+            projectId: summary?.projectId,
+            initialQuestion: question
         )
         thread.loadHistory()
         thread.startStream()
@@ -507,6 +529,7 @@ final class AppModel {
         checkAuth()
         refreshSessions()
         refreshApprovals()
+        refreshQuestions()
         refreshActivity()
     }
 
@@ -530,6 +553,16 @@ final class AppModel {
         }
     }
 
+    func refreshQuestions() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let list = (try? await client.pendingQuestions()) ?? []
+            self.pendingQuestions = list
+        }
+    }
+
     // Approve or decline a parked request from Today, then drop it from the list and refresh.
     func respondToApproval(_ request: ApprovalRequest, approved: Bool) {
         pendingApprovals.removeAll { $0.id == request.id }
@@ -537,6 +570,20 @@ final class AppModel {
         Task { [weak self] in
             try? await client.approve(callId: request.id, approved: approved)
             self?.refreshApprovals()
+        }
+    }
+
+    // Answer a parked question from Today. This resumes the waiting turn with chat.answer; it does not
+    // create a new message in the conversation.
+    func respondToQuestion(_ question: PendingQuestion, answer: String) {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let client else { return }
+        Task { [weak self] in
+            let ok = (try? await client.answer(callId: question.id, answer: trimmed)) ?? false
+            if ok {
+                self?.pendingQuestions.removeAll { $0.id == question.id }
+            }
+            self?.refreshQuestions()
         }
     }
 

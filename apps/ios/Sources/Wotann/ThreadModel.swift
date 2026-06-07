@@ -111,7 +111,7 @@ final class ThreadModel: Identifiable {
 
     init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "",
          accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil,
-         projectId: String? = nil, isNew: Bool) {
+         projectId: String? = nil, pendingQuestion: PendingQuestion? = nil, isNew: Bool) {
         self.sessionId = sessionId
         self.title = title
         self.link = link
@@ -122,6 +122,7 @@ final class ThreadModel: Identifiable {
         self.effort = effort
         self.projectId = projectId
         self.isNew = isNew
+        self.question = pendingQuestion
     }
 
     // The latest turn. Now a FALLBACK target only: a frame that carries no turnId (just the ready
@@ -220,9 +221,12 @@ final class ThreadModel: Identifiable {
     func answer(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let pending = question, !trimmed.isEmpty else { return }
-        question = nil
         Task { [weak self] in
-            _ = try? await self?.link.rpc("chat.answer", ["callId": pending.callId, "answer": trimmed])
+            guard let self else { return }
+            let result = try? await self.link.rpc("chat.answer", ["callId": pending.callId, "answer": trimmed])
+            if (result?["ok"] as? Bool) != false, self.question?.callId == pending.callId {
+                self.question = nil
+            }
         }
     }
 
@@ -388,7 +392,7 @@ final class ThreadModel: Identifiable {
         case "approval_request":
             approval = ApprovalRequest(json: data)
         case "question_request":
-            question = PendingQuestion(json: data)
+            question = PendingQuestion(json: data, fallbackSessionId: sessionId)
         case "queued":
             // A second message sent while a turn was running: the daemon queued it. Mark its turn so the
             // user sees "Queued, will run next" instead of a spinner that looks hung.

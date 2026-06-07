@@ -19,6 +19,7 @@ final class AppModel {
     var connection: Connection = .idle
     var sessions: [SessionSummary] = []
     var approvals: [ApprovalRequest] = []
+    var questions: [PendingQuestion] = []
     var projects: [Project] = []
     var selectedProjectId: String?   // the home's active context (the project chip); nil = All work
     var tools: [ToolInfo] = []       // the agent's abilities (tools.list), for the "what Wotann can do" surface
@@ -96,6 +97,7 @@ final class AppModel {
         connection = .idle
         sessions = []
         approvals = []
+        questions = []
     }
 
     // Connect to the paired Mac and load the workspace. Proves the link with a health round trip before
@@ -245,6 +247,9 @@ final class AppModel {
         if let result = try? await link.rpc("approvals.pending") {
             approvals = (result["approvals"] as? [[String: Any]] ?? []).compactMap { ApprovalRequest(json: $0) }
         }
+        if let result = try? await link.rpc("questions.pending") {
+            questions = (result["questions"] as? [[String: Any]] ?? []).compactMap { PendingQuestion(json: $0) }
+        }
         if let result = try? await link.rpc("projects.list") {
             projects = (result["projects"] as? [[String: Any]] ?? []).compactMap { Project(json: $0) }
             // If the selected context was deleted on the Mac, fall back to All so the home is never stuck empty.
@@ -259,6 +264,15 @@ final class AppModel {
     // Approve or deny a parked consent request from Mission Control, then refresh so the card clears.
     func respond(to approval: ApprovalRequest, approved: Bool) async {
         _ = try? await link.rpc("chat.approve", ["callId": approval.id, "decision": approved ? "approve" : "deny"])
+        await refresh()
+    }
+
+    // Answer a parked question from Mission Control. This resumes the existing turn with chat.answer,
+    // not a new chat, then refreshes so the Needs-you card clears only from daemon truth.
+    func answer(_ question: PendingQuestion, with text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        _ = try? await link.rpc("chat.answer", ["callId": question.callId, "answer": trimmed])
         await refresh()
     }
 }
