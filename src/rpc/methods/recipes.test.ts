@@ -114,4 +114,42 @@ describe("rpc recipes", () => {
     if (res.ok) throw new Error("unreachable");
     expect(res.error.code).toBe("invalid_params");
   });
+
+  test("recipes.activate promotes a draft so it can run", async () => {
+    const c = ctx();
+    await writeRecipes(recipesPath, [{
+      id: "draft",
+      name: "Draft recipe",
+      description: "",
+      status: "draft",
+      sourceSessionId: "demo",
+      prompt: "Do the draft.",
+      steps: ["Draft step"],
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      runCount: 0,
+      lastRunAt: null,
+    }]);
+
+    const activated = await dispatch({ id: 7, method: "recipes.activate", params: { id: "draft" } }, c);
+
+    expect(activated.ok).toBe(true);
+    if (!activated.ok) throw new Error("unreachable");
+    expect((activated.result as { activated: boolean; recipe: { status: string } | null }).activated).toBe(true);
+    expect((activated.result as { recipe: { status: string } | null }).recipe?.status).toBe("active");
+
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("run-activated", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+    const run = await dispatch({ id: 8, method: "recipes.run", params: { id: "draft", sessionId: "run-activated" } }, c);
+
+    expect(run.ok).toBe(true);
+    await done;
+  });
 });

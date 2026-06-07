@@ -56,6 +56,7 @@ describe("rpc improvements", () => {
       appliedMemoryIds: ["m1"],
       personaPatchBefore: {},
       personaPatchAfter: { soul: { values: ["Be concrete."] } },
+      personaPatchRevertedAt: null,
       draftRecipeIds: [],
       artifactId: null,
       ranAt: "2026-06-07T11:00:00.000Z",
@@ -65,6 +66,11 @@ describe("rpc improvements", () => {
       latestJournal: null,
       lastSelfImprovementRunAt: "2026-06-07T11:00:00.000Z",
       latestSelfImprovement: improvement,
+      settings: {
+        mode: "on",
+        hourLocal: 6,
+        nightBudget: 20,
+      },
     });
 
     const res = await dispatch({ id: 2, method: "improvements.latest", params: {} }, ctx(true));

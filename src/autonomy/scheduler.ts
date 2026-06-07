@@ -6,9 +6,6 @@ import { runSelfImprovement } from "./self-improve";
 export interface JournalSchedulerOptions {
   readonly services: RuntimeServices;
   readonly statePath: string;
-  readonly hourLocal: number;
-  readonly nightBudget: number;
-  readonly selfImproveEnabled?: boolean;
   readonly intervalMs?: number;
   readonly now?: () => Date;
 }
@@ -41,22 +38,23 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
     try {
       const startedAt = now();
       const state = await readAutonomyState(options.statePath);
-      const journalDue = dueToRun(startedAt, state.lastJournalRunAt, options.hourLocal);
+      if (state.settings.mode === "off") return;
+      const journalDue = dueToRun(startedAt, state.lastJournalRunAt, state.settings.hourLocal);
       if (journalDue) {
         await runNightlyJournal({
           services: options.services,
           statePath: options.statePath,
           now: startedAt,
-          nightBudget: options.nightBudget,
+          nightBudget: state.settings.nightBudget,
         });
       }
       const updated = journalDue ? await readAutonomyState(options.statePath) : state;
-      if (options.selfImproveEnabled === true && dueToRun(startedAt, updated.lastSelfImprovementRunAt, options.hourLocal)) {
+      if (updated.settings.mode === "on" && dueToRun(startedAt, updated.lastSelfImprovementRunAt, updated.settings.hourLocal)) {
         await runSelfImprovement({
           services: options.services,
           statePath: options.statePath,
           now: startedAt,
-          nightBudget: options.nightBudget,
+          nightBudget: updated.settings.nightBudget,
         });
       }
     } finally {

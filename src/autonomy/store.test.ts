@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { emptyAutonomyState, readAutonomyState, writeAutonomyState } from "./store";
+import type { AutonomyState } from "./store";
 
 describe("autonomy store", () => {
   let dir: string;
@@ -23,7 +24,7 @@ describe("autonomy store", () => {
   });
 
   test("writes and reads the latest journal atomically", async () => {
-    const state = {
+    const state: AutonomyState = {
       lastJournalRunAt: "2026-06-07T10:00:00.000Z",
       latestJournal: {
         id: "j1",
@@ -36,6 +37,11 @@ describe("autonomy store", () => {
       },
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
+      settings: {
+        mode: "journal",
+        hourLocal: 7,
+        nightBudget: 12,
+      },
     };
 
     await writeAutonomyState(path, state);

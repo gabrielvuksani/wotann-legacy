@@ -38,6 +38,45 @@ describe("journal scheduler", () => {
     expect(dueToRun(new Date("2026-06-07T15:00:00"), "not-a-date", 6)).toBe(true);
   });
 
+  test("does not run when persisted autonomy mode is off", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{ content: "should not run", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: null,
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: {
+        mode: "off",
+        hourLocal: 6,
+        nightBudget: 6,
+      },
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00"),
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(provider.calls).toHaveLength(0);
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   test("self-improvement can run even when today's journal already ran", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-ws-"));
@@ -65,14 +104,16 @@ describe("journal scheduler", () => {
       },
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
+      settings: {
+        mode: "on",
+        hourLocal: 6,
+        nightBudget: 6,
+      },
     });
 
     const scheduler = startJournalScheduler({
       services,
       statePath,
-      hourLocal: 6,
-      nightBudget: 6,
-      selfImproveEnabled: true,
       intervalMs: 60_000,
       now: () => new Date("2026-06-07T10:00:00"),
     });

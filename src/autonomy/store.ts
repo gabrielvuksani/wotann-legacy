@@ -3,6 +3,14 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { personaPatchSchema } from "../persona/load";
 
+export const autonomyModeSchema = z.enum(["off", "journal", "on"]);
+
+export const autonomySettingsSchema = z.object({
+  mode: autonomyModeSchema.default("off"),
+  hourLocal: z.number().int().min(0).max(23).default(6),
+  nightBudget: z.number().int().min(1).max(200).default(40),
+}).strict();
+
 const journalRecordSchema = z.object({
   id: z.string().min(1),
   sessionId: z.string().min(1),
@@ -25,21 +33,36 @@ const autonomyStateSchema = z.object({
     appliedMemoryIds: z.array(z.string()),
     personaPatchBefore: personaPatchSchema.nullable(),
     personaPatchAfter: personaPatchSchema.nullable(),
+    personaPatchRevertedAt: z.string().nullable().default(null),
     draftRecipeIds: z.array(z.string()),
     artifactId: z.string().nullable(),
     ranAt: z.string().min(1),
   }).strict().nullable().default(null),
+  settings: autonomySettingsSchema.default({
+    mode: "off",
+    hourLocal: 6,
+    nightBudget: 40,
+  }),
 }).strict();
 
 export type JournalRecord = z.infer<typeof journalRecordSchema>;
+export type AutonomyMode = z.infer<typeof autonomyModeSchema>;
+export type AutonomySettings = z.infer<typeof autonomySettingsSchema>;
 export type AutonomyState = z.infer<typeof autonomyStateSchema>;
 export type SelfImprovementRecord = NonNullable<AutonomyState["latestSelfImprovement"]>;
+
+export const defaultAutonomySettings: AutonomySettings = {
+  mode: "off",
+  hourLocal: 6,
+  nightBudget: 40,
+};
 
 export const emptyAutonomyState: AutonomyState = {
   lastJournalRunAt: null,
   latestJournal: null,
   lastSelfImprovementRunAt: null,
   latestSelfImprovement: null,
+  settings: defaultAutonomySettings,
 };
 
 function isMissing(err: unknown): boolean {
@@ -71,4 +94,25 @@ export async function writeAutonomyState(path: string, state: AutonomyState): Pr
   const tmp = `${path}.tmp`;
   await writeFile(tmp, JSON.stringify(state, null, 2) + "\n", "utf8");
   await rename(tmp, path);
+}
+
+const locks = new Map<string, Promise<unknown>>();
+
+function withLock<T>(path: string, task: () => Promise<T>): Promise<T> {
+  const prior = locks.get(path) ?? Promise.resolve();
+  const run = prior.then(task, task);
+  locks.set(path, run.catch(() => undefined));
+  return run;
+}
+
+export function mutateAutonomyState(
+  path: string,
+  transform: (current: AutonomyState) => AutonomyState | Promise<AutonomyState>,
+): Promise<AutonomyState> {
+  return withLock(path, async () => {
+    const current = await readAutonomyState(path);
+    const next = await transform(current);
+    await writeAutonomyState(path, next);
+    return next;
+  });
 }

@@ -4,6 +4,7 @@ import { createAuthSession } from "../providers/auth-session";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
 import { startJournalScheduler } from "../autonomy/scheduler";
+import { mutateAutonomyState } from "../autonomy/store";
 
 /**
  * Start the loopback RPC daemon against the configured model. Shared by the `bun run daemon` entry
@@ -24,33 +25,40 @@ export async function runDaemon(): Promise<void> {
     resolve: () => resolveProvider(process.env),
   });
   const services = buildServices({ config, perSessionBrowser: true, authSession });
+  if (
+    process.env["AGENT_AUTONOMY"] !== undefined ||
+    process.env["AGENT_JOURNAL_HOUR"] !== undefined ||
+    process.env["AGENT_NIGHT_BUDGET"] !== undefined
+  ) {
+    await mutateAutonomyState(config.autonomyPath, (state) => ({
+      ...state,
+      settings: {
+        mode: config.selfImproveEnabled ? "on" : config.autonomyEnabled ? "journal" : "off",
+        hourLocal: config.journalHourLocal,
+        nightBudget: config.nightBudget,
+      },
+    }));
+  }
   const daemon = startDaemon({
     services,
     token,
     port: config.port,
     allowedOrigins: config.allowedOrigins,
   });
-  const journalScheduler = config.autonomyEnabled
-    ? startJournalScheduler({
-        services,
-        statePath: config.autonomyPath,
-        hourLocal: config.journalHourLocal,
-        nightBudget: config.nightBudget,
-        selfImproveEnabled: config.selfImproveEnabled,
-      })
-    : null;
+  const journalScheduler = startJournalScheduler({
+    services,
+    statePath: config.autonomyPath,
+  });
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);
-  if (journalScheduler !== null) {
-    console.log(`nightly journal enabled at local hour ${config.journalHourLocal}`);
-  }
+  console.log("local autonomy scheduler ready (off unless enabled in Settings or env)");
   if (config.provider === null) {
     console.log("Not signed in yet - the daemon is up, but a turn needs a model. Sign in (or set OPENAI_API_KEY).");
   }
 
   // Shut down cleanly so we don't leave Chrome subprocesses behind.
   const shutdown = async (): Promise<void> => {
-    journalScheduler?.stop();
+    journalScheduler.stop();
     daemon.stop();
     await services.closeBrowsers?.();
     process.exit(0);

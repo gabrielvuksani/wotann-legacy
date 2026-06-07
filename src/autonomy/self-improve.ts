@@ -206,6 +206,7 @@ export async function runSelfImprovement(input: SelfImprovementInput): Promise<S
     appliedMemoryIds,
     personaPatchBefore,
     personaPatchAfter,
+    personaPatchRevertedAt: null,
     draftRecipeIds: [...draftRecipeIds],
     artifactId,
     ranAt: now,

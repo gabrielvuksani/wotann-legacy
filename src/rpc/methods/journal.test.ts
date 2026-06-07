@@ -62,6 +62,11 @@ describe("rpc journal", () => {
       latestJournal: journal,
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
+      settings: {
+        mode: "journal",
+        hourLocal: 6,
+        nightBudget: 20,
+      },
     });
 
     const res = await dispatch({ id: 2, method: "journal.latest", params: {} }, ctx(true));

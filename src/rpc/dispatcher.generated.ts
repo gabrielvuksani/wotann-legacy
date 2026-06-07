@@ -10,6 +10,8 @@ import { method as artifactsUpsert } from "./methods/artifacts-upsert";
 import { method as authInstallCli } from "./methods/auth-install-cli";
 import { method as authLogin } from "./methods/auth-login";
 import { method as authStatus } from "./methods/auth-status";
+import { method as autonomySettings } from "./methods/autonomy-settings";
+import { method as autonomyUpdateSettings } from "./methods/autonomy-update-settings";
 import { method as chatAnswer } from "./methods/chat-answer";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
@@ -22,11 +24,13 @@ import { method as journalLatest } from "./methods/journal-latest";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
 import { method as modelsList } from "./methods/models-list";
+import { method as personaRevertLatest } from "./methods/persona-revert-latest";
 import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
 import { method as projectsUpdate } from "./methods/projects-update";
 import { method as questionsPending } from "./methods/questions-pending";
+import { method as recipesActivate } from "./methods/recipes-activate";
 import { method as recipesCreate } from "./methods/recipes-create";
 import { method as recipesDelete } from "./methods/recipes-delete";
 import { method as recipesGet } from "./methods/recipes-get";
@@ -50,6 +54,8 @@ export const methods: readonly RegisteredMethod[] = [
   authInstallCli,
   authLogin,
   authStatus,
+  autonomySettings,
+  autonomyUpdateSettings,
   chatAnswer,
   chatApprove,
   chatCancel,
@@ -62,11 +68,13 @@ export const methods: readonly RegisteredMethod[] = [
   memoryForget,
   memoryList,
   modelsList,
+  personaRevertLatest,
   projectsCreate,
   projectsList,
   projectsReorder,
   projectsUpdate,
   questionsPending,
+  recipesActivate,
   recipesCreate,
   recipesDelete,
   recipesGet,
