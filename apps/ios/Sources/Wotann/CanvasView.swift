@@ -31,7 +31,7 @@ struct CanvasView: View {
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            Color.clear.frame(height: 10)
+                            Color.clear.frame(height: 24)
                         }
                         .padding(.horizontal, 18).padding(.top, 16)
                     }
@@ -40,6 +40,7 @@ struct CanvasView: View {
                 }
                 reviseBar
             }
+            .safeAreaPadding(.bottom, 8)
         }
         .toolbar(.hidden, for: .navigationBar)
     }

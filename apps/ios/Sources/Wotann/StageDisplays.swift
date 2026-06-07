@@ -38,6 +38,7 @@ struct WorkStage<Footer: View>: View {
     let steps: [TurnStep]
     let running: Bool
     let elapsed: TimeInterval
+    let compact: Bool
     let footer: Footer
 
     init(
@@ -46,6 +47,7 @@ struct WorkStage<Footer: View>: View {
         steps: [TurnStep],
         running: Bool,
         elapsed: TimeInterval = 0,
+        compact: Bool = false,
         @ViewBuilder footer: () -> Footer
     ) {
         self.frame = frame
@@ -53,6 +55,7 @@ struct WorkStage<Footer: View>: View {
         self.steps = steps
         self.running = running
         self.elapsed = elapsed
+        self.compact = compact
         self.footer = footer()
     }
 
@@ -62,26 +65,26 @@ struct WorkStage<Footer: View>: View {
         VStack(spacing: 0) {
             switch kind {
             case .window(let web):
-                WindowDisplay(frame: frame, web: web, running: running, elapsed: elapsed)
+                WindowDisplay(frame: frame, web: web, running: running, elapsed: elapsed, compact: compact)
             case .reel:
-                ReelDisplay(steps: steps, frame: frame, running: running, elapsed: elapsed)
+                ReelDisplay(steps: steps, frame: frame, running: running, elapsed: elapsed, compact: compact)
             case .focus:
-                FocusDisplay(steps: steps, thinking: thinking, frame: frame, running: running, elapsed: elapsed)
+                FocusDisplay(steps: steps, thinking: thinking, frame: frame, running: running, elapsed: elapsed, compact: compact)
             case .resting:
-                RestingDisplay()
+                RestingDisplay(compact: compact)
             }
             footer
         }
         .background(Ink.card)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 18))
+        .overlay(RoundedRectangle(cornerRadius: compact ? 16 : 18).stroke(Ink.hair2, lineWidth: 0.5))
         .animation(.easeInOut(duration: 0.3), value: kind)
     }
 }
 
 extension WorkStage where Footer == EmptyView {
-    init(frame: StageFrame?, thinking: String, steps: [TurnStep], running: Bool, elapsed: TimeInterval = 0) {
-        self.init(frame: frame, thinking: thinking, steps: steps, running: running, elapsed: elapsed) { EmptyView() }
+    init(frame: StageFrame?, thinking: String, steps: [TurnStep], running: Bool, elapsed: TimeInterval = 0, compact: Bool = false) {
+        self.init(frame: frame, thinking: thinking, steps: steps, running: running, elapsed: elapsed, compact: compact) { EmptyView() }
     }
 }
 
@@ -108,6 +111,7 @@ struct WindowDisplay: View {
     let web: Bool
     let running: Bool
     let elapsed: TimeInterval
+    let compact: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,12 +120,12 @@ struct WindowDisplay: View {
                 RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.62, y: 0.62), startRadius: 8, endRadius: 230)
                     .background(Ink.screen)
                 VStack(spacing: 8) {
-                    ForEach((frame?.elements ?? []).prefix(6)) { ElementRow(element: $0) }
+                    ForEach((frame?.elements ?? []).prefix(compact ? 4 : 6)) { ElementRow(element: $0) }
                 }
-                .padding(14)
+                .padding(compact ? 10 : 14)
                 .frame(maxWidth: .infinity, alignment: .top)
             }
-            .frame(maxWidth: .infinity, minHeight: 208)
+            .frame(maxWidth: .infinity, minHeight: compact ? 156 : 208)
         }
     }
 
@@ -143,7 +147,7 @@ struct WindowDisplay: View {
                 LiveTag()
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, compact ? 10 : 12).padding(.vertical, compact ? 8 : 10)
         .background(Ink.sunk)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
@@ -158,9 +162,10 @@ struct ReelDisplay: View {
     let frame: StageFrame?
     let running: Bool
     let elapsed: TimeInterval
+    let compact: Bool
 
     // Show the most recent stretch so a long turn does not overflow the card.
-    private var shown: [TurnStep] { Array(steps.suffix(6)) }
+    private var shown: [TurnStep] { Array(steps.suffix(compact ? 4 : 6)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -174,7 +179,7 @@ struct ReelDisplay: View {
                     LiveTag()
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
+            .padding(.horizontal, compact ? 12 : 14).padding(.vertical, compact ? 9 : 11)
             .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
 
             ZStack(alignment: .topLeading) {
@@ -184,14 +189,14 @@ struct ReelDisplay: View {
                     Rectangle().fill(Ink.hair2).frame(width: 1.5)
                         .padding(.leading, 7.25).padding(.top, 19).padding(.bottom, 21)
                 }
-                VStack(spacing: 11) {
+                VStack(spacing: compact ? 8 : 11) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, step in
                         ReelRow(step: step, isCurrent: running && index == shown.count - 1)
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, minHeight: 178, alignment: .top)
+            .padding(.horizontal, compact ? 12 : 14).padding(.top, compact ? 8 : 10).padding(.bottom, compact ? 11 : 14)
+            .frame(maxWidth: .infinity, minHeight: compact ? 138 : 178, alignment: .top)
         }
     }
 
@@ -273,6 +278,7 @@ struct FocusDisplay: View {
     let frame: StageFrame?
     let running: Bool
     let elapsed: TimeInterval
+    let compact: Bool
 
     private var current: TurnStep? { steps.last }
     private var label: String {
@@ -283,7 +289,7 @@ struct FocusDisplay: View {
     private var done: [TurnStep] { Array(steps.dropLast().filter { $0.kind == .action }.suffix(2)) }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: compact ? 10 : 14) {
             if let w = whereName {
                 HStack(spacing: 6) {
                     Image(systemName: frame?.url.hasPrefix("http") == true ? "globe" : "macwindow").font(.system(size: 10))
@@ -315,8 +321,8 @@ struct FocusDisplay: View {
                 .padding(.top, 1)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 22)
-        .frame(maxWidth: .infinity, minHeight: 208)
+        .padding(.horizontal, 18).padding(.vertical, compact ? 16 : 22)
+        .frame(maxWidth: .infinity, minHeight: compact ? 152 : 208)
         .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 
@@ -339,12 +345,14 @@ struct Breathe: ViewModifier {
 
 // ---------- RESTING: ready on your Mac ----------
 struct RestingDisplay: View {
+    let compact: Bool
+
     var body: some View {
         VStack(spacing: 12) {
             InkTrailCursor()
             Text("Ready on your Mac").font(.system(size: 13)).foregroundStyle(Ink.ink3)
         }
-        .frame(maxWidth: .infinity, minHeight: 208)
+        .frame(maxWidth: .infinity, minHeight: compact ? 132 : 208)
         .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 }

@@ -44,6 +44,7 @@ struct ActivityView: View {
                         .padding(.horizontal, 18).padding(.bottom, 10)
                     }
                 }
+                .padding(.bottom, 24)
             }
         }
         .background(Ink.paper)
@@ -118,6 +119,7 @@ struct MemoryView: View {
                     }
                 }
                 .padding(.horizontal, mode == .recipes ? 18 : 0)
+                .padding(.bottom, 24)
             }
         }
         .background(Ink.paper)
@@ -184,6 +186,7 @@ struct ArtifactsView: View {
                     }
                 }
                 .padding(.horizontal, 18)
+                .padding(.bottom, 24)
             }
         }
         .background(Ink.paper)
@@ -384,7 +387,7 @@ struct AccountView: View {
                     .font(.system(size: 11.5)).foregroundStyle(Ink.ink3)
                     .padding(.top, 6)
                 }
-                .padding(.horizontal, 18).padding(.top, 4)
+                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 28)
             }
         }
         .background(Ink.paper)

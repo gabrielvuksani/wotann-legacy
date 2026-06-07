@@ -22,8 +22,8 @@ struct SettingsView: View {
                     )
                     StepperRow(
                         symbol: "moon",
-                        title: "Night budget",
-                        value: "\(app.autonomySettings.nightBudget)",
+                        title: "Overnight effort",
+                        value: "\(app.autonomySettings.nightBudget) steps",
                         range: 1...200,
                         binding: Binding(
                             get: { app.autonomySettings.nightBudget },
@@ -33,7 +33,7 @@ struct SettingsView: View {
                     latestJournal
                     latestImprovement
                 }
-                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 24)
+                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 36)
             }
         }
         .background(Ink.paper)

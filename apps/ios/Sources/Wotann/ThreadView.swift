@@ -1,10 +1,8 @@
 import SwiftUI
 
-// The thread: a live view of your Mac on top, the conversation underneath. The Stage pane is the hero and
-// the default - you watch the agent work (its perception when it operates an app, its steps otherwise) in
-// a window pinned to the top, and the dialogue (what you asked, what it answered, what it touched) scrolls
-// below it. A composer with permission + model controls sits at the bottom. This is the watch-from-pocket
-// idea made the center of the app, not a card you go find.
+// The thread: conversation first, live work directly above the composer while a turn is running. That puts
+// the Watch card next to the place you steer from, without leaving a large idle panel between the header
+// and the dialogue.
 struct ThreadView: View {
     @Bindable var model: ThreadModel
     @Environment(\.dismiss) private var dismiss
@@ -16,8 +14,10 @@ struct ThreadView: View {
             Ink.paper.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
-                StagePane(model: model)
                 conversation
+                if model.latest?.running == true {
+                    StagePane(model: model)
+                }
                 if let question = model.question {
                     // The agent asked something: the question card takes the composer's place so it is
                     // unmissable, and the answer resumes the turn rather than starting a new one.
@@ -26,6 +26,7 @@ struct ThreadView: View {
                     ConsoleComposer(model: model, text: $composer, focused: $composerFocused, onSend: send)
                 }
             }
+            .safeAreaPadding(.bottom, 8)
             if let approval = model.approval {
                 ConsentGate(
                     approval: approval,
@@ -73,8 +74,8 @@ struct ThreadView: View {
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
 
-    // The conversation underneath the Stage: your messages, the agent's answers, and a trust receipt per
-    // finished turn. The live work (steps, perception) lives in the Stage pane above, not inline here.
+    // The conversation: your messages, the agent's answers, and a trust receipt per finished turn. The
+    // live work sits below this scroll view, right above the composer, while a turn is running.
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -110,17 +111,15 @@ struct ThreadView: View {
     }
 }
 
-// The Stage pane: the live window onto your Mac, the hero of the thread while the agent works. When a turn
-// is running or being watched it shows the WorkWindow (the semantic perception, or the per-action
-// animation); when nothing is active it collapses to one calm resting line so the conversation has the
-// room. No trust bar above it and no caption under it - the window's own chrome carries where the agent
-// is and the live clock, and the current action animates inside the window.
+// The Stage pane: the live window onto your Mac, shown directly above the input only while the agent works.
+// No trust bar above it and no caption under it - the window's own chrome carries where the agent is and
+// the live clock, and the current action animates inside the window.
 struct StagePane: View {
     let model: ThreadModel
 
     private var turn: Turn? { model.latest }
-    // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running,
-    // then collapse to the resting strip. It used to stay open whenever a turn had ever produced a
+    // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running.
+    // It used to stay open whenever a turn had ever produced a
     // perception frame, so a finished computer-use turn left a stale window pinned at the top, on top of
     // the answer below it - the overlap Gabriel saw. (#143)
     private var active: Bool { turn?.running ?? false }
@@ -133,38 +132,23 @@ struct StagePane: View {
                     thinking: turn.thinking,
                     steps: turn.steps,
                     running: turn.running,
-                    elapsed: turn.elapsed
+                    elapsed: turn.elapsed,
+                    compact: true
                 )
                 .lift()
-            } else {
-                restingStrip
             }
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+        .padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background(Ink.paper)
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
+        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
         .animation(.easeOut(duration: 0.28), value: active)
-    }
-
-    // When nothing is running, a quiet single line (the cursor resting on your Mac) instead of a big empty
-    // card, so the conversation leads and the pane does not shout.
-    private var restingStrip: some View {
-        HStack(spacing: 10) {
-            InkTrailCursor().scaleEffect(0.7)
-            Text(turn == nil ? "Ask me to do something on your Mac" : "Ready on your Mac")
-                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.ink3)
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 
 // One turn in the conversation: your message, the agent's answer, and a collapsible trust receipt. The
-// live work for the active turn is shown in the Stage pane above; here a finished turn reads as clean
-// dialogue with the receipt one tap away.
+// live work for the active turn is shown above the composer; here a finished turn reads as clean dialogue
+// with the receipt one tap away.
 struct TurnBubbles: View {
     let turn: Turn
     let model: ThreadModel

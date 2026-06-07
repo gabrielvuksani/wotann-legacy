@@ -40,7 +40,7 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             // New conversation now lives in the window's top-right toolbar (see RootView), not here.
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(SidebarSection.allCases) { item in
+                ForEach(SidebarSection.allCases.filter { $0 != .settings }) { item in
                     NavRow(item: item, isSelected: app.openThread == nil && section == item) {
                         onPick(item)
                     }
@@ -79,7 +79,14 @@ struct Sidebar: View {
                 .padding(.bottom, 8)
             }
 
-            SidebarFooter(onPair: { showPairing = true })
+            SidebarFooter(
+                settingsSelected: app.openThread == nil && section == .settings,
+                onSettings: {
+                    onPick(.settings)
+                    app.closeThread()
+                },
+                onPair: { showPairing = true }
+            )
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { app.refreshShell() }
@@ -160,29 +167,42 @@ private struct NavRow: View {
 }
 
 private struct SidebarFooter: View {
+    let settingsSelected: Bool
+    let onSettings: () -> Void
     let onPair: () -> Void
-    @State private var hover = false
+    @State private var settingsHover = false
+    @State private var pairHover = false
 
     var body: some View {
-        HStack(spacing: 9) {
-            Button(action: onPair) {
+        HStack(spacing: 10) {
+            Button(action: onSettings) {
                 HStack(spacing: 9) {
-                    Image(systemName: "iphone").font(.system(size: 13)).foregroundStyle(Theme.ink2)
-                    Text("Pair your phone").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.ink2)
+                    Image(systemName: "gearshape").font(.system(size: 13)).frame(width: 16)
+                    Text("Settings").font(.system(size: 12.5, weight: settingsSelected ? .semibold : .medium))
                 }
+                .foregroundStyle(settingsSelected ? Theme.accent : Theme.ink2)
                 .padding(.horizontal, 7).padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 7).fill(hover ? Theme.ink.opacity(0.05) : .clear))
+                .background(
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(settingsSelected ? Theme.accentSoft : (settingsHover ? Theme.ink.opacity(0.05) : .clear))
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .onHover { hover = $0 }
-            .help("Show this Mac's pairing code for the iPhone app")
+            .onHover { settingsHover = $0 }
+            .help("Open Settings")
             Spacer()
-            ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(Theme.ink)
-                Text("G").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+            Button(action: onPair) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(pairHover ? Theme.accent : Theme.ink)
+                    Image(systemName: "iphone").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                }
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
             }
-            .frame(width: 22, height: 22)
+            .buttonStyle(.plain)
+            .onHover { pairHover = $0 }
+            .help("Pair your phone")
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 10)
