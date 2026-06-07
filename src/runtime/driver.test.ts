@@ -127,6 +127,26 @@ describe("runtime/driver", () => {
     expect(readResult).toBeDefined();
   });
 
+  test("emits the user_message frame with its durable log seq (so the client can fork/edit the live message)", async () => {
+    const frames: Array<{ kind: string; data: Json }> = [];
+    const provider = scriptedProvider([{ content: "Hi.", toolCalls: [] }]);
+    await runTurn(
+      services(provider, { onEvent: (kind, data) => frames.push({ kind, data }) }),
+      "turnSeq",
+      "Hello there.",
+    );
+    const userFrame = frames.find((f) => f.kind === "user_message");
+    expect(userFrame).toBeDefined();
+    const payload = userFrame!.data as { text?: unknown; seq?: unknown };
+    expect(payload.text).toBe("Hello there.");
+    // The seq is the event's own log seq (1 = the first event of a fresh session) - exactly what
+    // forkBeforeUserMessage(userSeq) matches on, so the client can act on the live message immediately.
+    expect(payload.seq).toBe(1);
+    // The durable log event carries the same seq, so the seq the client learns truly identifies it.
+    const events = await readEvents(dir, "turnSeq");
+    expect(events.find((e) => e.kind === "user_message")?.seq).toBe(1);
+  });
+
   test("a later turn in the same session sees the earlier turns (conversation memory)", async () => {
     // Turn one: ask and answer. The exchange lands in the session log.
     await runTurn(services(scriptedProvider([{ content: "The title is Wikipedia.", toolCalls: [] }])), "convo", "Go to wikipedia and read the title");

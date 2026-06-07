@@ -210,7 +210,12 @@ export async function runTurn(
   // When the Canvas is open, show the document to the model so a "make it warmer" rewrites it in place.
   systemPrompt = await withArtifactContext(systemPrompt, activeArtifactId, services);
   let state = initialState(systemPrompt, history);
-  await log("user_message", { text: userText });
+  // Append the user's message, then emit the frame WITH its durable log seq. A client shows the bubble
+  // optimistically (no seq yet), so handing it the seq the log just assigned is what lets fork-from-here
+  // and edit-and-resend work on the live message right away, not only after the thread is reopened. The
+  // persisted event data stays {text}; the seq is the event's own field, which forkBeforeUserMessage matches.
+  const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: { text: userText } });
+  services.onEvent?.("user_message", { text: userText, seq: userEvent.seq });
 
   let transition = reduce(state, { type: "user_message", text: userText });
   state = transition.state;

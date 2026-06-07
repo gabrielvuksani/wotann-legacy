@@ -560,6 +560,22 @@ final class ThreadViewModel: Identifiable {
                 text: approved ? "You approved" : "You declined"))
         case "memory_captured":
             turn.steps.append(noteStep(symbol: "brain", text: "Saved something to memory"))
+        case "user_message":
+            // Stamp the optimistic user bubble with the durable log seq the daemon just assigned, so
+            // Fork-from-here / Edit-and-resend (both need a seq) work on the live message right away,
+            // not only after the thread is closed and reopened. The bubble for this turn is the user
+            // entry just before the turn's agent entry (send appends the bubble, dispatchSend the turn).
+            guard let seq = payload["seq"] as? Int,
+                  let agentIdx = entries.firstIndex(where: {
+                      if case .agent(let t) = $0 { return t.turnId == turn.turnId }
+                      return false
+                  }) else { return }
+            for i in stride(from: agentIdx - 1, through: 0, by: -1) {
+                if case .user(let uid, let existing, let text) = entries[i] {
+                    if existing == nil { entries[i] = .user(uid, seq, text) }
+                    break
+                }
+            }
         default:
             break
         }
