@@ -11,8 +11,19 @@ import { defaultRegistry } from "../../tools/index";
 import { openMemoryStore } from "../../memory/store";
 import type { MemoryStore } from "../../memory/types";
 import type { Json } from "../../shared/json";
+import { appendEvent } from "../../sessions/store";
 
-type WireMemory = { id: string; kind: string; text: string; source: string; createdAt: string };
+type WireMemory = {
+  id: string;
+  kind: string;
+  text: string;
+  source: string;
+  createdAt: string;
+  sourceKind: string;
+  sourceLabel: string;
+  sourceSessionId: string | null;
+  sourceTitle: string | null;
+};
 
 describe("rpc/memory methods", () => {
   let home: string;
@@ -58,6 +69,41 @@ describe("rpc/memory methods", () => {
     expect(memories[0]?.text).toBe("Use Opus for everything"); // most recent first
     expect(memories[0]?.kind).toBe("preference");
     expect(typeof memories[0]?.id).toBe("string");
+  });
+
+  test("memory.list includes reviewable provenance for learned memories", async () => {
+    await appendEvent(join(home, "sessions"), "porto-chat", {
+      kind: "user_message",
+      data: { text: "Plan the Porto trip" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    const fromChat = memory.remember({
+      kind: "fact",
+      text: "Gabriel is planning a Porto trip.",
+      source: "porto-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    const scheduled = memory.remember({
+      kind: "episode",
+      text: "Morning journal captured yesterday's plan.",
+      source: "scheduler",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+
+    const { memories } = (await call("memory.list", {})) as { memories: WireMemory[] };
+
+    expect(memories.find((m) => m.id === fromChat.id)).toMatchObject({
+      sourceKind: "conversation",
+      sourceLabel: "Plan the Porto trip",
+      sourceSessionId: "porto-chat",
+      sourceTitle: "Plan the Porto trip",
+    });
+    expect(memories.find((m) => m.id === scheduled.id)).toMatchObject({
+      sourceKind: "scheduled",
+      sourceLabel: "Scheduled run",
+      sourceSessionId: null,
+      sourceTitle: null,
+    });
   });
 
   test("memory.forget removes a memory by id", async () => {

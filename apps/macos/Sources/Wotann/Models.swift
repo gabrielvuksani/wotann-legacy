@@ -120,6 +120,10 @@ struct Memory: Identifiable, Sendable {
     let text: String
     let source: String
     let createdAt: String
+    let sourceKind: String
+    let sourceLabel: String
+    let sourceSessionId: String?
+    let sourceTitle: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
@@ -128,6 +132,11 @@ struct Memory: Identifiable, Sendable {
         self.text = text
         self.source = json["source"] as? String ?? ""
         self.createdAt = json["createdAt"] as? String ?? ""
+        self.sourceKind = json["sourceKind"] as? String ?? "source"
+        let label = json["sourceLabel"] as? String ?? ""
+        self.sourceLabel = label.isEmpty ? (self.source.isEmpty ? "Unknown source" : "Source \(self.source)") : label
+        self.sourceSessionId = json["sourceSessionId"] as? String
+        self.sourceTitle = json["sourceTitle"] as? String
     }
 }
 

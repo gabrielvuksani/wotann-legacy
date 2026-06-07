@@ -28,7 +28,11 @@ struct MemoryView: View {
                 } else {
                     VStack(spacing: 10) {
                         ForEach(filtered) { memory in
-                            MemoryRow(memory: memory) { app.forgetMemory(memory.id) }
+                            MemoryRow(
+                                memory: memory,
+                                onOpenSource: memory.sourceSessionId.map { id in { app.openSession(id: id) } },
+                                onForget: { app.forgetMemory(memory.id) }
+                            )
                         }
                     }
                 }
@@ -66,6 +70,7 @@ struct MemoryView: View {
 
 private struct MemoryRow: View {
     let memory: Memory
+    let onOpenSource: (() -> Void)?
     let onForget: () -> Void
     @State private var hover = false
 
@@ -78,16 +83,31 @@ private struct MemoryRow: View {
                     .textSelection(.enabled)
                 HStack(spacing: 8) {
                     KindChip(kind: memory.kind)
-                    Text(shortRelative(memory.createdAt)).font(.caption).foregroundStyle(Theme.ink3)
+                    Text("\(shortRelative(memory.createdAt)) · \(memory.sourceLabel)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
-            Button(action: onForget) {
-                Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+            HStack(spacing: 8) {
+                if let onOpenSource {
+                    Button(action: onOpenSource) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Open source conversation")
+                }
+                Button(action: onForget) {
+                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+                .help("Forget this")
             }
-            .buttonStyle(.plain)
-            .opacity(hover ? 1 : 0)
-            .help("Forget this")
         }
         .padding(15)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))

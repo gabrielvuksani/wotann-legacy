@@ -91,11 +91,20 @@ struct MemoryView: View {
                                 HStack {
                                     Text(item.kindLabel.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(Ink.clay)
                                     Spacer()
+                                    if let sourceSessionId = item.sourceSessionId {
+                                        Button { openSession(sourceSessionId, title: item.sourceLabel) } label: {
+                                            Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
+                                        }.buttonStyle(.plain)
+                                    }
                                     Button { Task { await forget(item) } } label: {
                                         Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
                                     }.buttonStyle(.plain)
                                 }
                                 Text(item.text).font(.system(size: 13.5)).foregroundStyle(Ink.ink).lineSpacing(2)
+                                Text(item.metaLabel)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Ink.ink3)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(13)
                             .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
@@ -563,12 +572,25 @@ struct MemoryItem: Identifiable {
     let id: String
     let kind: String
     let text: String
+    let source: String
+    let createdAt: String
+    let sourceKind: String
+    let sourceLabel: String
+    let sourceSessionId: String?
+    let sourceTitle: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
         self.id = id
         self.kind = json["kind"] as? String ?? "fact"
         self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+        self.sourceKind = json["sourceKind"] as? String ?? "source"
+        let label = json["sourceLabel"] as? String ?? ""
+        self.sourceLabel = label.isEmpty ? (self.source.isEmpty ? "Unknown source" : "Source \(self.source)") : label
+        self.sourceSessionId = json["sourceSessionId"] as? String
+        self.sourceTitle = json["sourceTitle"] as? String
     }
 
     var kindLabel: String {
@@ -578,5 +600,11 @@ struct MemoryItem: Identifiable {
         case "episode": return "Moment"
         default: return "Fact"
         }
+    }
+
+    var metaLabel: String {
+        let when = shortRelative(createdAt)
+        if when.isEmpty { return sourceLabel }
+        return "\(when) · \(sourceLabel)"
     }
 }
