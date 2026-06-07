@@ -360,7 +360,7 @@ struct ConsoleComposer: View {
         switch model.accessLevel {
         case "read": return "eye"
         case "full": return "checkmark.shield.fill"
-        default: return "questionmark.shield"
+        default: return "exclamationmark.shield"
         }
     }
     private var accessTint: Color {
