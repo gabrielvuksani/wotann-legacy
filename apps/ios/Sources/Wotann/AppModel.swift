@@ -19,12 +19,52 @@ final class AppModel {
     var connection: Connection = .idle
     var sessions: [SessionSummary] = []
     var approvals: [ApprovalRequest] = []
+    var projects: [Project] = []
+    var selectedProjectId: String?   // the home's active context (the project chip); nil = All work
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
 
+    // The app theme. Dark is the default (Gabriel's call, "dark is better design-wise"); both themes ship.
+    // The choice persists and drives the whole app's color scheme; the switch lives in You for now (it moves
+    // into Settings when #69 lands).
+    var appearance: Appearance {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: themeKey) }
+    }
+
+    enum Appearance: String, CaseIterable, Identifiable {
+        case dark, light, system
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .dark: return "Dark"
+            case .light: return "Light"
+            case .system: return "Auto"
+            }
+        }
+        var scheme: ColorScheme? {
+            switch self {
+            case .dark: return .dark
+            case .light: return .light
+            case .system: return nil
+            }
+        }
+    }
+
+    // The forced color scheme for the whole app; nil means follow the system (Auto).
+    var colorScheme: ColorScheme? { appearance.scheme }
+
+    // The project the home is currently scoped to (the chip), or nil for All work.
+    var selectedProject: Project? {
+        guard let pid = selectedProjectId else { return nil }
+        return projects.first { $0.id == pid }
+    }
+
     private let nodeKey = "wotann.homeNodeID"
+    private let themeKey = "wotann.appearance"
 
     init() {
+        // Dark is the default until the user picks otherwise (the choice persists in UserDefaults).
+        appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .dark
         // A real pairing persists in UserDefaults; WOTANN_HOME_NODE is a dev/testing seed (e.g. to point
         // the Simulator at a bridge on this Mac) that neither persists nor overrides a real pairing.
         homeNodeID = UserDefaults.standard.string(forKey: nodeKey)
@@ -92,6 +132,11 @@ final class AppModel {
         }
         if let result = try? await link.rpc("approvals.pending") {
             approvals = (result["approvals"] as? [[String: Any]] ?? []).compactMap { ApprovalRequest(json: $0) }
+        }
+        if let result = try? await link.rpc("projects.list") {
+            projects = (result["projects"] as? [[String: Any]] ?? []).compactMap { Project(json: $0) }
+            // If the selected context was deleted on the Mac, fall back to All so the home is never stuck empty.
+            if let pid = selectedProjectId, !projects.contains(where: { $0.id == pid }) { selectedProjectId = nil }
         }
     }
 

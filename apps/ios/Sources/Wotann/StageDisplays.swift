@@ -114,7 +114,7 @@ struct WindowDisplay: View {
             chrome
             ZStack {
                 RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.62, y: 0.62), startRadius: 8, endRadius: 230)
-                    .background(Color.white)
+                    .background(Ink.screen)
                 VStack(spacing: 8) {
                     ForEach((frame?.elements ?? []).prefix(6)) { ElementRow(element: $0) }
                 }
@@ -134,7 +134,7 @@ struct WindowDisplay: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+            .background(Ink.screen, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.hair, lineWidth: 0.5))
             if running {
                 if elapsed >= 1 {
@@ -234,14 +234,14 @@ struct ReelRow: View {
     @ViewBuilder private var node: some View {
         if isCurrent {
             Circle().fill(Ink.clay).frame(width: 16, height: 16)
-                .overlay(Circle().stroke(Color(clay: 0.30), lineWidth: 3))
+                .overlay(Circle().stroke(Ink.clayLine, lineWidth: 3))
                 .overlay(Image(systemName: step.kind == .thought ? "ellipsis" : "play.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(Ink.onInk))
         } else if step.kind == .thought {
             Circle().fill(Ink.sunk).frame(width: 16, height: 16)
                 .overlay(Circle().stroke(Ink.hair2, lineWidth: 1))
                 .overlay(Image(systemName: "bubble.left.fill").font(.system(size: 7)).foregroundStyle(Ink.ink3))
         } else {
-            Circle().fill(Color(clay: 0.12)).frame(width: 16, height: 16)
+            Circle().fill(Ink.clayTint).frame(width: 16, height: 16)
                 .overlay(Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Ink.ok))
         }
     }
@@ -317,7 +317,7 @@ struct FocusDisplay: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 22)
         .frame(maxWidth: .infinity, minHeight: 208)
-        .background(LinearGradient(colors: [.white, Ink.card], startPoint: .top, endPoint: .bottom))
+        .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 
     private var whereName: String? {
@@ -345,6 +345,6 @@ struct RestingDisplay: View {
             Text("Ready on your Mac").font(.system(size: 13)).foregroundStyle(Ink.ink3)
         }
         .frame(maxWidth: .infinity, minHeight: 208)
-        .background(LinearGradient(colors: [.white, Ink.card], startPoint: .top, endPoint: .bottom))
+        .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 }

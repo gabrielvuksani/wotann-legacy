@@ -119,6 +119,9 @@ struct AccountView: View {
                     if let device = app.deviceID {
                         row("This phone", value: shortID(device), symbol: "iphone", mono: true)
                     }
+
+                    appearanceControl
+
                     Button(role: .destructive) { app.unpair() } label: {
                         Text("Unpair this Mac")
                             .font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.clayInk)
@@ -140,6 +143,33 @@ struct AccountView: View {
             }
         }
         .background(Ink.paper)
+    }
+
+    // The light / dark / auto switch. Dark is the app default; this is where the user changes it (it moves
+    // into Settings when #69 lands). Custom pills in the locked language, not a system control.
+    private var appearanceControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "circle.lefthalf.filled").font(.system(size: 15)).foregroundStyle(Ink.ink2).frame(width: 24)
+                Text("Appearance").font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.ink2)
+                Spacer()
+            }
+            HStack(spacing: 6) {
+                ForEach(AppModel.Appearance.allCases) { option in
+                    Button { app.appearance = option } label: {
+                        Text(option.label)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(app.appearance == option ? Ink.onInk : Ink.ink2)
+                            .frame(maxWidth: .infinity).padding(.vertical, 9)
+                            .background(app.appearance == option ? Ink.ink : Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
     }
 
     private func row(_ label: String, value: String, valueColor: Color = Ink.ink, symbol: String, mono: Bool = false) -> some View {

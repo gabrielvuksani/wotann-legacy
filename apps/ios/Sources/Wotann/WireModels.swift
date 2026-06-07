@@ -131,6 +131,7 @@ struct SessionSummary: Identifiable, Sendable {
     let model: String?
     let effort: String?
     let running: Bool   // a turn is in flight right now (the agent kept working after you closed it)
+    let projectId: String?  // the context this chat is filed under, or nil for loose work
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -144,6 +145,24 @@ struct SessionSummary: Identifiable, Sendable {
         self.model = json["model"] as? String
         self.effort = json["effort"] as? String
         self.running = json["running"] as? Bool ?? false
+        self.projectId = json["projectId"] as? String
+    }
+}
+
+// A project (a context) as projects.list returns it: a name and a distinguishing color. The phone uses it
+// for the home's project chip (which switches context) and to color a chat's filing; full project editing
+// lives on the Mac. Mirrors the macOS Project, trimmed to what the phone shows. Color stays a hex string
+// so this is a plain Foundation value; the view turns it into a SwiftUI Color where it draws it.
+struct Project: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let colorHex: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let name = json["name"] as? String else { return nil }
+        self.id = id
+        self.name = name
+        self.colorHex = json["color"] as? String ?? "#AE5230"
     }
 }
 

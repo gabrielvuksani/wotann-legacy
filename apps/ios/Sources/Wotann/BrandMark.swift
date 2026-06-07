@@ -9,7 +9,9 @@ struct BrandMark: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                .fill(Ink.ink)
+                // The brand square stays a fixed warm near-black in BOTH themes (it mirrors the app icon),
+                // so the white W never vanishes when the rest of the app inverts for dark mode.
+                .fill(Color(hex: 0x1B1814))
             Text("W")
                 .font(.system(size: size * 0.47, weight: .bold))
                 .foregroundStyle(.white)

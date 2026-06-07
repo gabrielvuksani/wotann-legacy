@@ -47,7 +47,7 @@ struct ScanGlyph: View {
     @State private var down = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 7).fill(Color.white)
+            RoundedRectangle(cornerRadius: 7).fill(Ink.screen)
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(0..<4, id: \.self) { i in Capsule().fill(Ink.hair2).frame(width: i == 3 ? 20 : 32, height: 3.5) }
             }
@@ -84,7 +84,7 @@ struct TypeGlyph: View {
             Rectangle().fill(Ink.clay).frame(width: 2.5, height: 16).opacity(blink ? 0 : 1)
         }
         .padding(.horizontal, 13).padding(.vertical, 13)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 9))
+        .background(Ink.screen, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.hair2, lineWidth: 0.75))
         .onAppear { withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { blink = true } }
     }
@@ -98,7 +98,7 @@ struct ClickGlyph: View {
             Circle().stroke(Ink.clayLine, lineWidth: 1.5).frame(width: 30, height: 30)
             Circle().stroke(Ink.clay.opacity(ripple ? 0 : 0.55), lineWidth: 2).frame(width: ripple ? 56 : 22, height: ripple ? 56 : 22)
             Circle().fill(Ink.clay).frame(width: 12, height: 12)
-                .overlay(Circle().fill(Color(hex: 0xF6EFE9)).frame(width: 4, height: 4))
+                .overlay(Circle().fill(Ink.glint).frame(width: 4, height: 4))
         }
         .frame(width: 60, height: 60)
         .onAppear { withAnimation(.easeOut(duration: 1.0).repeatForever(autoreverses: false)) { ripple = true } }
@@ -156,7 +156,7 @@ struct ElementRow: View {
     var body: some View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [Color(hex: 0xECE2D2), Color(hex: 0xE1D5C2)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(Ink.tile)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 1) {
                 Text(element.name.isEmpty ? element.role.capitalized : element.name)
@@ -169,7 +169,7 @@ struct ElementRow: View {
         .padding(.leading, CGFloat(min(element.depth, 4)) * 6 + 10)
         .padding(.trailing, 10)
         .padding(.vertical, 7)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 11))
+        .background(Ink.screen, in: RoundedRectangle(cornerRadius: 11))
         .overlay(
             RoundedRectangle(cornerRadius: 11)
                 .stroke(element.isTarget ? Ink.clayLine : Ink.hair, lineWidth: element.isTarget ? 1 : 0.5)
@@ -194,7 +194,7 @@ struct InkTrailCursor: View {
             }
             ZStack {
                 Circle().fill(Ink.clay).frame(width: 14, height: 14)
-                Circle().fill(Color(hex: 0xF6EFE9)).frame(width: 6, height: 6)
+                Circle().fill(Ink.glint).frame(width: 6, height: 6)
             }
             .overlay(Circle().stroke(Ink.clayTint, lineWidth: 4))
             .opacity(breathing ? 0.62 : 1)
@@ -239,7 +239,7 @@ struct ConsentGate: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.18).ignoresSafeArea().onTapGesture { deny() }
+            Ink.scrim.ignoresSafeArea().onTapGesture { deny() }
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     ClayGlyph(symbol: "checkmark.shield")

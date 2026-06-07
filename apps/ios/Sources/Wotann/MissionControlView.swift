@@ -1,77 +1,98 @@
 import SwiftUI
 
-// Home = Mission Control. The computer window (the watch card) is the hero at ALL times: when the agent is
-// working it shows the live work; when idle it rests, present and ready, with the agent's cursor on your
-// Mac. Around it the home is proactive: it offers what to do next and surfaces your recent work to pick up
-// again. A compact serif top bar, no greeting and no chat composer (you operate on work). This is the
-// merge of the always-on Work Stage and the proactive deck.
+// Home = the Live Desk (locked 2026-06-06, apps/macos/design/IOS-HOME-1PLUS.html). An immersive live hero
+// leads when the agent is working (the Work Stage surface + the clay cursor on the target), or a calm
+// ready-desk ring when idle. Right beneath, in one glance: needs-you in clay, anything else running, and
+// recent work as wax-sealed pages. A masthead context bar tops it, with the project chip that switches
+// context; a pinned ask/steer bar is always at the bottom. There is no chat thread here - you operate on
+// work, and start or steer it from the ask bar. Dark by default, both themes (the tokens adapt).
+//
+// The four things this home must always do (the locked acceptance criteria): BREADTH (every running task
+// plus deep recent history visible at a glance, not buried), GLANCEABILITY (status across everything in one
+// look), CONTEXTS (the project chip scopes the whole home), and STARTING+STEERING (the pinned ask bar).
 struct MissionControlView: View {
     @Environment(AppModel.self) private var app
     @State private var activeThread: ThreadModel?
+    @State private var menuOpen = false
 
-    // The agent's live work leads; settled work becomes the ledger and the resume targets below.
-    private var running: [SessionSummary] { app.sessions.filter { $0.running } }
-    private var recent: [SessionSummary] { app.sessions.filter { !$0.running } }
+    // The home is scoped to the selected context; "All" shows everything. This is what the chip switches.
+    private var visible: [SessionSummary] {
+        guard let pid = app.selectedProjectId else { return app.sessions }
+        return app.sessions.filter { $0.projectId == pid }
+    }
+    private var running: [SessionSummary] { visible.filter { $0.running } }
+    private var recent: [SessionSummary] { visible.filter { !$0.running } }
+    private var isWorking: Bool { !running.isEmpty }
 
-    // Proactive "try next" ideas, so the idle home suggests rather than sits blank. Tapping one starts it.
-    private let suggestions = [
-        ("airplane", "Plan a weekend trip for two"),
-        ("tray.full", "Clear out my Downloads folder"),
-        ("envelope", "Draft replies to my unread email"),
-        ("magnifyingglass", "Find the cheapest flight this month"),
-    ]
-
-    private let grid = [GridItem(.flexible(), spacing: 11), GridItem(.flexible(), spacing: 11)]
+    private let grid = [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                TopBar { openNew() }
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                ContextBar(isWorking: isWorking, menuOpen: $menuOpen) { openNew() }
 
-                if let first = running.first {
-                    header("Running now", live: true)
-                    RunningHero(session: first, link: app.link) { openExisting(first) }
-                    ForEach(running.dropFirst()) { session in
-                        RunningRow(session: session, link: app.link).onTapGesture { openExisting(session) }
-                    }
-                } else {
-                    ReadyHero(macName: app.macName) { openNew() }
-                }
+                // The scrolling work, then the pinned ask bar below it (the ask bar never scrolls away, so
+                // starting or steering is always one tap from anywhere on the home).
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let first = running.first {
+                                WorkingHero(session: first, link: app.link) { openExisting(first) }
+                            } else {
+                                ReadyDeskHero { openNew() }
+                            }
 
-                if !app.approvals.isEmpty {
-                    header("Needs you")
-                    ForEach(app.approvals) { approval in
-                        NeedsYouCard(approval: approval) { approved in
-                            Task { await app.respond(to: approval, approved: approved) }
+                            if !app.approvals.isEmpty {
+                                SectionLabel("Needs you")
+                                ForEach(app.approvals) { approval in
+                                    NeedsYouCard(approval: approval) { approved in
+                                        Task { await app.respond(to: approval, approved: approved) }
+                                    }
+                                }
+                            }
+
+                            if running.count > 1 {
+                                SectionLabel("Also running", count: running.count - 1)
+                                ForEach(running.dropFirst()) { session in
+                                    RunningTile(session: session, link: app.link) { openExisting(session) }
+                                }
+                            }
+
+                            if !recent.isEmpty {
+                                SectionLabel(isWorking ? "Recent" : "Pick up where you left off")
+                                LazyVGrid(columns: grid, spacing: 9) {
+                                    ForEach(recent.prefix(12)) { session in
+                                        LedgerPageCard(session: session).onTapGesture { openExisting(session) }
+                                    }
+                                }
+                            }
+                            Color.clear.frame(height: 12)
                         }
+                        .padding(.horizontal, 16)
+                    }
+                    AskBar(isWorking: isWorking) {
+                        if isWorking, let first = running.first { openExisting(first) } else { openNew() }
                     }
                 }
+            }
 
-                // The proactive deck appears when nothing is running: ideas to start, then your recent work
-                // (tap any to pick up where you left off).
-                if running.isEmpty {
-                    header("Try next")
-                    VStack(spacing: 9) {
-                        ForEach(suggestions, id: \.1) { item in
-                            SuggestionCard(symbol: item.0, text: item.1) { openNew(seed: item.1) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-
-                if !recent.isEmpty {
-                    header(running.isEmpty ? "Pick up where you left off" : "Recent")
-                    LazyVGrid(columns: grid, spacing: 11) {
-                        ForEach(recent.prefix(12)) { session in
-                            LedgerPageCard(session: session).onTapGesture { openExisting(session) }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                Color.clear.frame(height: 28)
+            // The project switcher, anchored under the chip. A clear tap-catcher behind it closes on an
+            // outside tap, the way the locked dropdown behaves.
+            if menuOpen {
+                Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                    .onTapGesture { menuOpen = false }
+                ProjectMenu { menuOpen = false }
+                    .padding(.trailing, 54).padding(.top, 48)
             }
         }
-        .background(Ink.paper)
+        .background(
+            ZStack {
+                Ink.paper
+                // A soft warm glow at the top, the locked home backdrop, subtle in both themes.
+                RadialGradient(colors: [Ink.raised.opacity(0.55), .clear], center: .top, startRadius: 0, endRadius: 320)
+            }
+            .ignoresSafeArea()
+        )
         .refreshable { await app.refresh() }
         // Keep the home live: refresh running/recent on a gentle cadence while on screen and no thread is
         // open, so the live hero appears and clears on its own.
@@ -84,15 +105,6 @@ struct MissionControlView: View {
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.refresh() } }) { model in
             ThreadView(model: model)
         }
-    }
-
-    private func header(_ title: String, live: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            Kicker(title)
-            Spacer()
-            if live { LiveTag() }
-        }
-        .padding(.horizontal, 21).padding(.top, 22).padding(.bottom, 11)
     }
 
     private func openNew(seed: String = "") {
@@ -120,29 +132,318 @@ struct MissionControlView: View {
     }
 }
 
-// The top bar: a small serif wordmark, the connection pill, and a "+" to start work. The work below is
-// the hero, not the chrome.
-struct TopBar: View {
+// The masthead context bar. Idle leads with the serif wordmark; working leads with a calm "on your Mac"
+// presence (the work itself is the hero below, so the bar stays quiet). On the right: the project chip
+// (switch context) and a clay "+" to start. No greeting, no chat composer.
+struct ContextBar: View {
+    @Environment(AppModel.self) private var app
+    let isWorking: Bool
+    @Binding var menuOpen: Bool
     let onNew: () -> Void
+
     var body: some View {
         HStack(spacing: 9) {
-            Text("Wotann").font(.serif(22)).foregroundStyle(Ink.ink)
-            Spacer()
-            ConnPill()
+            if isWorking {
+                HStack(spacing: 6) {
+                    PulseDot()
+                    Text("on \(app.macName ?? "your Mac")")
+                        .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink3).lineLimit(1)
+                }
+            } else {
+                Text("Wotann").font(.serif(21)).foregroundStyle(Ink.ink)
+            }
+            Spacer(minLength: 8)
+            ProjectChip(menuOpen: $menuOpen)
             Button { onNew() } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
-                    .frame(width: 33, height: 33).background(Ink.ink, in: Circle()).liftSmall()
+                    .font(.system(size: 16, weight: .bold)).foregroundStyle(Ink.onInk)
+                    .frame(width: 32, height: 32).background(Ink.clay, in: Circle()).liftSmall()
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 12)
+        .padding(.horizontal, 17).padding(.top, 6).padding(.bottom, 10)
     }
 }
 
-// The "connected to your Mac" pill: a calm dot the Mac surface does not have, because the phone is a
-// remote and the trust point is that the work runs on your own machine. Shows the Mac's real name once
-// the link reports it, falling back to "your Mac" until then.
+// The project chip: the active context as a sunk pill (its color dot + name + a chevron). Tapping it opens
+// the switcher. "All" when nothing is selected. This is the home's one piece of navigation.
+struct ProjectChip: View {
+    @Environment(AppModel.self) private var app
+    @Binding var menuOpen: Bool
+
+    var body: some View {
+        Button { menuOpen.toggle() } label: {
+            HStack(spacing: 7) {
+                Circle().fill(app.selectedProject.map { Color(hexString: $0.colorHex) } ?? Ink.ink3)
+                    .frame(width: 9, height: 9)
+                Text(app.selectedProject?.name ?? "All")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.ink3)
+            }
+            .padding(.leading, 11).padding(.trailing, 10).padding(.vertical, 6)
+            .background(Ink.sunk, in: Capsule())
+            .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// The context switcher dropdown: All work, then each project with its color dot. Picking one scopes the
+// whole home to that context. The full list of projects (and their editing) lives on the Mac.
+struct ProjectMenu: View {
+    @Environment(AppModel.self) private var app
+    let onPick: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row(color: Ink.ink3, name: "All work", selected: app.selectedProjectId == nil) {
+                app.selectedProjectId = nil
+            }
+            ForEach(app.projects) { project in
+                row(color: Color(hexString: project.colorHex), name: project.name, selected: app.selectedProjectId == project.id) {
+                    app.selectedProjectId = project.id
+                }
+            }
+        }
+        .padding(6)
+        .frame(minWidth: 172, alignment: .leading)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
+        .lift()
+    }
+
+    private func row(color: Color, name: String, selected: Bool, set: @escaping () -> Void) -> some View {
+        Button { set(); onPick() } label: {
+            HStack(spacing: 9) {
+                Circle().fill(color).frame(width: 9, height: 9)
+                Text(name).font(.system(size: 13, weight: selected ? .semibold : .regular)).foregroundStyle(Ink.ink).lineLimit(1)
+                Spacer(minLength: 12)
+                if selected { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.clay) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(selected ? Ink.sunk : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// A section kicker (the design's .sec): an uppercase label, with an optional live count on the right (a clay
+// pulse + number, for "Also running").
+struct SectionLabel: View {
+    let title: String
+    var count: Int?
+    init(_ title: String, count: Int? = nil) { self.title = title; self.count = count }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Kicker(title)
+            Spacer()
+            if let count {
+                HStack(spacing: 4) {
+                    PulseDot()
+                    Text("\(count)").font(.system(size: 8.5, weight: .heavy)).foregroundStyle(Ink.clay)
+                }
+            }
+        }
+        .padding(.top, 16).padding(.bottom, 9).padding(.horizontal, 4)
+    }
+}
+
+// The working hero: the immersive lead. An editorial eyebrow + serif title name the task, the Work Stage
+// surface shows the agent operating your Mac (the right display chosen for the task), and a live "doing"
+// line reads its current move. The whole hero taps in to watch full screen.
+struct WorkingHero: View {
+    let session: SessionSummary
+    let link: HomeLink
+    let onOpen: () -> Void
+    @State private var live = LiveWork()
+
+    private var liveStep: [TurnStep] {
+        [TurnStep(id: "now", symbol: live.symbol, text: live.action, running: true)]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                PulseDot()
+                Text("WORKING NOW").font(.system(size: 10, weight: .heavy)).tracking(1.2).foregroundStyle(Ink.clay)
+                Spacer()
+            }
+            .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, 8)
+
+            Text(session.title).font(.serif(22)).foregroundStyle(Ink.ink)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2).padding(.bottom, 13)
+
+            WorkStage(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed)
+                .lift()
+
+            HStack(spacing: 8) {
+                PulseDot()
+                Text(live.action).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.ink2).lineLimit(1)
+            }
+            .padding(.horizontal, 4).padding(.top, 13)
+        }
+        .padding(.top, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { onOpen() }
+        .task { await live.run(session: session.id, link: link) }
+    }
+}
+
+// The idle hero: a calm ready desk. The breathing clay cursor rests in a soft ring (your Mac, present and
+// ready), with an invitation. Tapping anywhere starts a new task. Never an empty launcher.
+struct ReadyDeskHero: View {
+    let onNew: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.5, y: 0.45), startRadius: 2, endRadius: 62))
+                    .overlay(Circle().stroke(Ink.hair2, lineWidth: 0.5))
+                    .frame(width: 96, height: 96)
+                DeskCursor(scale: 1.5)
+            }
+            VStack(spacing: 4) {
+                Text("Ready on your Mac").font(.serif(21)).foregroundStyle(Ink.ink)
+                Text("Hand me something, or pick one below").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 30).padding(.bottom, 22)
+        .contentShape(Rectangle())
+        .onTapGesture { onNew() }
+    }
+}
+
+// A secondary running task as a compact tile (the design's .tile): a warm dot, the title with its live
+// action under it, and a LIVE tag. Tap to watch it.
+struct RunningTile: View {
+    let session: SessionSummary
+    let link: HomeLink
+    let onOpen: () -> Void
+    @State private var live = LiveWork()
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 10) {
+                Circle().fill(Ink.warm).frame(width: 9, height: 9)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                    Text(live.action).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                HStack(spacing: 4) {
+                    PulseDot()
+                    Text("LIVE").font(.system(size: 8.5, weight: .heavy)).tracking(0.5).foregroundStyle(Ink.clay)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.clayLine, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 7)
+        .task { await live.run(session: session.id, link: link) }
+    }
+}
+
+// A parked consent request (the design's .needs). A clay warning, the plain-language intent, and Allow,
+// with a quiet "Not now". This is the egress / irreversible gate, so the summary states exactly what will
+// happen and the card carries the clay tint that means "you decide".
+struct NeedsYouCard: View {
+    let approval: ApprovalRequest
+    let respond: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 17)).foregroundStyle(Ink.clay)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(approval.summary).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.clayInk).lineLimit(2)
+                Text("needs your ok").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+            }
+            Spacer(minLength: 8)
+            VStack(spacing: 5) {
+                Button { respond(true) } label: {
+                    Text("Allow").font(.system(size: 11, weight: .bold)).foregroundStyle(Ink.onInk)
+                        .padding(.horizontal, 13).padding(.vertical, 7)
+                        .background(Ink.clay, in: RoundedRectangle(cornerRadius: 9))
+                }.buttonStyle(.plain)
+                Button { respond(false) } label: {
+                    Text("Not now").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.ink3)
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 13).padding(.vertical, 11)
+        .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
+        .padding(.bottom, 8)
+    }
+}
+
+// A finished piece of work as a ledger page (the design's .pg): the serif title, a quiet line of what it
+// amounted to, and a small clay wax seal. Tap to reopen its thread.
+struct LedgerPageCard: View {
+    let session: SessionSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(session.title).font(.serif(13.5)).foregroundStyle(Ink.ink)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Text(subline).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
+        .padding(11)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+        .overlay(alignment: .bottomTrailing) {
+            Circle().fill(Ink.clayTint)
+                .overlay(Circle().stroke(Ink.clayLine, lineWidth: 1))
+                .frame(width: 15, height: 15).padding(10)
+        }
+        .contentShape(Rectangle())
+    }
+
+    // "the preview, then how long ago" - what the page amounted to, kept to one quiet line.
+    private var subline: String {
+        let rel = shortRelative(session.lastActivity)
+        if !session.preview.isEmpty { return rel.isEmpty ? session.preview : "\(session.preview) \u{00B7} \(rel)" }
+        return rel
+    }
+}
+
+// The pinned ask / steer bar (the design's .ask): always at the foot of the home. Idle invites a new task;
+// while working it steers the running one. Tapping opens the thread where you actually type or talk.
+struct AskBar: View {
+    let isWorking: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Text(isWorking ? "Add a note, or steer it\u{2026}" : "Hand me anything\u{2026}")
+                    .font(.system(size: 13.5)).foregroundStyle(Ink.ink3)
+                Spacer(minLength: 6)
+                Image(systemName: "mic").font(.system(size: 17)).foregroundStyle(Ink.ink3)
+                Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Ink.onInk)
+                    .frame(width: 32, height: 32).background(Ink.clay, in: Circle())
+            }
+            .padding(.horizontal, 13).padding(.vertical, 11)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
+            .lift()
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 10)
+    }
+}
+
+// The "connected to your Mac" pill: a calm dot the Mac surface does not have, because the phone is a remote
+// and the trust point is that the work runs on your own machine. Shows the Mac's real name once the link
+// reports it. (Used by the thread's header.)
 struct ConnPill: View {
     @Environment(AppModel.self) private var app
     var body: some View {
@@ -156,9 +457,9 @@ struct ConnPill: View {
     }
 }
 
-// A live read of a running session, fed by the SAME event stream the thread uses, so the home can show
-// the agent actually working - its current action, where it is, the semantic perception, the elapsed
-// clock - instead of a static dot. The card's .task owns it; it tears down off screen.
+// A live read of a running session, fed by the SAME event stream the thread uses, so the home can show the
+// agent actually working - its current action, where it is, the semantic perception, the elapsed clock -
+// instead of a static dot. The card's .task owns it; it tears down off screen.
 @MainActor
 @Observable
 final class LiveWork {
@@ -221,184 +522,35 @@ final class LiveWork {
     }
 }
 
-// The running hero: ONE cohesive card. The Work Stage window (the same window the thread uses, with the
-// per-action animation inside), and an integrated footer with the task title + a Watch button. Tap
-// anywhere to open the full thread.
-struct RunningHero: View {
-    let session: SessionSummary
-    let link: HomeLink
-    let onWatch: () -> Void
-    @State private var live = LiveWork()
-
-    private var liveStep: [TurnStep] {
-        [TurnStep(id: "now", symbol: live.symbol, text: live.action, running: true)]
-    }
+// The clay cursor that breathes in a soft halo: the product's signature presence, used in the idle ready
+// ring. Its inner core tracks the surface (via Ink.glint) so it reads as a ring, not a filled dot.
+struct DeskCursor: View {
+    var scale: CGFloat = 1
+    @State private var breathing = false
 
     var body: some View {
-        WorkStage(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed) {
-            HStack(spacing: 11) {
-                Text(session.title).font(.serif(16)).foregroundStyle(Ink.ink).lineLimit(1)
-                Spacer(minLength: 6)
-                HStack(spacing: 6) {
-                    Image(systemName: "eye").font(.system(size: 12, weight: .semibold))
-                    Text("Watch").font(.system(size: 11.5, weight: .bold))
-                }
-                .foregroundStyle(Ink.onInk)
-                .padding(.horizontal, 13).padding(.vertical, 9)
-                .background(Ink.ink, in: RoundedRectangle(cornerRadius: 11))
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-        }
-        .lift()
-        .contentShape(Rectangle())
-        .onTapGesture { onWatch() }
-        .padding(.horizontal, 16).padding(.bottom, 13)
-        .task { await live.run(session: session.id, link: link) }
+        Circle().fill(Ink.clay).frame(width: 13, height: 13)
+            .overlay(Circle().fill(Ink.glint).frame(width: 5, height: 5))
+            .background(Circle().fill(Ink.clayTint).frame(width: 23, height: 23))
+            .scaleEffect(scale)
+            .opacity(breathing ? 0.7 : 1)
+            .onAppear { withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathing = true } }
     }
 }
 
-// A secondary running task as a compact row (the design's .crow): a clay glyph of its current action, the
-// serif title, the live action line, and a warm elapsed timer with a breathing dot.
-struct RunningRow: View {
-    let session: SessionSummary
-    let link: HomeLink
-    @State private var live = LiveWork()
-
+// A small clay dot that breathes, the home's one bit of life: a section's live count, a running tile, the
+// working presence and eyebrow.
+struct PulseDot: View {
+    @State private var on = false
     var body: some View {
-        HStack(spacing: 12) {
-            ClayGlyph(symbol: live.symbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.title).font(.serif(14)).foregroundStyle(Ink.ink).lineLimit(1)
-                Text(live.action).font(.system(size: 11)).foregroundStyle(Ink.ink3).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            HStack(spacing: 5) {
-                Circle().fill(Ink.warm).frame(width: 5, height: 5)
-                Text(clockText(live.elapsed)).font(.system(size: 10.5, weight: .bold)).foregroundStyle(Ink.warm).monospacedDigit()
-            }
-        }
-        .padding(.horizontal, 13).padding(.vertical, 12)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
-        .contentShape(Rectangle())
-        .padding(.horizontal, 18).padding(.bottom, 10)
-        .task { await live.run(session: session.id, link: link) }
+        Circle().fill(Ink.clay).frame(width: 6, height: 6)
+            .opacity(on ? 1 : 0.32)
+            .onAppear { withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { on = true } }
     }
 }
 
-// The idle hero: the same Work Stage window as ONE cohesive card - the window at rest (the agent's cursor
-// present on your Mac) with an integrated footer inviting a task. The window motif is on the home even
-// when nothing runs, so it always reads as "your Mac, ready" rather than an empty launcher.
-struct ReadyHero: View {
-    let macName: String?
-    let onNew: () -> Void
-
-    var body: some View {
-        WorkStage(frame: nil, thinking: "", steps: [], running: false) {
-            HStack(spacing: 11) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Hand your Mac something to do").font(.serif(16)).foregroundStyle(Ink.ink)
-                    Text("on \(macName ?? "your Mac")").font(.system(size: 11.5)).foregroundStyle(Ink.ink2)
-                }
-                Spacer(minLength: 6)
-                Image(systemName: "plus.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.ink)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 13)
-            .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-        }
-        .lift()
-        .contentShape(Rectangle())
-        .onTapGesture { onNew() }
-        .padding(.horizontal, 16).padding(.top, 14)
-    }
-}
-
-// A proactive "try next" idea, as a tappable card: a clay glyph, the task in serif, an arrow. Tapping it
-// starts that task. Gives the idle home something to do rather than a blank invitation.
-struct SuggestionCard: View {
-    let symbol: String
-    let text: String
-    let onTap: () -> Void
-
-    var body: some View {
-        Button { onTap() } label: {
-            HStack(spacing: 12) {
-                ClayGlyph(symbol: symbol)
-                Text(text).font(.serif(15)).foregroundStyle(Ink.ink).lineLimit(1)
-                Spacer(minLength: 6)
-                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink3)
-            }
-            .padding(.horizontal, 13).padding(.vertical, 11)
-            .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// A parked consent request (the design's .need). The summary is the plain-language intent; allow or deny
-// inline, since this is the egress / irreversible gate and the user should read exactly what will happen.
-struct NeedsYouCard: View {
-    let approval: ApprovalRequest
-    let respond: (Bool) -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ClayGlyph(symbol: "checkmark.shield")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(approval.summary).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(2)
-                Text("Needs your ok").font(.system(size: 11)).foregroundStyle(Ink.ink3)
-            }
-            Spacer(minLength: 8)
-            VStack(spacing: 6) {
-                Button { respond(true) } label: {
-                    Text("Allow").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.onInk)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Ink.ink, in: RoundedRectangle(cornerRadius: 9))
-                }.buttonStyle(.plain)
-                Button { respond(false) } label: {
-                    Text("Deny").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink2)
-                }.buttonStyle(.plain)
-            }
-        }
-        .padding(13)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
-        .liftSmall()
-        .padding(.horizontal, 18).padding(.bottom, 10)
-    }
-}
-
-// A finished piece of work as a ledger page (the design's .rcard): a clay wax seal, the serif title, and a
-// quiet line of what it amounted to. Tap to reopen its thread (pick up where you left off).
-struct LedgerPageCard: View {
-    let session: SessionSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                Text(session.title).font(.serif(14)).foregroundStyle(Ink.ink)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 6)
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 14)).foregroundStyle(Ink.clay.opacity(0.85))
-                    .rotationEffect(.degrees(-8))
-            }
-            if !session.preview.isEmpty {
-                Text(session.preview).font(.system(size: 11)).foregroundStyle(Ink.ink3).lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            Text(shortRelative(session.lastActivity)).font(.system(size: 10)).foregroundStyle(Ink.ink3)
-        }
-        .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-        .padding(13)
-        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
-        .contentShape(Rectangle())
-    }
-}
-
-// The clay-tinted square icon used on cards (the design's .gly).
+// The clay-tinted square icon used on cards (the design's .gly). Kept here because the secondary screens
+// and the consent gate compose it too.
 struct ClayGlyph: View {
     let symbol: String
     var body: some View {
