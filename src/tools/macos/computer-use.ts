@@ -37,6 +37,13 @@ function sidecarPath(): string {
   return process.env["AGENT_CU_BIN"] ?? join(process.cwd(), "apps/macos/.build/debug/wotann-cu");
 }
 
+// Cheap "can this Mac do computer-use at all?" check: is the sidecar binary present. Deliberately does
+// NOT spawn it (no ax_status), so `health` can carry it on every poll without cost. The trust state (the
+// Accessibility grant) is the spawn-y part and stays in cu.permission, called only when the user engages.
+export function desktopAvailable(): boolean {
+  return existsSync(sidecarPath());
+}
+
 async function runCu(command: Record<string, unknown>): Promise<CuResult> {
   const bin = sidecarPath();
   if (!existsSync(bin)) {

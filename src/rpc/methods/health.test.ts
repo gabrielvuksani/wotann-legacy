@@ -1,0 +1,65 @@
+import { test, expect, describe, afterEach } from "bun:test";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { dispatch } from "../dispatch";
+import type { RpcContext } from "../method";
+import { createTurnHub } from "../turns";
+import { scriptedProvider } from "../../providers/scripted";
+import { defaultRegistry } from "../../tools/index";
+
+// health is the first call every paired client makes. Besides liveness + the host name, it now reports
+// whether this Mac can do computer-use, so a client knows whether to offer the Accessibility grant flow
+// without a separate (sidecar-spawning) cu.permission call. (#135)
+describe("rpc/health", () => {
+  const original = process.env["AGENT_CU_BIN"];
+
+  afterEach(() => {
+    if (original === undefined) delete process.env["AGENT_CU_BIN"];
+    else process.env["AGENT_CU_BIN"] = original;
+  });
+
+  function ctx(): RpcContext {
+    return {
+      services: {
+        provider: scriptedProvider([]),
+        registry: defaultRegistry(),
+        sessionsDir: join(tmpdir(), "agentic-health-sessions"),
+        workspaceRoot: tmpdir(),
+      },
+      turns: createTurnHub(),
+    };
+  }
+
+  async function health(): Promise<{ status: string; name: string; computerUse: boolean }> {
+    const res = await dispatch({ id: "h", method: "health", params: {} }, ctx());
+    if (!res.ok) throw new Error(`health failed: ${res.error.code}`);
+    return res.result as { status: string; name: string; computerUse: boolean };
+  }
+
+  test("reports liveness and the host name", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const r = await health();
+    expect(r.status).toBe("ok");
+    expect(typeof r.name).toBe("string");
+    expect(r.name.length).toBeGreaterThan(0);
+  });
+
+  test("computerUse is false when the sidecar is not installed", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    expect((await health()).computerUse).toBe(false);
+  });
+
+  test("computerUse is true when the sidecar binary is present", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-health-cu-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, "#!/bin/sh\n");
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      expect((await health()).computerUse).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
