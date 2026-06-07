@@ -11,6 +11,7 @@ import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
+import { memoryPrivacyAllowsWrite } from "../memory/privacy";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
@@ -128,6 +129,8 @@ export async function runTurn(
   const modelOpts = selection
     ? { model: selection.model, effort: selection.effort ?? DEFAULT_EFFORT }
     : { effort: DEFAULT_EFFORT };
+  const memoryPrivacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
+  const memoryWritesAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsWrite(memoryPrivacy);
   // Where the file tools may read and write this turn: the project's folder for a code project,
   // else the workspace. Resolved once from the log; path confinement holds the agent inside it.
   const fileRoot = await resolveFileRoot(priorEvents, services);
@@ -163,6 +166,7 @@ export async function runTurn(
     const memory = services.memory;
     const capture = services.captureMemory;
     if (memory === undefined || capture === undefined) return;
+    if (!memoryWritesAllowed) return;
     for (const candidate of capture(userText)) {
       const saved = memory.remember({ ...candidate, source: sessionId });
       await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
@@ -296,6 +300,7 @@ export async function runTurn(
           ? await tool.invoke(step.call.arguments, {
               root: fileRoot,
               memory: services.memory,
+              memoryPrivacy,
               sessionId,
               browser: services.browserFor?.(sessionId) ?? services.browser,
               allowlist: services.browserAllowlist,

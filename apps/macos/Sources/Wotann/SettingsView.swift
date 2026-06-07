@@ -19,6 +19,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                memoryPrivacyControls
                 autonomyControls
                 goalsSection
                 journalSection
@@ -73,6 +74,26 @@ struct SettingsView: View {
                     set: { app.updateAutonomySettings(nightBudget: $0) }
                 ), in: 1...200) {
                     SettingTitle(symbol: "moon", title: "Overnight effort", value: "\(app.autonomySettings.nightBudget) steps")
+                }
+            }
+            .settingsCard()
+        }
+    }
+
+    private var memoryPrivacyControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Memory privacy")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "lock", title: "Learning", value: app.memoryPrivacy.learningTitle)
+                SettingTitle(symbol: "desktopcomputer", title: "Storage", value: app.memoryPrivacy.storageTitle)
+                SettingTitle(symbol: "icloud", title: "Sync", value: app.memoryPrivacy.syncTitle)
+                HStack(spacing: 8) {
+                    ModeButton(title: "Learning", active: app.memoryPrivacy.learningEnabled) {
+                        app.updateMemoryPrivacy(learning: "on")
+                    }
+                    ModeButton(title: "Paused", active: !app.memoryPrivacy.learningEnabled) {
+                        app.updateMemoryPrivacy(learning: "off")
+                    }
                 }
             }
             .settingsCard()

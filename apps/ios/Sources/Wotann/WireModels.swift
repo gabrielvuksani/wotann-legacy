@@ -273,6 +273,31 @@ struct AutonomySettings: Sendable, Equatable {
     }
 }
 
+// Memory privacy is intentionally small: memory stays on this Mac with sync off; the user can disable
+// new learning writes while still reviewing and forgetting existing memories.
+struct MemoryPrivacySettings: Sendable, Equatable {
+    var storage: String
+    var sync: String
+    var learning: String
+
+    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on") {
+        self.storage = storage
+        self.sync = sync
+        self.learning = learning
+    }
+
+    init?(json: [String: Any]) {
+        self.storage = json["storage"] as? String ?? "local_plaintext"
+        self.sync = json["sync"] as? String ?? "off"
+        self.learning = json["learning"] as? String ?? "on"
+    }
+
+    var learningEnabled: Bool { learning == "on" }
+    var learningTitle: String { learningEnabled ? "Learning" : "Paused" }
+    var storageTitle: String { "This Mac" }
+    var syncTitle: String { "Off" }
+}
+
 // A standing goal is a durable autonomy instruction on the Mac. The phone reviews and steers it; the
 // daemon decides whether it can run and how much access it gets.
 struct AutonomyGoal: Identifiable, Sendable, Equatable {

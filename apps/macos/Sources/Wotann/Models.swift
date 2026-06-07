@@ -387,6 +387,31 @@ struct AutonomySettings: Sendable, Equatable {
     }
 }
 
+// Durable-memory privacy policy from the daemon. Storage and sync are locked to local-only for now;
+// learning controls whether new memories may be written.
+struct MemoryPrivacySettings: Sendable, Equatable {
+    var storage: String
+    var sync: String
+    var learning: String
+
+    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on") {
+        self.storage = storage
+        self.sync = sync
+        self.learning = learning
+    }
+
+    init?(json: [String: Any]) {
+        self.storage = json["storage"] as? String ?? "local_plaintext"
+        self.sync = json["sync"] as? String ?? "off"
+        self.learning = json["learning"] as? String ?? "on"
+    }
+
+    var learningEnabled: Bool { learning == "on" }
+    var learningTitle: String { learningEnabled ? "Learning" : "Paused" }
+    var storageTitle: String { "This Mac" }
+    var syncTitle: String { "Off" }
+}
+
 // A standing goal is a recurring instruction the local autonomy scheduler may prepare or run. The daemon
 // owns execution and safety gates; the app only reviews and edits the durable record.
 struct AutonomyGoal: Identifiable, Sendable, Equatable {

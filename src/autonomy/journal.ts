@@ -5,6 +5,7 @@ import { recentActivity } from "../sessions/feed";
 import { listSessionSummaries } from "../sessions/summary";
 import { appendEvent } from "../sessions/store";
 import type { RuntimeServices } from "../runtime/services";
+import { memoryPrivacyAllowsWrite } from "../memory/privacy";
 import { readAutonomyState, writeAutonomyState } from "./store";
 import type { JournalRecord } from "./store";
 
@@ -26,6 +27,11 @@ function dayStamp(now: Date): string {
 
 function journalTitle(now: Date): string {
   return `Morning Briefing - ${dayStamp(now)}`;
+}
+
+async function memoryWritesAllowed(services: RuntimeServices): Promise<boolean> {
+  const privacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
+  return privacy === undefined || memoryPrivacyAllowsWrite(privacy);
 }
 
 async function journalMessages(services: RuntimeServices, now: Date, limit: number): Promise<readonly Message[]> {
@@ -73,7 +79,7 @@ export async function runNightlyJournal(input: NightlyJournalInput): Promise<Jou
   await appendEvent(input.services.sessionsDir, sessionId, { kind: "assistant_message", data: { text: content } });
 
   let memoryId: string | null = null;
-  if (input.services.memory !== undefined) {
+  if (input.services.memory !== undefined && await memoryWritesAllowed(input.services)) {
     const memory = input.services.memory.remember({
       kind: "episode",
       text: `Morning briefing for ${dayStamp(input.now)}: ${oneLine(content)}`,

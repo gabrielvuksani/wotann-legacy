@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { Message } from "../core/types";
+import { memoryPrivacyAllowsWrite } from "../memory/privacy";
 import { appendPersonaValues } from "../persona";
 import { mutateRecipes } from "../recipes/store";
 import type { Recipe } from "../recipes/types";
@@ -46,6 +47,11 @@ function dayStamp(now: Date): string {
 
 function title(now: Date): string {
   return `Self Improvement - ${dayStamp(now)}`;
+}
+
+async function memoryWritesAllowed(services: RuntimeServices): Promise<boolean> {
+  const privacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
+  return privacy === undefined || memoryPrivacyAllowsWrite(privacy);
 }
 
 function parseSuggestion(content: string): ImprovementSuggestion {
@@ -147,7 +153,7 @@ export async function runSelfImprovement(input: SelfImprovementInput): Promise<S
   const suggestion = parseSuggestion(response.content);
 
   const appliedMemoryIds: string[] = [];
-  if (input.services.memory !== undefined) {
+  if (input.services.memory !== undefined && await memoryWritesAllowed(input.services)) {
     for (const memory of suggestion.memories) {
       const saved = input.services.memory.remember({
         kind: memory.kind,

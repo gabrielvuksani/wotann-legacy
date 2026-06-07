@@ -116,4 +116,48 @@ describe("self improvement", () => {
       memory.close();
     }
   });
+
+  test("skips memory writes when memory learning is off but still applies reversible local changes", async () => {
+    const provider = scriptedProvider([{
+      content: JSON.stringify({
+        memories: [{ kind: "preference", text: "Gabriel prefers concrete morning briefings." }],
+        personaValues: ["Keep morning briefings concrete and evidence-based."],
+        recipeDrafts: [],
+      }),
+      toolCalls: [],
+    }]);
+    const memory = openMemoryStore(join(dir, "memory-off.db"));
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+      memory,
+      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+      personaPath,
+      recipesPath,
+    };
+
+    try {
+      const record = await runSelfImprovement({
+        services,
+        statePath,
+        now: new Date("2026-06-07T11:00:00.000Z"),
+        nightBudget: 12,
+      });
+
+      expect(record.appliedMemoryIds).toEqual([]);
+      expect(memory.all()).toEqual([]);
+      expect(record.personaPatchAfter?.soul?.values).toContain("Keep morning briefings concrete and evidence-based.");
+      const events = await readEvents(dir, record.sessionId);
+      expect(events.map((event) => event.kind)).toEqual([
+        "autonomy_run",
+        "model_response",
+        "persona_updated",
+        "assistant_message",
+      ]);
+    } finally {
+      memory.close();
+    }
+  });
 });

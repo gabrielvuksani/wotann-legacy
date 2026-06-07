@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
+import { memoryPrivacyAllowsWrite } from "./privacy";
 import type { MemoryKind } from "./types";
 
 /**
@@ -23,6 +25,14 @@ export const rememberTool = defineTool({
   }),
   async run(args, ctx) {
     if (ctx.memory === undefined) return { ok: false, content: "Memory is not available right now." };
+    if (ctx.memoryPrivacy !== undefined && !memoryPrivacyAllowsWrite(ctx.memoryPrivacy)) {
+      const data: Json = { reason: "memory_learning_off" };
+      return {
+        ok: false,
+        content: "Memory learning is off. Nothing was saved.",
+        data,
+      };
+    }
     const kind: MemoryKind = args.kind ?? "fact";
     const record = ctx.memory.remember({ kind, text: args.text, source: ctx.sessionId ?? "agent" });
     return { ok: true, content: `Saved to memory: ${record.text}`, data: { id: record.id, kind: record.kind } };

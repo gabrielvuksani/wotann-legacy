@@ -28,6 +28,7 @@ final class AppModel {
     /// Saved repeatable workflows, built from prior conversations.
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
@@ -406,6 +407,7 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
+            self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
             self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.latestJournal = try? await client.latestJournal()
             self.latestSelfImprovement = try? await client.latestSelfImprovement()
@@ -418,6 +420,15 @@ final class AppModel {
             guard let self else { return }
             if let settings = try? await client.updateAutonomySettings(mode: mode, hourLocal: hourLocal, nightBudget: nightBudget) {
                 self.autonomySettings = settings
+            }
+        }
+    }
+
+    func updateMemoryPrivacy(learning: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            if let privacy = try? await client.updateMemoryPrivacy(learning: learning) {
+                self?.memoryPrivacy = privacy
             }
         }
     }

@@ -266,6 +266,23 @@ actor DaemonClient {
         return parsed
     }
 
+    func memoryPrivacy() async throws -> MemoryPrivacySettings {
+        let r = try await rpc("memory.privacy", [:])
+        guard let privacy = r["privacy"] as? [String: Any],
+              let parsed = MemoryPrivacySettings(json: privacy)
+        else { return MemoryPrivacySettings() }
+        return parsed
+    }
+
+    @discardableResult
+    func updateMemoryPrivacy(learning: String) async throws -> MemoryPrivacySettings {
+        let r = try await rpc("memory.updatePrivacy", ["learning": learning])
+        guard let privacy = r["privacy"] as? [String: Any],
+              let parsed = MemoryPrivacySettings(json: privacy)
+        else { return MemoryPrivacySettings() }
+        return parsed
+    }
+
     @discardableResult
     func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async throws -> AutonomySettings {
         var params: [String: Any] = [:]

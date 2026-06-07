@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Json } from "../shared/json";
 import type { Risk } from "../core/types";
 import type { MemoryStore } from "../memory/types";
+import type { MemoryPrivacySettings } from "../memory/privacy";
 import type { BrowserSession } from "../browser/session";
 import type { StageFrame } from "../stage/frame";
 
@@ -18,6 +19,8 @@ export interface ToolContext {
   readonly root: string;
   /** Durable memory, when wired - the `remember`/`recall` tools use it. */
   readonly memory?: MemoryStore;
+  /** Durable-memory policy. The remember tool refuses writes when learning is off. */
+  readonly memoryPrivacy?: MemoryPrivacySettings;
   /** The current session id, for memory provenance (which conversation taught a fact). */
   readonly sessionId?: string;
   /** The browser capability, when wired - the `browse_read` tool uses it. */

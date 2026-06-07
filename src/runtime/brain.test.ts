@@ -57,6 +57,16 @@ describe("runtime/brain composeSystemPrompt", () => {
     expect(sys).not.toContain("<memory>");
   });
 
+  test("with memory learning off the prompt recalls existing memory but does not instruct saving", () => {
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
+    const compose = composeSystemPrompt(DEFAULT_PERSONA, "Operational rules.", store, { memoryLearning: "off" });
+    const sys = compose("hi");
+
+    expect(sys).toContain("memory learning is currently off");
+    expect(sys).toContain("Your name is Gabriel");
+    expect(sys).not.toContain("save it with the remember tool");
+  });
+
   test("formatDateNote renders the local date and time in the explicit form the tools want", () => {
     const note = formatDateNote(new Date(2026, 5, 5, 15, 24)); // local June 5 2026, 15:24
     expect(note).toContain("2026-06-05");

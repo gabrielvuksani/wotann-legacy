@@ -65,6 +65,17 @@ describe("memory/tools", () => {
     expect(found.content).toContain("June 5");
   });
 
+  test("remember refuses to write when memory learning is off", async () => {
+    const saved = await rememberTool.invoke(
+      { text: "Your sister's birthday is June 5" },
+      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "off" } },
+    );
+
+    expect(saved.ok).toBe(false);
+    expect(saved.content).toContain("learning is off");
+    expect(memory.all()).toEqual([]);
+  });
+
   test("remember honors an explicit kind (profile -> always-loaded)", async () => {
     await rememberTool.invoke({ text: "Your name is Gabriel", kind: "profile" }, { root: dir, memory });
     expect(memory.profile().some((r) => r.text.includes("Gabriel"))).toBe(true);

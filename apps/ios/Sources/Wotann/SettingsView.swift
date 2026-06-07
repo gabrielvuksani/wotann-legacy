@@ -22,6 +22,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
+                    memoryPrivacyControl
                     autonomyMode
                     StepperRow(
                         symbol: "clock",
@@ -78,6 +79,23 @@ struct SettingsView: View {
                             .background(app.appearance == option ? Ink.ink : Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
+                }
+            }
+        }
+        .settingCard()
+    }
+
+    private var memoryPrivacyControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "lock", title: "Memory privacy", value: app.memoryPrivacy.learningTitle)
+            SettingTitle(symbol: "desktopcomputer", title: "Storage", value: app.memoryPrivacy.storageTitle)
+            SettingTitle(symbol: "icloud", title: "Sync", value: app.memoryPrivacy.syncTitle)
+            HStack(spacing: 6) {
+                ModeButton(title: "Learning", active: app.memoryPrivacy.learningEnabled) {
+                    Task { await app.updateMemoryPrivacy(learning: "on") }
+                }
+                ModeButton(title: "Paused", active: !app.memoryPrivacy.learningEnabled) {
+                    Task { await app.updateMemoryPrivacy(learning: "off") }
                 }
             }
         }

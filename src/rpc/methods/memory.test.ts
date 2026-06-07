@@ -17,17 +17,20 @@ type WireMemory = { id: string; kind: string; text: string; source: string; crea
 describe("rpc/memory methods", () => {
   let home: string;
   let memory: MemoryStore;
+  let memoryPrivacyPath: string;
 
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), "agentic-mem-rpc-"));
     memory = openMemoryStore(join(home, "memory.db"));
+    memoryPrivacyPath = join(home, "memory-privacy.json");
   });
 
   afterEach(async () => {
+    memory.close();
     await rm(home, { recursive: true, force: true });
   });
 
-  function ctx(): RpcContext {
+  function ctx(withStore = true): RpcContext {
     return {
       services: {
         provider: scriptedProvider([]),
@@ -35,6 +38,7 @@ describe("rpc/memory methods", () => {
         sessionsDir: join(home, "sessions"),
         workspaceRoot: home,
         memory,
+        ...(withStore ? { memoryPrivacyPath } : {}),
       },
       turns: createTurnHub(),
     };
@@ -62,5 +66,33 @@ describe("rpc/memory methods", () => {
     expect(forgotten).toBe(true);
     const { memories } = (await call("memory.list", {})) as { memories: WireMemory[] };
     expect(memories.find((m) => m.id === rec.id)).toBeUndefined();
+  });
+
+  test("memory.privacy reports the locked local-only default policy", async () => {
+    const { privacy } = (await call("memory.privacy", {})) as {
+      privacy: { storage: string; sync: string; learning: string };
+    };
+
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on" });
+  });
+
+  test("memory.updatePrivacy toggles whether new learning writes are allowed", async () => {
+    const { privacy } = (await call("memory.updatePrivacy", { learning: "off" })) as {
+      privacy: { storage: string; sync: string; learning: string };
+    };
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "off" });
+
+    const readback = (await call("memory.privacy", {})) as {
+      privacy: { storage: string; sync: string; learning: string };
+    };
+    expect(readback.privacy.learning).toBe("off");
+  });
+
+  test("memory privacy methods reject when the privacy store is unavailable", async () => {
+    const res = await dispatch({ id: "p", method: "memory.privacy", params: {} }, ctx(false));
+
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
   });
 });

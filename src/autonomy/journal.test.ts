@@ -99,4 +99,40 @@ describe("nightly journal", () => {
       memory.close();
     }
   });
+
+  test("does not write a journal memory when memory learning is off", async () => {
+    const provider = scriptedProvider([{
+      content: "What happened: the weekend budget was drafted.\nNeeds attention: review it.",
+      toolCalls: [],
+    }]);
+    const memory = openMemoryStore(join(dir, "memory-off.db"));
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+      memory,
+      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+    };
+
+    try {
+      const record = await runNightlyJournal({
+        services,
+        statePath,
+        now: new Date("2026-06-07T10:00:00.000Z"),
+        nightBudget: 12,
+      });
+
+      expect(record.memoryId).toBeNull();
+      expect(memory.all()).toEqual([]);
+      const events = await readEvents(dir, record.sessionId);
+      expect(events.map((event) => event.kind)).toEqual([
+        "autonomy_run",
+        "model_response",
+        "assistant_message",
+      ]);
+    } finally {
+      memory.close();
+    }
+  });
 });

@@ -26,6 +26,7 @@ final class AppModel {
     var artifacts: [ArtifactSummary] = []
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
@@ -202,6 +203,11 @@ final class AppModel {
            let settings = AutonomySettings(json: json) {
             autonomySettings = settings
         }
+        if let result = try? await link.rpc("memory.privacy"),
+           let json = result["privacy"] as? [String: Any],
+           let privacy = MemoryPrivacySettings(json: json) {
+            memoryPrivacy = privacy
+        }
         if let result = try? await link.rpc("goals.list") {
             autonomyGoals = (result["goals"] as? [[String: Any]] ?? []).compactMap { AutonomyGoal(json: $0) }
         }
@@ -275,6 +281,14 @@ final class AppModel {
            let json = result["settings"] as? [String: Any],
            let settings = AutonomySettings(json: json) {
             autonomySettings = settings
+        }
+    }
+
+    func updateMemoryPrivacy(learning: String) async {
+        if let result = try? await link.rpc("memory.updatePrivacy", ["learning": learning]),
+           let json = result["privacy"] as? [String: Any],
+           let privacy = MemoryPrivacySettings(json: json) {
+            memoryPrivacy = privacy
         }
     }
 

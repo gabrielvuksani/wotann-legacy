@@ -28,6 +28,11 @@ const MEMORY_INSTRUCTION =
   "recall tool to look things up before saying you do not know; and use the forget tool when they ask you to " +
   "forget something.";
 
+const MEMORY_RECALL_ONLY_INSTRUCTION =
+  "You have durable memory of this user across conversations, but memory learning is currently off. " +
+  "Use recall to look up existing memories before saying you do not know, and use forget when they ask; " +
+  "do not save new memories.";
+
 /**
  * Build the per-turn system prompt: the persona fragment, the operational
  * instructions, and - when memory is wired - the memory-usage note plus live memory
@@ -43,6 +48,7 @@ export function composeSystemPrompt(
   persona: Persona,
   operational: string,
   store?: MemoryStore,
+  options: { readonly memoryLearning?: "on" | "off" } = {},
 ): (userText: string) => string {
   const personaText = renderPersona(persona);
   return (userText: string): string => {
@@ -50,7 +56,7 @@ export function composeSystemPrompt(
     // correct across midnight. The persona still renders first, keeping the cached prefix stable.
     const parts: string[] = [personaText, operational, formatDateNote(new Date())];
     if (store !== undefined) {
-      parts.push(MEMORY_INSTRUCTION);
+      parts.push(options.memoryLearning === "off" ? MEMORY_RECALL_ONLY_INSTRUCTION : MEMORY_INSTRUCTION);
       const memory = buildMemoryContext(store.profile(), store.search(userText));
       if (memory.length > 0) parts.push(memory);
     }

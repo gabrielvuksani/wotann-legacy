@@ -32,6 +32,8 @@ export interface AppConfig {
   readonly memoryEnabled: boolean;
   /** SQLite file backing durable memory. */
   readonly memoryPath: string;
+  /** JSON privacy policy for durable memory: local-only storage and whether learning may write. */
+  readonly memoryPrivacyPath: string;
   /** Optional persona override file; absent/malformed falls back to the default persona. */
   readonly personaPath: string;
   /** Whether the browser capability is available (Chrome launches lazily on first use). */
@@ -170,6 +172,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,
     memoryEnabled: env["AGENT_MEMORY"] !== "off",
     memoryPath: join(home, "memory.db"),
+    memoryPrivacyPath: join(home, "memory-privacy.json"),
     personaPath: join(home, "persona.json"),
     browserEnabled: env["AGENT_BROWSER"] !== "off",
     shellEnabled: env["AGENT_SHELL"] !== "off",

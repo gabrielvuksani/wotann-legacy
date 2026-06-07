@@ -527,6 +527,28 @@ describe("runtime/driver", () => {
     }
   });
 
+  test("a memory tool cannot write when memory learning is off", async () => {
+    const memory = openMemoryStore(join(dir, "mem-write-off.db"));
+    try {
+      const provider = scriptedProvider([
+        call("c1", "remember", { text: "You like espresso", kind: "preference" }),
+        { content: "I could not save it.", toolCalls: [] },
+      ]);
+      const svc = services(provider, {
+        registry: createRegistry(memoryTools()),
+        memory,
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+      });
+      const result = await runTurn(svc, "turnWriteOff", "remember I like espresso");
+      expect(result.ok).toBe(true);
+      expect(memory.search("espresso").length).toBe(0);
+      const toolResult = (await readEvents(dir, "turnWriteOff")).find((e) => e.kind === "tool_result");
+      expect(JSON.stringify(toolResult?.data)).toContain("memory_learning_off");
+    } finally {
+      memory.close();
+    }
+  });
+
   test("auto-capture saves an explicit 'remember ...' at turn's end even if the model doesn't", async () => {
     const memory = openMemoryStore(join(dir, "mem-capture.db"));
     try {
@@ -536,6 +558,25 @@ describe("runtime/driver", () => {
       await runTurn(svc, "turnCapture", "Please remember that my anniversary is June 10");
       expect(memory.search("anniversary").length).toBe(1); // backstop caught it
       expect(kinds).toContain("memory_captured"); // and it was logged, not silent
+    } finally {
+      memory.close();
+    }
+  });
+
+  test("auto-capture does not save when memory learning is off", async () => {
+    const memory = openMemoryStore(join(dir, "mem-capture-off.db"));
+    try {
+      const provider = scriptedProvider([{ content: "Sure.", toolCalls: [] }]);
+      const kinds: string[] = [];
+      const svc = services(provider, {
+        memory,
+        captureMemory: extractMemories,
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+        onEvent: (k) => kinds.push(k),
+      });
+      await runTurn(svc, "turnCaptureOff", "Please remember that my anniversary is June 10");
+      expect(memory.search("anniversary").length).toBe(0);
+      expect(kinds).not.toContain("memory_captured");
     } finally {
       memory.close();
     }

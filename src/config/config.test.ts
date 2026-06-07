@@ -68,6 +68,7 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     expect(cfg.autonomyEnabled).toBe(false);
     expect(cfg.selfImproveEnabled).toBe(false);
     expect(cfg.autonomyPath).toBe("/workspace/.agent/autonomy.json");
+    expect(cfg.memoryPrivacyPath).toBe("/workspace/.agent/memory-privacy.json");
     expect(cfg.journalHourLocal).toBe(6);
     expect(cfg.nightBudget).toBe(40);
   });

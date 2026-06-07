@@ -5,7 +5,7 @@ import { unconfiguredProvider } from "./providers/unconfigured";
 import { providerInfoOf } from "./providers/status";
 import type { AuthSession } from "./providers/auth-session";
 import { createRegistry, defaultTools } from "./tools/index";
-import { openMemoryStore, memoryTools, extractMemories } from "./memory";
+import { openMemoryStore, memoryTools, extractMemories, readMemoryPrivacy } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
@@ -59,6 +59,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
   const { config } = opts;
   const persona = loadPersona(config.personaPath);
   const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
+  const memoryPrivacy = () => readMemoryPrivacy(config.memoryPrivacyPath);
   // A single shared browser for the CLI (one persistent profile across runs), or a per-session pool
   // for the daemon (parallel sessions browse in isolation). Both are lazy: Chrome starts on first use.
   const browserBase = config.browserEnabled
@@ -102,6 +103,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     artifactsPath: config.artifactsPath,
     recipesPath: config.recipesPath,
     autonomyPath: config.autonomyPath,
+    memoryPrivacyPath: config.memoryPrivacyPath,
     personaPath: config.personaPath,
     // Read the open document's current content for the prompt, and persist the agent's revision (which
     // records a version automatically via applyPatch). The driver only calls these when a document is
@@ -137,7 +139,10 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       );
       return { id };
     },
-    composeSystemPrompt: composeSystemPrompt(persona, config.systemPrompt, memory),
+    composeSystemPrompt: async (userText: string) => {
+      const privacy = await memoryPrivacy();
+      return composeSystemPrompt(persona, config.systemPrompt, memory, { memoryLearning: privacy.learning })(userText);
+    },
     historyMaxChars: config.historyMaxChars,
     // For a chat filed under a project, resolve that project's standing instructions so the driver
     // can compose them into the turn. Reads the store fresh each turn (it is tiny and may change).
@@ -152,6 +157,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       return project?.folder ?? null;
     },
     memory,
+    memoryPrivacy,
     captureMemory: extractMemories,
     browser,
     browserFor,

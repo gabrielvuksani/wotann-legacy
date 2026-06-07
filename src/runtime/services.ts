@@ -5,6 +5,7 @@ import type { ProviderInfo } from "../providers/status";
 import type { AuthSession } from "../providers/auth-session";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
+import type { MemoryPrivacySettings } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
 import type { BrowserSession } from "../browser/session";
 
@@ -93,6 +94,10 @@ export interface RuntimeServices {
   readonly composeSystemPrompt?: (userText: string) => string | Promise<string>;
   /** Durable memory, when enabled. Handed to memory-aware tools via `ToolContext`. */
   readonly memory?: MemoryStore;
+  /** Durable memory privacy policy. Default is local-only learning on when absent. */
+  readonly memoryPrivacy?: () => MemoryPrivacySettings | Promise<MemoryPrivacySettings>;
+  /** JSON document for durable-memory privacy policy. Daemon only. */
+  readonly memoryPrivacyPath?: string;
   /**
    * Deterministically extract durable facts from a finished turn's user message - a
    * backstop for when the model does not call `remember`. Pure (no I/O); the driver
