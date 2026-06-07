@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { isAllowed, allowsRequest, webHost, normalizeUrl } from "./allowlist";
+import { isAllowed, isAllowedSocket, allowsRequest, webHost, normalizeUrl } from "./allowlist";
 
 const LIST = ["example.com", "wikipedia.org"];
 
@@ -83,5 +83,46 @@ describe("browser/allowlist allowsRequest (the request-layer egress rule)", () =
     expect(allowsRequest("ws://example.com/live", LIST)).toBe(true);
     expect(allowsRequest("wss://evil.test/socket", LIST)).toBe(false); // off-allowlist -> blocked
     expect(allowsRequest("ws://evil.test/socket", LIST)).toBe(false);
+  });
+});
+
+// SSRF guard: a hostname allowlist alone does not stop the agent's browser reaching an internal target
+// by literal IP - the cloud metadata endpoint, the loopback daemon, or the private LAN. These are denied
+// UNCONDITIONALLY, even when the host is explicitly allowlisted (the case a prompt-injected page or an
+// approved-by-mistake site would exploit).
+describe("browser/allowlist SSRF guard (internal targets are never reachable)", () => {
+  test("blocks the cloud metadata endpoint even when allowlisted", () => {
+    expect(isAllowed("http://169.254.169.254/latest/meta-data/", ["169.254.169.254"])).toBe(false);
+  });
+
+  test("blocks loopback and localhost even when allowlisted (incl. the daemon's own port)", () => {
+    expect(isAllowed("http://127.0.0.1:7777/rpc", ["127.0.0.1"])).toBe(false);
+    expect(isAllowed("http://localhost:3000/", ["localhost"])).toBe(false);
+    expect(isAllowed("http://0.0.0.0/", ["0.0.0.0"])).toBe(false);
+  });
+
+  test("blocks the private IPv4 ranges even when allowlisted", () => {
+    expect(isAllowed("http://10.0.0.5/", ["10.0.0.5"])).toBe(false);
+    expect(isAllowed("http://192.168.1.1/", ["192.168.1.1"])).toBe(false);
+    expect(isAllowed("http://172.16.0.1/", ["172.16.0.1"])).toBe(false);
+    expect(isAllowed("http://172.31.255.255/", ["172.31.255.255"])).toBe(false);
+  });
+
+  test("blocks IPv6 loopback, ULA, and link-local even when allowlisted", () => {
+    expect(isAllowed("http://[::1]/", ["::1"])).toBe(false);
+    expect(isAllowed("http://[fd00::1]/", ["fd00::1"])).toBe(false);
+    expect(isAllowed("http://[fe80::1]/", ["fe80::1"])).toBe(false);
+  });
+
+  test("blocks internal targets at the socket and request layers too", () => {
+    expect(isAllowedSocket("ws://127.0.0.1:7777/", ["127.0.0.1"])).toBe(false);
+    expect(allowsRequest("http://169.254.169.254/", ["169.254.169.254"])).toBe(false);
+    expect(allowsRequest("wss://10.0.0.5/", ["10.0.0.5"])).toBe(false);
+  });
+
+  test("still allows a public allowlisted host or public IP (no false positives)", () => {
+    expect(isAllowed("https://example.com/", ["example.com"])).toBe(true);
+    expect(isAllowed("http://8.8.8.8/", ["8.8.8.8"])).toBe(true); // a public IP literal is fine
+    expect(isAllowed("http://172.32.0.1/", ["172.32.0.1"])).toBe(true); // 172.32 is outside 172.16/12
   });
 });

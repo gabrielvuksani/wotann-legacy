@@ -39,10 +39,50 @@ export function normalizeUrl(raw: string): string {
   }
 }
 
-/** Whether the agent may navigate to `url` given the allowlist. Default-deny. */
+/**
+ * Whether a host points back at this machine or a private/internal network - the SSRF class the
+ * hostname allowlist alone does not catch. Denied UNCONDITIONALLY (even if allowlisted or approved):
+ * the agent's browser must never reach the cloud metadata endpoint (169.254.169.254), the loopback
+ * daemon (127.0.0.1), or the private LAN. Covers literal IPs (v4 and v6) and localhost - the common
+ * vectors. A hostname that RESOLVES to a private IP (DNS rebinding) is a deeper async check at the
+ * request-interception layer, left as a follow-up; the literal-IP gate closes the direct path.
+ */
+export function isInternalHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets if a parser left them
+  if (h === "localhost" || h === "localhost.localdomain" || h.endsWith(".localhost")) return true;
+  return isPrivateIPv4(h) || isInternalIPv6(h);
+}
+
+/** A loopback / private / link-local / CGNAT IPv4 literal (the ranges that never leave the network). */
+function isPrivateIPv4(host: string): boolean {
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m === null) return false;
+  const parts = m.slice(1, 5).map(Number);
+  if (parts.some((n) => n > 255)) return false; // not a valid IPv4
+  const [a, b] = parts as [number, number, number, number];
+  if (a === 0 || a === 10 || a === 127) return true; // this-host, private-10/8, loopback-127/8
+  if (a === 169 && b === 254) return true; // link-local 169.254/16 (incl. the cloud metadata endpoint)
+  if (a === 172 && b >= 16 && b <= 31) return true; // private 172.16/12
+  if (a === 192 && b === 168) return true; // private 192.168/16
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64/10
+  return false;
+}
+
+/** A loopback / unspecified / ULA / link-local IPv6 literal, including IPv4-mapped private addresses. */
+function isInternalIPv6(host: string): boolean {
+  if (host === "::1" || host === "::") return true; // loopback, unspecified
+  if (host.startsWith("fc") || host.startsWith("fd")) return true; // unique-local fc00::/7
+  if (/^fe[89ab]/.test(host)) return true; // link-local fe80::/10
+  const mapped = host.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/); // IPv4-mapped ::ffff:a.b.c.d
+  return mapped !== null && isPrivateIPv4(mapped[1]!);
+}
+
+/** Whether the agent may navigate to `url` given the allowlist. Default-deny, and internal targets are
+ * refused even when allowlisted (the SSRF guard). */
 export function isAllowed(url: string, allowlist: readonly string[]): boolean {
   const host = webHost(url);
   if (host === null) return false;
+  if (isInternalHost(host)) return false; // never reach loopback / private / metadata, allowlisted or not
   return allowlist.some((entry) => matchesHost(host, entry));
 }
 
@@ -64,6 +104,7 @@ export function isAllowedSocket(url: string, allowlist: readonly string[]): bool
     return false;
   }
   if (host.length === 0) return false;
+  if (isInternalHost(host)) return false; // same SSRF guard as http(s)
   return allowlist.some((entry) => matchesHost(host, entry));
 }
 
