@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+import type { Message } from "../core/types";
+import type { ModelProvider } from "../providers/types";
 import type { MemoryKind } from "./types";
 
 /** A memory the deterministic capturer extracted; the caller supplies `source`. */
@@ -5,6 +9,20 @@ export interface CapturedMemory {
   readonly kind: MemoryKind;
   readonly text: string;
 }
+
+export interface MemoryExtractionInput {
+  readonly userText: string;
+  readonly assistantText: string;
+  readonly signal?: AbortSignal;
+}
+
+const modelMemorySchema = z.object({
+  memories: z.array(z.object({
+    kind: z.enum(["profile", "preference", "fact", "episode"]),
+    text: z.string().min(1).max(260),
+    evidence: z.string().min(1).max(300),
+  }).strict()).max(5).default([]),
+}).strict();
 
 interface Rule {
   readonly re: RegExp;
@@ -15,6 +33,18 @@ interface Rule {
 /** Trim surrounding whitespace and trailing sentence punctuation, preserving inner dots. */
 function tidy(s: string): string {
   return s.trim().replace(/[\s.!?,;:]+$/, "").trim();
+}
+
+function normalizedEvidence(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function unsafeToRemember(s: string): boolean {
+  return /\b(password|passcode|api\s*key|secret|token|private\s+key|recovery\s+key|credit\s+card|card\s+number|ssn|social\s+security|one[-\s]?time\s+code|2fa|mfa|auth\s+code)\b/i.test(s);
+}
+
+function evidenceText(input: { readonly userText: string; readonly assistantText: string }): string {
+  return `User: ${input.userText}\nAssistant: ${input.assistantText}`;
 }
 
 /**
@@ -56,9 +86,74 @@ export function extractMemories(userText: string): readonly CapturedMemory[] {
     if (captured === undefined) continue;
     const text = rule.toText(captured);
     const key = text.toLowerCase();
-    if (text.length === 0 || seen.has(key)) continue;
+    if (text.length === 0 || seen.has(key) || unsafeToRemember(text)) continue;
     seen.add(key);
     out.push({ kind: rule.kind, text });
   }
   return out;
+}
+
+export function buildMemoryExtractionMessages(input: {
+  readonly userText: string;
+  readonly assistantText: string;
+}): readonly Message[] {
+  return [
+    {
+      role: "system",
+      content:
+        "You extract private local memories for a personal assistant. Return JSON only. " +
+        "Save only stable, useful facts directly supported by this completed turn. " +
+        "Do not save credentials, tokens, passwords, payment numbers, government IDs, or one-time codes. " +
+        "When there is nothing worth keeping, return {\"memories\":[]}.",
+    },
+    {
+      role: "user",
+      content:
+        "Read the completed turn below and return this exact JSON shape:\n" +
+        "{\"memories\":[{\"kind\":\"profile|preference|fact|episode\",\"text\":\"short statement about the user\",\"evidence\":\"exact quote from the turn\"}]}\n\n" +
+        "Rules:\n" +
+        "- evidence must be an exact quote copied from the turn.\n" +
+        "- text must be phrased about the user, e.g. \"You prefer quiet hotels\".\n" +
+        "- profile/preference are stable and always useful; fact/episode are specific but useful later.\n" +
+        "- max 5 memories.\n\n" +
+        evidenceText(input),
+    },
+  ];
+}
+
+export function parseModelMemories(content: string, turnText: string): readonly CapturedMemory[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content.trim());
+  } catch {
+    return [];
+  }
+  const result = modelMemorySchema.safeParse(parsed);
+  if (!result.success) return [];
+
+  const haystack = normalizedEvidence(turnText);
+  const out: CapturedMemory[] = [];
+  const seen = new Set<string>();
+  for (const item of result.data.memories) {
+    const text = tidy(item.text);
+    const evidence = tidy(item.evidence);
+    const key = `${item.kind}\u0000${text.toLowerCase()}`;
+    if (text.length === 0 || evidence.length === 0 || seen.has(key)) continue;
+    if (unsafeToRemember(text) || unsafeToRemember(evidence)) continue;
+    if (!haystack.includes(normalizedEvidence(evidence))) continue;
+    seen.add(key);
+    out.push({ kind: item.kind, text });
+  }
+  return out;
+}
+
+export async function extractMemoriesWithModel(
+  provider: ModelProvider,
+  input: MemoryExtractionInput,
+): Promise<readonly CapturedMemory[]> {
+  const response = await provider.complete(
+    { messages: buildMemoryExtractionMessages(input), tools: [] },
+    { effort: "low", ...(input.signal ? { signal: input.signal } : {}) },
+  );
+  return parseModelMemories(response.content, input.userText);
 }

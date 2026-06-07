@@ -5,7 +5,7 @@ import { unconfiguredProvider } from "./providers/unconfigured";
 import { providerInfoOf } from "./providers/status";
 import type { AuthSession } from "./providers/auth-session";
 import { createRegistry, defaultTools } from "./tools/index";
-import { openMemoryStore, memoryTools, extractMemories, readMemoryPrivacy } from "./memory";
+import { openMemoryStore, memoryTools, extractMemories, extractMemoriesWithModel, readMemoryPrivacy } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
@@ -19,6 +19,7 @@ import { makeComparison } from "./tools/builtins/artifact-comparison";
 import { runCommand } from "./tools/builtins/run-command";
 import { composeSystemPrompt } from "./runtime/brain";
 import type { RuntimeServices } from "./runtime/services";
+import type { MemoryExtractionInput } from "./memory";
 import type { AppConfig } from "./config/config";
 
 export interface BuildOptions {
@@ -176,6 +177,9 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     return {
       ...rest,
       auth,
+      ...(memory
+        ? { extractMemory: (input: MemoryExtractionInput) => extractMemoriesWithModel(auth.current().provider, input) }
+        : {}),
       get provider() {
         return auth.current().provider;
       },
@@ -184,10 +188,14 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       },
     };
   }
+  const provider = opts.providerOverride ?? providerFrom(config.provider, opts.allowUnconfigured ?? false);
   return {
     ...rest,
-    provider: opts.providerOverride ?? providerFrom(config.provider, opts.allowUnconfigured ?? false),
+    provider,
     providerInfo: providerInfoOf(config.provider),
+    ...(memory && opts.providerOverride === undefined
+      ? { extractMemory: (input: MemoryExtractionInput) => extractMemoriesWithModel(provider, input) }
+      : {}),
   };
 }
 

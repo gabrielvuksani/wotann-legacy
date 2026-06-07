@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { extractMemories } from "./capture";
+import { buildMemoryExtractionMessages, extractMemories, parseModelMemories } from "./capture";
 
 describe("memory/capture extractMemories", () => {
   test("captures an explicit 'remember that ...' request as a fact", () => {
@@ -45,5 +45,58 @@ describe("memory/capture extractMemories", () => {
   test("is conservative: at most one per rule, deduped", () => {
     const out = extractMemories("My name is Gabriel. My name is Gabriel.");
     expect(out.filter((m) => m.kind === "profile").length).toBe(1);
+  });
+
+  test("builds a tool-less extraction prompt from the completed turn", () => {
+    const messages = buildMemoryExtractionMessages({
+      userText: "I prefer window seats on morning flights.",
+      assistantText: "Noted.",
+    });
+    expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
+    expect(messages[1]?.content).toContain("I prefer window seats");
+    expect(messages[1]?.content).toContain("Noted.");
+  });
+
+  test("parses model-assisted memories only when evidence appears in the turn", () => {
+    const out = parseModelMemories(
+      JSON.stringify({
+        memories: [
+          {
+            kind: "preference",
+            text: "You prefer window seats on morning flights",
+            evidence: "I prefer window seats on morning flights.",
+          },
+          {
+            kind: "fact",
+            text: "You own a red boat",
+            evidence: "I own a red boat",
+          },
+        ],
+      }),
+      "User: I prefer window seats on morning flights.\nAssistant: Got it.",
+    );
+
+    expect(out).toEqual([
+      {
+        kind: "preference",
+        text: "You prefer window seats on morning flights",
+      },
+    ]);
+  });
+
+  test("model-assisted memory parsing refuses obvious secrets", () => {
+    const out = parseModelMemories(
+      JSON.stringify({
+        memories: [
+          {
+            kind: "fact",
+            text: "Your password is correct-horse-battery-staple",
+            evidence: "my password is correct-horse-battery-staple",
+          },
+        ],
+      }),
+      "User: my password is correct-horse-battery-staple",
+    );
+    expect(out).toEqual([]);
   });
 });

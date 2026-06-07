@@ -6,7 +6,7 @@ import type { AuthSession } from "../providers/auth-session";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
 import type { MemoryPrivacySettings } from "../memory/privacy";
-import type { CapturedMemory } from "../memory/capture";
+import type { CapturedMemory, MemoryExtractionInput } from "../memory/capture";
 import type { BrowserSession } from "../browser/session";
 
 /**
@@ -104,6 +104,12 @@ export interface RuntimeServices {
    * writes the results to `memory` and logs them. No-op unless `memory` is also set.
    */
   readonly captureMemory?: (userText: string) => readonly CapturedMemory[];
+  /**
+   * Model-assisted memory extraction for ordinary turns that did not explicitly
+   * say "remember ...". The driver calls it only after a completed turn, only
+   * when durable memory exists, and only when privacy allows new learning.
+   */
+  readonly extractMemory?: (input: MemoryExtractionInput) => Promise<readonly CapturedMemory[]>;
   /** A single shared browser (the CLI uses this, keeping one logged-in profile across runs). */
   readonly browser?: BrowserSession;
   /** A per-session browser resolver (the daemon uses this so parallel sessions browse in isolation). */

@@ -12,6 +12,7 @@ import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
 import { memoryPrivacyAllowsWrite } from "../memory/privacy";
+import type { CapturedMemory } from "../memory/capture";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
@@ -163,12 +164,34 @@ export async function runTurn(
   // Backstop capture: at turn's end, deterministically save any durable fact the user
   // stated (e.g. an explicit "remember ...") that the model may not have saved itself.
   // Logged like any other step - never a silent write.
-  const captureMemories = async (): Promise<void> => {
+  const captureMemories = async (assistantText: string): Promise<void> => {
     const memory = services.memory;
-    const capture = services.captureMemory;
-    if (memory === undefined || capture === undefined) return;
+    if (memory === undefined) return;
     if (!memoryWritesAllowed) return;
-    for (const candidate of capture(userText)) {
+    const candidates: CapturedMemory[] = [];
+    const seen = new Set<string>();
+    const add = (candidate: CapturedMemory): void => {
+      const key = `${candidate.kind}\u0000${candidate.text.toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push(candidate);
+    };
+    for (const candidate of services.captureMemory?.(userText) ?? []) add(candidate);
+    if (services.extractMemory !== undefined) {
+      try {
+        for (const candidate of await services.extractMemory({
+          userText,
+          assistantText,
+          ...(services.signal ? { signal: services.signal } : {}),
+        })) {
+          add(candidate);
+        }
+      } catch {
+        // Memory extraction is opportunistic. The completed user turn must not fail
+        // just because the background extractor could not produce memories.
+      }
+    }
+    for (const candidate of candidates) {
       const saved = memory.remember({ ...candidate, source: sessionId });
       await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
     }
@@ -364,14 +387,14 @@ export async function runTurn(
 
       case "respond": {
         await log("assistant_message", { text: step.text });
-        await captureMemories();
+        await captureMemories(step.text);
         const verdict = await runVerification(step.text);
         return { ok: true, reply: step.text, steps, ...(verdict ? { verdict } : {}) };
       }
 
       case "done": {
         await log("done", { reason: step.reason });
-        await captureMemories();
+        await captureMemories("");
         return { ok: true, reply: "", steps };
       }
 

@@ -579,6 +579,63 @@ describe("runtime/driver", () => {
     }
   });
 
+  test("proactive memory extraction saves useful facts from an ordinary completed turn", async () => {
+    const memory = openMemoryStore(join(dir, "mem-proactive.db"));
+    try {
+      const provider = scriptedProvider([{ content: "I'll remember that preference.", toolCalls: [] }]);
+      const kinds: string[] = [];
+      const svc = services(provider, {
+        memory,
+        extractMemory: async ({ userText, assistantText }) => {
+          expect(userText).toBe("For flights, I prefer window seats in the morning.");
+          expect(assistantText).toBe("I'll remember that preference.");
+          return [{ kind: "preference", text: "You prefer window seats on morning flights" }];
+        },
+        onEvent: (k) => kinds.push(k),
+      });
+      await runTurn(svc, "turnProactiveMemory", "For flights, I prefer window seats in the morning.");
+      expect(memory.search("window seats").map((m) => m.text)).toEqual(["You prefer window seats on morning flights"]);
+      expect(kinds).toContain("memory_captured");
+    } finally {
+      memory.close();
+    }
+  });
+
+  test("proactive memory extraction is not even called when memory learning is off", async () => {
+    const memory = openMemoryStore(join(dir, "mem-proactive-off.db"));
+    try {
+      let called = false;
+      const provider = scriptedProvider([{ content: "Okay.", toolCalls: [] }]);
+      const svc = services(provider, {
+        memory,
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+        extractMemory: async () => (called = true, [{ kind: "preference", text: "You prefer window seats" }]),
+      });
+      await runTurn(svc, "turnProactiveMemoryOff", "I prefer window seats.");
+      expect(called).toBe(false);
+      expect(memory.search("window seats")).toEqual([]);
+    } finally {
+      memory.close();
+    }
+  });
+
+  test("a proactive extraction failure does not fail the completed user turn", async () => {
+    const memory = openMemoryStore(join(dir, "mem-proactive-fail.db"));
+    try {
+      const provider = scriptedProvider([{ content: "Done.", toolCalls: [] }]);
+      const result = await runTurn(
+        services(provider, { memory, extractMemory: async () => { throw new Error("extractor unavailable"); } }),
+        "turnProactiveMemoryFail",
+        "I prefer window seats.",
+      );
+      expect(result.ok).toBe(true);
+      expect(result.reply).toBe("Done.");
+      expect(memory.search("window seats")).toEqual([]);
+    } finally {
+      memory.close();
+    }
+  });
+
   test("auto-capture does not save when memory learning is off", async () => {
     const memory = openMemoryStore(join(dir, "mem-capture-off.db"));
     try {
