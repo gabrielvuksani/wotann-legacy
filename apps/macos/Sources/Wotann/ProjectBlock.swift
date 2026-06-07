@@ -128,5 +128,30 @@ struct SidebarChatRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
+        .contextMenu {
+            Button("Open") { app.openSession(chat) }
+            Button("Save as recipe") { app.saveRecipe(sessionId: chat.id, name: chat.title) }
+            moveMenu
+        }
+    }
+
+    @ViewBuilder private var moveMenu: some View {
+        Menu("Move to") {
+            Button {
+                app.moveChat(chat.id, projectId: nil)
+            } label: {
+                if chat.projectId == nil { Label("No project", systemImage: "checkmark") }
+                else { Text("No project") }
+            }
+            if !app.projects.isEmpty { Divider() }
+            ForEach(app.projects) { project in
+                Button {
+                    app.moveChat(chat.id, projectId: project.id)
+                } label: {
+                    if chat.projectId == project.id { Label(project.name, systemImage: "checkmark") }
+                    else { Text(project.name) }
+                }
+            }
+        }
     }
 }

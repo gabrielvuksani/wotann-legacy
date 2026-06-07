@@ -1,0 +1,141 @@
+import SwiftUI
+
+// Repeatable workflows saved from conversations. A recipe starts a normal fresh chat when run, so it
+// never bypasses consent; it just replays the intent and lets the daemon plan again from current state.
+struct RecipesView: View {
+    @Bindable var app: AppModel
+    @State private var query = ""
+
+    private var filtered: [RecipeSummary] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return app.recipes }
+        return app.recipes.filter { recipe in
+            recipe.name.lowercased().contains(q) || recipe.note.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                if !app.recipes.isEmpty { searchField }
+                if app.recipes.isEmpty {
+                    ComingSoon(
+                        title: "Nothing saved",
+                        note: "Save a useful conversation from the sidebar, then run it here as a fresh guarded chat."
+                    )
+                } else if filtered.isEmpty {
+                    ComingSoon(title: "No matches", note: "No recipe matches \u{201C}\(query)\u{201D}.")
+                } else {
+                    VStack(spacing: 10) {
+                        ForEach(filtered) { recipe in
+                            RecipeRow(
+                                recipe: recipe,
+                                onRun: { app.runRecipe(recipe) },
+                                onDelete: { app.deleteRecipe(recipe.id) },
+                                onOpenSource: { app.openSession(id: recipe.sourceSessionId) }
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 40)
+            .padding(.top, 28)
+            .padding(.bottom, 40)
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .background(Theme.paper)
+        .onAppear { app.refreshRecipes() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Recipes")
+                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .foregroundStyle(Theme.ink)
+            Text("Repeat useful work without granting it extra trust. Every run starts as a normal conversation.")
+                .font(.system(size: 15)).foregroundStyle(Theme.ink2)
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.ink3)
+            TextField("Search recipes", text: $query).textFieldStyle(.plain).font(.system(size: 14))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct RecipeRow: View {
+    let recipe: RecipeSummary
+    let onRun: () -> Void
+    let onDelete: () -> Void
+    let onOpenSource: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xE7ECE5))
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 15, weight: .light))
+                    .foregroundStyle(Theme.ok)
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(recipe.name)
+                    .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                if !recipe.note.isEmpty {
+                    Text(recipe.note)
+                        .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Text("\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s")")
+                        .font(.caption).foregroundStyle(Theme.ink3)
+                    Text("Run \(recipe.runCount)x")
+                        .font(.caption).foregroundStyle(Theme.ink3)
+                    Text(shortRelative(recipe.lastRunAt ?? recipe.updatedAt))
+                        .font(.caption).foregroundStyle(Theme.ink3)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 10) {
+                Button(action: onOpenSource) {
+                    Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+                .help("Open source conversation")
+
+                Button(action: onDelete) {
+                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+                .help("Delete this recipe")
+
+                Button(action: onRun) {
+                    Image(systemName: "play.fill").font(.system(size: 11)).foregroundStyle(.white)
+                        .frame(width: 26, height: 24)
+                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                .help("Run recipe")
+            }
+        }
+        .padding(15)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+        .contentShape(Rectangle())
+        .onTapGesture { onRun() }
+        .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+}

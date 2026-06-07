@@ -310,6 +310,33 @@ struct ArtifactSummary: Sendable, Identifiable {
     }
 }
 
+// A saved repeatable workflow, built from a previous conversation and run as a normal new turn. The
+// daemon stores the full recipe; the app lists only the summary fields it needs for library actions.
+struct RecipeSummary: Sendable, Identifiable {
+    let id: String
+    let name: String
+    let note: String
+    let sourceSessionId: String
+    let stepCount: Int
+    let createdAt: String
+    let updatedAt: String
+    let runCount: Int
+    let lastRunAt: String?
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.name = json["name"] as? String ?? "Recipe"
+        self.note = json["description"] as? String ?? ""
+        self.sourceSessionId = json["sourceSessionId"] as? String ?? ""
+        self.stepCount = json["stepCount"] as? Int ?? 0
+        self.createdAt = json["createdAt"] as? String ?? ""
+        self.updatedAt = json["updatedAt"] as? String ?? ""
+        self.runCount = json["runCount"] as? Int ?? 0
+        self.lastRunAt = json["lastRunAt"] as? String
+    }
+}
+
 // A past conversation, as the daemon's sessions.list returns it.
 struct SessionSummary: Identifiable, Sendable {
     let id: String
@@ -317,7 +344,7 @@ struct SessionSummary: Identifiable, Sendable {
     let preview: String
     let messageCount: Int
     let lastActivity: String // ISO-8601 from the daemon
-    let projectId: String? // which project this chat is filed under, or nil for a loose chat
+    var projectId: String? // which project this chat is filed under, or nil for a loose chat
     let accessLevel: AccessLevel // how much this conversation may do on its own
     let model: String? // the conversation's chosen model, or nil to use the provider default
     let effort: String? // the conversation's chosen reasoning effort, or nil for the model default

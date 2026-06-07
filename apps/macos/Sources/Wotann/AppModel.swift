@@ -25,6 +25,8 @@ final class AppModel {
     var memories: [Memory] = []
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
+    /// Saved repeatable workflows, built from prior conversations.
+    var recipes: [RecipeSummary] = []
     var pendingApprovals: [ApprovalRequest] = []
     var activity: [ActivityEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
@@ -322,6 +324,47 @@ final class AppModel {
         openThread?.loadArtifact(id: summary.id)
     }
 
+    // Load saved recipes, for the Recipes tab.
+    func refreshRecipes() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.recipes = (try? await client.listRecipes()) ?? []
+        }
+    }
+
+    // Turn an existing conversation into a repeatable recipe. The daemon derives the prompt and step
+    // summary from the session log; this action never grants extra permissions by itself.
+    func saveRecipe(sessionId: String, name: String?) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.createRecipe(sessionId: sessionId, name: name)
+            self?.refreshRecipes()
+        }
+    }
+
+    // Run a recipe into a fresh conversation and open it immediately.
+    func runRecipe(_ recipe: RecipeSummary) {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let sessionId = try? await client.runRecipe(id: recipe.id) else { return }
+            self.openSession(id: sessionId)
+            self.refreshRecipes()
+            self.refreshSessions()
+        }
+    }
+
+    func deleteRecipe(_ id: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.deleteRecipe(id: id)
+            self?.refreshRecipes()
+        }
+    }
+
     // Create a project with the full set of fields from the editor (a code project when a folder is
     // given), then refresh so it appears in the sidebar.
     func createProject(name: String, color: String? = nil, instructions: String = "", folder: String? = nil, branch: String? = nil) {
@@ -399,6 +442,18 @@ final class AppModel {
     // Conversations filed under a given project, newest first (sessions arrive pre-sorted).
     func chats(in projectId: String) -> [SessionSummary] {
         sessions.filter { $0.projectId == projectId }
+    }
+
+    func moveChat(_ sessionId: String, projectId: String?) {
+        guard let client else { return }
+        if let index = sessions.firstIndex(where: { $0.id == sessionId }) {
+            sessions[index].projectId = projectId
+        }
+        if openThread?.sessionId == sessionId { openThread?.projectId = projectId }
+        Task { [weak self] in
+            try? await client.assignSession(sessionId: sessionId, projectId: projectId)
+            self?.refreshSessions()
+        }
     }
 
     // Conversations not filed under any project.

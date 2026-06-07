@@ -59,12 +59,12 @@ final class AgentTurn: Identifiable {
 }
 
 enum ThreadEntry: Identifiable {
-    case user(UUID, String)
+    case user(UUID, Int?, String)
     case agent(AgentTurn)
 
     var id: String {
         switch self {
-        case .user(let id, _): return "u-\(id.uuidString)"
+        case .user(let id, _, _): return "u-\(id.uuidString)"
         case .agent(let turn): return "a-\(turn.id.uuidString)"
         }
     }
@@ -239,7 +239,7 @@ final class ThreadViewModel: Identifiable {
             for message in past {
                 switch message.role {
                 case .user:
-                    built.append(.user(UUID(), message.text))
+                    built.append(.user(UUID(), message.seq, message.text))
                 case .agent:
                     let turn = AgentTurn(turnId: "past-\(UUID().uuidString)")
                     turn.answer = message.text
@@ -252,16 +252,28 @@ final class ThreadViewModel: Identifiable {
     }
 
     func send(_ text: String) {
-        entries.append(.user(UUID(), text))
+        entries.append(.user(UUID(), nil, text))
         isRunning = true
         Task { [weak self] in await self?.dispatchSend(text) }
+    }
+
+    func forkFrom(seq: Int) async -> String? {
+        guard let id = try? await client.forkSession(sourceSessionId: sessionId, upToSeq: seq) else { return nil }
+        return id
+    }
+
+    func editFrom(seq: Int, text: String) async -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let id = try? await client.editMessage(sourceSessionId: sessionId, userSeq: seq, text: trimmed) else { return nil }
+        return id
     }
 
     // Like send, but first persists this conversation's chosen (non-default) access + model, so a
     // turn started from an entry composer (Today or the first screen) already honors what was picked
     // there. Writing the config events before the send means the first turn reads them from the log.
     func sendInitial(_ text: String) {
-        entries.append(.user(UUID(), text))
+        entries.append(.user(UUID(), nil, text))
         isRunning = true
         Task { [weak self] in
             guard let self else { return }

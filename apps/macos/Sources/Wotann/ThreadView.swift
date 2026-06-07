@@ -13,6 +13,7 @@ struct ThreadView: View {
     let model: ThreadViewModel
     let onClose: () -> Void
     var onNewProject: (() -> Void)? = nil
+    var onOpenBranch: ((String) -> Void)? = nil
     @State private var draft = ""
 
     // A brand-new conversation opens on the first screen (greeting + composer + suggestions); once it
@@ -66,7 +67,7 @@ struct ThreadView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(model.entries) { entry in
-                    EntryView(entry: entry, model: model)
+                    EntryView(entry: entry, model: model, onOpenBranch: onOpenBranch)
                 }
                 if let error = model.connectionError {
                     Label(error, systemImage: "exclamationmark.triangle")
@@ -171,24 +172,96 @@ struct ThreadView: View {
 private struct EntryView: View {
     let entry: ThreadEntry
     let model: ThreadViewModel
+    let onOpenBranch: ((String) -> Void)?
+    @State private var editing = false
+    @State private var editDraft = ""
 
     var body: some View {
         switch entry {
-        case .user(_, let text):
-            HStack {
-                Spacer(minLength: 60)
-                Text(text)
-                    .font(.body)
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(Color(hex: 0xEFE9E1), in: RoundedRectangle(cornerRadius: 16))
-                    .textSelection(.enabled)
-                    .contextMenu { Button("Copy") { copyToClipboard(text) } }
-            }
+        case .user(_, let seq, let text):
+            userBubble(text: text, seq: seq)
         case .agent(let turn):
             AgentTurnView(turn: turn, model: model)
         }
+    }
+
+    private func userBubble(text: String, seq: Int?) -> some View {
+        HStack {
+            Spacer(minLength: 60)
+            Text(text)
+                .font(.body)
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Color(hex: 0xEFE9E1), in: RoundedRectangle(cornerRadius: 16))
+                .textSelection(.enabled)
+                .contextMenu {
+                    Button("Copy") { copyToClipboard(text) }
+                    if let seq {
+                        Divider()
+                        Button("Fork from here") { Task { await openFork(seq) } }
+                        Button("Edit and resend...") {
+                            editDraft = text
+                            editing = true
+                        }
+                    }
+                }
+                .sheet(isPresented: $editing) {
+                    if let seq {
+                        EditMessageSheet(text: $editDraft, original: text) {
+                            Task { await openEdited(seq) }
+                        }
+                    }
+                }
+        }
+    }
+
+    private func openFork(_ seq: Int) async {
+        guard let id = await model.forkFrom(seq: seq) else { return }
+        onOpenBranch?(id)
+    }
+
+    private func openEdited(_ seq: Int) async {
+        guard let id = await model.editFrom(seq: seq, text: editDraft) else { return }
+        editing = false
+        onOpenBranch?(id)
+    }
+}
+
+private struct EditMessageSheet: View {
+    @Binding var text: String
+    let original: String
+    let submit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Edit and resend")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            TextEditor(text: $text)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .frame(width: 520, height: 180)
+                .padding(8)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hair, lineWidth: 0.5))
+            HStack {
+                Button("Cancel") {
+                    text = original
+                    dismiss()
+                }
+                Spacer()
+                Button("Create branch") {
+                    submit()
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .background(Theme.paper)
     }
 }
 

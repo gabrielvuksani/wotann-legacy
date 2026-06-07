@@ -68,7 +68,15 @@ struct RootView: View {
     // The detail surface: the open conversation, or the selected destination.
     @ViewBuilder private var detail: some View {
         if let thread = app.openThread {
-            ThreadView(model: thread, onClose: { app.closeThread() }, onNewProject: { app.projectSheet = .new })
+            ThreadView(
+                model: thread,
+                onClose: { app.closeThread() },
+                onNewProject: { app.projectSheet = .new },
+                onOpenBranch: { id in
+                    app.openSession(id: id)
+                    app.refreshSessions()
+                }
+            )
         } else {
             switch section {
             case .today:
@@ -77,6 +85,8 @@ struct RootView: View {
                 MemoryView(app: app)
             case .artifacts:
                 ArtifactsView(app: app)
+            case .recipes:
+                RecipesView(app: app)
             case .activity:
                 ActivityView(
                     entries: app.activity,

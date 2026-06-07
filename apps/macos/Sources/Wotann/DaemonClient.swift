@@ -45,6 +45,7 @@ struct SignInStart: Sendable {
 // cross from the client actor to the main actor (a raw decoded event dictionary could not).
 struct HistoryMessage: Sendable {
     enum Role: Sendable { case user, agent }
+    let seq: Int
     let role: Role
     let text: String
 }
@@ -209,6 +210,36 @@ actor DaemonClient {
         return r["deleted"] as? Bool ?? false
     }
 
+    // Saved repeatable workflows from prior conversations. Running one starts a normal conversation
+    // turn, so the same consent gates and access rules apply to any real-world action.
+    func listRecipes() async throws -> [RecipeSummary] {
+        let r = try await rpc("recipes.list", [:])
+        let raw = r["recipes"] as? [[String: Any]] ?? []
+        return raw.compactMap { RecipeSummary(json: $0) }
+    }
+
+    @discardableResult
+    func createRecipe(sessionId: String, name: String?) async throws -> RecipeSummary? {
+        var params: [String: Any] = ["sessionId": sessionId]
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            params["name"] = name
+        }
+        let r = try await rpc("recipes.create", params)
+        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
+        return RecipeSummary(json: recipe)
+    }
+
+    func runRecipe(id: String) async throws -> String? {
+        let r = try await rpc("recipes.run", ["id": id])
+        return r["sessionId"] as? String
+    }
+
+    @discardableResult
+    func deleteRecipe(id: String) async throws -> Bool {
+        let r = try await rpc("recipes.delete", ["id": id])
+        return r["deleted"] as? Bool ?? false
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])
@@ -275,6 +306,20 @@ actor DaemonClient {
         _ = try await rpc("session.assign", ["sessionId": sessionId, "projectId": projectId ?? NSNull()])
     }
 
+    // Branch a conversation at an event sequence. The source log is never rewritten.
+    func forkSession(sourceSessionId: String, upToSeq: Int?) async throws -> String? {
+        var params: [String: Any] = ["sourceSessionId": sourceSessionId]
+        if let upToSeq { params["upToSeq"] = upToSeq }
+        let r = try await rpc("session.fork", params)
+        return r["sessionId"] as? String
+    }
+
+    // Edit a previous user message by creating a new branch and running the edited text there.
+    func editMessage(sourceSessionId: String, userSeq: Int, text: String) async throws -> String? {
+        let r = try await rpc("chat.edit", ["sourceSessionId": sourceSessionId, "userSeq": userSeq, "text": text])
+        return r["sessionId"] as? String
+    }
+
     // Set a conversation's access level (ask / read / full).
     func setAccess(sessionId: String, level: String) async throws {
         _ = try await rpc("session.access", ["sessionId": sessionId, "level": level])
@@ -305,8 +350,9 @@ actor DaemonClient {
             guard let kind = event["kind"] as? String,
                   let data = event["data"] as? [String: Any],
                   let text = data["text"] as? String else { return nil }
-            if kind == "user_message" { return HistoryMessage(role: .user, text: text) }
-            if kind == "assistant_message" { return HistoryMessage(role: .agent, text: text) }
+            let seq = event["seq"] as? Int ?? 0
+            if kind == "user_message" { return HistoryMessage(seq: seq, role: .user, text: text) }
+            if kind == "assistant_message" { return HistoryMessage(seq: seq, role: .agent, text: text) }
             return nil
         }
     }
