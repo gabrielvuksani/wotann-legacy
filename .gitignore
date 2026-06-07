@@ -28,6 +28,9 @@ build/
 .idea/
 *.log
 
+# Tooling caches (MCP / language servers; machine-local)
+.serena/
+
 # Internal planning and handoff notes (kept out of the repo)
 /HANDOFF.md
 /task_plan.md
