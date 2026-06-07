@@ -42,7 +42,11 @@ export function reduce(state: AgentState, event: AgentEvent): Transition {
     case "user_message": {
       const messages: readonly Message[] = [
         ...state.messages,
-        { role: "user", content: event.text },
+        {
+          role: "user",
+          content: event.text,
+          ...(event.images !== undefined && event.images.length > 0 ? { images: event.images } : {}),
+        },
       ];
       return {
         state: { messages, pending: [], status: "awaiting_model" },

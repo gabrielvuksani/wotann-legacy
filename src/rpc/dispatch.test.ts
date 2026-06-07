@@ -137,6 +137,39 @@ describe("rpc/dispatch (generated router)", () => {
     expect(result.reply).toBe("Hello!");
   });
 
+  test("chat.send accepts image attachments and feeds them to the provider", async () => {
+    const provider = scriptedProvider([{ content: "seen", toolCalls: [] }]);
+    const c = ctx(provider);
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("s-image", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+    const res = await dispatch(
+      {
+        id: "img",
+        method: "chat.send",
+        params: {
+          sessionId: "s-image",
+          text: "describe",
+          images: [{ imageUrl: "data:image/jpeg;base64,abc", detail: "high" }],
+        },
+      },
+      c,
+    );
+    expect(res.ok).toBe(true);
+    await done;
+    expect(provider.calls[0]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: "describe",
+      images: [{ imageUrl: "data:image/jpeg;base64,abc", detail: "high" }],
+    });
+  });
+
   test("questions.pending lists parked questions and chat.answer resumes them", async () => {
     const c = ctx(scriptedProvider([]));
     const turn = c.turns.begin("s-question", "t-question");
@@ -231,6 +264,20 @@ describe("rpc/dispatch (generated router)", () => {
   test("invalid params become an invalid_params failure", async () => {
     const res = await dispatch(
       { id: 1, method: "chat.send", params: { sessionId: "s" } },
+      ctx(scriptedProvider([])),
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
+  });
+
+  test("chat.send rejects non-https image URLs", async () => {
+    const res = await dispatch(
+      {
+        id: 1,
+        method: "chat.send",
+        params: { sessionId: "s", text: "x", images: [{ imageUrl: "http://example.test/image.png" }] },
+      },
       ctx(scriptedProvider([])),
     );
     expect(res.ok).toBe(false);

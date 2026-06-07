@@ -56,6 +56,8 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         # The camera is used only to scan the Mac's pairing QR code on first run (QRScanner.swift).
         INFOPLIST_KEY_NSCameraUsageDescription: Wotann uses the camera once to scan the pairing QR code shown on your Mac, so you do not have to type a long id.
+        # Photos are attached only when the user picks them in the composer for a single turn.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
         INFOPLIST_KEY_CFBundleDisplayName: Wotann
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

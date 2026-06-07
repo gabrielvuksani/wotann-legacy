@@ -27,6 +27,21 @@ describe("core/loop reducer", () => {
     expect(state.status).toBe("awaiting_model");
   });
 
+  test("a user message can carry image inputs for the model", () => {
+    const { next } = reduce(initialState(), {
+      type: "user_message",
+      text: "inspect this",
+      images: [{ imageUrl: "data:image/png;base64,abc", detail: "auto" }],
+    });
+    expect(next.type).toBe("call_model");
+    if (next.type !== "call_model") throw new Error("unreachable");
+    expect(next.messages.at(-1)).toEqual({
+      role: "user",
+      content: "inspect this",
+      images: [{ imageUrl: "data:image/png;base64,abc", detail: "auto" }],
+    });
+  });
+
   test("a model reply with no tool calls responds with its text and finishes", () => {
     const s1 = reduce(initialState(), { type: "user_message", text: "hi" }).state;
     const { state, next } = reduce(s1, modelEvent(modelResponse("Hello there.")));

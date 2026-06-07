@@ -1,6 +1,23 @@
 import SwiftUI
 import Foundation
 
+struct ChatImageAttachment: Identifiable, Equatable {
+    let id = UUID()
+    let imageUrl: String
+    let byteCount: Int
+    let detail = "auto"
+
+    var label: String {
+        let mb = Double(byteCount) / 1_000_000.0
+        if mb >= 0.1 { return String(format: "Image %.1f MB", mb) }
+        return "Image"
+    }
+
+    var rpcValue: [String: Any] {
+        ["imageUrl": imageUrl, "detail": detail]
+    }
+}
+
 // The conversation with your Mac, as one thread. It subscribes to the session's live event stream and
 // folds every frame into an ordered list of turns: your message, then the agent's response (the work it
 // does, what it perceives while operating your computer, and its answer). The Mac holds the brain; this
@@ -40,14 +57,16 @@ final class Turn: Identifiable {
     var ledger: [LedgerLine] = []  // the typeset actions, the trust receipt
     var artifactId: String?        // a document this turn produced (a comparison) or was promoted into
     var artifactType: String?      // its kind (e.g. "comparison"), so the card and Canvas read right
+    let userImageCount: Int
     var running: Bool
     var finished = false
     var failure: String?
     let startedAt = Date()
     var elapsed: TimeInterval = 0
 
-    init(userText: String?, running: Bool) {
+    init(userText: String?, imageCount: Int = 0, running: Bool) {
         self.userText = userText
+        self.userImageCount = imageCount
         self.running = running
     }
 }
@@ -188,14 +207,14 @@ final class ThreadModel: Identifiable {
     // Send a message: starts a new turn and dispatches it on the session. This is the one entry point for
     // everything the user types: the first task, a reply, a clarification, or steering mid-task; the agent
     // has the whole thread as context, so there is no separate "reply" or "steer" path anymore.
-    func send(_ text: String, artifactId: String? = nil) {
+    func send(_ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if turns.isEmpty, isNew { title = shortTitle(trimmed) }
-        let turn = Turn(userText: trimmed, running: true)
+        let turn = Turn(userText: trimmed, imageCount: images.count, running: true)
         turns.append(turn)
         if ticker == nil { startTicker() }
-        Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId) }
+        Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId, images: images) }
     }
 
     // Stop the running turn; the daemon unwinds it and emits a final done frame, which clears running.
@@ -341,12 +360,13 @@ final class ThreadModel: Identifiable {
         return name
     }
 
-    private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil) async {
+    private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = []) async {
         await awaitReady()
         await persistInitialConfig()
         do {
             var params: [String: Any] = ["sessionId": sessionId, "text": text]
             if let artifactId { params["artifactId"] = artifactId } // revise the open Canvas doc in place
+            if !images.isEmpty { params["images"] = images.map(\.rpcValue) }
             let result = try await link.rpc("chat.send", params)
             // Tag this turn with the daemon's id so its frames route to it, and replay any frames that
             // already arrived under that id before this response did (the send/stream race). (#142)
@@ -553,7 +573,7 @@ final class ThreadModel: Identifiable {
             switch kind {
             case "user_message":
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let turn = Turn(userText: text, running: false)
+                let turn = Turn(userText: text, imageCount: data["imageCount"] as? Int ?? 0, running: false)
                 built.append(turn)
                 current = turn
             case "assistant_message":

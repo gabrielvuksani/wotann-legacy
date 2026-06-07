@@ -89,6 +89,22 @@ describe("runtime/driver", () => {
     expect(JSON.stringify(toolMsg).toLowerCase()).toContain("cannot ask");
   });
 
+  test("passes current-turn image inputs to the model without storing image bytes in the session log", async () => {
+    const provider = scriptedProvider([{ content: "I can see it.", toolCalls: [] }]);
+    const image = { imageUrl: "data:image/png;base64,abc", detail: "auto" as const };
+    const result = await runTurn(services(provider), "turnImage", "What is in this image?", undefined, [image]);
+
+    expect(result.ok).toBe(true);
+    expect(provider.calls[0]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: "What is in this image?",
+      images: [image],
+    });
+    const events = await readEvents(dir, "turnImage");
+    expect(events[0]?.data).toEqual({ text: "What is in this image?", imageCount: 1 });
+    expect(JSON.stringify(events)).not.toContain("data:image/png;base64");
+  });
+
   test("drives a full find-and-summarize turn, running real tools and logging every step", async () => {
     const provider = scriptedProvider([
       call("c1", "files_search", { query: "notes" }),

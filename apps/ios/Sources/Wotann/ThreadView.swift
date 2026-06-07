@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 // The thread: conversation first, live work directly above the composer while a turn is running. That puts
 // the Watch card next to the place you steer from, without leaving a large idle panel between the header
@@ -8,6 +10,7 @@ struct ThreadView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @State private var composer = ""
+    @State private var pendingImages: [ChatImageAttachment] = []
     @FocusState private var composerFocused: Bool
 
     var body: some View {
@@ -24,7 +27,13 @@ struct ThreadView: View {
                     // unmissable, and the answer resumes the turn rather than starting a new one.
                     QuestionCard(question: question) { model.answer($0) }
                 } else {
-                    ConsoleComposer(model: model, text: $composer, focused: $composerFocused, onSend: send)
+                    ConsoleComposer(
+                        model: model,
+                        text: $composer,
+                        images: $pendingImages,
+                        focused: $composerFocused,
+                        onSend: send
+                    )
                 }
             }
             .safeAreaPadding(.bottom, 8)
@@ -55,9 +64,12 @@ struct ThreadView: View {
 
     private func send() {
         let text = composer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty || !pendingImages.isEmpty else { return }
+        let images = pendingImages
+        let outbound = text.isEmpty ? "Please look at the attached image\(images.count == 1 ? "" : "s")." : text
         composer = ""
-        model.send(text)
+        pendingImages = []
+        model.send(outbound, images: images)
     }
 
     private var headerTitle: String {
@@ -253,7 +265,7 @@ struct TurnBubbles: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let user = turn.userText { UserBubble(text: user) }
+            if let user = turn.userText { UserBubble(text: user, imageCount: turn.userImageCount) }
             if turn.running, turn.answer.isEmpty, turn.userText != nil { workingNote }
             if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer, live: turn.running && !turn.finished) }
             // The work record (thinking + actions), differentiated and collapsed, once the turn settles.
@@ -286,15 +298,27 @@ struct TurnBubbles: View {
 // Your message: a warm right-aligned bubble, so the conversation reads as a dialogue.
 struct UserBubble: View {
     let text: String
+    var imageCount: Int = 0
     var body: some View {
         HStack {
             Spacer(minLength: 36)
-            Text(text)
-                .font(.system(size: 15))
-                .foregroundStyle(Ink.ink)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair, lineWidth: 0.5))
+            VStack(alignment: .leading, spacing: 7) {
+                if imageCount > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("\(imageCount) image\(imageCount == 1 ? "" : "s")")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Ink.clay)
+                }
+                Text(text)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Ink.ink)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair, lineWidth: 0.5))
         }
     }
 }
@@ -450,10 +474,13 @@ struct FailureNote: View {
 struct ConsoleComposer: View {
     let model: ThreadModel
     @Binding var text: String
+    @Binding var images: [ChatImageAttachment]
     var focused: FocusState<Bool>.Binding
     let onSend: () -> Void
+    @State private var photoItem: PhotosPickerItem?
+    @State private var attachmentError: String?
 
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
     private var accessSymbol: String {
         switch model.accessLevel {
         case "read": return "eye"
@@ -476,8 +503,26 @@ struct ConsoleComposer: View {
                 .focused(focused)
                 .padding(.horizontal, 4).padding(.top, 2)
 
+            if !images.isEmpty || attachmentError != nil {
+                attachmentStrip
+            }
+
             HStack(spacing: 12) {
-                Image(systemName: "plus").font(.system(size: 19, weight: .medium)).foregroundStyle(Ink.ink3)
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onChange(of: photoItem) { _, item in
+                    guard let item else { return }
+                    Task {
+                        await addPhoto(item)
+                        photoItem = nil
+                    }
+                }
                 Menu {
                     accessItem("Ask first", "ask")
                     accessItem("Read only", "read")
@@ -529,6 +574,56 @@ struct ConsoleComposer: View {
         .background(Ink.paper)
     }
 
+    private var attachmentStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(images) { image in
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(image.label)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                        Button {
+                            images.removeAll { $0.id == image.id }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Ink.ink3)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(Ink.ink2)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+                }
+                if let attachmentError {
+                    Text(attachmentError)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(Ink.clayTint, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func addPhoto(_ item: PhotosPickerItem) async {
+        guard images.count < 4 else {
+            attachmentError = "Up to 4 images"
+            return
+        }
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let attachment = ImageAttachmentEncoder.attachment(from: data) else {
+            attachmentError = "Couldn't attach image"
+            return
+        }
+        images.append(attachment)
+        attachmentError = nil
+    }
+
     private func accessItem(_ title: String, _ level: String) -> some View {
         Button { model.setAccess(level) } label: {
             if model.accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -538,6 +633,28 @@ struct ConsoleComposer: View {
     private func modelItem(_ title: String, _ id: String, _ effort: String?, on: Bool) -> some View {
         Button { model.setModel(id, effort: effort) } label: {
             if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+}
+
+private enum ImageAttachmentEncoder {
+    private static let maxPixel: CGFloat = 1600
+
+    static func attachment(from data: Data) -> ChatImageAttachment? {
+        guard let image = UIImage(data: data) else { return nil }
+        let prepared = resize(image)
+        guard let jpeg = prepared.jpegData(compressionQuality: 0.82) else { return nil }
+        let url = "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+        return ChatImageAttachment(imageUrl: url, byteCount: jpeg.count)
+    }
+
+    private static func resize(_ image: UIImage) -> UIImage {
+        let longest = max(image.size.width, image.size.height)
+        let scale = longest > maxPixel ? maxPixel / longest : 1
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
 }

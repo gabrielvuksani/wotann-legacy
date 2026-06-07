@@ -299,6 +299,16 @@ describe("rpc/turns - queue (chat-like ordering)", () => {
     expect(hub.dequeue("s1")).toEqual({ turnId: expect.any(String), text: "a" });
   });
 
+  test("queued messages keep their image attachments", () => {
+    const hub = createTurnHub();
+    const turnId = hub.enqueue("s1", "look", undefined, [{ imageUrl: "data:image/png;base64,abc", detail: "auto" }]);
+    expect(hub.dequeue("s1")).toEqual({
+      turnId,
+      text: "look",
+      images: [{ imageUrl: "data:image/png;base64,abc", detail: "auto" }],
+    });
+  });
+
   test("begin reuses a supplied turnId (a queued turn keeps its id from enqueue to run)", () => {
     const hub = createTurnHub();
     expect(hub.begin("s1", "fixed-id").turnId).toBe("fixed-id");

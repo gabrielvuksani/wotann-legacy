@@ -3,7 +3,7 @@ import { reduce } from "../core/loop";
 import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
-import type { ModelResponse, Risk } from "../core/types";
+import type { ImageInput, ModelResponse, Risk } from "../core/types";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
@@ -113,6 +113,7 @@ export async function runTurn(
   sessionId: string,
   userText: string,
   activeArtifactId?: string,
+  userImages: readonly ImageInput[] = [],
 ): Promise<TurnResult> {
   const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
   // Read the session's log up front: it drives the conversation replay, the project context, AND
@@ -218,10 +219,14 @@ export async function runTurn(
   // optimistically (no seq yet), so handing it the seq the log just assigned is what lets fork-from-here
   // and edit-and-resend work on the live message right away, not only after the thread is reopened. The
   // persisted event data stays {text}; the seq is the event's own field, which forkBeforeUserMessage matches.
-  const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: { text: userText } });
-  services.onEvent?.("user_message", { text: userText, seq: userEvent.seq });
+  const userMessageData: Json = {
+    text: userText,
+    ...(userImages.length > 0 ? { imageCount: userImages.length } : {}),
+  };
+  const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: userMessageData });
+  services.onEvent?.("user_message", { ...userMessageData, seq: userEvent.seq });
 
-  let transition = reduce(state, { type: "user_message", text: userText });
+  let transition = reduce(state, { type: "user_message", text: userText, images: userImages });
   state = transition.state;
   let next: NextStep = transition.next;
 

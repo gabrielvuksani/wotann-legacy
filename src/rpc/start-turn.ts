@@ -1,11 +1,19 @@
 import { runTurn } from "../runtime/driver";
+import type { ImageInput } from "../core/types";
 import type { RpcContext } from "./method";
 
 /**
  * Begin a turn and run it in the background, streaming progress over the session channel. When it
  * settles, drain the next queued message for the same session. Shared by chat.send and chat.edit.
  */
-export function startTurn(ctx: RpcContext, sessionId: string, text: string, turnId?: string, artifactId?: string): string {
+export function startTurn(
+  ctx: RpcContext,
+  sessionId: string,
+  text: string,
+  turnId?: string,
+  artifactId?: string,
+  images?: readonly ImageInput[],
+): string {
   const turn = ctx.turns.begin(sessionId, turnId);
   void runTurn(
     {
@@ -19,6 +27,7 @@ export function startTurn(ctx: RpcContext, sessionId: string, text: string, turn
     sessionId,
     text,
     artifactId,
+    images,
   )
     .then((result) => ctx.turns.publish(sessionId, "done", { turnId: turn.turnId, ...result }))
     .catch((err) =>
@@ -30,7 +39,7 @@ export function startTurn(ctx: RpcContext, sessionId: string, text: string, turn
     .finally(() => {
       ctx.turns.end(sessionId);
       const next = ctx.turns.dequeue(sessionId);
-      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId);
+      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId, next.images);
     });
   return turn.turnId;
 }
