@@ -112,7 +112,9 @@ describe("rpc/dispatch (generated router)", () => {
     expect(res.result).toMatchObject({ status: "ok" });
     // The name is the machine's host name, so assert its type rather than a fixed value.
     expect(typeof (res.result as { name: string }).name).toBe("string");
+    expect((res.result as { engineProtocol: number }).engineProtocol).toBeGreaterThanOrEqual(2);
     expect((res.result as { rpcMethods: readonly string[] }).rpcMethods).toContain("health");
+    expect((res.result as { toolNames: readonly string[] }).toolNames).toContain("files_read");
   });
 
   test("chat.send returns a turnId immediately (fire-and-forget)", async () => {

@@ -101,6 +101,20 @@ enum Workspace {
         "persona.revertLatest",
     ]
 
+    // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
+    // methods, such as a tool keeping its name while gaining new behavior.
+    static let requiredEngineProtocol = 2
+
+    // Required core tool capabilities for this native app build. Browser and shell tools have user/env
+    // kill-switches, so they are not adoption blockers here.
+    static let requiredDaemonTools: Set<String> = [
+        "desktop_read",
+        "desktop_wait_for",
+        "desktop_click",
+        "desktop_type",
+        "desktop_key",
+    ]
+
     // Make sure the state dir exists before the daemon writes its token there on first run.
     static func ensureDataDir() {
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
@@ -241,12 +255,24 @@ final class DaemonHost {
                   (envelope["ok"] as? Bool) == true,
                   let result = envelope["result"] as? [String: Any]
             else { return .unreachable }
+            guard let engineProtocol = result["engineProtocol"] as? Int,
+                  engineProtocol >= Workspace.requiredEngineProtocol
+            else {
+                return .stale("An older Wotann engine is already running on port 7777. Restart Wotann so this app can use the current engine.")
+            }
             guard let methods = result["rpcMethods"] as? [String] else {
                 return .stale("An older Wotann engine is already running on port 7777. Quit the old app or restart the daemon so this build can use the current engine.")
             }
             let missing = Workspace.requiredDaemonMethods.subtracting(Set(methods)).sorted()
             guard missing.isEmpty else {
                 return .stale("The Wotann engine already running on port 7777 is missing \(missing.joined(separator: ", ")). Restart Wotann or rebuild the app bundle before testing.")
+            }
+            guard let toolNames = result["toolNames"] as? [String] else {
+                return .stale("An older Wotann engine is already running on port 7777. Restart Wotann so this app can use the current tools.")
+            }
+            let missingTools = Workspace.requiredDaemonTools.subtracting(Set(toolNames)).sorted()
+            guard missingTools.isEmpty else {
+                return .stale("The Wotann engine already running on port 7777 is missing \(missingTools.joined(separator: ", ")). Restart Wotann or rebuild the app bundle before testing.")
             }
             return .healthy
         } catch {

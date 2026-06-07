@@ -8,6 +8,7 @@ import type { RpcContext } from "../method";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
 import { defaultRegistry } from "../../tools/index";
+import { ENGINE_PROTOCOL_VERSION } from "./health";
 
 // health is the first call every paired client makes. Besides liveness + the host name, it now reports
 // whether this Mac can do computer-use, so a client knows whether to offer the Accessibility grant flow
@@ -33,10 +34,24 @@ describe("rpc/health", () => {
     };
   }
 
-  async function health(): Promise<{ status: string; name: string; computerUse: boolean; rpcMethods: readonly string[] }> {
+  async function health(): Promise<{
+    status: string;
+    name: string;
+    engineProtocol: number;
+    computerUse: boolean;
+    rpcMethods: readonly string[];
+    toolNames: readonly string[];
+  }> {
     const res = await dispatch({ id: "h", method: "health", params: {} }, ctx());
     if (!res.ok) throw new Error(`health failed: ${res.error.code}`);
-    return res.result as { status: string; name: string; computerUse: boolean; rpcMethods: readonly string[] };
+    return res.result as {
+      status: string;
+      name: string;
+      engineProtocol: number;
+      computerUse: boolean;
+      rpcMethods: readonly string[];
+      toolNames: readonly string[];
+    };
   }
 
   test("reports liveness and the host name", async () => {
@@ -45,6 +60,7 @@ describe("rpc/health", () => {
     expect(r.status).toBe("ok");
     expect(typeof r.name).toBe("string");
     expect(r.name.length).toBeGreaterThan(0);
+    expect(r.engineProtocol).toBe(ENGINE_PROTOCOL_VERSION);
   });
 
   test("computerUse is false when the sidecar is not installed", async () => {
@@ -70,5 +86,11 @@ describe("rpc/health", () => {
     expect(r.rpcMethods).toContain("tools.list");
     expect(r.rpcMethods).toContain("journal.latest");
     expect(r.rpcMethods).toContain("improvements.latest");
+  });
+
+  test("reports tool names exposed by this daemon build", async () => {
+    const r = await health();
+    expect(r.toolNames).toContain("files_read");
+    if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_wait_for");
   });
 });
