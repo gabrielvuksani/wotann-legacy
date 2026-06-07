@@ -123,7 +123,7 @@ struct StagePane: View {
     var body: some View {
         VStack(spacing: 0) {
             if let turn, active {
-                WorkWindow(
+                WorkStage(
                     frame: turn.frame,
                     thinking: turn.thinking,
                     steps: turn.steps,

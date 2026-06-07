@@ -235,7 +235,7 @@ struct RunningHero: View {
     }
 
     var body: some View {
-        WorkWindow(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed) {
+        WorkStage(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed) {
             HStack(spacing: 11) {
                 Text(session.title).font(.serif(16)).foregroundStyle(Ink.ink).lineLimit(1)
                 Spacer(minLength: 6)
@@ -295,7 +295,7 @@ struct ReadyHero: View {
     let onNew: () -> Void
 
     var body: some View {
-        WorkWindow(frame: nil, thinking: "", steps: [], running: false) {
+        WorkStage(frame: nil, thinking: "", steps: [], running: false) {
             HStack(spacing: 11) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hand your Mac something to do").font(.serif(16)).foregroundStyle(Ink.ink)
