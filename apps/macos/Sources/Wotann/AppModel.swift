@@ -28,6 +28,7 @@ final class AppModel {
     /// Saved repeatable workflows, built from prior conversations.
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var autonomyGoals: [AutonomyGoal] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
     var pendingApprovals: [ApprovalRequest] = []
@@ -405,6 +406,7 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
+            self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.latestJournal = try? await client.latestJournal()
             self.latestSelfImprovement = try? await client.latestSelfImprovement()
         }
@@ -424,6 +426,56 @@ final class AppModel {
         guard let client else { return }
         Task { [weak self] in
             self?.latestSelfImprovement = try? await client.revertLatestPersonaPatch()
+        }
+    }
+
+    func createAutonomyGoal(title: String, prompt: String, mode: String) {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.createGoal(title: cleanTitle, prompt: cleanPrompt, mode: mode)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func toggleAutonomyGoalStatus(_ goal: AutonomyGoal) {
+        guard let client else { return }
+        let next = goal.isActive ? "paused" : "active"
+        Task { [weak self] in
+            _ = try? await client.updateGoal(id: goal.id, status: next)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func toggleAutonomyGoalMode(_ goal: AutonomyGoal) {
+        guard let client else { return }
+        let next = goal.mode == "act" ? "prepare" : "act"
+        Task { [weak self] in
+            _ = try? await client.updateGoal(id: goal.id, mode: next)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func deleteAutonomyGoal(_ goal: AutonomyGoal) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.deleteGoal(id: goal.id)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func runAutonomyGoal(_ goal: AutonomyGoal) {
+        guard goal.isActive else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self, let sessionId = try? await client.runGoal(id: goal.id) else { return }
+            self.openSession(id: sessionId)
+            self.refreshAutonomyReview()
+            self.refreshSessions()
         }
     }
 

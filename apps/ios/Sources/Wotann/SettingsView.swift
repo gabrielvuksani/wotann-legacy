@@ -2,6 +2,10 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @State private var goalTitle = ""
+    @State private var goalPrompt = ""
+    @State private var goalMode = "prepare"
+    @State private var activeThread: ThreadModel?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,6 +34,7 @@ struct SettingsView: View {
                             set: { value in Task { await app.updateAutonomySettings(nightBudget: value) } }
                         )
                     )
+                    goalsSection
                     latestJournal
                     latestImprovement
                 }
@@ -39,6 +44,9 @@ struct SettingsView: View {
         .background(Ink.paper)
         .task { await app.loadAutonomyReview() }
         .refreshable { await app.loadAutonomyReview() }
+        .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadAutonomyReview() } }) { model in
+            ThreadView(model: model)
+        }
     }
 
     private var hourLabel: String {
@@ -62,6 +70,64 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+        }
+        .settingCard()
+    }
+
+    private var goalsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Kicker("Standing goals")
+                .padding(.top, 4)
+            goalComposer
+            if app.autonomyGoals.isEmpty {
+                ReviewCard(symbol: "target", title: "No goals yet", text: "Add one thing Wotann should keep preparing for you.", foot: "")
+            } else {
+                ForEach(app.autonomyGoals) { goal in
+                    GoalCard(
+                        goal: goal,
+                        autonomyMode: app.autonomySettings.mode,
+                        run: { runGoal(goal) },
+                        toggleStatus: { Task { await app.toggleAutonomyGoalStatus(goal) } },
+                        toggleMode: { Task { await app.toggleAutonomyGoalMode(goal) } },
+                        delete: { Task { await app.deleteAutonomyGoal(goal) } }
+                    )
+                }
+            }
+        }
+    }
+
+    private var goalComposer: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            SettingTitle(symbol: "target", title: "New goal", value: goalMode == "act" ? "Act" : "Prepare")
+            TextField("Short title", text: $goalTitle)
+                .font(.system(size: 13.5))
+                .padding(10)
+                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            TextField("What should Wotann keep an eye on or continue?", text: $goalPrompt, axis: .vertical)
+                .font(.system(size: 13))
+                .lineLimit(2...4)
+                .padding(10)
+                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 6) {
+                ModeButton(title: "Prepare", active: goalMode == "prepare") { goalMode = "prepare" }
+                ModeButton(title: "Act", active: goalMode == "act") { goalMode = "act" }
+                Button {
+                    Task {
+                        await app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode)
+                        goalTitle = ""
+                        goalPrompt = ""
+                        goalMode = "prepare"
+                    }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Ink.onInk)
+                        .frame(width: 42).padding(.vertical, 9)
+                        .background(Ink.ink, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .settingCard()
@@ -131,6 +197,13 @@ struct SettingsView: View {
         let when = shortRelative(improvement.ranAt)
         if !when.isEmpty { parts.append(when) }
         return parts.joined(separator: " \u{00B7} ")
+    }
+
+    private func runGoal(_ goal: AutonomyGoal) {
+        Task {
+            guard let sessionId = await app.runAutonomyGoal(goal) else { return }
+            activeThread = ThreadModel(sessionId: sessionId, title: goal.title, link: app.link, isNew: false)
+        }
     }
 }
 
@@ -216,6 +289,77 @@ private struct ReviewCard: View {
             }
         }
         .settingCard()
+    }
+}
+
+private struct GoalCard: View {
+    let goal: AutonomyGoal
+    let autonomyMode: String
+    let run: () -> Void
+    let toggleStatus: () -> Void
+    let toggleMode: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 11) {
+                ClayGlyph(symbol: goal.mode == "act" ? "bolt" : "target")
+                    .opacity(goal.isActive ? 1 : 0.55)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 7) {
+                        Text(goal.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                        Text(goal.statusTitle.uppercased())
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(goal.isActive ? Ink.clay : Ink.ink3)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(goal.isActive ? Ink.clayTint : Ink.sunk, in: Capsule())
+                    }
+                    Text(goal.prompt).font(.system(size: 12.5)).foregroundStyle(Ink.ink2).lineLimit(3)
+                    Text(goalFoot).font(.system(size: 10.5)).foregroundStyle(Ink.ink3).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                goalButton("Run", "play.fill", disabled: !goal.isActive || (goal.mode == "act" && autonomyMode != "on"), action: run)
+                goalButton(goal.isActive ? "Pause" : "Resume", goal.isActive ? "pause.fill" : "play", action: toggleStatus)
+                goalButton(goal.mode == "act" ? "Prepare" : "Act", "arrow.triangle.2.circlepath", action: toggleMode)
+                Button(action: delete) {
+                    Image(systemName: "trash").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                        .frame(width: 34).padding(.vertical, 9)
+                        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+            if goal.mode == "act" && autonomyMode != "on" {
+                Text("Act goals run only when Autonomy is On.")
+                    .font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+            }
+        }
+        .settingCard()
+    }
+
+    private func goalButton(_ title: String, _ symbol: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                Text(title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+            }
+            .foregroundStyle(disabled ? Ink.ink3 : Ink.clayInk)
+            .frame(maxWidth: .infinity).padding(.vertical, 9)
+            .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+    }
+
+    private var goalFoot: String {
+        var parts = [goal.cadenceTitle, goal.modeTitle, "\(goal.runCount) run\(goal.runCount == 1 ? "" : "s")"]
+        if let last = goal.lastRunAt {
+            let rel = shortRelative(last)
+            if !rel.isEmpty { parts.append("last \(rel)") }
+        }
+        return parts.joined(separator: " \u{00B7} ")
     }
 }
 

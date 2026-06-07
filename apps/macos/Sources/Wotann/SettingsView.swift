@@ -2,12 +2,16 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var app: AppModel
+    @State private var goalTitle = ""
+    @State private var goalPrompt = ""
+    @State private var goalMode = "prepare"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 autonomyControls
+                goalsSection
                 journalSection
                 improvementSection
             }
@@ -64,6 +68,69 @@ struct SettingsView: View {
             }
             .settingsCard()
         }
+    }
+
+    private var goalsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Standing goals")
+            goalComposer
+            if app.autonomyGoals.isEmpty {
+                ReviewCard(symbol: "target", title: "No goals yet", text: "Add one thing Wotann should keep preparing for you.", foot: "")
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(app.autonomyGoals) { goal in
+                        GoalCard(
+                            goal: goal,
+                            autonomyMode: app.autonomySettings.mode,
+                            run: { app.runAutonomyGoal(goal) },
+                            toggleStatus: { app.toggleAutonomyGoalStatus(goal) },
+                            toggleMode: { app.toggleAutonomyGoalMode(goal) },
+                            delete: { app.deleteAutonomyGoal(goal) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var goalComposer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "target", title: "New goal", value: goalMode == "act" ? "Act" : "Prepare")
+            TextField("Short title", text: $goalTitle)
+                .textFieldStyle(.roundedBorder)
+            TextEditor(text: $goalPrompt)
+                .font(.system(size: 12.5))
+                .frame(minHeight: 70)
+                .scrollContentBackground(.hidden)
+                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+                .overlay(alignment: .topLeading) {
+                    if goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("What should Wotann keep an eye on or continue?")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Theme.ink3)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                }
+            HStack(spacing: 8) {
+                ModeButton(title: "Prepare", active: goalMode == "prepare") { goalMode = "prepare" }
+                ModeButton(title: "Act", active: goalMode == "act") { goalMode = "act" }
+                Button {
+                    app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode)
+                    goalTitle = ""
+                    goalPrompt = ""
+                    goalMode = "prepare"
+                } label: {
+                    Label("Add goal", systemImage: "plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                          goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .settingsCard()
     }
 
     private var journalSection: some View {
@@ -195,6 +262,84 @@ private struct ReviewCard: View {
             }
         }
         .settingsCard()
+    }
+}
+
+private struct GoalCard: View {
+    let goal: AutonomyGoal
+    let autonomyMode: String
+    let run: () -> Void
+    let toggleStatus: () -> Void
+    let toggleMode: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).fill(goal.isActive ? Theme.accentSoft : Theme.surface2)
+                    Image(systemName: goal.mode == "act" ? "bolt" : "target")
+                        .font(.system(size: 14))
+                        .foregroundStyle(goal.isActive ? Theme.accent : Theme.ink3)
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text(goal.title)
+                            .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                        Text(goal.statusTitle.uppercased())
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(goal.isActive ? Theme.accent : Theme.ink3)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(goal.isActive ? Theme.accentSoft : Theme.surface2, in: Capsule())
+                    }
+                    Text(goal.prompt)
+                        .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
+                        .lineLimit(3)
+                    Text(goalFoot)
+                        .font(.caption).foregroundStyle(Theme.ink3)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button(action: run) {
+                    Label("Run now", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .disabled(!goal.isActive || (goal.mode == "act" && autonomyMode != "on"))
+                Button(action: toggleStatus) {
+                    Label(goal.isActive ? "Pause" : "Resume", systemImage: goal.isActive ? "pause.fill" : "play")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                Button(action: toggleMode) {
+                    Label(goal.mode == "act" ? "Prepare" : "Act", systemImage: "arrow.triangle.2.circlepath")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                Button(role: .destructive, action: delete) {
+                    Image(systemName: "trash")
+                        .frame(width: 34)
+                }
+                .buttonStyle(OutlineButtonStyle())
+            }
+            if goal.mode == "act" && autonomyMode != "on" {
+                Text("Act goals run only when Autonomy is On.")
+                    .font(.caption).foregroundStyle(Theme.ink3)
+            }
+        }
+        .settingsCard()
+    }
+
+    private var goalFoot: String {
+        var parts = [goal.cadenceTitle, goal.modeTitle, "\(goal.runCount) run\(goal.runCount == 1 ? "" : "s")"]
+        if let last = goal.lastRunAt {
+            let rel = shortRelative(last)
+            if !rel.isEmpty { parts.append("last \(rel)") }
+        }
+        return parts.joined(separator: " \u{00B7} ")
     }
 }
 

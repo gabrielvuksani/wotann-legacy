@@ -26,6 +26,7 @@ final class AppModel {
     var artifacts: [ArtifactSummary] = []
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var autonomyGoals: [AutonomyGoal] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
     var deviceID: String?
@@ -201,6 +202,9 @@ final class AppModel {
            let settings = AutonomySettings(json: json) {
             autonomySettings = settings
         }
+        if let result = try? await link.rpc("goals.list") {
+            autonomyGoals = (result["goals"] as? [[String: Any]] ?? []).compactMap { AutonomyGoal(json: $0) }
+        }
         if let result = try? await link.rpc("journal.latest") {
             if let json = result["journal"] as? [String: Any] {
                 latestJournal = JournalRecord(json: json)
@@ -215,6 +219,45 @@ final class AppModel {
                 latestSelfImprovement = nil
             }
         }
+    }
+
+    func createAutonomyGoal(title: String, prompt: String, mode: String) async {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
+        _ = try? await link.rpc("goals.create", [
+            "title": cleanTitle,
+            "prompt": cleanPrompt,
+            "mode": mode,
+            "cadence": "daily",
+        ])
+        await loadAutonomyReview()
+    }
+
+    func toggleAutonomyGoalStatus(_ goal: AutonomyGoal) async {
+        let next = goal.isActive ? "paused" : "active"
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "status": next])
+        await loadAutonomyReview()
+    }
+
+    func toggleAutonomyGoalMode(_ goal: AutonomyGoal) async {
+        let next = goal.mode == "act" ? "prepare" : "act"
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "mode": next])
+        await loadAutonomyReview()
+    }
+
+    func deleteAutonomyGoal(_ goal: AutonomyGoal) async {
+        _ = try? await link.rpc("goals.delete", ["id": goal.id])
+        autonomyGoals.removeAll { $0.id == goal.id }
+    }
+
+    func runAutonomyGoal(_ goal: AutonomyGoal) async -> String? {
+        guard goal.isActive,
+              let result = try? await link.rpc("goals.run", ["id": goal.id]),
+              let sessionId = result["sessionId"] as? String else { return nil }
+        await refresh()
+        await loadAutonomyReview()
+        return sessionId
     }
 
     func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async {

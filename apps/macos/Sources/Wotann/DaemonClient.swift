@@ -298,6 +298,45 @@ actor DaemonClient {
         return SelfImprovementRecord(json: improvement)
     }
 
+    func listGoals() async throws -> [AutonomyGoal] {
+        let r = try await rpc("goals.list", [:])
+        let raw = r["goals"] as? [[String: Any]] ?? []
+        return raw.compactMap { AutonomyGoal(json: $0) }
+    }
+
+    @discardableResult
+    func createGoal(title: String, prompt: String, mode: String, cadence: String = "daily") async throws -> AutonomyGoal? {
+        let r = try await rpc("goals.create", [
+            "title": title,
+            "prompt": prompt,
+            "mode": mode,
+            "cadence": cadence,
+        ])
+        guard let goal = r["goal"] as? [String: Any] else { return nil }
+        return AutonomyGoal(json: goal)
+    }
+
+    @discardableResult
+    func updateGoal(id: String, status: String? = nil, mode: String? = nil) async throws -> AutonomyGoal? {
+        var params: [String: Any] = ["id": id]
+        if let status { params["status"] = status }
+        if let mode { params["mode"] = mode }
+        let r = try await rpc("goals.update", params)
+        guard let goal = r["goal"] as? [String: Any] else { return nil }
+        return AutonomyGoal(json: goal)
+    }
+
+    @discardableResult
+    func deleteGoal(id: String) async throws -> Bool {
+        let r = try await rpc("goals.delete", ["id": id])
+        return r["deleted"] as? Bool ?? false
+    }
+
+    func runGoal(id: String) async throws -> String? {
+        let r = try await rpc("goals.run", ["id": id])
+        return r["sessionId"] as? String
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])

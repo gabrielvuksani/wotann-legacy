@@ -387,6 +387,44 @@ struct AutonomySettings: Sendable, Equatable {
     }
 }
 
+// A standing goal is a recurring instruction the local autonomy scheduler may prepare or run. The daemon
+// owns execution and safety gates; the app only reviews and edits the durable record.
+struct AutonomyGoal: Identifiable, Sendable, Equatable {
+    let id: String
+    let title: String
+    let prompt: String
+    let status: String
+    let cadence: String
+    let mode: String
+    let projectId: String?
+    let createdAt: String
+    let updatedAt: String
+    let lastRunAt: String?
+    let lastSessionId: String?
+    let runCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Goal"
+        self.prompt = json["prompt"] as? String ?? ""
+        self.status = json["status"] as? String ?? "active"
+        self.cadence = json["cadence"] as? String ?? "daily"
+        self.mode = json["mode"] as? String ?? "prepare"
+        self.projectId = json["projectId"] as? String
+        self.createdAt = json["createdAt"] as? String ?? ""
+        self.updatedAt = json["updatedAt"] as? String ?? ""
+        self.lastRunAt = json["lastRunAt"] as? String
+        self.lastSessionId = json["lastSessionId"] as? String
+        self.runCount = json["runCount"] as? Int ?? 0
+    }
+
+    var isActive: Bool { status == "active" }
+    var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
+    var statusTitle: String { isActive ? "Active" : "Paused" }
+    var cadenceTitle: String { cadence == "manual" ? "Manual" : "Daily" }
+}
+
 struct JournalRecord: Identifiable, Sendable {
     let id: String
     let title: String
