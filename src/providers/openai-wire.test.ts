@@ -13,6 +13,22 @@ describe("providers/openai-wire", () => {
     ).toEqual({ role: "tool", tool_call_id: "c2", content: "Failed: nope" });
   });
 
+  test("maps user image inputs to chat-completions content parts", () => {
+    expect(
+      toWireMessage({
+        role: "user",
+        content: "what changed?",
+        images: [{ imageUrl: "data:image/png;base64,abc", detail: "original" }],
+      }),
+    ).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "what changed?" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,abc", detail: "original" } },
+      ],
+    });
+  });
+
   test("maps an assistant message with tool calls, stringifying arguments", () => {
     expect(
       toWireMessage({

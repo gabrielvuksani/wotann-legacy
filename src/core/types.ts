@@ -22,9 +22,18 @@ export interface SystemMessage {
   readonly content: string;
 }
 
+export type ImageDetail = "low" | "high" | "original" | "auto";
+
+export interface ImageInput {
+  /** Fully qualified URL, provider file URL, or base64 data URL supplied by a future attachment store. */
+  readonly imageUrl: string;
+  readonly detail?: ImageDetail;
+}
+
 export interface UserMessage {
   readonly role: "user";
   readonly content: string;
+  readonly images?: readonly ImageInput[];
 }
 
 export interface AssistantMessage {

@@ -1,8 +1,26 @@
 import { z } from "zod";
 import type { Json } from "../shared/json";
-import type { Message, ModelResponse, ToolCall } from "../core/types";
+import type { ImageInput, Message, ModelResponse, ToolCall, UserMessage } from "../core/types";
 import type { ToolSchema } from "./types";
 import { formatToolOutput } from "./tool-output";
+
+function toResponsesUserContent(message: UserMessage): Json[] {
+  const content: Json[] = message.content.length > 0
+    ? [{ type: "input_text", text: message.content }]
+    : [];
+  for (const image of message.images ?? []) {
+    content.push(toResponsesImage(image));
+  }
+  return content.length > 0 ? content : [{ type: "input_text", text: "" }];
+}
+
+function toResponsesImage(image: ImageInput): Json {
+  return {
+    type: "input_image",
+    image_url: image.imageUrl,
+    ...(image.detail !== undefined ? { detail: image.detail } : {}),
+  };
+}
 
 /**
  * Map a neutral transcript to the Responses API request fields. System messages
@@ -22,7 +40,7 @@ export function toResponsesInput(messages: readonly Message[]): {
         instructions.push(m.content);
         break;
       case "user":
-        input.push({ type: "message", role: "user", content: [{ type: "input_text", text: m.content }] });
+        input.push({ type: "message", role: "user", content: toResponsesUserContent(m) });
         break;
       case "assistant":
         if (m.content.length > 0) {

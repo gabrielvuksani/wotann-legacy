@@ -56,6 +56,33 @@ describe("providers/openai-compatible", () => {
     expect(body.reasoning_effort).toBe("high");
   });
 
+  test("passes image inputs through chat-completions content parts", async () => {
+    let body: { messages?: unknown[] } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return jsonResponse({ choices: [{ message: { content: "seen" } }] });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
+    await provider.complete({
+      messages: [
+        {
+          role: "user",
+          content: "describe",
+          images: [{ imageUrl: "data:image/jpeg;base64,abc", detail: "high" }],
+        },
+      ],
+      tools: [],
+    });
+    expect(body.messages?.[0]).toEqual({
+      role: "user",
+      content: [
+        { type: "text", text: "describe" },
+        { type: "image_url", image_url: { url: "data:image/jpeg;base64,abc", detail: "high" } },
+      ],
+    });
+  });
+
   test("without an effort, no reasoning_effort is sent (the model's default)", async () => {
     let body: { model?: string; reasoning_effort?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {

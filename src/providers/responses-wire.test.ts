@@ -30,6 +30,24 @@ describe("providers/responses-wire", () => {
     ]);
   });
 
+  test("maps user image inputs to Responses input_image parts", () => {
+    const { input } = toResponsesInput([
+      {
+        role: "user",
+        content: "inspect this screenshot",
+        images: [{ imageUrl: "https://example.test/screen.png", detail: "original" }],
+      },
+    ]);
+    expect(input[0]).toEqual({
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_text", text: "inspect this screenshot" },
+        { type: "input_image", image_url: "https://example.test/screen.png", detail: "original" },
+      ],
+    });
+  });
+
   test("tools are flat function definitions", () => {
     expect(toResponsesTool({ name: "x", description: "d", parameters: { type: "object" } })).toEqual({
       type: "function",

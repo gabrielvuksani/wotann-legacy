@@ -128,6 +128,40 @@ describe("providers/chatgpt-subscription", () => {
     expect(body.reasoning?.effort).toBe("high");
   });
 
+  test("passes image inputs through Responses input_image parts", async () => {
+    let captured: RequestInit | undefined;
+    const fetchImpl = makeFetch({
+      responses: (init) => {
+        captured = init;
+        return new Response(
+          sse({ type: "response.output_text.delta", delta: "seen" }, { type: "response.completed", response: { id: "r" } }),
+          { status: 200 },
+        );
+      },
+    });
+    const provider = chatgptSubscriptionProvider({ model: "gpt-5.5", authPath, fetchImpl, now });
+    await provider.complete({
+      messages: [
+        {
+          role: "user",
+          content: "describe",
+          images: [{ imageUrl: "data:image/webp;base64,abc", detail: "low" }],
+        },
+      ],
+      tools: [],
+    });
+
+    const body = JSON.parse(String(captured?.body)) as { input: unknown[] };
+    expect(body.input[0]).toEqual({
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_text", text: "describe" },
+        { type: "input_image", image_url: "data:image/webp;base64,abc", detail: "low" },
+      ],
+    });
+  });
+
   test("without an effort, the reasoning param is omitted (unchanged from before)", async () => {
     let captured: RequestInit | undefined;
     const fetchImpl = makeFetch({

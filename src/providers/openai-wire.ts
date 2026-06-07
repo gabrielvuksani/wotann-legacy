@@ -1,8 +1,29 @@
 import { z } from "zod";
 import type { Json } from "../shared/json";
-import type { Message, ModelResponse, ToolCall } from "../core/types";
+import type { ImageInput, Message, ModelResponse, ToolCall, UserMessage } from "../core/types";
 import type { ToolSchema } from "./types";
 import { formatToolOutput } from "./tool-output";
+
+function toChatUserContent(message: UserMessage): Json {
+  if ((message.images ?? []).length === 0) return message.content;
+  const content: Json[] = message.content.length > 0
+    ? [{ type: "text", text: message.content }]
+    : [];
+  for (const image of message.images ?? []) {
+    content.push(toChatImage(image));
+  }
+  return content;
+}
+
+function toChatImage(image: ImageInput): Json {
+  return {
+    type: "image_url",
+    image_url: {
+      url: image.imageUrl,
+      ...(image.detail !== undefined ? { detail: image.detail } : {}),
+    },
+  };
+}
 
 /** Map a neutral transcript message to an OpenAI chat-completions wire message. */
 export function toWireMessage(message: Message): Json {
@@ -10,7 +31,7 @@ export function toWireMessage(message: Message): Json {
     case "system":
       return { role: "system", content: message.content };
     case "user":
-      return { role: "user", content: message.content };
+      return { role: "user", content: toChatUserContent(message) };
     case "assistant": {
       const content: Json = message.content.length > 0 ? message.content : null;
       if (message.toolCalls.length === 0) {
