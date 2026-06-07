@@ -6,7 +6,8 @@ import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
 import type { AxNode } from "./perception";
-import { allowsRequest, isAllowed } from "./allowlist";
+import { allowsRequest, isAllowed, webHost } from "./allowlist";
+import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 
@@ -178,6 +179,9 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
   // handler reads it live, so a granted host is permitted on the very next request.
   const allowlist: string[] = [...(opts.allowlist ?? [])];
+  // Per-session DNS-rebinding cache: host -> does it resolve to an internal address. Filled lazily by
+  // the egress handler so each host is resolved at most once; bounded inside resolvesToInternal.
+  const dnsCache = new Map<string, boolean>();
 
   /** The page the agent is currently working on - the most recently opened tab. */
   const current = (): string | null => pages.at(-1) ?? null;
@@ -325,16 +329,34 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       c.on("Fetch.requestPaused", (params, sessionId) => {
         const p = params as { requestId?: string; request?: { url?: string } };
         if (p.requestId === undefined || sessionId === undefined) return;
+        const requestId = p.requestId;
         const url = p.request?.url ?? "";
         // Fire-and-forget, but SWALLOW rejections: the target session can detach between the
         // pause and our reply (a cross-origin frame finishing/navigating), which rejects with
         // "session not found" - an unhandled rejection that would otherwise crash the process.
         const swallow = (): void => {};
-        if (allowsRequest(url, allowlist)) void c.send("Fetch.continueRequest", { requestId: p.requestId }, sessionId).catch(swallow);
-        else {
+        const block = (): void => {
           recordBlocked(url);
-          void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
+          void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
+        };
+        // Gate 1 (synchronous): default-deny host allowlist + the literal internal-IP guard.
+        if (!allowsRequest(url, allowlist)) {
+          block();
+          return;
         }
+        // Gate 2 (DNS-rebinding): an allowlisted HOSTNAME must not resolve to an internal address. Async
+        // and cached per host; literal IPs were already settled by gate 1, and a non-web scheme (ws, which
+        // webHost does not parse) skips this gate but stays held to the literal-IP allowlist above.
+        const host = webHost(url);
+        if (host === null) {
+          void c.send("Fetch.continueRequest", { requestId }, sessionId).catch(swallow);
+          return;
+        }
+        void resolvesToInternal(host, systemDnsLookup, dnsCache)
+          .then((internal) =>
+            internal ? block() : void c.send("Fetch.continueRequest", { requestId }, sessionId).catch(swallow),
+          )
+          .catch(swallow);
       });
 
       // Network-idle tracking across ALL targets (page + frames + tabs share one in-flight set),
