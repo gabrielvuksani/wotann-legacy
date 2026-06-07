@@ -23,8 +23,7 @@ struct ThreadView: View {
                     // unmissable, and the answer resumes the turn rather than starting a new one.
                     QuestionCard(question: question) { model.answer($0) }
                 } else {
-                    ComposerControls(model: model)
-                    Composer(text: $composer, focused: $composerFocused, running: model.running, onSend: send)
+                    ConsoleComposer(model: model, text: $composer, focused: $composerFocused, onSend: send)
                 }
             }
             if let approval = model.approval {
@@ -345,97 +344,88 @@ struct FailureNote: View {
     }
 }
 
-// The composer's controls: permissions (Ask first / Read only / Full access) and the model + effort. Both
-// set the conversation on the daemon, mid-thread or before the first message, so the phone is not stuck on
-// whatever defaults the Mac had. Flat native menus (no submenus) so a tap is instant and always registers.
-struct ComposerControls: View {
+// The composer: the locked "Console" layout (Gabriel's pick). One integrated card - the field on top, then
+// a single control row: add, the access shield, then on the right the model+effort in a PILL, a mic, and a
+// clay send. Access and the model set the conversation on the daemon (mid-thread or before the first
+// message), so the phone is never stuck on the Mac's defaults. Attach (+) and the mic are placeholders for
+// the features they belong to (#36 attachments, #52 voice); they read quiet until those land.
+struct ConsoleComposer: View {
     let model: ThreadModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Menu {
-                picked("Ask first", on: model.accessLevel == "ask") { model.setAccess("ask") }
-                picked("Read only", on: model.accessLevel == "read") { model.setAccess("read") }
-                picked("Full access", on: model.accessLevel == "full") { model.setAccess("full") }
-                Text("Opening a website or app, email, and the shell always ask, even on Full.")
-            } label: {
-                pill("checkmark.shield", model.accessLabel)
-            }
-            Menu {
-                ForEach(model.models) { choice in
-                    if choice.efforts.isEmpty {
-                        picked(choice.label, on: model.modelId == choice.id) { model.setModel(choice.id, effort: nil) }
-                    } else {
-                        ForEach(choice.efforts) { effort in
-                            picked("\(choice.label) \u{00B7} \(effort.label)",
-                                   on: model.modelId == choice.id && model.effort == effort.value) {
-                                model.setModel(choice.id, effort: effort.value)
-                            }
-                        }
-                    }
-                }
-            } label: {
-                pill("cpu", model.modelLabel)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.top, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.paper)
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-    }
-
-    private func picked(_ title: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
-    }
-
-    private func pill(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 11))
-            Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-        }
-        .foregroundStyle(Ink.ink2)
-        .padding(.horizontal, 11).padding(.vertical, 7)
-        .background(Ink.sunk, in: Capsule())
-        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
-    }
-}
-
-// The composer: a growing field and a send. The placeholder adapts so steering a running task reads
-// naturally. Pinned to the bottom, paper background, safe-area aware.
-struct Composer: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
-    let running: Bool
     let onSend: () -> Void
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            TextField(running ? "Add a note, or steer it" : "Ask Wotann to do anything", text: $text, axis: .vertical)
-                .font(.system(size: 15))
-                .foregroundStyle(Ink.ink)
-                .lineLimit(1...5)
+        VStack(alignment: .leading, spacing: 9) {
+            TextField(model.running ? "Add a note, or steer it" : "Ask Wotann to do anything", text: $text, axis: .vertical)
+                .font(.system(size: 15)).foregroundStyle(Ink.ink).lineLimit(1...6)
                 .focused(focused)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Ink.card, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.hair2, lineWidth: 0.5))
-            Button { onSend() } label: {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Ink.onInk)
-                    .frame(width: 38, height: 38)
-                    .background(canSend ? Ink.ink : Ink.ink3, in: Circle())
+                .padding(.horizontal, 4).padding(.top, 2)
+
+            HStack(spacing: 12) {
+                Image(systemName: "plus").font(.system(size: 19, weight: .medium)).foregroundStyle(Ink.ink3)
+                Menu {
+                    accessItem("Ask first", "ask")
+                    accessItem("Read only", "read")
+                    accessItem("Full access", "full")
+                    Text("Opening a website or app, email, and the shell always ask, even on Full.")
+                } label: {
+                    Image(systemName: "checkmark.shield").font(.system(size: 16))
+                        .foregroundStyle(model.accessLevel == "full" ? Ink.clay : Ink.ink3)
+                }
+                Spacer(minLength: 6)
+                // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.
+                Menu {
+                    ForEach(model.models) { choice in
+                        if choice.efforts.isEmpty {
+                            modelItem(choice.label, choice.id, nil, on: model.modelId == choice.id)
+                        } else {
+                            ForEach(choice.efforts) { effort in
+                                modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value,
+                                          on: model.modelId == choice.id && model.effort == effort.value)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "cpu").font(.system(size: 10.5))
+                        Text(model.modelLabel).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                    }
+                    .foregroundStyle(Ink.ink2)
+                    .padding(.leading, 11).padding(.trailing, 10).padding(.vertical, 7)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+                }
+                Image(systemName: "mic").font(.system(size: 16)).foregroundStyle(Ink.ink3)
+                Button { onSend() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
+                        .frame(width: 36, height: 36)
+                        .background(canSend ? Ink.clay : Ink.clay.opacity(0.35), in: Circle())
+                }
+                .buttonStyle(.plain).disabled(!canSend)
             }
-            .buttonStyle(.plain)
-            .disabled(!canSend)
         }
-        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Ink.hair2, lineWidth: 0.5))
+        .lift()
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
         .background(Ink.paper)
+    }
+
+    private func accessItem(_ title: String, _ level: String) -> some View {
+        Button { model.setAccess(level) } label: {
+            if model.accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    private func modelItem(_ title: String, _ id: String, _ effort: String?, on: Bool) -> some View {
+        Button { model.setModel(id, effort: effort) } label: {
+            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
     }
 }
 
