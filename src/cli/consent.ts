@@ -7,7 +7,9 @@ function describeCall(call: ToolCall): string {
   if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
   if (call.name === "files_move") return `move "${String(a["from"])}" to "${String(a["to"])}"`;
   if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
-  if (call.name === "browse_type") return `type into the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  if (call.name === "browse_type") {
+    return `${a["replace"] === true ? "replace text in" : "type into"} the ${String(a["role"])} "${String(a["name"])}" on the page`;
+  }
   if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
@@ -27,7 +29,8 @@ function previewCall(call: ToolCall): void {
   }
   const text = a["text"];
   if (call.name === "browse_type" && typeof text === "string") {
-    console.log(`   ┌─ text to type ─\n   │ ${text.slice(0, 200)}\n   └─`);
+    const label = a["replace"] === true ? "replacement text" : "text to type";
+    console.log(`   ┌─ ${label} ─\n   │ ${text.slice(0, 200)}\n   └─`);
   }
 }
 

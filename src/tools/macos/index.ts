@@ -3,7 +3,7 @@ import { addReminder } from "./reminders";
 import { addCalendarEvent } from "./calendar";
 import { createNote } from "./notes";
 import { draftEmail } from "./mail";
-import { desktopRead, desktopClick, desktopType, desktopKey } from "./computer-use";
+import { desktopRead, desktopWaitFor, desktopClick, desktopType, desktopKey } from "./computer-use";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { showNotification } from "./notifications";
 import { musicControl } from "./music";
@@ -28,6 +28,7 @@ export function macosTools(): readonly RegisteredTool[] {
     // Rung 3: operate any app's native UI through the Accessibility sidecar (read the screen, click,
     // type, press a key). Each asks first.
     desktopRead,
+    desktopWaitFor,
     desktopClick,
     desktopType,
     desktopKey,

@@ -114,7 +114,7 @@ export function describeAction(name: string, args: Record<string, unknown>): str
     case "browse_click":
       return `clicked ${s("role")} "${s("name")}"`;
     case "browse_type":
-      return `typed into ${s("role")} "${s("name")}"`;
+      return `${args["replace"] === true ? "replaced text in" : "typed into"} ${s("role")} "${s("name")}"`;
     case "browse_press":
       return `pressed ${s("key")}`;
     case "browse_scroll":
@@ -147,6 +147,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `ran: ${truncate(s("command"), 90)}`;
     case "desktop_read":
       return `read the screen${args["app"] ? ` in ${s("app")}` : ""}`;
+    case "desktop_wait_for":
+      return args["text"] ? `waited for "${s("text")}" on screen` : `waited for ${s("title") || s("role") || "a control"} on screen`;
     case "desktop_click":
       return `clicked ${s("title") || s("role") || "an element"} on screen`;
     case "desktop_type":
@@ -189,7 +191,7 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
     if (e.kind !== "tool_call") continue;
     const name = String(rec(e.data)["name"] ?? "");
     if (name === "files_write" || name === "files_restore" || name === "files_move") filesChanged += 1;
-    else if (BROWSER_READS.has(name) || name === "desktop_read") pagesRead += 1;
+    else if (BROWSER_READS.has(name) || name === "desktop_read" || name === "desktop_wait_for") pagesRead += 1;
     else if (WEB_ACTIONS.has(name)) webActions += 1;
     else if (NATIVE_APP_ACTIONS.has(name) || SCREEN_ACTIONS.has(name)) appActions += 1;
     else if (name === "remember") memories += 1;

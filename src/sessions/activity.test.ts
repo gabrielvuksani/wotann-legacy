@@ -122,17 +122,20 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(1, "user_message", { text: "open Notes and add a line" }),
     ev(2, "tool_call", { id: "r", name: "desktop_read", arguments: { app: "Notes" } }),
     ev(3, "tool_result", { id: "r", ok: true, content: "Screen of Notes", data: null }),
-    ev(4, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
-    ev(5, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
-    ev(6, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
-    ev(7, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
-    ev(8, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
-    ev(9, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(4, "tool_call", { id: "w", name: "desktop_wait_for", arguments: { app: "Notes", text: "Body" } }),
+    ev(5, "tool_result", { id: "w", ok: true, content: "Found Body", data: null }),
+    ev(6, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
+    ev(7, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
+    ev(8, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
+    ev(9, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
+    ev(10, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(11, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
     const out = formatActivity(CU_SESSION);
     expect(out).toContain("read the screen in Notes");
+    expect(out).toContain('waited for "Body" on screen');
     expect(out).toContain('clicked Body on screen');
     expect(out).toContain("typed on the screen");
     expect(out).toContain("read the clipboard");
@@ -149,9 +152,9 @@ describe("sessions/activity deep computer-use is audited", () => {
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_click + desktop_type are screen actions; desktop_read counts as a page read.
+    // desktop_click + desktop_type are screen actions; desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
     expect(s.appActions).toBe(2);
-    expect(s.pagesRead).toBe(1);
+    expect(s.pagesRead).toBe(2);
   });
 });

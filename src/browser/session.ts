@@ -10,6 +10,7 @@ import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
+import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -80,7 +81,7 @@ export interface BrowserSession {
   /** Click an element; returns the resulting page state. */
   click(target: ElementTarget): Promise<PageView>;
   /** Type text into an element; returns the resulting page state. */
-  type(target: ElementTarget, text: string): Promise<PageView>;
+  type(target: ElementTarget, text: string, options?: BrowserTypeOptions): Promise<PageView>;
   /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
   press(key: string): Promise<PageView>;
   /** Scroll the current page (loads lazy/infinite content); returns the resulting page. */
@@ -642,11 +643,16 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       return snapshot(c); // reads the current page - the new tab, if the click opened one
     },
 
-    async type(target: ElementTarget, text: string): Promise<PageView> {
+    async type(target: ElementTarget, text: string, options: BrowserTypeOptions = {}): Promise<PageView> {
       const { c } = await ensure();
       await recordUndoPoint(c); // remember where we were, so this action can be undone
       const { sess, backendNodeId } = await locate(c, target);
       await c.send("DOM.focus", { backendNodeId }, sess);
+      if (options.replace === true) {
+        for (const event of selectAllKeyEvents()) {
+          await c.send("Input.dispatchKeyEvent", { ...event }, sess);
+        }
+      }
       await c.send("Input.insertText", { text }, sess);
       lastActed = sess;
       await sleep(150); // brief settle for input handlers

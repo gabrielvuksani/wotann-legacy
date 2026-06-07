@@ -58,7 +58,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_switch_tab: { label: "Switch browser tabs", description: "Move the agent's browser back to another open tab." },
   browse_blocked_requests: { label: "Show blocked web requests", description: "Explain which off-list sites the browser blocked." },
   browse_click: { label: "Click on a page", description: "Click a button or link on the current page state." },
-  browse_type: { label: "Type on a page", description: "Type into a field on the current page state." },
+  browse_type: { label: "Type on a page", description: "Type into or replace text in a field on the current page state." },
   browse_press: { label: "Press a key on a page", description: "Press a key, like Enter, on the current page state." },
   browse_scroll: { label: "Scroll a page", description: "Scroll the open page to load or reveal more content." },
   browse_back: { label: "Go back a page", description: "Return to the previous web page." },
@@ -67,6 +67,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   // Desktop - act on the wider machine and other apps' screens (macOS).
   open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },
   desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
+  desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear in a Mac app." },
   desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
   desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
   desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },

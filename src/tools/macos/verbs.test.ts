@@ -98,6 +98,7 @@ describe("macosTools", () => {
         "create_note",
         "draft_email",
         "desktop_read",
+        "desktop_wait_for",
         "desktop_click",
         "desktop_type",
         "desktop_key",

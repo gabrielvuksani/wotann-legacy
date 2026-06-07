@@ -1,12 +1,14 @@
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
+import type { BrowserTypeOptions } from "./typing";
 import { isAllowed } from "./allowlist";
 
 const currentState = "page-current";
 const readState = "page-read";
+let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -49,7 +51,8 @@ const fakeBrowser: BrowserSession = {
   async click(target) {
     return { url: "https://example.com/clicked", title: "Clicked", state: "page-clicked", snapshot: `did ${target.role} ${target.name}`, text: "after click" };
   },
-  async type(target, text) {
+  async type(target, text, options) {
+    lastType = { target, text, options };
     return { url: "https://example.com/typed", title: "Typed", state: "page-typed", snapshot: `typed into ${target.name}`, text: `wrote ${text}` };
   },
   async press(key) {
@@ -72,6 +75,10 @@ const fakeBrowser: BrowserSession = {
 };
 
 describe("browser/tools", () => {
+  beforeEach(() => {
+    lastType = undefined;
+  });
+
   test("registered: read/scroll/back (safe) + click/type/press (caution behind the consent gate)", () => {
     expect(browseRead.risk).toBe("safe");
     expect(browseScroll.risk).toBe("safe");
@@ -161,6 +168,18 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(true);
     expect(res.content).toContain('Typed into textbox "Search"');
     expect(res.content).toContain("wrote bun");
+    expect(lastType).toEqual({ target: { role: "textbox", name: "Search" }, text: "bun", options: { replace: false } });
+  });
+
+  test("browse_type can replace existing field text", async () => {
+    const res = await browseType.invoke(
+      { role: "textbox", name: "Search", text: "gpt-5.5", pageState: currentState, replace: true },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain('Replaced text in textbox "Search"');
+    expect(res.data).toMatchObject({ replace: true });
+    expect(lastType).toEqual({ target: { role: "textbox", name: "Search" }, text: "gpt-5.5", options: { replace: true } });
   });
 
   test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {

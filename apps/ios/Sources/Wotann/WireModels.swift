@@ -468,6 +468,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_read" {
             return "Read what is on your screen" + ((args["app"] as? String).map { " in \($0)" } ?? "")
         }
+        if name == "desktop_wait_for" {
+            return "Wait for \((args["text"] as? String) ?? (args["title"] as? String) ?? (args["role"] as? String) ?? "a control") on the screen"
+        }
         if name == "desktop_click" {
             return "Click \((args["title"] as? String) ?? (args["role"] as? String) ?? "an element") on the screen"
         }

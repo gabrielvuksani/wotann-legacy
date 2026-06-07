@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { defineTool } from "../define";
 import type { ToolContext } from "../types";
 import { desktopStageFrame, type DesktopElement } from "../../stage/frame";
+import type { Json } from "../../shared/json";
 
 // Deep computer-use, rung 3 (#46): drive any app's native UI through the Accessibility API and
 // synthesized input. The daemon spawns the Swift sidecar (wotann-cu) per command - the desktop analogue
@@ -30,6 +31,8 @@ interface CuResult {
 }
 
 const TIMEOUT_MS = 20_000;
+const DEFAULT_WAIT_MS = 10_000;
+const WAIT_POLL_MS = 350;
 
 // The sidecar binary: set by the app when it spawns the daemon (bundled or dev path), else the dev build
 // under the repo. If it is missing we say so cleanly rather than letting the agent assume it acted.
@@ -97,6 +100,44 @@ function formatScreen(result: CuResult): string {
   return `Screen of ${result.app ?? "the app"}:\n${lines.join("\n")}`;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function cleanRole(role: string): string {
+  return role.trim().toLowerCase().replace(/^ax/, "");
+}
+
+function includes(haystack: string, needle: string): boolean {
+  return haystack.toLowerCase().includes(needle.toLowerCase());
+}
+
+export interface DesktopWaitTarget {
+  readonly role?: string;
+  readonly title?: string;
+  readonly text?: string;
+}
+
+export function desktopElementMatches(el: { role: string; name: string }, target: DesktopWaitTarget): boolean {
+  if (target.role !== undefined && cleanRole(el.role) !== cleanRole(target.role)) return false;
+  if (target.title !== undefined && !includes(el.name, target.title)) return false;
+  if (target.text !== undefined && !includes(el.name, target.text)) return false;
+  return true;
+}
+
+function waitTargetLabel(target: DesktopWaitTarget): string {
+  const parts = [
+    target.role ? `role ${target.role}` : "",
+    target.title ? `"${target.title}"` : "",
+    target.text ? `text "${target.text}"` : "",
+  ].filter((p) => p.length > 0);
+  return parts.join(" and ") || "the screen change";
+}
+
+function findDesktopElement(result: CuResult, target: DesktopWaitTarget): DesktopElement | undefined {
+  return (result.elements ?? []).find((el) => desktopElementMatches(el, target));
+}
+
 // A consistent failure message, surfacing the macOS permission ask when that is the cause.
 function failure(result: CuResult, fallback: string): { ok: false; content: string } {
   if (result.needsPermission === "accessibility") {
@@ -127,6 +168,61 @@ export const desktopRead = defineTool({
     // operate a native Mac app the same way they watch it browse. Telemetry only, never persisted.
     ctx.onStage?.(desktopStageFrame(app, result.elements ?? [], { verb: "read", intent: `Reading ${app}` }));
     return { ok: true, content: formatScreen(result), data: { app } };
+  },
+});
+
+export const desktopWaitFor = defineTool({
+  name: "desktop_wait_for",
+  description:
+    "Wait for text or a control to appear on the screen in a Mac app after clicking, typing, or pressing " +
+    "a key. Use this after an action that opens a dialog, saves, loads, or changes focus. Optionally name " +
+    "an `app`; match by `role`, `title`, or visible `text`. Reads the user's screen, so it asks first.",
+  risk: "caution",
+  schema: z
+    .object({
+      app: z.string().max(120).optional(),
+      role: z.string().max(60).optional(),
+      title: z.string().max(200).optional(),
+      text: z.string().max(200).optional(),
+      timeoutMs: z.number().int().min(250).max(30_000).optional(),
+    })
+    .refine((a) => a.role !== undefined || a.title !== undefined || a.text !== undefined, "give a role, title, or text to wait for"),
+  async run(args, ctx: ToolContext) {
+    const timeoutMs = args.timeoutMs ?? DEFAULT_WAIT_MS;
+    const started = Date.now();
+
+    for (;;) {
+      const result = await runCu({ cmd: "ax_tree", app: args.app });
+      if (!result.ok) return failure(result, "Could not read the screen while waiting");
+
+      const match = findDesktopElement(result, args);
+      const app = result.app ?? args.app ?? "the app";
+      if (match !== undefined) {
+        const data: Json = { app, matched: { role: match.role, name: match.name } };
+        ctx.onStage?.(
+          desktopStageFrame(app, result.elements ?? [], {
+            verb: "wait",
+            intent: `Waiting for ${waitTargetLabel(args)}`,
+            target: { role: match.role, name: match.name },
+          }),
+        );
+        return {
+          ok: true,
+          content: `Found ${waitTargetLabel(args)} in ${app}.\n\n${formatScreen(result)}`,
+          data,
+        };
+      }
+
+      const remaining = timeoutMs - (Date.now() - started);
+      if (remaining <= 0) {
+        const app = result.app ?? args.app ?? "the app";
+        return {
+          ok: false,
+          content: `Timed out waiting for ${waitTargetLabel(args)} in ${app}.\n\nLast screen:\n${formatScreen(result)}`,
+        };
+      }
+      await sleep(Math.min(WAIT_POLL_MS, remaining));
+    }
   },
 });
 

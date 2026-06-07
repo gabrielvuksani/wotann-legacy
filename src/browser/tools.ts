@@ -109,24 +109,32 @@ export const browseType = defineTool({
   name: "browse_type",
   description:
     "Type text into a field on the page the browser currently has open, identified by its accessibility role " +
-    "and name (for example role 'textbox', name 'Search'). Returns the page afterward. Requires confirmation. " +
+    "and name (for example role 'textbox', name 'Search'). By default it appends; set replace true when " +
+    "changing a prefilled field or reusing a search box. Returns the page afterward. Requires confirmation. " +
     "Pass pageState exactly from the latest browser read/extract output; read again if the page state changed.",
   risk: "caution",
-  schema: z.object({ role: z.string().min(1), name: z.string().min(1), text: z.string(), pageState: pageStateField }),
+  schema: z.object({
+    role: z.string().min(1),
+    name: z.string().min(1),
+    text: z.string(),
+    pageState: pageStateField,
+    replace: z.boolean().optional().describe("Select existing field contents first, then type the new text."),
+  }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
-    const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text);
+    const replace = args.replace === true;
+    const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text, { replace });
     emitStage(ctx, view, {
       verb: "type",
-      intent: `Typing into "${args.name}"`,
+      intent: `${replace ? "Replacing text in" : "Typing into"} "${args.name}"`,
       target: { role: args.role, name: args.name },
     });
     return {
       ok: true,
-      content: `Typed into ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state },
+      content: `${replace ? "Replaced text in" : "Typed into"} ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
+      data: { url: view.url, pageState: view.state, replace },
     };
   },
 });

@@ -700,6 +700,7 @@ private func stepLabel(for tool: String) -> String {
     case "draft_email": return "Drafting an email"
     case "run_command": return "Running a command"
     case "desktop_read": return "Reading the screen"
+    case "desktop_wait_for": return "Waiting for the screen"
     case "desktop_click": return "Clicking on the screen"
     case "desktop_type", "desktop_key": return "Typing on the screen"
     case "clipboard_read": return "Reading the clipboard"
@@ -739,6 +740,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
     case "desktop_read":
         if let app = text("app") { return "Read what is on your screen in \(app)" }
         return "Read what is on your screen"
+    case "desktop_wait_for":
+        return "Wait for \(text("text") ?? text("title") ?? text("role") ?? "a control") on the screen"
     case "desktop_click":
         return "Click \(text("title") ?? text("role") ?? "an element") on the screen"
     case "desktop_type":

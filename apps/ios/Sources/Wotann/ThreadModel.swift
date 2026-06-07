@@ -623,6 +623,7 @@ func symbolFor(_ tool: String) -> String {
     case "draft_email": return "envelope"
     case "run_command": return "terminal"
     case "desktop_read": return "macwindow"
+    case "desktop_wait_for": return "hourglass"
     case "desktop_key": return "command"
     case "clipboard_read", "clipboard_write": return "doc.on.clipboard"
     case "remember", "recall", "forget": return "brain"
@@ -656,6 +657,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "draft_email": return s("to").map { "Drafting an email to \($0)" } ?? "Drafting an email"
     case "run_command": return s("purpose") ?? "Running a command"
     case "desktop_read": return s("app").map { "Reading the screen in \($0)" } ?? "Reading the screen"
+    case "desktop_wait_for": return "Waiting for \(s("text") ?? s("title") ?? s("role") ?? "the screen")"
     case "desktop_click": return "Clicking \(s("title") ?? s("role") ?? "on screen")"
     case "desktop_type": return "Typing on the screen"
     case "desktop_key": return "Pressing the \(s("key") ?? "a") key"
@@ -702,7 +704,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "run_command": return "Ran"
     case "open_item": return "Opened"
     case "desktop_click": return "Clicked"
-    case "desktop_read": return "Read"
+    case "desktop_read", "desktop_wait_for": return "Read"
     default: return "Did"
     }
 }
@@ -727,6 +729,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "open_item": return s("app") ?? s("target") ?? ""
     case "desktop_click": return s("title") ?? s("role") ?? ""
     case "desktop_read": return s("app") ?? ""
+    case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
     default: return ""
     }
 }
