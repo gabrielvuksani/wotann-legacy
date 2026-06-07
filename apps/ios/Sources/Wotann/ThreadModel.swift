@@ -38,6 +38,8 @@ final class Turn: Identifiable {
     var answer = ""                // the streamed reply, rendered as markdown
     var frame: StageFrame?         // a live perception frame: the inline Work Stage (computer-use)
     var ledger: [LedgerLine] = []  // the typeset actions, the trust receipt
+    var artifactId: String?        // a document this turn produced (a comparison) or was promoted into
+    var artifactType: String?      // its kind (e.g. "comparison"), so the card and Canvas read right
     var running: Bool
     var finished = false
     var failure: String?
@@ -66,6 +68,11 @@ final class ThreadModel: Identifiable {
     var approval: ApprovalRequest?   // a parked consent request, shown inline at the active turn
     var question: PendingQuestion?   // a question the agent asked, answered inline (resumes the turn)
     var loadingHistory = false
+    // The Canvas: the artifact open full-screen, whether the agent is rewriting it right now, and the id
+    // whose content to reload once a revise turn settles (so the Canvas reseeds to the agent's new version).
+    var openArtifact: Artifact?
+    var artifactRevising = false
+    private var reloadArtifactId: String?
 
     // A built-in catalog so the model picker ALWAYS works, even before models.list returns over the link
     // (a slow or blipped connection used to leave the picker permanently disabled with a bare "Model"
@@ -176,14 +183,14 @@ final class ThreadModel: Identifiable {
     // Send a message: starts a new turn and dispatches it on the session. This is the one entry point for
     // everything the user types: the first task, a reply, a clarification, or steering mid-task; the agent
     // has the whole thread as context, so there is no separate "reply" or "steer" path anymore.
-    func send(_ text: String) {
+    func send(_ text: String, artifactId: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if turns.isEmpty, isNew { title = shortTitle(trimmed) }
         let turn = Turn(userText: trimmed, running: true)
         turns.append(turn)
         if ticker == nil { startTicker() }
-        Task { [weak self] in await self?.dispatch(turn, trimmed) }
+        Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId) }
     }
 
     // Stop the running turn; the daemon unwinds it and emits a final done frame, which clears running.
@@ -213,6 +220,65 @@ final class ThreadModel: Identifiable {
         Task { [weak self] in
             _ = try? await self?.link.rpc("chat.answer", ["callId": pending.callId, "answer": trimmed])
         }
+    }
+
+    // ---- Canvas (artifacts) ----
+
+    // Open an artifact full-screen in the Canvas (from a turn's card). Fetches the full content; a missing
+    // artifact just does nothing rather than opening a blank Canvas.
+    func openCanvas(_ id: String) {
+        Task { [weak self] in
+            guard let self else { return }
+            guard let result = try? await self.link.rpc("artifacts.get", ["id": id]),
+                  let json = result["artifact"] as? [String: Any],
+                  let artifact = Artifact(json: json) else { return }
+            self.openArtifact = artifact
+        }
+    }
+
+    // Promote a turn's answer into a retained, editable document and open it (the "Open in Canvas" action on
+    // a plain answer). Reuses the turn's artifact if it was promoted before, so reopening never duplicates.
+    // Persisted under this conversation and its context, so it shows on the Mac and the artifacts list too.
+    func promote(_ turn: Turn) {
+        if let existing = turn.artifactId { openCanvas(existing); return }
+        let body = turn.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let result = try? await self.link.rpc("artifacts.upsert", [
+                "title": self.title, "content": body, "sessionId": self.sessionId, "type": "doc",
+            ])
+            guard let json = result?["artifact"] as? [String: Any], let artifact = Artifact(json: json) else { return }
+            turn.artifactId = artifact.id
+            turn.artifactType = artifact.type
+            self.openArtifact = artifact
+        }
+    }
+
+    func closeCanvas() { openArtifact = nil; artifactRevising = false; reloadArtifactId = nil }
+
+    // Revise the open document from the Canvas composer ("make it warmer"): a normal turn, tagged with the
+    // artifact id so the daemon gives the agent the document and it rewrites it in place. The open Canvas
+    // reseeds to the new version when the turn settles.
+    func reviseOpenArtifact(_ text: String) {
+        guard let artifact = openArtifact else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        reloadArtifactId = artifact.id
+        artifactRevising = true
+        send(trimmed, artifactId: artifact.id)
+    }
+
+    // Reload the open artifact after a revise turn finishes, so the Canvas shows the agent's new version.
+    // Only reseeds if the same artifact is still open (the user may have closed or switched it meanwhile).
+    private func reloadOpenArtifact() async {
+        guard let id = reloadArtifactId else { return }
+        reloadArtifactId = nil
+        defer { artifactRevising = false }
+        guard let result = try? await link.rpc("artifacts.get", ["id": id]),
+              let json = result["artifact"] as? [String: Any],
+              let artifact = Artifact(json: json) else { return }
+        if openArtifact?.id == id { openArtifact = artifact }
     }
 
     // Load the model catalog the picker offers, and adopt the default if none is chosen yet. If the link
@@ -266,10 +332,12 @@ final class ThreadModel: Identifiable {
         return name
     }
 
-    private func dispatch(_ turn: Turn, _ text: String) async {
+    private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil) async {
         await awaitReady()
         do {
-            let result = try await link.rpc("chat.send", ["sessionId": sessionId, "text": text])
+            var params: [String: Any] = ["sessionId": sessionId, "text": text]
+            if let artifactId { params["artifactId"] = artifactId } // revise the open Canvas doc in place
+            let result = try await link.rpc("chat.send", params)
             // Tag this turn with the daemon's id so its frames route to it, and replay any frames that
             // already arrived under that id before this response did (the send/stream race). (#142)
             if let id = result["turnId"] as? String {
@@ -315,6 +383,8 @@ final class ThreadModel: Identifiable {
             if turn.answer.isEmpty, (data["stopped"] as? Bool) == true { turn.answer = "Stopped." }
             if turn.answer.isEmpty, (data["ok"] as? Bool) == false,
                let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
+            // If this turn revised the open Canvas doc, reload it so the Canvas reseeds to the new version.
+            if reloadArtifactId != nil { Task { [weak self] in await self?.reloadOpenArtifact() } }
         case "error":
             question = nil
             if let turn = turnFor(turnId) {
@@ -384,9 +454,19 @@ final class ThreadModel: Identifiable {
             turn.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, turn.frame)))
             turn.thinking = "" // the action supersedes the thought it narrated
         case "tool_result":
-            guard let callId = payload["callId"] as? String,
-                  let index = turn.steps.firstIndex(where: { $0.id == callId }) else { return }
-            turn.steps[index].running = false
+            // Mark the matching step done (live frames carry callId; the replayed history log carries id).
+            let cid = (payload["callId"] as? String) ?? (payload["id"] as? String)
+            if let cid, let index = turn.steps.firstIndex(where: { $0.id == cid }) {
+                turn.steps[index].running = false
+            }
+            // An artifact the agent built this step (e.g. a comparison): the result carries its id + type,
+            // top-level on the live stream or nested under `data` in the replayed log. Tag the turn so it
+            // shows a Canvas card, live and on reopen. (Magic 3 / Canvas on iOS)
+            let resultData = payload["data"] as? [String: Any]
+            if let artifactId = (payload["artifactId"] as? String) ?? (resultData?["artifactId"] as? String) {
+                turn.artifactId = artifactId
+                turn.artifactType = (payload["type"] as? String) ?? (resultData?["type"] as? String) ?? turn.artifactType
+            }
         case "stage":
             // The agent's live perception of the page or app it is operating (the Work Stage). It arrives
             // as an `event` with kind "stage" - the daemon wraps every onEvent frame that way - so it is

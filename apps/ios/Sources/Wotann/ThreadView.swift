@@ -6,7 +6,7 @@ import SwiftUI
 // below it. A composer with permission + model controls sits at the bottom. This is the watch-from-pocket
 // idea made the center of the app, not a card you go find.
 struct ThreadView: View {
-    let model: ThreadModel
+    @Bindable var model: ThreadModel
     @Environment(\.dismiss) private var dismiss
     @State private var composer = ""
     @FocusState private var composerFocused: Bool
@@ -44,6 +44,12 @@ struct ThreadView: View {
             }
         }
         .onDisappear { model.stop() }
+        // The Canvas opens over the thread when an artifact is opened (a turn's card, or a promoted answer).
+        // Driven by item: so the open state is a tracked binding - a get-closure read is not observed and
+        // would never present the cover.
+        .fullScreenCover(item: $model.openArtifact) { _ in
+            CanvasView(model: model)
+        }
     }
 
     private func send() {
@@ -75,7 +81,7 @@ struct ThreadView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(model.turns) { turn in
-                        TurnBubbles(turn: turn).id(turn.id)
+                        TurnBubbles(turn: turn, model: model).id(turn.id)
                     }
                     Color.clear.frame(height: 4).id("bottom")
                 }
@@ -162,6 +168,7 @@ struct StagePane: View {
 // dialogue with the receipt one tap away.
 struct TurnBubbles: View {
     let turn: Turn
+    let model: ThreadModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -172,6 +179,13 @@ struct TurnBubbles: View {
             // While the turn runs this same work is the live Stage above; here it becomes the tucked
             // receipt under the answer, so the result leads and the detail is one tap away. (#142)
             if turn.finished, !turn.steps.isEmpty { TurnWork(turn: turn) }
+            // The turn's tangible output: a document it built (a comparison) opens straight into the Canvas;
+            // a plain answer can be promoted into an editable document. Either way the Canvas is one tap away.
+            if turn.finished, let artifactId = turn.artifactId {
+                ArtifactCard(type: turn.artifactType ?? "doc") { model.openCanvas(artifactId) }
+            } else if turn.finished, !turn.answer.isEmpty {
+                OpenInCanvasButton { model.promote(turn) }
+            }
             if let failure = turn.failure { FailureNote(text: failure) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

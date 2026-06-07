@@ -166,6 +166,50 @@ struct Project: Identifiable, Sendable {
     }
 }
 
+// An artifact: a document the agent made or you promoted from an answer (a letter, a comparison, a note).
+// The Canvas opens it full-screen on the phone to read, and the composer revises it in place (Magic 1).
+// Content is markdown for a doc, JSON for a comparison. Mirrors the macOS Artifact, trimmed to what the
+// phone renders. Equatable so the Canvas reseeds only when the agent actually changes it.
+struct Artifact: Identifiable, Sendable, Equatable {
+    let id: String
+    let type: String          // "doc" | "comparison" | "note" | ...
+    let title: String
+    let content: String
+    let sessionId: String?
+    let projectId: String?
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.type = json["type"] as? String ?? "doc"
+        let rawTitle = (json["title"] as? String) ?? ""
+        self.title = rawTitle.isEmpty ? "Document" : rawTitle
+        self.content = json["content"] as? String ?? ""
+        self.sessionId = json["sessionId"] as? String
+        self.projectId = json["projectId"] as? String
+    }
+
+    var isComparison: Bool { type == "comparison" }
+}
+
+// A structured comparison the agent built (Magic 3): column headers and a row per option, parsed from a
+// "comparison" artifact's JSON content ({title, columns, rows}) and rendered as a table in the Canvas.
+struct Comparison: Sendable, Equatable {
+    let title: String
+    let columns: [String]
+    let rows: [[String]]
+
+    init?(content: String) {
+        guard let data = content.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawColumns = obj["columns"] as? [Any], !rawColumns.isEmpty,
+              let rawRows = obj["rows"] as? [[Any]] else { return nil }
+        self.title = obj["title"] as? String ?? "Comparison"
+        self.columns = rawColumns.map { "\($0)" }
+        self.rows = rawRows.map { row in row.map { "\($0)" } }
+    }
+}
+
 // One reasoning-effort choice for a model, from models.list (e.g. "low" / "Low").
 struct EffortChoice: Identifiable, Sendable, Hashable {
     let value: String
