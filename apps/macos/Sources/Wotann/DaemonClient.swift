@@ -41,13 +41,18 @@ struct SignInStart: Sendable {
     let reason: String?
 }
 
-// One past message from a session's log, projected to what the UI renders. Sendable so it can
-// cross from the client actor to the main actor (a raw decoded event dictionary could not).
-struct HistoryMessage: Sendable {
-    enum Role: Sendable { case user, agent }
-    let seq: Int
-    let role: Role
-    let text: String
+// One past event from a session's log. Sendable so it can cross from the client actor to the main
+// actor: a raw decoded data dictionary cannot, so the data is carried as JSON text and decoded lazily
+// on the main actor (the same idiom as SSEFrame). This lets a reopened thread rebuild its full
+// work-step feed - thinking, tool calls and results, memory - not just the answer text.
+struct HistoryEvent: Sendable {
+    let seq: Int?
+    let kind: String
+    let dataJSON: String
+    var data: [String: Any] {
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(dataJSON.utf8)) else { return [:] }
+        return obj as? [String: Any] ?? [:]
+    }
 }
 
 // Where to find a locally running daemon and its token. The token file is written by the
@@ -341,19 +346,18 @@ actor DaemonClient {
         _ = try await rpc("session.model", params)
     }
 
-    // A past session's messages, projected to user/agent lines the thread can render. The raw
-    // event decoding happens here, inside the actor, so only Sendable values cross out.
-    func history(sessionId: String) async throws -> [HistoryMessage] {
+    // A past session's FULL event log, so the thread can rebuild the work-step feed (not just the
+    // answer text) by folding it through the same handleStep the live stream uses. Each event's data
+    // is carried as JSON text to stay Sendable across the actor boundary; it decodes on the main actor.
+    func historyEvents(sessionId: String) async throws -> [HistoryEvent] {
         let r = try await rpc("session.history", ["sessionId": sessionId])
         let events = r["events"] as? [[String: Any]] ?? []
-        return events.compactMap { event in
+        return events.compactMap { event -> HistoryEvent? in
             guard let kind = event["kind"] as? String,
-                  let data = event["data"] as? [String: Any],
-                  let text = data["text"] as? String else { return nil }
-            let seq = event["seq"] as? Int ?? 0
-            if kind == "user_message" { return HistoryMessage(seq: seq, role: .user, text: text) }
-            if kind == "assistant_message" { return HistoryMessage(seq: seq, role: .agent, text: text) }
-            return nil
+                  let dataDict = event["data"] as? [String: Any],
+                  let json = try? JSONSerialization.data(withJSONObject: dataDict),
+                  let text = String(data: json, encoding: .utf8) else { return nil }
+            return HistoryEvent(seq: event["seq"] as? Int, kind: kind, dataJSON: text)
         }
     }
 
