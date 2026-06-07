@@ -100,7 +100,11 @@ struct StageFrame: Sendable {
         self.title = json["title"] as? String ?? ""
         self.verb = json["verb"] as? String ?? "read"
         self.intent = json["intent"] as? String ?? ""
-        self.elements = (json["elements"] as? [[String: Any]] ?? []).compactMap { StageElement(json: $0) }
+        // Drop the accessibility tree's structural noise at parse time so the Work Stage only ever holds
+        // rows worth drawing (the target, named elements, interactive controls). (#143)
+        self.elements = (json["elements"] as? [[String: Any]] ?? [])
+            .compactMap { StageElement(json: $0) }
+            .filter { $0.isMeaningful }
         let target = json["target"] as? [String: Any]
         self.targetRole = target?["role"] as? String
         self.targetName = target?["name"] as? String
