@@ -135,6 +135,20 @@ final class AppModel {
         }
     }
 
+    // Create a new project (context) from the + menu, then refresh and scope the home to it. The phone can
+    // now make a context, not only the Mac. Color is optional; the daemon assigns a palette tone if absent.
+    func createProject(name: String, colorHex: String?) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var params: [String: Any] = ["name": trimmed]
+        if let colorHex { params["color"] = colorHex }
+        guard let result = try? await link.rpc("projects.create", params),
+              let json = result["project"] as? [String: Any],
+              let project = Project(json: json) else { return }
+        await refresh()
+        selectedProjectId = project.id
+    }
+
     // Reload Mission Control: the conversations and any parked consent requests.
     func refresh() async {
         if let result = try? await link.rpc("sessions.list") {
