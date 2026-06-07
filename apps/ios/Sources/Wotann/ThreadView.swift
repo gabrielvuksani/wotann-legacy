@@ -479,6 +479,8 @@ struct ConsoleComposer: View {
     let onSend: () -> Void
     @State private var photoItem: PhotosPickerItem?
     @State private var attachmentError: String?
+    @State private var showPhotoPicker = false
+    @State private var showCamera = false
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
     private var accessSymbol: String {
@@ -508,7 +510,18 @@ struct ConsoleComposer: View {
             }
 
             HStack(spacing: 12) {
-                PhotosPicker(selection: $photoItem, matching: .images) {
+                Menu {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Label("Photo Library", systemImage: "photo")
+                    }
+                    Button {
+                        openCamera()
+                    } label: {
+                        Label("Take Photo", systemImage: "camera")
+                    }
+                } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(Ink.ink3)
@@ -521,6 +534,12 @@ struct ConsoleComposer: View {
                     Task {
                         await addPhoto(item)
                         photoItem = nil
+                    }
+                }
+                .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+                .sheet(isPresented: $showCamera) {
+                    CameraAttachmentPicker { image in
+                        addCameraImage(image)
                     }
                 }
                 Menu {
@@ -624,6 +643,27 @@ struct ConsoleComposer: View {
         attachmentError = nil
     }
 
+    private func openCamera() {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            attachmentError = "Camera unavailable"
+            return
+        }
+        showCamera = true
+    }
+
+    private func addCameraImage(_ image: UIImage) {
+        guard images.count < 4 else {
+            attachmentError = "Up to 4 images"
+            return
+        }
+        guard let attachment = ImageAttachmentEncoder.attachment(from: image) else {
+            attachmentError = "Couldn't attach photo"
+            return
+        }
+        images.append(attachment)
+        attachmentError = nil
+    }
+
     private func accessItem(_ title: String, _ level: String) -> some View {
         Button { model.setAccess(level) } label: {
             if model.accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -642,6 +682,10 @@ private enum ImageAttachmentEncoder {
 
     static func attachment(from data: Data) -> ChatImageAttachment? {
         guard let image = UIImage(data: data) else { return nil }
+        return attachment(from: image)
+    }
+
+    static func attachment(from image: UIImage) -> ChatImageAttachment? {
         let prepared = resize(image)
         guard let jpeg = prepared.jpegData(compressionQuality: 0.82) else { return nil }
         let url = "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
@@ -655,6 +699,45 @@ private enum ImageAttachmentEncoder {
         let renderer = UIGraphicsImageRenderer(size: size)
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+private struct CameraAttachmentPicker: UIViewControllerRepresentable {
+    let onImage: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImage: onImage, dismiss: { dismiss() })
+    }
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        let onImage: (UIImage) -> Void
+        let dismiss: () -> Void
+
+        init(onImage: @escaping (UIImage) -> Void, dismiss: @escaping () -> Void) {
+            self.onImage = onImage
+            self.dismiss = dismiss
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage {
+                onImage(image)
+            }
+            dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            dismiss()
         }
     }
 }
