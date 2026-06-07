@@ -1,30 +1,31 @@
 import { z } from "zod";
 
 import { defineTool } from "../tools/define";
-import type { RegisteredTool, ToolContext } from "../tools/types";
+import type { RegisteredTool } from "../tools/types";
 import { webHost, normalizeUrl } from "./allowlist";
+import { browseBlockedRequests, browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor } from "./perception-tools";
 import type { PageView } from "./session";
-import { toStageFrame, type StageAction } from "./stage";
+import { emitStage, formatPage } from "./tool-format";
 
-const MAX_TEXT = 8000;
+const pageStateField = z
+  .string()
+  .min(1)
+  .describe("Exact Page state token from the latest browse_read/browse_get_text/browse_wait_for/browse_extract output.");
 
-/** Format a page view (title + accessibility outline + visible text) for the model. */
-function formatPage(view: PageView): string {
-  const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n...[truncated]` : view.text;
-  return (
-    `# ${view.title || view.url}\n\n` +
-    `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
-    `## Visible text\n${text}`
-  );
-}
-
-/**
- * Stream a Stage frame for this browse action, when a client is watching. Telemetry only - the
- * driver routes it to the `stage` event (never persisted). The frame is a projection over the same
- * accessibility outline the model reads, so it costs nothing extra.
- */
-function emitStage(ctx: ToolContext, view: PageView, action: StageAction): void {
-  ctx.onStage?.(toStageFrame(view, action));
+async function requireFreshPageState(ctx: { browser?: { currentPage(): Promise<PageView> } }, pageState: string) {
+  if (ctx.browser === undefined) return { ok: false as const, content: "The browser isn't available right now." };
+  const current = await ctx.browser.currentPage();
+  if (current.state !== pageState) {
+    return {
+      ok: false as const,
+      content:
+        `The page changed after it was read, so I did not act on the stale target.\n\n` +
+        `Expected page state: ${pageState}\nCurrent page state: ${current.state}\n\n` +
+        `${formatPage(current)}`,
+      data: { url: current.url, title: current.title, pageState: current.state },
+    };
+  }
+  return { ok: true as const };
 }
 
 /**
@@ -56,7 +57,7 @@ export const browseRead = defineTool({
     }
     const view = await browser.read(url);
     emitStage(ctx, view, { verb: "read", intent: `Reading ${host}` });
-    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title } };
+    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title, pageState: view.state } };
   },
 });
 
@@ -70,11 +71,14 @@ export const browseClick = defineTool({
   description:
     "Click an element on the page the browser currently has open, identified by its accessibility role and " +
     "name from the latest browse_read outline (for example role 'button', name 'Sign in'). Returns the page " +
-    "after the click. Requires the user's confirmation - say what you intend to click first.",
+    "after the click. Requires the user's confirmation - say what you intend to click first. Pass pageState " +
+    "exactly from the latest browser read/extract output; read again if the page state changed.",
   risk: "caution",
-  schema: z.object({ role: z.string().min(1), name: z.string().min(1) }),
+  schema: z.object({ role: z.string().min(1), name: z.string().min(1), pageState: pageStateField }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const fresh = await requireFreshPageState(ctx, args.pageState);
+    if (!fresh.ok) return fresh;
     const view = await ctx.browser.click({ role: args.role, name: args.name });
     if (view.url.startsWith("chrome-error")) {
       return {
@@ -92,7 +96,7 @@ export const browseClick = defineTool({
     return {
       ok: true,
       content: `Clicked ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url },
+      data: { url: view.url, pageState: view.state },
     };
   },
 });
@@ -105,11 +109,14 @@ export const browseType = defineTool({
   name: "browse_type",
   description:
     "Type text into a field on the page the browser currently has open, identified by its accessibility role " +
-    "and name (for example role 'textbox', name 'Search'). Returns the page afterward. Requires confirmation.",
+    "and name (for example role 'textbox', name 'Search'). Returns the page afterward. Requires confirmation. " +
+    "Pass pageState exactly from the latest browser read/extract output; read again if the page state changed.",
   risk: "caution",
-  schema: z.object({ role: z.string().min(1), name: z.string().min(1), text: z.string() }),
+  schema: z.object({ role: z.string().min(1), name: z.string().min(1), text: z.string(), pageState: pageStateField }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const fresh = await requireFreshPageState(ctx, args.pageState);
+    if (!fresh.ok) return fresh;
     const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text);
     emitStage(ctx, view, {
       verb: "type",
@@ -119,7 +126,7 @@ export const browseType = defineTool({
     return {
       ok: true,
       content: `Typed into ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url },
+      data: { url: view.url, pageState: view.state },
     };
   },
 });
@@ -134,17 +141,20 @@ export const browsePress = defineTool({
   description:
     "Press a single key on the page the browser currently has open - most often Enter to submit a search " +
     "or form after browse_type. Supported keys: Enter, Tab, Escape, Backspace, ArrowDown, ArrowUp. Returns " +
-    "the page afterward. Requires confirmation.",
+    "the page afterward. Requires confirmation. Pass pageState exactly from the latest browser read/extract " +
+    "output; read again if the page state changed.",
   risk: "caution",
-  schema: z.object({ key: z.string().min(1) }),
+  schema: z.object({ key: z.string().min(1), pageState: pageStateField }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const fresh = await requireFreshPageState(ctx, args.pageState);
+    if (!fresh.ok) return fresh;
     const view = await ctx.browser.press(args.key);
     emitStage(ctx, view, { verb: "press", intent: `Pressing ${args.key}` });
     return {
       ok: true,
       content: `Pressed ${args.key}. Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url },
+      data: { url: view.url, pageState: view.state },
     };
   },
 });
@@ -165,7 +175,7 @@ export const browseScroll = defineTool({
     const direction = args.direction ?? "down";
     const view = await ctx.browser.scroll(direction);
     emitStage(ctx, view, { verb: "scroll", intent: `Scrolling ${direction}` });
-    return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url } };
+    return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
   },
 });
 
@@ -182,7 +192,7 @@ export const browseBack = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.back();
     emitStage(ctx, view, { verb: "back", intent: "Going back" });
-    return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
+    return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
   },
 });
 
@@ -202,11 +212,25 @@ export const browseUndo = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.undo();
     emitStage(ctx, view, { verb: "undo", intent: "Undoing the last action" });
-    return { ok: true, content: `Undid the last action. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url } };
+    return { ok: true, content: `Undid the last action. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
   },
 });
 
 /** The browser toolset: read/scroll/back/undo (safe) + click/type/press (caution, behind the consent gate). */
 export function browserTools(): readonly RegisteredTool[] {
-  return [browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo];
+  return [
+    browseRead,
+    browseGetText,
+    browseWaitFor,
+    browseExtract,
+    browseTabs,
+    browseSwitchTab,
+    browseBlockedRequests,
+    browseClick,
+    browseType,
+    browsePress,
+    browseScroll,
+    browseBack,
+    browseUndo,
+  ];
 }

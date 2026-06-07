@@ -1,42 +1,6 @@
 import { z } from "zod";
 import { defineMethod } from "../method";
-import type { RpcContext } from "../method";
-import { runTurn } from "../../runtime/driver";
-
-/**
- * Begin a turn and run it in the background, streaming its progress (each tagged with the turnId) over
- * the session's channel. When it settles, pull the next QUEUED message for the session and run that -
- * so a session's messages process one at a time, in order, chat-style. Returns the turnId.
- */
-function startTurn(ctx: RpcContext, sessionId: string, text: string, turnId?: string, artifactId?: string): string {
-  const turn = ctx.turns.begin(sessionId, turnId);
-  void runTurn(
-    {
-      ...ctx.services,
-      onEvent: turn.onEvent,
-      onDelta: turn.onDelta,
-      approve: turn.approve,
-      askUser: turn.ask,
-      signal: turn.signal,
-    },
-    sessionId,
-    text,
-    artifactId, // the open Canvas document, so a "make it warmer" rewrites it in place
-  )
-    .then((result) => ctx.turns.publish(sessionId, "done", { turnId: turn.turnId, ...result }))
-    .catch((err) =>
-      ctx.turns.publish(sessionId, "error", {
-        turnId: turn.turnId,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    )
-    .finally(() => {
-      ctx.turns.end(sessionId);
-      const next = ctx.turns.dequeue(sessionId);
-      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId); // drain in order
-    });
-  return turn.turnId;
-}
+import { startTurn } from "../start-turn";
 
 /**
  * Start (or queue) an agent turn. Returns immediately with a `turnId`; the turn runs in the background

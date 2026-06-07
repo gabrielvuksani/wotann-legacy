@@ -7,6 +7,9 @@ import {
   checkCorePurity,
   checkWired,
   checkDispatcher,
+  checkBrowserPageStateContract,
+  checkAlwaysPromptPolicy,
+  checkRpcMethodWiring,
   allChecks,
 } from "./lib/checks";
 
@@ -47,6 +50,18 @@ describe("immune system / checks satisfiable now", () => {
 
   test("the committed generated dispatcher is current", () => {
     expect(checkDispatcher().violations).toEqual([]);
+  });
+
+  test("browser write actions require a fresh page-state token", () => {
+    expect(checkBrowserPageStateContract().violations).toEqual([]);
+  });
+
+  test("personal/computer actions remain behind the always-prompt policy", () => {
+    expect(checkAlwaysPromptPolicy().violations).toEqual([]);
+  });
+
+  test("every RPC method file is included in the generated dispatcher", () => {
+    expect(checkRpcMethodWiring().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {

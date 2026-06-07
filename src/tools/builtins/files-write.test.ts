@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { filesWrite, filesRestore } from "./files-write";
+import { filesMove } from "./files-move";
 
 describe("tools/builtins files_write + files_restore", () => {
   let root: string;
@@ -16,9 +17,10 @@ describe("tools/builtins files_write + files_restore", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  test("both are caution-risk, so the driver requires confirmation", () => {
+  test("file-changing tools are caution-risk, so the driver requires confirmation", () => {
     expect(filesWrite.risk).toBe("caution");
     expect(filesRestore.risk).toBe("caution");
+    expect(filesMove.risk).toBe("caution");
   });
 
   test("creates a new file (and any parent directories)", async () => {
@@ -47,9 +49,37 @@ describe("tools/builtins files_write + files_restore", () => {
     expect(r.content.toLowerCase()).toContain("no backup");
   });
 
+  test("moves or renames a file and can be undone by moving it back", async () => {
+    await writeFile(join(root, "old.txt"), "keep me", "utf8");
+
+    const move = await filesMove.invoke({ from: "old.txt", to: "folder/new.txt" }, { root });
+    expect(move.ok).toBe(true);
+    expect(move.content).toContain("Undo");
+    expect(await readFile(join(root, "folder/new.txt"), "utf8")).toBe("keep me");
+
+    const undo = await filesMove.invoke({ from: "folder/new.txt", to: "old.txt" }, { root });
+    expect(undo.ok).toBe(true);
+    expect(await readFile(join(root, "old.txt"), "utf8")).toBe("keep me");
+  });
+
+  test("move refuses to overwrite an existing file", async () => {
+    await writeFile(join(root, "from.txt"), "source", "utf8");
+    await writeFile(join(root, "to.txt"), "target", "utf8");
+
+    const move = await filesMove.invoke({ from: "from.txt", to: "to.txt" }, { root });
+    expect(move.ok).toBe(false);
+    expect(move.content.toLowerCase()).toContain("already exists");
+    expect(await readFile(join(root, "from.txt"), "utf8")).toBe("source");
+    expect(await readFile(join(root, "to.txt"), "utf8")).toBe("target");
+  });
+
   test("refuses to escape the workspace", async () => {
     const res = await filesWrite.invoke({ path: "../../../tmp/evil.txt", content: "x" }, { root });
     expect(res.ok).toBe(false);
     expect(res.content.toLowerCase()).toContain("escape");
+
+    const move = await filesMove.invoke({ from: "safe.txt", to: "../../../tmp/evil.txt" }, { root });
+    expect(move.ok).toBe(false);
+    expect(move.content.toLowerCase()).toContain("escape");
   });
 });

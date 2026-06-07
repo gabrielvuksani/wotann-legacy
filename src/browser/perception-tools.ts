@@ -1,0 +1,125 @@
+import { z } from "zod";
+
+import type { Json } from "../shared/json";
+import { defineTool } from "../tools/define";
+import { emitStage, formatPage } from "./tool-format";
+
+function formatItems(items: readonly Record<string, string>[]): string {
+  if (items.length === 0) return "(none found)";
+  return items
+    .map((item, index) => {
+      const parts = Object.entries(item)
+        .filter(([, value]) => value.length > 0)
+        .map(([key, value]) => `${key}: ${value}`);
+      return `${index + 1}. ${parts.join(" | ")}`;
+    })
+    .join("\n");
+}
+
+export const browseGetText = defineTool({
+  name: "browse_get_text",
+  description:
+    "Read just the visible text from the currently open browser page, without navigating. Use this when " +
+    "the outline is too noisy and you need the page copy. Read-only.",
+  risk: "safe",
+  schema: z.object({ maxChars: z.number().int().min(1).max(20_000).optional() }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.currentPage();
+    const max = args.maxChars ?? 12_000;
+    const text = view.text.length > max ? `${view.text.slice(0, max)}\n...[truncated]` : view.text;
+    emitStage(ctx, view, { verb: "read-text", intent: "Reading the page text" });
+    return {
+      ok: true,
+      content: `# ${view.title || view.url}\n\nPage state: ${view.state}\n\n${text}`,
+      data: { url: view.url, title: view.title, pageState: view.state },
+    };
+  },
+});
+
+export const browseWaitFor = defineTool({
+  name: "browse_wait_for",
+  description:
+    "Wait for text or an accessible element to appear on the current browser page, then return the page. " +
+    "Use it after an action that loads content asynchronously. Read-only.",
+  risk: "safe",
+  schema: z.object({
+    text: z.string().min(1).optional(),
+    role: z.string().optional(),
+    name: z.string().min(1).optional(),
+    timeoutMs: z.number().int().min(250).max(30_000).optional(),
+  }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.waitFor(args);
+    emitStage(ctx, view, {
+      verb: "wait",
+      intent: args.text ? `Waiting for "${args.text}"` : `Waiting for "${args.name}"`,
+      ...(args.name ? { target: { role: args.role ?? "", name: args.name } } : {}),
+    });
+    return { ok: true, content: `Found what I was waiting for.\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
+  },
+});
+
+export const browseExtract = defineTool({
+  name: "browse_extract",
+  description:
+    "Extract a deterministic list of links, headings, buttons, or fields from the current browser page. " +
+    "Read-only and useful before deciding what to click or type.",
+  risk: "safe",
+  schema: z.object({
+    kind: z.enum(["links", "headings", "buttons", "fields"]),
+    limit: z.number().int().min(1).max(100).optional(),
+  }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const result = await ctx.browser.extract(args.kind, args.limit ?? 30);
+    const view = await ctx.browser.currentPage();
+    const data: Json = { kind: result.kind, items: result.items.map((item) => ({ ...item })), pageState: view.state };
+    return { ok: true, content: `${args.kind} on the current page:\n${formatItems(result.items)}\n\nPage state: ${view.state}`, data };
+  },
+});
+
+export const browseTabs = defineTool({
+  name: "browse_tabs",
+  description: "List the tabs open in the agent's browser profile. Read-only.",
+  risk: "safe",
+  schema: z.object({}),
+  async run(_args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const tabs = await ctx.browser.tabs();
+    const lines = tabs.map((t) => `${t.index}. ${t.active ? "[active] " : ""}${t.title || t.url} - ${t.url}`);
+    const data: Json = { tabs: tabs.map((t) => ({ index: t.index, url: t.url, title: t.title, active: t.active })) };
+    return { ok: true, content: lines.length > 0 ? lines.join("\n") : "No browser tabs are open.", data };
+  },
+});
+
+export const browseSwitchTab = defineTool({
+  name: "browse_switch_tab",
+  description: "Switch the agent's browser to a tab from browse_tabs, by its 1-based index. Read-only.",
+  risk: "safe",
+  schema: z.object({ index: z.number().int().min(1) }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const view = await ctx.browser.switchToTab(args.index);
+    emitStage(ctx, view, { verb: "switch-tab", intent: `Switching to tab ${args.index}` });
+    return { ok: true, content: `Switched to tab ${args.index}.\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
+  },
+});
+
+export const browseBlockedRequests = defineTool({
+  name: "browse_blocked_requests",
+  description:
+    "Show recent requests the browser blocked because they were off the allowed-sites list. Read-only; " +
+    "use this to explain missing third-party content without widening access silently.",
+  risk: "safe",
+  schema: z.object({}),
+  async run(_args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const blocked = ctx.browser.blockedRequests();
+    const data: Json = { blocked: blocked.map((b) => ({ host: b.host, url: b.url, count: b.count })) };
+    if (blocked.length === 0) return { ok: true, content: "No off-allowlist browser requests have been blocked recently.", data };
+    const lines = blocked.map((b) => `- ${b.host}: ${b.url} (${b.count})`);
+    return { ok: true, content: `Blocked off-allowlist requests:\n${lines.join("\n")}`, data };
+  },
+});

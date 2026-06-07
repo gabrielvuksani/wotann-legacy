@@ -4,6 +4,7 @@ import type { SessionEvent } from "./types";
 const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "files_write",
   "files_restore",
+  "files_move",
   "browse_click",
   "browse_type",
   "browse_press",
@@ -11,6 +12,8 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "add_calendar_event",
   "create_note",
   "draft_email",
+  "show_notification",
+  "music_control",
   "run_command",
   // Deep computer-use: clicking, typing, and key presses act on the real screen; reading the clipboard
   // exposes private data and writing it changes it. All worth an audit mark.
@@ -35,6 +38,8 @@ const NATIVE_APP_ACTIONS: ReadonlySet<string> = new Set([
   "add_calendar_event",
   "create_note",
   "draft_email",
+  "show_notification",
+  "music_control",
 ]);
 
 /** Browser verbs that act on a page (vs. just reading it). */
@@ -44,6 +49,17 @@ const WEB_ACTIONS: ReadonlySet<string> = new Set([
   "browse_press",
   "browse_scroll",
   "browse_back",
+]);
+
+/** Browser verbs that read or inspect page state without changing it. */
+const BROWSER_READS: ReadonlySet<string> = new Set([
+  "browse_read",
+  "browse_get_text",
+  "browse_wait_for",
+  "browse_extract",
+  "browse_tabs",
+  "browse_switch_tab",
+  "browse_blocked_requests",
 ]);
 
 function rec(v: unknown): Record<string, unknown> {
@@ -71,6 +87,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `wrote ${s("path")}`;
     case "files_restore":
       return `restored ${s("path")}`;
+    case "files_move":
+      return `moved ${s("from")} to ${s("to")}`;
     case "files_read":
       return `read ${s("path")}`;
     case "files_read_many":
@@ -81,6 +99,18 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "listed files";
     case "browse_read":
       return `read ${s("url")}`;
+    case "browse_get_text":
+      return "read the current page text";
+    case "browse_wait_for":
+      return args["text"] ? `waited for "${s("text")}"` : `waited for ${s("role") || "element"} "${s("name")}"`;
+    case "browse_extract":
+      return `extracted page ${s("kind")}`;
+    case "browse_tabs":
+      return "listed browser tabs";
+    case "browse_switch_tab":
+      return `switched to browser tab ${s("index")}`;
+    case "browse_blocked_requests":
+      return "checked blocked browser requests";
     case "browse_click":
       return `clicked ${s("role")} "${s("name")}"`;
     case "browse_type":
@@ -107,6 +137,10 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "made a note";
     case "draft_email":
       return `drafted an email to ${s("to")}`;
+    case "show_notification":
+      return `showed a notification: ${truncate(s("title"), 60)}`;
+    case "music_control":
+      return `controlled Music: ${s("action")}`;
     case "run_command":
       // Anchor the audit line to the actual command, not the model-supplied purpose (which a hijacked
       // model controls and could make sound benign for a destructive command).
@@ -154,8 +188,8 @@ export function summarizeActivity(events: readonly SessionEvent[]): ActivitySumm
     }
     if (e.kind !== "tool_call") continue;
     const name = String(rec(e.data)["name"] ?? "");
-    if (name === "files_write" || name === "files_restore") filesChanged += 1;
-    else if (name === "browse_read" || name === "desktop_read") pagesRead += 1;
+    if (name === "files_write" || name === "files_restore" || name === "files_move") filesChanged += 1;
+    else if (BROWSER_READS.has(name) || name === "desktop_read") pagesRead += 1;
     else if (WEB_ACTIONS.has(name)) webActions += 1;
     else if (NATIVE_APP_ACTIONS.has(name) || SCREEN_ACTIONS.has(name)) appActions += 1;
     else if (name === "remember") memories += 1;

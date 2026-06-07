@@ -3,6 +3,8 @@ import { reminderArgv, addReminder } from "./reminders";
 import { calendarArgv, addCalendarEvent } from "./calendar";
 import { noteArgv, textToNoteHtml, createNote } from "./notes";
 import { mailArgv, draftEmail } from "./mail";
+import { notificationArgv, showNotification } from "./notifications";
+import { musicArgv, musicControl } from "./music";
 import { macosTools } from "./index";
 
 // These builders are the contract between the daemon and the fixed AppleScript scripts, which read
@@ -47,11 +49,25 @@ describe("mailArgv", () => {
   });
 });
 
+describe("notificationArgv", () => {
+  test("title, body, subtitle in order", () => {
+    expect(notificationArgv("Done", "Your report is ready", "Wotann")).toEqual(["Done", "Your report is ready", "Wotann"]);
+  });
+});
+
+describe("musicArgv", () => {
+  test("action in the first slot", () => {
+    expect(musicArgv("play_pause")).toEqual(["play_pause"]);
+  });
+});
+
 describe("verb tool specs", () => {
   test("every verb is a caution tool with a stable name", () => {
-    expect([addReminder.name, addCalendarEvent.name, createNote.name, draftEmail.name])
-      .toEqual(["add_reminder", "add_calendar_event", "create_note", "draft_email"]);
-    for (const t of [addReminder, addCalendarEvent, createNote, draftEmail]) expect(t.risk).toBe("caution");
+    expect([addReminder.name, addCalendarEvent.name, createNote.name, draftEmail.name, showNotification.name, musicControl.name])
+      .toEqual(["add_reminder", "add_calendar_event", "create_note", "draft_email", "show_notification", "music_control"]);
+    for (const t of [addReminder, addCalendarEvent, createNote, draftEmail, showNotification, musicControl]) {
+      expect(t.risk).toBe("caution");
+    }
   });
 
   test("add_reminder rejects an unreadable due date without touching the app", async () => {
@@ -63,6 +79,12 @@ describe("verb tool specs", () => {
   test("draft_email rejects an address with no @", async () => {
     const r = await draftEmail.invoke({ to: "not-an-email" }, { root: "/tmp" });
     expect(r.ok).toBe(false);
+  });
+
+  test("music_control rejects an unknown action at the schema boundary", async () => {
+    const r = await musicControl.invoke({ action: "shuffle" }, { root: "/tmp" });
+    expect(r.ok).toBe(false);
+    expect(r.content).toContain("invalid arguments");
   });
 });
 
@@ -82,6 +104,8 @@ describe("macosTools", () => {
         "clipboard_read",
         "clipboard_write",
         "reveal_in_finder",
+        "show_notification",
+        "music_control",
       ]);
       // Every computer-use verb asks first (caution), even at Full access - operating the screen never
       // happens silently.

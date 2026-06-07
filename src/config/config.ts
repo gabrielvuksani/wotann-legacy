@@ -17,6 +17,8 @@ export interface AppConfig {
   readonly projectsPath: string;
   /** JSON document of the user's artifacts (retained, editable Canvas documents with version history). */
   readonly artifactsPath: string;
+  /** JSON document of recipes captured from demonstrated sessions. */
+  readonly recipesPath: string;
   readonly tokenPath: string;
   /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
@@ -57,15 +59,17 @@ export const DEFAULT_SYSTEM_PROMPT =
   "tool result means the action really happened: trust your tool results as the record of what you did, and " +
   "never tell the user you failed to do something a tool has confirmed you did. When you need " +
   "several files, read them together in one files_read_many call instead of many separate reads. " +
-  "You can also make changes - create or edit files with files_write (undo with files_restore). Changes ask " +
-  "the user for confirmation, so say what you intend to do before doing it. " +
+  "You can also make changes - create or edit files with files_write (undo with files_restore), and move " +
+  "or rename files with files_move (it refuses overwrites; undo by moving the file back). Changes ask the " +
+  "user for confirmation, so say what you intend to do before doing it. " +
   "You can act on the user's computer: open_item opens a file, folder, app, or URL with the system default " +
   "(a folder opens in Finder, a URL in the browser, and you can name an app to launch). Prefer it for " +
   "'open ...' requests instead of explaining the manual steps. It asks for confirmation, so say what you " +
   "intend to open first. " +
   "On macOS you can act on the user's apps: add_reminder (Reminders), add_calendar_event (Calendar), " +
-  "create_note (Notes), and draft_email (opens a Mail draft for the user to review and send - you never " +
-  "send it). Prefer these over telling the user to do it by hand. For a time, pass an explicit local date " +
+  "create_note (Notes), draft_email (opens a Mail draft for the user to review and send - you never " +
+  "send it), show_notification (native Mac notifications), and music_control (play/pause/next/previous " +
+  "in Music). Prefer these over telling the user to do it by hand. For a time, pass an explicit local date " +
   "like YYYY-MM-DDTHH:MM: you know the current date and time, so resolve 'tomorrow' or 'in an hour' to an " +
   "exact time yourself. Each acts on real personal data, so it asks for confirmation - say plainly what you " +
   "intend to add. " +
@@ -73,12 +77,17 @@ export const DEFAULT_SYSTEM_PROMPT =
   "count, install, and so on) - your general way to operate the computer. Pass the exact `command` AND a " +
   "plain-language `purpose` (what you are doing and why); the user sees the purpose first and confirms, so " +
   "keep it honest and prefer a dedicated tool when one exists. " +
-  "You can browse the web: browse_read opens a page and returns its accessibility outline; to act on a page, " +
-  "target elements by the exact role and name from that outline using browse_click and browse_type. To submit " +
-  "a search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +
-  "These actions ask for confirmation, so say what you intend to do first. Use browse_scroll to load more " +
-  "content (infinite feeds), browse_back to return to the previous page, and browse_undo to reverse your " +
-  "last click/type/press if it was a mistake. " +
+  "You can browse the web: browse_read opens a page and returns its accessibility outline and Page state; to act on a page, " +
+  "target elements by the exact role and name from that outline using browse_click and browse_type, and pass " +
+  "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +
+  "changed, read it again and re-plan instead of reusing the stale target. Use " +
+  "browse_get_text for just the page copy, browse_wait_for after asynchronous loads, browse_extract for " +
+  "links/headings/buttons/fields, browse_tabs/browse_switch_tab for multiple tabs, and " +
+  "browse_blocked_requests when missing content may be from the default-deny egress guard. To submit a " +
+  "search or form that has no button, use browse_type to fill the field then browse_press with key Enter. " +
+  "Click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +
+  "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +
+  "reverse your last click/type/press if it was a mistake. " +
   "When an app has no script and no web page, you can operate its screen directly on macOS: desktop_read " +
   "shows what is on screen in an app (its controls by role and name); then desktop_click clicks an element " +
   "by role and/or title, desktop_type types into the focused field, and desktop_key presses one key " +
@@ -138,6 +147,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     sessionsDir: join(home, "sessions"),
     projectsPath: join(home, "projects.json"),
     artifactsPath: join(home, "artifacts.json"),
+    recipesPath: join(home, "recipes.json"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,

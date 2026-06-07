@@ -13,10 +13,12 @@ const SESSION: SessionEvent[] = [
   ev(4, "approval", { id: "b", risk: "caution", decision: "approve" }),
   ev(5, "tool_call", { id: "b", name: "files_write", arguments: { path: "note.md", content: "hi" } }),
   ev(6, "tool_result", { id: "b", ok: true, content: "wrote 2 bytes to note.md", data: null }),
-  ev(7, "tool_call", { id: "c", name: "browse_click", arguments: { role: "button", name: "Sign in" } }),
-  ev(8, "tool_result", { id: "c", ok: false, content: 'could not find a button named "Sign in" on the page', data: null }),
-  ev(9, "memory_captured", { id: "m1", kind: "profile", text: "your name is Gabriel" }),
-  ev(10, "assistant_message", { text: "Done." }),
+  ev(7, "tool_call", { id: "m", name: "files_move", arguments: { from: "note.md", to: "archive/note.md" } }),
+  ev(8, "tool_result", { id: "m", ok: true, content: "Moved note.md", data: null }),
+  ev(9, "tool_call", { id: "c", name: "browse_click", arguments: { role: "button", name: "Sign in" } }),
+  ev(10, "tool_result", { id: "c", ok: false, content: 'could not find a button named "Sign in" on the page', data: null }),
+  ev(11, "memory_captured", { id: "m1", kind: "profile", text: "your name is Gabriel" }),
+  ev(12, "assistant_message", { text: "Done." }),
 ];
 
 describe("sessions/activity formatActivity", () => {
@@ -29,6 +31,7 @@ describe("sessions/activity formatActivity", () => {
   test("renders each action in plain past tense with its outcome", () => {
     expect(out).toContain("read https://en.wikipedia.org/wiki/Bun - ok");
     expect(out).toContain("wrote note.md - ok");
+    expect(out).toContain("moved note.md to archive/note.md - ok");
     expect(out).toContain('clicked button "Sign in" - failed: could not find a button');
   });
 
@@ -45,7 +48,7 @@ describe("sessions/activity formatActivity", () => {
 
   test("ends with a one-line summary tally", () => {
     expect(out).toContain("Summary:");
-    expect(out).toContain("1 file change(s)");
+    expect(out).toContain("2 file change(s)");
     expect(out).toContain("1 page(s) read");
     expect(out).toContain("1 web action(s)");
   });
@@ -58,7 +61,7 @@ describe("sessions/activity formatActivity", () => {
 describe("sessions/activity summarizeActivity", () => {
   test("tallies file changes, pages read, web actions, and memories", () => {
     expect(summarizeActivity(SESSION)).toEqual({
-      filesChanged: 1,
+      filesChanged: 2,
       pagesRead: 1,
       webActions: 1,
       appActions: 0,
@@ -79,20 +82,26 @@ describe("sessions/activity native-app actions are audited", () => {
     ev(3, "tool_result", { id: "r", ok: true, content: "Added a reminder: Buy milk", data: null }),
     ev(4, "tool_call", { id: "e", name: "draft_email", arguments: { to: "alex@example.com", subject: "Hi" } }),
     ev(5, "tool_result", { id: "e", ok: true, content: "Opened a draft", data: null }),
+    ev(6, "tool_call", { id: "n", name: "show_notification", arguments: { title: "Done" } }),
+    ev(7, "tool_result", { id: "n", ok: true, content: "Showed a notification", data: null }),
+    ev(8, "tool_call", { id: "mu", name: "music_control", arguments: { action: "pause" } }),
+    ev(9, "tool_result", { id: "mu", ok: true, content: "Told Music to pause.", data: null }),
   ];
 
   test("describes the verbs in plain past tense with their key detail", () => {
     const out = formatActivity(APP_SESSION);
     expect(out).toContain("added a reminder: Buy milk - ok");
     expect(out).toContain("drafted an email to alex@example.com - ok");
+    expect(out).toContain("showed a notification: Done - ok");
+    expect(out).toContain("controlled Music: pause - ok");
   });
 
   test("marks them consequential (they write to real personal data) and tallies them", () => {
     const out = formatActivity(APP_SESSION);
     const reminderLine = out.split("\n").find((l) => l.includes("added a reminder")) ?? "";
     expect(reminderLine.trimStart().startsWith("*")).toBe(true);
-    expect(summarizeActivity(APP_SESSION).appActions).toBe(2);
-    expect(out).toContain("2 app action(s)");
+    expect(summarizeActivity(APP_SESSION).appActions).toBe(4);
+    expect(out).toContain("4 app action(s)");
   });
 
   test("run_command audits the actual command (not the model's purpose) and is marked consequential", () => {

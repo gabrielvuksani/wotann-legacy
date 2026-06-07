@@ -4,10 +4,16 @@ import { createBrowserPool } from "./pool";
 import type { BrowserSession, PageView } from "./session";
 
 function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
-  const view: PageView = { url: "", title: "", snapshot: "", text: "" };
+  const view: PageView = { url: "", title: "", state: "page-empty", snapshot: "", text: "" };
   let closed = false;
   const session: BrowserSession = {
     read: async () => view,
+    currentPage: async () => view,
+    waitFor: async () => view,
+    extract: async (kind) => ({ kind, items: [] }),
+    tabs: async () => [],
+    switchToTab: async () => view,
+    blockedRequests: () => [],
     click: async () => view,
     type: async () => view,
     press: async () => view,

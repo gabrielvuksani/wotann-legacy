@@ -6,6 +6,7 @@ import { filesRead } from "./builtins/files-read";
 import { filesReadMany } from "./builtins/files-read-many";
 import { filesList } from "./builtins/files-list";
 import { filesWrite, filesRestore } from "./builtins/files-write";
+import { filesMove } from "./builtins/files-move";
 import { systemOpen } from "./builtins/system-open";
 import { askQuestion } from "./builtins/ask-question";
 import { macosTools } from "./macos/index";
@@ -23,7 +24,18 @@ export type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types"
  * darwin). The browser verbs are added separately when the browser is enabled.
  */
 export function defaultTools(): readonly RegisteredTool[] {
-  return [filesSearch, filesRead, filesReadMany, filesList, filesWrite, filesRestore, systemOpen, askQuestion, ...macosTools()];
+  return [
+    filesSearch,
+    filesRead,
+    filesReadMany,
+    filesList,
+    filesWrite,
+    filesRestore,
+    filesMove,
+    systemOpen,
+    askQuestion,
+    ...macosTools(),
+  ];
 }
 
 /** A registry of just the default toolset (no memory tools). */

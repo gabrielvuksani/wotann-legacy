@@ -47,12 +47,19 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   files_list: { label: "Browse your files", description: "List the files in the working folder, biggest first." },
   files_write: { label: "Write a file", description: "Create or change a file in the working folder, with a one-step undo." },
   files_restore: { label: "Undo a file change", description: "Put a file back to how it was before the last change." },
+  files_move: { label: "Move or rename a file", description: "Move or rename a file in the working folder without overwriting anything." },
 
   // Browser - read and operate the web in the agent's own browser.
   browse_read: { label: "Read a web page", description: "Open a web page and read what is on it." },
-  browse_click: { label: "Click on a page", description: "Click a button or link on the page that is open." },
-  browse_type: { label: "Type on a page", description: "Type into a field on the page that is open." },
-  browse_press: { label: "Press a key on a page", description: "Press a key, like Enter to submit a search or form." },
+  browse_get_text: { label: "Read page text", description: "Read just the visible text from the web page that is open." },
+  browse_wait_for: { label: "Wait for a page", description: "Wait for text or a control to appear on the current page." },
+  browse_extract: { label: "Extract page items", description: "Pull links, headings, buttons, or fields from the current page." },
+  browse_tabs: { label: "List browser tabs", description: "Show the tabs open in the agent's browser." },
+  browse_switch_tab: { label: "Switch browser tabs", description: "Move the agent's browser back to another open tab." },
+  browse_blocked_requests: { label: "Show blocked web requests", description: "Explain which off-list sites the browser blocked." },
+  browse_click: { label: "Click on a page", description: "Click a button or link on the current page state." },
+  browse_type: { label: "Type on a page", description: "Type into a field on the current page state." },
+  browse_press: { label: "Press a key on a page", description: "Press a key, like Enter, on the current page state." },
   browse_scroll: { label: "Scroll a page", description: "Scroll the open page to load or reveal more content." },
   browse_back: { label: "Go back a page", description: "Return to the previous web page." },
   browse_undo: { label: "Undo a web action", description: "Reverse the last click, typing, or key press in the browser." },
@@ -66,6 +73,8 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   clipboard_read: { label: "Read your clipboard", description: "Read the text you last copied to the clipboard." },
   clipboard_write: { label: "Copy to your clipboard", description: "Put text on your clipboard so you can paste it." },
   reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },
+  show_notification: { label: "Show a notification", description: "Put a native notification on your Mac." },
+  music_control: { label: "Control Music", description: "Play, pause, or skip tracks in the Music app." },
 
   // Apps - put things into the user's native Mac apps. These act on real personal data (desktop tier).
   add_reminder: { label: "Add a reminder", description: "Add a reminder to your Reminders app." },
@@ -109,7 +118,9 @@ export function categoryOf(name: string): ToolCategory {
     name === "add_reminder" ||
     name === "add_calendar_event" ||
     name === "create_note" ||
-    name === "draft_email"
+    name === "draft_email" ||
+    name === "show_notification" ||
+    name === "music_control"
   ) {
     return "desktop";
   }

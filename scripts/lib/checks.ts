@@ -49,6 +49,16 @@ export function extractImportSpecs(text: string): string[] {
   return specs;
 }
 
+function hasObjectSchemaField(text: string, toolName: string, field: string): boolean {
+  const nameAt = text.indexOf(`name: "${toolName}"`);
+  if (nameAt < 0) return false;
+  const schemaAt = text.indexOf("schema: z.object({", nameAt);
+  if (schemaAt < 0) return false;
+  const closeAt = text.indexOf("}),", schemaAt);
+  if (closeAt < 0) return false;
+  return text.slice(schemaAt, closeAt).includes(`${field}:`);
+}
+
 // ---------------------------------------------------------------------------
 // Filesystem helpers
 // ---------------------------------------------------------------------------
@@ -139,12 +149,88 @@ export function checkDispatcher(): CheckResult {
   };
 }
 
+/**
+ * D5: page-mutating browser tools must be snapshot-versioned. The model should only be able to
+ * click/type/press against the exact page state it most recently perceived; otherwise async page
+ * changes can turn a correct plan into a wrong action.
+ */
+export function checkBrowserPageStateContract(): CheckResult {
+  const violations: string[] = [];
+  const toolsPath = join(SRC, "browser", "tools.ts");
+  const formatPath = join(SRC, "browser", "tool-format.ts");
+  const tools = existsSync(toolsPath) ? readFileSync(toolsPath, "utf8") : "";
+  const format = existsSync(formatPath) ? readFileSync(formatPath, "utf8") : "";
+  for (const name of ["browse_click", "browse_type", "browse_press"]) {
+    if (!hasObjectSchemaField(tools, name, "pageState")) {
+      violations.push(`${rel(toolsPath)}: ${name} must require a pageState argument`);
+    }
+  }
+  if (!tools.includes("requireFreshPageState")) {
+    violations.push(`${rel(toolsPath)}: browser write tools must validate pageState before acting`);
+  }
+  if (!format.includes("Page state:")) {
+    violations.push(`${rel(formatPath)}: formatted browser pages must expose a Page state token`);
+  }
+  return { name: "browser-page-state", violations };
+}
+
+/**
+ * D6: personal/computer actions that cross out of the sandbox stay in the access policy's
+ * always-prompt set. This keeps newly-added native powers from quietly becoming auto-run at ask/read.
+ */
+export function checkAlwaysPromptPolicy(): CheckResult {
+  const violations: string[] = [];
+  const required = [
+    "open_item",
+    "files_move",
+    "add_reminder",
+    "add_calendar_event",
+    "create_note",
+    "draft_email",
+    "show_notification",
+    "music_control",
+    "run_command",
+  ];
+  const path = "src/access/level.ts";
+  const full = join(PROJECT_ROOT, path);
+  const text = existsSync(full) ? readFileSync(full, "utf8") : "";
+  for (const name of required) {
+    if (!text.includes(`"${name}"`)) violations.push(`${path}: ${name} must be in ALWAYS_PROMPT`);
+  }
+  return { name: "always-prompt-policy", violations };
+}
+
+/**
+ * D7: every persisted RPC method must be wired into the generated dispatcher. This catches the
+ * common "new method file, forgot gen" failure before a UI ships a dead call.
+ */
+export function checkRpcMethodWiring(): CheckResult {
+  const violations: string[] = [];
+  const methodsDir = join(SRC, "rpc", "methods");
+  const dispatcher = existsSync(DISPATCHER_FILE) ? readFileSync(DISPATCHER_FILE, "utf8") : "";
+  for (const file of readdirSync(methodsDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort()) {
+    const methodName = file.replace(/\.ts$/, "");
+    if (!dispatcher.includes(`./methods/${methodName}`)) {
+      violations.push(`src/rpc/methods/${file} is not imported by src/rpc/dispatcher.generated.ts`);
+    }
+  }
+  return { name: "rpc-method-wiring", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
 
 export function allChecks(): CheckResult[] {
-  return [checkFileSize(), checkCorePurity(), checkWired(), checkDispatcher()];
+  return [
+    checkFileSize(),
+    checkCorePurity(),
+    checkWired(),
+    checkDispatcher(),
+    checkBrowserPageStateContract(),
+    checkAlwaysPromptPolicy(),
+    checkRpcMethodWiring(),
+  ];
 }
 
 /** Print results; return the total violation count (0 = healthy). */

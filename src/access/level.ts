@@ -24,10 +24,13 @@ export const ACCESS_SET = "access_set";
 const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
   "open_website",
   "open_item",
+  "files_move",
   "add_reminder",
   "add_calendar_event",
   "create_note",
   "draft_email",
+  "show_notification",
+  "music_control",
   "run_command",
 ]);
 

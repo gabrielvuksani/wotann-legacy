@@ -5,6 +5,8 @@ import { createNote } from "./notes";
 import { draftEmail } from "./mail";
 import { desktopRead, desktopClick, desktopType, desktopKey } from "./computer-use";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
+import { showNotification } from "./notifications";
+import { musicControl } from "./music";
 
 /**
  * The native-app automation verbs - the next rung of deep computer-use (#46): the agent can put things
@@ -33,5 +35,7 @@ export function macosTools(): readonly RegisteredTool[] {
     clipboardRead,
     clipboardWrite,
     revealInFinder,
+    showNotification,
+    musicControl,
   ];
 }

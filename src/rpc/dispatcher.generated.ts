@@ -13,6 +13,7 @@ import { method as authStatus } from "./methods/auth-status";
 import { method as chatAnswer } from "./methods/chat-answer";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
+import { method as chatEdit } from "./methods/chat-edit";
 import { method as chatSend } from "./methods/chat-send";
 import { method as cuPermission } from "./methods/cu-permission";
 import { method as health } from "./methods/health";
@@ -24,8 +25,14 @@ import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
 import { method as projectsUpdate } from "./methods/projects-update";
 import { method as questionsPending } from "./methods/questions-pending";
+import { method as recipesCreate } from "./methods/recipes-create";
+import { method as recipesDelete } from "./methods/recipes-delete";
+import { method as recipesGet } from "./methods/recipes-get";
+import { method as recipesList } from "./methods/recipes-list";
+import { method as recipesRun } from "./methods/recipes-run";
 import { method as sessionAccess } from "./methods/session-access";
 import { method as sessionAssign } from "./methods/session-assign";
+import { method as sessionFork } from "./methods/session-fork";
 import { method as sessionHistory } from "./methods/session-history";
 import { method as sessionModel } from "./methods/session-model";
 import { method as sessionsList } from "./methods/sessions-list";
@@ -44,6 +51,7 @@ export const methods: readonly RegisteredMethod[] = [
   chatAnswer,
   chatApprove,
   chatCancel,
+  chatEdit,
   chatSend,
   cuPermission,
   health,
@@ -55,8 +63,14 @@ export const methods: readonly RegisteredMethod[] = [
   projectsReorder,
   projectsUpdate,
   questionsPending,
+  recipesCreate,
+  recipesDelete,
+  recipesGet,
+  recipesList,
+  recipesRun,
   sessionAccess,
   sessionAssign,
+  sessionFork,
   sessionHistory,
   sessionModel,
   sessionsList,

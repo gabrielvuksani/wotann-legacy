@@ -31,6 +31,14 @@ function json(body: unknown, status: number): Response {
   });
 }
 
+function isAddrInUse(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "EADDRINUSE";
+}
+
+function randomTestPort(): number {
+  return 20_000 + Math.floor(Math.random() * 30_000);
+}
+
 /**
  * Start the loopback RPC daemon. A single `POST /rpc` endpoint, gated by
  * `checkAuth`, dispatching to the generated router. Binds 127.0.0.1 by default.
@@ -99,7 +107,24 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
   // in a slow turn (the model thinking, or the verify pass between deltas), and the client would see
   // the turn hang. Set it to the max; the SSE heartbeat (see sse.ts) keeps the connection active well
   // under it regardless. Safe here because this binds loopback only with a trusted single client.
-  const server = Bun.serve({ hostname, port: options.port ?? 7777, idleTimeout: 255, fetch: handle });
+  const requestedPort = options.port ?? 7777;
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  if (requestedPort === 0) {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const port = attempt === 0 ? 0 : randomTestPort();
+      try {
+        server = Bun.serve({ hostname, port, idleTimeout: 255, fetch: handle });
+        break;
+      } catch (err) {
+        if (!isAddrInUse(err)) throw err;
+        lastError = err;
+      }
+    }
+    if (server === undefined) throw lastError;
+  } else {
+    server = Bun.serve({ hostname, port: requestedPort, idleTimeout: 255, fetch: handle });
+  }
   boundPort = server.port ?? boundPort;
 
   return {

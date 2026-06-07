@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,14 +14,47 @@ import { keyStroke, SUPPORTED_KEYS } from "./keys";
 export interface PageView {
   readonly url: string;
   readonly title: string;
+  /** Stable token for the page state the model perceived before taking a mutating action. */
+  readonly state: string;
   readonly snapshot: string; // compact accessibility outline
   readonly text: string; // visible text
+  readonly blockedRequests?: readonly BlockedRequest[];
 }
 
 /** An element to act on, by its accessibility role + name (as seen in the snapshot). */
 export interface ElementTarget {
   readonly role: string;
   readonly name: string;
+}
+
+/** A browser tab the agent can switch back to. Indexes are 1-based for user/model readability. */
+export interface BrowserTab {
+  readonly index: number;
+  readonly url: string;
+  readonly title: string;
+  readonly active: boolean;
+}
+
+/** A host/url blocked by the default-deny egress guard. */
+export interface BlockedRequest {
+  readonly host: string;
+  readonly url: string;
+  readonly count: number;
+}
+
+/** Deterministic data the browser can extract from the current DOM. */
+export type BrowserExtractKind = "links" | "headings" | "buttons" | "fields";
+
+export interface BrowserExtract {
+  readonly kind: BrowserExtractKind;
+  readonly items: readonly Record<string, string>[];
+}
+
+export interface BrowserWaitTarget {
+  readonly text?: string;
+  readonly role?: string;
+  readonly name?: string;
+  readonly timeoutMs?: number;
 }
 
 /** Which way `scroll` moves the page. */
@@ -30,6 +64,18 @@ export type ScrollDirection = "up" | "down";
 export interface BrowserSession {
   /** Navigate to a URL (allowlist is enforced by the caller) and read the page. */
   read(url: string): Promise<PageView>;
+  /** Read the current page without navigating. */
+  currentPage(): Promise<PageView>;
+  /** Wait until text or an accessible element appears on the current page. */
+  waitFor(target: BrowserWaitTarget): Promise<PageView>;
+  /** Extract structured, deterministic page data from the current DOM. */
+  extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract>;
+  /** List open browser tabs. */
+  tabs(): Promise<readonly BrowserTab[]>;
+  /** Switch the current working tab, by 1-based index from `tabs()`. */
+  switchToTab(index: number): Promise<PageView>;
+  /** Return the recent off-allowlist requests blocked by the browser egress guard. */
+  blockedRequests(): readonly BlockedRequest[];
   /** Click an element; returns the resulting page state. */
   click(target: ElementTarget): Promise<PageView>;
   /** Type text into an element; returns the resulting page state. */
@@ -107,6 +153,10 @@ function killOrphanChrome(userDataDir: string): void {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+function pageState(url: string, title: string, snapshot: string): string {
+  return `page-${createHash("sha256").update(url).update("\n").update(title).update("\n").update(snapshot).digest("hex").slice(0, 16)}`;
+}
+
 /**
  * Create a lazy browser session: Chrome is only spawned on the first `read`. It runs
  * in its own dedicated profile (`userDataDir`), driven over raw CDP (the proven
@@ -124,12 +174,41 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
   const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) -> network-idle detection
+  const blocked = new Map<string, { host: string; url: string; count: number }>();
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
   // handler reads it live, so a granted host is permitted on the very next request.
   const allowlist: string[] = [...(opts.allowlist ?? [])];
 
   /** The page the agent is currently working on - the most recently opened tab. */
   const current = (): string | null => pages.at(-1) ?? null;
+
+  function hostOfAny(url: string): string {
+    try {
+      return new URL(url).hostname.toLowerCase() || "(local)";
+    } catch {
+      return "(invalid)";
+    }
+  }
+
+  function recordBlocked(url: string): void {
+    const host = hostOfAny(url);
+    const key = `${host}\n${url}`;
+    const existing = blocked.get(key);
+    if (existing !== undefined) {
+      blocked.set(key, { ...existing, count: existing.count + 1 });
+      return;
+    }
+    blocked.set(key, { host, url, count: 1 });
+    while (blocked.size > 50) {
+      const first = blocked.keys().next().value;
+      if (first === undefined) break;
+      blocked.delete(first);
+    }
+  }
+
+  function blockedList(): readonly BlockedRequest[] {
+    return [...blocked.values()].map((b) => ({ host: b.host, url: b.url, count: b.count }));
+  }
 
   const adapt = (ws: WebSocket): RawSocket => ({ send: (s) => ws.send(s), close: () => ws.close() });
 
@@ -252,7 +331,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         // "session not found" - an unhandled rejection that would otherwise crash the process.
         const swallow = (): void => {};
         if (allowsRequest(url, allowlist)) void c.send("Fetch.continueRequest", { requestId: p.requestId }, sessionId).catch(swallow);
-        else void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
+        else {
+          recordBlocked(url);
+          void c.send("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
+        }
       });
 
       // Network-idle tracking across ALL targets (page + frames + tabs share one in-flight set),
@@ -324,6 +406,11 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return r.result?.value ?? "";
   }
 
+  async function evalJson<T>(c: CdpClient, sess: string, expression: string): Promise<T> {
+    const raw = await evalString(c, sess, `JSON.stringify((${expression}))`);
+    return JSON.parse(raw) as T;
+  }
+
   /** Lazily start Chrome and return the live client + current page session (domains ready). */
   async function ensure(): Promise<{ c: CdpClient; sess: string }> {
     if (client === null) await launch();
@@ -386,7 +473,27 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         /* a frame can detach mid-read - skip it */
       }
     }
-    return { url, title, snapshot: stitchOutline(formatAxTree(mainAx.nodes ?? []), frameOutlines), text };
+    const stitched = stitchOutline(formatAxTree(mainAx.nodes ?? []), frameOutlines);
+    return { url, title, state: pageState(url, title, stitched), snapshot: stitched, text, blockedRequests: blockedList() };
+  }
+
+  async function tabList(c: CdpClient): Promise<readonly BrowserTab[]> {
+    const active = current();
+    const out: BrowserTab[] = [];
+    for (const sess of pages) {
+      try {
+        await ready.get(sess);
+        out.push({
+          index: out.length + 1,
+          url: await evalString(c, sess, "location.href"),
+          title: await evalString(c, sess, "document.title"),
+          active: sess === active,
+        });
+      } catch {
+        /* tab detached mid-list - skip it */
+      }
+    }
+    return out;
   }
 
   /**
@@ -422,6 +529,79 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await loaded;
       await waitForNetworkIdle(500, 3000); // let JS-driven content settle before snapshotting
       return snapshot(c);
+    },
+
+    async currentPage(): Promise<PageView> {
+      const { c } = await ensure();
+      await waitForNetworkIdle(250, 1000);
+      return snapshot(c);
+    },
+
+    async waitFor(target: BrowserWaitTarget): Promise<PageView> {
+      const { c } = await ensure();
+      const timeoutMs = Math.max(250, Math.min(target.timeoutMs ?? 10_000, 30_000));
+      const deadline = Date.now() + timeoutMs;
+      const wantText = target.text?.trim().toLowerCase();
+      const wantRole = target.role?.trim() ?? "";
+      const wantName = target.name?.trim() ?? "";
+      if ((wantText ?? "").length === 0 && wantName.length === 0) {
+        throw new Error("wait_for needs either text, or a role/name target.");
+      }
+      while (Date.now() <= deadline) {
+        const cur = current();
+        if (cur !== null && wantText !== undefined && wantText.length > 0) {
+          const text = await evalString(c, cur, "document.body ? document.body.innerText : ''");
+          if (text.toLowerCase().includes(wantText)) return snapshot(c);
+        }
+        if (wantName.length > 0) {
+          try {
+            await locate(c, { role: wantRole, name: wantName });
+            return snapshot(c);
+          } catch {
+            /* keep polling */
+          }
+        }
+        await sleep(250);
+      }
+      const desc = wantText !== undefined && wantText.length > 0 ? `text "${target.text}"` : `${wantRole || "element"} "${wantName}"`;
+      throw new Error(`timed out waiting for ${desc}`);
+    },
+
+    async extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract> {
+      const { c, sess } = await ensure();
+      const safeLimit = Math.max(1, Math.min(limit, 100));
+      const expression = `(() => {
+        const clean = (v) => String(v || "").replace(/\\s+/g, " ").trim();
+        const label = (el) => clean(el.getAttribute("aria-label") || el.innerText || el.textContent || el.value || el.placeholder || el.name || el.id);
+        const limited = (items) => items.slice(0, ${safeLimit});
+        if (${JSON.stringify(kind)} === "links") return limited(Array.from(document.querySelectorAll("a[href]")).map((a) => ({ text: label(a), href: a.href })));
+        if (${JSON.stringify(kind)} === "headings") return limited(Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).map((h) => ({ level: h.tagName.toLowerCase(), text: label(h) })));
+        if (${JSON.stringify(kind)} === "buttons") return limited(Array.from(document.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']")).map((b) => ({ text: label(b), role: b.getAttribute("role") || "button" })));
+        return limited(Array.from(document.querySelectorAll("input,textarea,select,[contenteditable='true']")).map((f) => ({ label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")) })));
+      })()`;
+      return { kind, items: await evalJson<Record<string, string>[]>(c, sess, expression) };
+    },
+
+    async tabs(): Promise<readonly BrowserTab[]> {
+      const { c } = await ensure();
+      return tabList(c);
+    },
+
+    async switchToTab(index: number): Promise<PageView> {
+      const { c } = await ensure();
+      const tabs = await tabList(c);
+      const tab = tabs.find((t) => t.index === index);
+      if (tab === undefined) throw new Error(`there is no browser tab ${index}.`);
+      const sess = pages[index - 1];
+      if (sess === undefined) throw new Error(`there is no browser tab ${index}.`);
+      pages.splice(index - 1, 1);
+      pages.push(sess);
+      await c.send("Page.bringToFront", {}, sess);
+      return snapshot(c);
+    },
+
+    blockedRequests(): readonly BlockedRequest[] {
+      return blockedList();
     },
 
     async click(target: ElementTarget): Promise<PageView> {
@@ -535,6 +715,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       ready.clear();
       lastActed = null;
       actionHistory.length = 0;
+      blocked.clear();
     },
   };
 }
