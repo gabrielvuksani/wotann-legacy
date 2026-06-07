@@ -62,6 +62,7 @@ const BROWSER_READS: ReadonlySet<string> = new Set([
   "browse_tabs",
   "browse_switch_tab",
   "browse_blocked_requests",
+  "browse_screenshot",
 ]);
 
 function rec(v: unknown): Record<string, unknown> {
@@ -113,6 +114,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `switched to browser tab ${s("index")}`;
     case "browse_blocked_requests":
       return "checked blocked browser requests";
+    case "browse_screenshot":
+      return "captured the browser page image";
     case "browse_click":
       return `clicked ${s("role")} "${s("name")}"`;
     case "browse_type":

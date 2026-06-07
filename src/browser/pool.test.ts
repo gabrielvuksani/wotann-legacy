@@ -11,6 +11,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     currentPage: async () => view,
     waitFor: async () => view,
     extract: async (kind) => ({ kind, items: [] }),
+    screenshot: async () => ({ url: "", title: "", pageState: "page-empty", imageUrl: "data:image/png;base64,abc", width: 1, height: 1 }),
     tabs: async () => [],
     switchToTab: async () => view,
     blockedRequests: () => [],

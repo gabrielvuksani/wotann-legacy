@@ -95,7 +95,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "changed, read it again and re-plan instead of reusing the stale target. Use " +
   "browse_get_text for just the page copy, browse_wait_for after asynchronous loads, browse_extract for " +
   "links/headings/buttons/fields, browse_tabs/browse_switch_tab for multiple tabs, and " +
-  "browse_blocked_requests when missing content may be from the default-deny egress guard. To submit a " +
+  "browse_blocked_requests when missing content may be from the default-deny egress guard. If the page's " +
+  "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; the " +
+  "image will be shown to you in the next model call. To submit a " +
   "search or form that has no button, use browse_type to fill the field then browse_press with key Enter; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
   "Click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +

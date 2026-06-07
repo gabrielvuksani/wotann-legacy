@@ -1,6 +1,7 @@
 import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
+import { browseScreenshot } from "./perception-tools";
 import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserTypeOptions } from "./typing";
@@ -23,6 +24,16 @@ const fakeBrowser: BrowserSession = {
   },
   async currentPage() {
     return { url: "https://example.com/current", title: "Current", state: currentState, snapshot: '- RootWebArea "Current"', text: "current text" };
+  },
+  async screenshot() {
+    return {
+      url: "https://example.com/current",
+      title: "Current",
+      pageState: currentState,
+      imageUrl: "data:image/png;base64,abc",
+      width: 1200,
+      height: 800,
+    };
   },
   async waitFor(target) {
     return {
@@ -90,6 +101,7 @@ describe("browser/tools", () => {
     expect(browseTabs.risk).toBe("safe");
     expect(browseSwitchTab.risk).toBe("safe");
     expect(browseBlockedRequests.risk).toBe("safe");
+    expect(browseScreenshot.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
@@ -101,6 +113,7 @@ describe("browser/tools", () => {
       "browse_tabs",
       "browse_switch_tab",
       "browse_blocked_requests",
+      "browse_screenshot",
       "browse_click",
       "browse_type",
       "browse_press",
@@ -161,6 +174,15 @@ describe("browser/tools", () => {
     const res = await browseBlockedRequests.invoke({}, { root: "/", browser: fakeBrowser });
     expect(res.ok).toBe(true);
     expect(res.content).toContain("tracker.test");
+  });
+
+  test("browse_screenshot feeds the current page image into the next model call", async () => {
+    const res = await browseScreenshot.invoke({}, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Captured the current browser viewport");
+    expect(res.content).toContain("1200x800");
+    expect(res.images).toEqual([{ imageUrl: "data:image/png;base64,abc", detail: "high" }]);
+    expect(res.data).toMatchObject({ url: "https://example.com/current", title: "Current", pageState: currentState, width: 1200, height: 800 });
   });
 
   test("browse_type passes the text through to the session", async () => {
@@ -225,6 +247,7 @@ describe("browser/tools", () => {
     expect((await browseTabs.invoke({}, { root: "/" })).ok).toBe(false);
     expect((await browseSwitchTab.invoke({ index: 1 }, { root: "/" })).ok).toBe(false);
     expect((await browseBlockedRequests.invoke({}, { root: "/" })).ok).toBe(false);
+    expect((await browseScreenshot.invoke({}, { root: "/" })).ok).toBe(false);
   });
 
   test("an off-allowlist site stops by default when no consent is wired", async () => {

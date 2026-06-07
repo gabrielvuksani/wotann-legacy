@@ -3,7 +3,15 @@ import { z } from "zod";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import { webHost, normalizeUrl } from "./allowlist";
-import { browseBlockedRequests, browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor } from "./perception-tools";
+import {
+  browseBlockedRequests,
+  browseExtract,
+  browseGetText,
+  browseScreenshot,
+  browseSwitchTab,
+  browseTabs,
+  browseWaitFor,
+} from "./perception-tools";
 import type { PageView } from "./session";
 import { emitStage, formatPage } from "./tool-format";
 
@@ -234,6 +242,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseTabs,
     browseSwitchTab,
     browseBlockedRequests,
+    browseScreenshot,
     browseClick,
     browseType,
     browsePress,

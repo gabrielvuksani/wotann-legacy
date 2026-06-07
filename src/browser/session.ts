@@ -52,6 +52,15 @@ export interface BrowserExtract {
   readonly items: readonly Record<string, string>[];
 }
 
+export interface BrowserScreenshot {
+  readonly url: string;
+  readonly title: string;
+  readonly pageState: string;
+  readonly imageUrl: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface BrowserWaitTarget {
   readonly text?: string;
   readonly role?: string;
@@ -72,6 +81,8 @@ export interface BrowserSession {
   waitFor(target: BrowserWaitTarget): Promise<PageView>;
   /** Extract structured, deterministic page data from the current DOM. */
   extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract>;
+  /** Capture the current browser viewport as an image for visual fallback. */
+  screenshot(): Promise<BrowserScreenshot>;
   /** List open browser tabs. */
   tabs(): Promise<readonly BrowserTab[]>;
   /** Switch the current working tab, by 1-based index from `tabs()`. */
@@ -603,6 +614,31 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         return limited(Array.from(document.querySelectorAll("input,textarea,select,[contenteditable='true']")).map((f) => ({ label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")) })));
       })()`;
       return { kind, items: await evalJson<Record<string, string>[]>(c, sess, expression) };
+    },
+
+    async screenshot(): Promise<BrowserScreenshot> {
+      const { c, sess } = await ensure();
+      await waitForNetworkIdle(250, 1000);
+      const view = await snapshot(c);
+      const viewport = await evalJson<{ width?: number; height?: number }>(
+        c,
+        sess,
+        `({ width: window.innerWidth, height: window.innerHeight })`,
+      );
+      const captured = await c.send<{ data?: string }>(
+        "Page.captureScreenshot",
+        { format: "png", fromSurface: true },
+        sess,
+      );
+      if (captured.data === undefined || captured.data.length === 0) throw new Error("Chrome did not return a screenshot image.");
+      return {
+        url: view.url,
+        title: view.title,
+        pageState: view.state,
+        imageUrl: `data:image/png;base64,${captured.data}`,
+        width: Math.max(1, Math.round(viewport.width ?? 0)),
+        height: Math.max(1, Math.round(viewport.height ?? 0)),
+      };
     },
 
     async tabs(): Promise<readonly BrowserTab[]> {

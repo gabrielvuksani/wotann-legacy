@@ -80,6 +80,34 @@ export const browseExtract = defineTool({
   },
 });
 
+export const browseScreenshot = defineTool({
+  name: "browse_screenshot",
+  description:
+    "Capture the current browser viewport as an image for visual fallback when the accessibility outline " +
+    "or visible text is not enough. Read-only. The screenshot is fed into the next model call as an image, " +
+    "not stored in the session log.",
+  risk: "safe",
+  schema: z.object({}),
+  async run(_args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const shot = await ctx.browser.screenshot();
+    return {
+      ok: true,
+      content:
+        `Captured the current browser viewport (${shot.width}x${shot.height}). ` +
+        `Use this image only as evidence for the current page. Page state: ${shot.pageState}`,
+      images: [{ imageUrl: shot.imageUrl, detail: "high" }],
+      data: {
+        url: shot.url,
+        title: shot.title,
+        pageState: shot.pageState,
+        width: shot.width,
+        height: shot.height,
+      },
+    };
+  },
+});
+
 export const browseTabs = defineTool({
   name: "browse_tabs",
   description: "List the tabs open in the agent's browser profile. Read-only.",
