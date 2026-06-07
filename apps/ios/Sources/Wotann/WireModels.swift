@@ -246,6 +246,83 @@ struct RecipeSummary: Identifiable, Sendable {
     var isActive: Bool { status == "active" }
 }
 
+// The local autonomy settings that govern overnight journal and self-improvement runs.
+struct AutonomySettings: Sendable, Equatable {
+    var mode: String
+    var hourLocal: Int
+    var nightBudget: Int
+
+    init(mode: String = "off", hourLocal: Int = 6, nightBudget: Int = 40) {
+        self.mode = mode
+        self.hourLocal = hourLocal
+        self.nightBudget = nightBudget
+    }
+
+    init?(json: [String: Any]) {
+        self.mode = json["mode"] as? String ?? "off"
+        self.hourLocal = json["hourLocal"] as? Int ?? 6
+        self.nightBudget = json["nightBudget"] as? Int ?? 40
+    }
+
+    var modeTitle: String {
+        switch mode {
+        case "journal": return "Journal"
+        case "on": return "On"
+        default: return "Off"
+        }
+    }
+}
+
+struct JournalRecord: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let summary: String
+    let memoryId: String?
+    let artifactId: String?
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Morning briefing"
+        self.summary = json["summary"] as? String ?? ""
+        self.memoryId = json["memoryId"] as? String
+        self.artifactId = json["artifactId"] as? String
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+}
+
+struct SelfImprovementRecord: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let summary: String
+    let appliedMemoryCount: Int
+    let hasPersonaPatch: Bool
+    let personaPatchRevertedAt: String?
+    let draftRecipeIds: [String]
+    let artifactId: String?
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Self-improvement"
+        self.summary = json["summary"] as? String ?? ""
+        self.appliedMemoryCount = (json["appliedMemoryIds"] as? [String] ?? []).count
+        let before = json["personaPatchBefore"]
+        let after = json["personaPatchAfter"]
+        self.hasPersonaPatch = before != nil && !(before is NSNull) && after != nil && !(after is NSNull)
+        self.personaPatchRevertedAt = json["personaPatchRevertedAt"] as? String
+        self.draftRecipeIds = json["draftRecipeIds"] as? [String] ?? []
+        self.artifactId = json["artifactId"] as? String
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+
+    var canRevertPersonaPatch: Bool {
+        hasPersonaPatch && personaPatchRevertedAt == nil
+    }
+}
+
 // A structured comparison the agent built (Magic 3): column headers and a row per option, parsed from a
 // "comparison" artifact's JSON content ({title, columns, rows}) and rendered as a table in the Canvas.
 struct Comparison: Sendable, Equatable {

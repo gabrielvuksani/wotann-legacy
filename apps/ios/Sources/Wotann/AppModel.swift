@@ -24,6 +24,9 @@ final class AppModel {
     var tools: [ToolInfo] = []       // the agent's abilities (tools.list), for the "what Wotann can do" surface
     var artifacts: [ArtifactSummary] = []
     var recipes: [RecipeSummary] = []
+    var autonomySettings = AutonomySettings()
+    var latestJournal: JournalRecord?
+    var latestSelfImprovement: SelfImprovementRecord?
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
 
@@ -178,11 +181,60 @@ final class AppModel {
         recipes.removeAll { $0.id == id }
     }
 
+    func activateRecipe(_ id: String) async {
+        _ = try? await link.rpc("recipes.activate", ["id": id])
+        await loadRecipes()
+    }
+
     func runRecipe(_ recipe: RecipeSummary) async -> String? {
         guard let result = try? await link.rpc("recipes.run", ["id": recipe.id]) else { return nil }
         await refresh()
         await loadRecipes()
         return result["sessionId"] as? String
+    }
+
+    func loadAutonomyReview() async {
+        if let result = try? await link.rpc("autonomy.settings"),
+           let json = result["settings"] as? [String: Any],
+           let settings = AutonomySettings(json: json) {
+            autonomySettings = settings
+        }
+        if let result = try? await link.rpc("journal.latest") {
+            if let json = result["journal"] as? [String: Any] {
+                latestJournal = JournalRecord(json: json)
+            } else {
+                latestJournal = nil
+            }
+        }
+        if let result = try? await link.rpc("improvements.latest") {
+            if let json = result["improvement"] as? [String: Any] {
+                latestSelfImprovement = SelfImprovementRecord(json: json)
+            } else {
+                latestSelfImprovement = nil
+            }
+        }
+    }
+
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async {
+        var params: [String: Any] = [:]
+        if let mode { params["mode"] = mode }
+        if let hourLocal { params["hourLocal"] = hourLocal }
+        if let nightBudget { params["nightBudget"] = nightBudget }
+        guard !params.isEmpty else { return }
+        if let result = try? await link.rpc("autonomy.updateSettings", params),
+           let json = result["settings"] as? [String: Any],
+           let settings = AutonomySettings(json: json) {
+            autonomySettings = settings
+        }
+    }
+
+    func revertLatestPersonaPatch() async {
+        guard let result = try? await link.rpc("persona.revertLatest") else { return }
+        if let json = result["improvement"] as? [String: Any] {
+            latestSelfImprovement = SelfImprovementRecord(json: json)
+        } else {
+            latestSelfImprovement = nil
+        }
     }
 
     // Reload Mission Control: the conversations and any parked consent requests.

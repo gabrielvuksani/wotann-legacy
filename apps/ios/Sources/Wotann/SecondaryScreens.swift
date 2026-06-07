@@ -109,6 +109,7 @@ struct MemoryView: View {
                                 RecipeLibraryRow(
                                     recipe: recipe,
                                     run: { runRecipe(recipe) },
+                                    activate: { Task { await app.activateRecipe(recipe.id) } },
                                     openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
                                     delete: { Task { await app.deleteRecipe(recipe.id) } }
                                 )
@@ -239,6 +240,7 @@ private struct ArtifactLibraryRow: View {
 private struct RecipeLibraryRow: View {
     let recipe: RecipeSummary
     let run: () -> Void
+    let activate: () -> Void
     let openSource: (() -> Void)?
     let delete: () -> Void
 
@@ -257,6 +259,12 @@ private struct RecipeLibraryRow: View {
             .opacity(recipe.isActive ? 1 : 0.72)
 
             VStack(spacing: 10) {
+                if !recipe.isActive {
+                    Button(action: activate) {
+                        Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(Ink.ok)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if let openSource {
                     Button(action: openSource) {
                         Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Ink.ink3)
@@ -353,7 +361,7 @@ struct AccountView: View {
                         row("This phone", value: shortID(device), symbol: "iphone", mono: true)
                     }
 
-                    appearanceControl
+                    settingsLink
 
                     activityLink
 
@@ -380,6 +388,15 @@ struct AccountView: View {
             }
         }
         .background(Ink.paper)
+    }
+
+    private var settingsLink: some View {
+        NavigationLink {
+            SettingsView()
+        } label: {
+            row("Settings", value: "Review", symbol: "gearshape")
+        }
+        .buttonStyle(.plain)
     }
 
     private var activityLink: some View {
