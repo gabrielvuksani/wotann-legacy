@@ -1,0 +1,145 @@
+import { z } from "zod";
+import { defineMethod } from "../method";
+import type { RegisteredTool } from "../../tools/types";
+import type { Json } from "../../shared/json";
+import { desktopAvailable } from "../../tools/macos/computer-use";
+
+/**
+ * tools.list - enumerate the agent's abilities for a paired client (a "what can Wotann do" / onboarding
+ * surface). It reads the SAME registry the model uses (ctx.services.registry), so the catalog is exactly
+ * what the agent can actually run on this machine: the file verbs, the web verbs (when the browser is on),
+ * the macOS app and screen verbs (on a Mac), durable memory, the shell, and the Canvas tools. The raw
+ * tool name and its risk come from the registry; the label and the one-line description are written here
+ * in the same plain-language voice as the consent cards, so a non-technical person reads "Search your
+ * files", not "files_search". desktop_* report `available` from the cheap is-the-helper-installed check
+ * (so the surface can grey them out until the user sets up computer-use); everything else is available.
+ */
+
+/** A plain-language tier: the labels group naturally by what part of the world they touch. */
+export type ToolCategory = "files" | "browser" | "desktop" | "memory" | "system" | "other";
+
+/** One ability, in consumer-friendly terms. `risk`/`name` come from the registry; the rest is authored. */
+export interface ToolInfo {
+  readonly name: string;
+  readonly label: string;
+  readonly description: string;
+  readonly risk: "safe" | "caution";
+  readonly category: ToolCategory;
+  readonly available: boolean;
+}
+
+/** The authored, plain-language voice for a tool: a short name and a one-sentence description. */
+interface ToolCopy {
+  readonly label: string;
+  readonly description: string;
+}
+
+/**
+ * Plain-language copy for every tool the registry can hold, keyed by its registry name. Derived from
+ * each tool's purpose and the consent copy in config.ts - consumer-friendly, never the raw verb. A tool
+ * absent from this table still appears (with a humanized fallback), so a newly added verb is never hidden.
+ */
+const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
+  // Files - read and change things in the working folder.
+  files_search: { label: "Search your files", description: "Find files in the working folder by name or by what is inside them." },
+  files_read: { label: "Read a file", description: "Open and read a text file from the working folder." },
+  files_read_many: { label: "Read several files", description: "Read a batch of text files from the working folder at once." },
+  files_list: { label: "Browse your files", description: "List the files in the working folder, biggest first." },
+  files_write: { label: "Write a file", description: "Create or change a file in the working folder, with a one-step undo." },
+  files_restore: { label: "Undo a file change", description: "Put a file back to how it was before the last change." },
+
+  // Browser - read and operate the web in the agent's own browser.
+  browse_read: { label: "Read a web page", description: "Open a web page and read what is on it." },
+  browse_click: { label: "Click on a page", description: "Click a button or link on the page that is open." },
+  browse_type: { label: "Type on a page", description: "Type into a field on the page that is open." },
+  browse_press: { label: "Press a key on a page", description: "Press a key, like Enter to submit a search or form." },
+  browse_scroll: { label: "Scroll a page", description: "Scroll the open page to load or reveal more content." },
+  browse_back: { label: "Go back a page", description: "Return to the previous web page." },
+  browse_undo: { label: "Undo a web action", description: "Reverse the last click, typing, or key press in the browser." },
+
+  // Desktop - act on the wider machine and other apps' screens (macOS).
+  open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },
+  desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
+  desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
+  desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
+  desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },
+  clipboard_read: { label: "Read your clipboard", description: "Read the text you last copied to the clipboard." },
+  clipboard_write: { label: "Copy to your clipboard", description: "Put text on your clipboard so you can paste it." },
+  reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },
+
+  // Apps - put things into the user's native Mac apps. These act on real personal data (desktop tier).
+  add_reminder: { label: "Add a reminder", description: "Add a reminder to your Reminders app." },
+  add_calendar_event: { label: "Add a calendar event", description: "Add an event to your Calendar." },
+  create_note: { label: "Make a note", description: "Create a note in your Notes app." },
+  draft_email: { label: "Draft an email", description: "Open a Mail draft for you to review and send yourself." },
+
+  // Memory - the agent's durable knowledge of the user.
+  remember: { label: "Remember something", description: "Save a lasting fact about you to recall in future chats." },
+  recall: { label: "Recall something", description: "Look through what it already knows about you." },
+  forget: { label: "Forget something", description: "Remove one thing it remembered about you, when you ask." },
+
+  // System - the general-purpose escape hatch.
+  run_command: { label: "Run a command", description: "Run a command on your computer when no other tool fits." },
+
+  // Conversation + Canvas - abilities that cross no boundary (they bucket as other).
+  ask_question: { label: "Ask you a question", description: "Ask you a short question when it needs a decision to continue." },
+  update_artifact: { label: "Edit the open document", description: "Rewrite the document you have open in the Canvas." },
+  make_comparison: { label: "Build a comparison", description: "Make a side-by-side comparison table to review in the Canvas." },
+};
+
+/** Turn a raw tool name into a readable label when it is missing from the copy table (fallback only). */
+function humanizeName(name: string): string {
+  const words = name.replace(/_/g, " ").trim();
+  return words.length > 0 ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+}
+
+/**
+ * Bucket a tool into a plain-language tier by its name. Pure. Mirrors how the toolset is grouped:
+ * files_* -> files; the web verbs -> browser; the screen/app/clipboard/open verbs -> desktop;
+ * the memory verbs -> memory; the shell -> system; everything else (the Canvas tools) -> other.
+ */
+export function categoryOf(name: string): ToolCategory {
+  if (name.startsWith("files_")) return "files";
+  if (name.startsWith("browse_") || name === "open_website") return "browser";
+  if (
+    name.startsWith("desktop_") ||
+    name.startsWith("clipboard_") ||
+    name === "open_item" ||
+    name === "reveal_in_finder" ||
+    name === "add_reminder" ||
+    name === "add_calendar_event" ||
+    name === "create_note" ||
+    name === "draft_email"
+  ) {
+    return "desktop";
+  }
+  if (name === "remember" || name === "recall" || name === "forget") return "memory";
+  if (name === "run_command") return "system";
+  return "other";
+}
+
+/**
+ * Project one registered tool into its consumer-facing descriptor (the `ToolInfo` shape, as plain JSON
+ * so it can cross the RPC boundary). `risk` is narrowed to the two values the default toolset actually
+ * uses (safe / caution); a registry that somehow held a destructive tool would surface it as caution
+ * (ask-first), which is the honest, fail-safe reading for this surface. `available` is computed once and
+ * passed in, so the registry mapping stays a pure transform.
+ */
+function describeTool(tool: RegisteredTool, desktopReady: boolean): Json {
+  const copy = TOOL_COPY[tool.name] ?? { label: humanizeName(tool.name), description: humanizeName(tool.name) };
+  const risk: ToolInfo["risk"] = tool.risk === "safe" ? "safe" : "caution";
+  const category = categoryOf(tool.name);
+  // Only the screen verbs depend on the computer-use sidecar being installed; everything else is ready.
+  const available = category === "desktop" && tool.name.startsWith("desktop_") ? desktopReady : true;
+  return { name: tool.name, label: copy.label, description: copy.description, risk, category, available };
+}
+
+export const method = defineMethod({
+  name: "tools.list",
+  params: z.object({}).optional(),
+  handle(_params, ctx) {
+    const desktopReady = desktopAvailable();
+    const tools = ctx.services.registry.list().map((tool) => describeTool(tool, desktopReady));
+    return { tools };
+  },
+});

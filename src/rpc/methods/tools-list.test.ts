@@ -1,0 +1,125 @@
+import { test, expect, describe, afterEach } from "bun:test";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { dispatch } from "../dispatch";
+import type { RpcContext } from "../method";
+import type { ToolInfo } from "./tools-list";
+import { createTurnHub } from "../turns";
+import { scriptedProvider } from "../../providers/scripted";
+import { defaultRegistry } from "../../tools/index";
+
+// tools.list enumerates the agent's abilities for a paired client (the "what can Wotann do" surface).
+// It reads the same registry the model uses, so the catalog is exactly what the agent can actually run.
+// desktop_* availability flips with whether the computer-use sidecar is installed, like health does.
+
+const RISKS = new Set(["safe", "caution"]);
+const CATEGORIES = new Set(["files", "browser", "desktop", "memory", "system", "other"]);
+
+describe("rpc/tools.list", () => {
+  const original = process.env["AGENT_CU_BIN"];
+
+  afterEach(() => {
+    if (original === undefined) delete process.env["AGENT_CU_BIN"];
+    else process.env["AGENT_CU_BIN"] = original;
+  });
+
+  function ctx(): RpcContext {
+    return {
+      services: {
+        provider: scriptedProvider([]),
+        registry: defaultRegistry(),
+        sessionsDir: join(tmpdir(), "agentic-tools-list-sessions"),
+        workspaceRoot: tmpdir(),
+      },
+      turns: createTurnHub(),
+    };
+  }
+
+  async function list(): Promise<readonly ToolInfo[]> {
+    const res = await dispatch({ id: "t", method: "tools.list", params: {} }, ctx());
+    if (!res.ok) throw new Error(`tools.list failed: ${res.error.code} ${res.error.message}`);
+    return (res.result as unknown as { tools: ToolInfo[] }).tools;
+  }
+
+  test("returns a non-empty catalog of the agent's tools", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const tools = await list();
+    expect(tools.length).toBeGreaterThan(0);
+  });
+
+  test("every tool carries the required fields with the right types", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    for (const t of await list()) {
+      expect(typeof t.name).toBe("string");
+      expect(t.name.length).toBeGreaterThan(0);
+      expect(typeof t.label).toBe("string");
+      expect(t.label.length).toBeGreaterThan(0);
+      expect(typeof t.description).toBe("string");
+      expect(t.description.length).toBeGreaterThan(0);
+      expect(typeof t.available).toBe("boolean");
+    }
+  });
+
+  test("every risk is one of the allowed values", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    for (const t of await list()) {
+      expect(RISKS.has(t.risk)).toBe(true);
+    }
+  });
+
+  test("every category is one of the allowed buckets", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    for (const t of await list()) {
+      expect(CATEGORIES.has(t.category)).toBe(true);
+    }
+  });
+
+  test("the label is a plain-language name, not the raw tool name", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    for (const t of await list()) {
+      // No tool name leaks into the consumer-facing label (raw names use underscores).
+      expect(t.label.includes("_")).toBe(false);
+      expect(t.label).not.toBe(t.name);
+    }
+  });
+
+  test("the catalog matches the registry one-for-one (no tool left undescribed)", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const tools = await list();
+    const registryNames = [...defaultRegistry().list().map((t) => t.name)].sort();
+    const catalogNames = [...tools.map((t) => t.name)].sort();
+    expect(catalogNames).toEqual(registryNames);
+  });
+
+  test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const tools = await list();
+    const desktop = tools.filter((t) => t.name.startsWith("desktop_"));
+    // On darwin the desktop verbs are registered; off darwin there are none and this is vacuously true.
+    for (const t of desktop) expect(t.available).toBe(false);
+  });
+
+  test("desktop tools become available when the sidecar binary is present", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-tools-list-cu-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, "#!/bin/sh\n");
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const tools = await list();
+      const desktop = tools.filter((t) => t.name.startsWith("desktop_"));
+      for (const t of desktop) expect(t.available).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("non-desktop tools are always available", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const tools = await list();
+    for (const t of tools.filter((x) => !x.name.startsWith("desktop_"))) {
+      expect(t.available).toBe(true);
+    }
+  });
+});

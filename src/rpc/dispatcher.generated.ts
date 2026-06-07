@@ -29,6 +29,7 @@ import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionHistory } from "./methods/session-history";
 import { method as sessionModel } from "./methods/session-model";
 import { method as sessionsList } from "./methods/sessions-list";
+import { method as toolsList } from "./methods/tools-list";
 
 export const methods: readonly RegisteredMethod[] = [
   activityRecent,
@@ -59,4 +60,5 @@ export const methods: readonly RegisteredMethod[] = [
   sessionHistory,
   sessionModel,
   sessionsList,
+  toolsList,
 ];

@@ -83,6 +83,7 @@ describe("rpc/dispatch (generated router)", () => {
       "session.history",
       "session.model",
       "sessions.list",
+      "tools.list",
     ]);
   });
 
