@@ -267,6 +267,11 @@ private struct NeedsYouCard: View {
                 Text(request.summary)
                     .font(.headline)
                     .foregroundStyle(Theme.ink)
+                if let reason = request.humanLoopReason {
+                    Text("Extra check: \(humanLoopReasonLabel(reason))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
             }
 
             Spacer(minLength: 12)

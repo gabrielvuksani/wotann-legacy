@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ImageInput, Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
+import { highStakesHumanLoopReason } from "../access/human-loop";
 
 /**
  * A live one-directional sink the hub fans events to - kept transport-neutral on purpose
@@ -44,6 +45,7 @@ export interface ApprovalInfo {
   readonly name: string;
   readonly risk: Risk;
   readonly arguments: Json;
+  readonly humanLoopReason: string | null;
 }
 
 /**
@@ -222,10 +224,26 @@ export function createTurnHub(opts?: {
         };
         const onAbort = (): void => finish(false); // cancel while awaiting consent -> deny + unwind
         timer = setTimeout(() => finish(false), approvalTimeoutMs); // a vanished client can't wedge the turn
+        const humanLoopReason = highStakesHumanLoopReason(call);
         pending.set(call.id, finish);
-        pendingInfo.set(call.id, { sessionId, turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
+        pendingInfo.set(call.id, {
+          sessionId,
+          turnId,
+          callId: call.id,
+          name: call.name,
+          risk,
+          arguments: call.arguments,
+          humanLoopReason,
+        });
         signal.addEventListener("abort", onAbort);
-        publish(sessionId, "approval_request", { turnId, callId: call.id, name: call.name, risk, arguments: call.arguments });
+        publish(sessionId, "approval_request", {
+          turnId,
+          callId: call.id,
+          name: call.name,
+          risk,
+          arguments: call.arguments,
+          ...(humanLoopReason !== null ? { humanLoopReason } : {}),
+        });
       });
 
     // The sibling of `approve`, but for a free-text answer: park the question, publish a

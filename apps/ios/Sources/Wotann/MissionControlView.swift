@@ -560,6 +560,12 @@ struct NeedsYouCard: View {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 17)).foregroundStyle(Ink.clay)
             VStack(alignment: .leading, spacing: 2) {
                 Text(approval.summary).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.clayInk).lineLimit(2)
+                if let reason = approval.humanLoopReason {
+                    Text("Extra check: \(humanLoopReasonLabel(reason))")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                        .lineLimit(1)
+                }
                 Text("needs your ok").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
             }
             Spacer(minLength: 8)

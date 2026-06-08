@@ -14,6 +14,7 @@ export const method = defineMethod({
         name: a.name,
         risk: a.risk,
         arguments: a.arguments,
+        humanLoopReason: a.humanLoopReason,
       })),
     };
   },

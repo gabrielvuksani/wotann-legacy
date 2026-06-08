@@ -71,9 +71,33 @@ describe("rpc/turns - consent over RPC", () => {
     const req = a.events.find((e) => e.event === "approval_request");
     expect(req).toBeDefined();
     expect((req?.data as { callId?: string }).callId).toBe("c1");
+    expect((req?.data as { humanLoopReason?: string }).humanLoopReason).toBeUndefined();
 
     expect(hub.resolveApproval("c1", true)).toBe(true);
     expect(await decision).toBe(true);
+  });
+
+  test("approval_request carries high-stakes human-loop reasons when they apply", async () => {
+    const hub = createTurnHub();
+    const a = collectingSink();
+    hub.subscribe("s1", a.sink);
+    const turn = hub.begin("s1", "T1");
+    const decision = turn.approve(
+      { id: "c1", name: "browse_execute", arguments: { intent: "Submit order" } },
+      "caution",
+    );
+
+    const req = a.events.find((e) => e.event === "approval_request");
+    expect(req?.data).toMatchObject({
+      turnId: "T1",
+      callId: "c1",
+      name: "browse_execute",
+      humanLoopReason: "external browser commit",
+    });
+    expect(hub.pendingApprovals()[0]?.humanLoopReason).toBe("external browser commit");
+
+    hub.resolveApproval("c1", false);
+    expect(await decision).toBe(false);
   });
 
   test("resolveApproval(false) denies", async () => {
@@ -255,6 +279,7 @@ describe("rpc/turns - pending approvals (the live Needs-you surface)", () => {
       name: "open_website",
       risk: "caution",
       arguments: { host: "example.com" },
+      humanLoopReason: null,
     });
 
     hub.resolveApproval("c1", true);

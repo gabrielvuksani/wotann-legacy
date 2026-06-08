@@ -11,6 +11,7 @@ struct PendingApproval: Identifiable {
     let name: String
     let risk: String
     let summary: String
+    var humanLoopReason: String? = nil
     // The exact thing being approved, shown verbatim beneath the plain-language summary when it matters
     // for trust - the shell command for run_command, so the user sees "what" as well as the agent's "why".
     var detail: String? = nil
@@ -494,6 +495,7 @@ final class ThreadViewModel: Identifiable {
                     name: data["name"] as? String ?? "action",
                     risk: data["risk"] as? String ?? "caution",
                     summary: approvalSummary(data),
+                    humanLoopReason: data["humanLoopReason"] as? String,
                     detail: approvalDetail(data)
                 )
             }

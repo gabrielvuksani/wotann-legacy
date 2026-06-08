@@ -295,6 +295,11 @@ struct ConsentGate: View {
                     Text("Wotann needs your ok").font(.serif(16)).foregroundStyle(Ink.ink)
                 }
                 Text(approval.summary).font(.system(size: 14)).foregroundStyle(Ink.ink2)
+                if let reason = approval.humanLoopReason {
+                    Text("Extra check: \(humanLoopReasonLabel(reason))")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                }
                 HStack(spacing: 10) {
                     Button { deny() } label: {
                         Text("Not now").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink)

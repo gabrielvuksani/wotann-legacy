@@ -404,6 +404,12 @@ private struct ConsentCard: View {
                     Text(approval.summary)
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink)
+                    if let reason = approval.humanLoopReason {
+                        Text("Extra check: \(humanLoopReasonLabel(reason))")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.top, 3)
+                    }
                     if let detail = approval.detail {
                         // The exact thing being approved (e.g. the shell command), shown verbatim so the
                         // user sees "what" under the agent's "why".

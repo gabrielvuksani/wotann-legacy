@@ -172,6 +172,7 @@ struct ApprovalRequest: Identifiable, Sendable {
     let name: String
     let risk: String
     let summary: String
+    let humanLoopReason: String?
 
     init?(json: [String: Any]) {
         guard let callId = json["callId"] as? String else { return nil }
@@ -180,6 +181,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         let name = json["name"] as? String ?? "action"
         self.name = name
         self.risk = json["risk"] as? String ?? "caution"
+        self.humanLoopReason = json["humanLoopReason"] as? String
         let args = json["arguments"] as? [String: Any] ?? [:]
         self.summary = ApprovalRequest.describe(name: name, args: args)
     }
@@ -207,6 +209,17 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "run_command": return "Run a command"
         default: return "Run \(name)"
         }
+    }
+}
+
+func humanLoopReasonLabel(_ reason: String) -> String {
+    switch reason {
+    case "private browser value": return "Private browser value"
+    case "external browser commit": return "External browser commit"
+    case "hard-to-undo shell command": return "Hard-to-undo command"
+    case "credential file operation": return "Credential file operation"
+    case "credential memory": return "Credential memory"
+    default: return reason
     }
 }
 
