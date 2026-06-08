@@ -25,6 +25,7 @@ struct WotannApp: App {
                 .preferredColorScheme(app.colorScheme)
                 .task {
                     appLock.refreshAvailability()
+                    app.loadShortcutHandoff()
                     await appLock.unlockIfNeeded()
                 }
                 // Returning to the foreground (from sleep, an app switch, or a network change) reconnects
@@ -32,7 +33,7 @@ struct WotannApp: App {
                 // "couldn't reach your Mac". The first connect on cold launch is handled by RootView.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
-                        app.loadSharedIntake()
+                        app.loadShortcutHandoff()
                         Task { await appLock.unlockIfNeeded() }
                         Task { await app.reconnectIfNeeded() }
                     } else if phase == .inactive || phase == .background {

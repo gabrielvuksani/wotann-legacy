@@ -1,0 +1,130 @@
+import AppIntents
+import Foundation
+
+enum WotannDestination: String, CaseIterable, Codable, Identifiable, Sendable {
+    case workspace
+    case artifacts
+    case memory
+    case you
+
+    var id: String { rawValue }
+}
+
+enum WotannIntentStore {
+    private static let destinationKey = "wotann.intent.destination.v1"
+
+    static func route(to destination: WotannDestination) {
+        defaults.set(destination.rawValue, forKey: destinationKey)
+    }
+
+    static func takeDestination() -> WotannDestination? {
+        guard let raw = defaults.string(forKey: destinationKey),
+              let destination = WotannDestination(rawValue: raw) else {
+            return nil
+        }
+        defaults.removeObject(forKey: destinationKey)
+        return destination
+    }
+
+    private static var defaults: UserDefaults {
+        UserDefaults(suiteName: SharedIntakeStore.appGroup) ?? .standard
+    }
+}
+
+extension WotannDestination: AppEnum {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation {
+        TypeDisplayRepresentation(name: "Destination")
+    }
+
+    static var caseDisplayRepresentations: [WotannDestination: DisplayRepresentation] {
+        [
+            .workspace: DisplayRepresentation(title: "Workspace"),
+            .artifacts: DisplayRepresentation(title: "Artifacts"),
+            .memory: DisplayRepresentation(title: "Memory"),
+            .you: DisplayRepresentation(title: "You")
+        ]
+    }
+}
+
+struct OpenWotannIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Wotann"
+    static var description = IntentDescription("Open Wotann to a specific space.")
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Destination")
+    var destination: WotannDestination
+
+    init() {
+        destination = .workspace
+    }
+
+    init(destination: WotannDestination) {
+        self.destination = destination
+    }
+
+    func perform() async throws -> some IntentResult {
+        WotannIntentStore.route(to: destination)
+        return .result()
+    }
+}
+
+struct AskWotannIntent: AppIntent {
+    static var title: LocalizedStringResource = "Ask Wotann"
+    static var description = IntentDescription("Start a new Wotann task from Shortcuts or Siri.")
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Prompt", requestValueDialog: "What should Wotann do?")
+    var prompt: String
+
+    init() {
+        prompt = ""
+    }
+
+    init(prompt: String) {
+        self.prompt = prompt
+    }
+
+    func perform() async throws -> some IntentResult {
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .result() }
+        WotannIntentStore.route(to: .workspace)
+        SharedIntakeStore.enqueue(SharedIntakeItem(prompt: trimmed, source: "Shortcuts"))
+        return .result()
+    }
+}
+
+struct WotannShortcuts: AppShortcutsProvider {
+    static var shortcutTileColor: ShortcutTileColor = .orange
+
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: OpenWotannIntent(destination: .workspace),
+            phrases: [
+                "Open \(.applicationName)",
+                "Show \(.applicationName) workspace"
+            ],
+            shortTitle: "Open Wotann",
+            systemImageName: "square.grid.2x2"
+        )
+
+        AppShortcut(
+            intent: AskWotannIntent(),
+            phrases: [
+                "Ask \(.applicationName)",
+                "Tell \(.applicationName)"
+            ],
+            shortTitle: "Ask Wotann",
+            systemImageName: "sparkles"
+        )
+
+        AppShortcut(
+            intent: OpenWotannIntent(destination: .memory),
+            phrases: [
+                "Open \(.applicationName) memory",
+                "Show \(.applicationName) memory"
+            ],
+            shortTitle: "Open Memory",
+            systemImageName: "bookmark"
+        )
+    }
+}

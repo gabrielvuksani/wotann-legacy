@@ -51,9 +51,25 @@ struct WorkspaceShell: View {
             }
         }
         .tint(Ink.clay)
-        .task { app.loadSharedIntake() }
+        .task {
+            app.loadShortcutHandoff()
+            applyPendingShortcutDestination()
+        }
+        .onChange(of: app.pendingShortcutDestination) { _, _ in
+            applyPendingShortcutDestination()
+        }
         .onChange(of: app.nextSharedIntake?.id) { _, id in
             if id != nil { root = .workspace }
+        }
+    }
+
+    private func applyPendingShortcutDestination() {
+        guard let destination = app.consumeShortcutDestination() else { return }
+        switch destination {
+        case .workspace: root = .workspace
+        case .artifacts: root = .artifacts
+        case .memory: root = .memory
+        case .you: root = .you
         }
     }
 }

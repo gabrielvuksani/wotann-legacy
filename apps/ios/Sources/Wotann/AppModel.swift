@@ -40,6 +40,7 @@ final class AppModel {
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
     let locationTriggers = LocationTriggerCoordinator()
     var sharedIntakeQueue: [SharedIntakeItem] = []
+    var pendingShortcutDestination: WotannDestination?
 
     // The app theme. Dark is the default (Gabriel's call, "dark is better design-wise"); both themes ship.
     // The choice persists and drives the whole app's color scheme; the switch lives in You for now (it moves
@@ -184,6 +185,19 @@ final class AppModel {
         let items = SharedIntakeStore.drain()
         guard !items.isEmpty else { return }
         sharedIntakeQueue.append(contentsOf: items)
+    }
+
+    func loadShortcutHandoff() {
+        if let destination = WotannIntentStore.takeDestination() {
+            pendingShortcutDestination = destination
+        }
+        loadSharedIntake()
+    }
+
+    func consumeShortcutDestination() -> WotannDestination? {
+        let destination = pendingShortcutDestination
+        pendingShortcutDestination = nil
+        return destination
     }
 
     func consumeSharedIntake(id: UUID) -> SharedIntakeItem? {
