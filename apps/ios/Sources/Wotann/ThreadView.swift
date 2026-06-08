@@ -718,7 +718,34 @@ struct ThreadAnswer: View {
         }
     }
 
+    @MainActor
     static func render(_ text: String) -> AttributedString {
+        AnswerRenderCache.shared.render(text)
+    }
+}
+
+@MainActor
+private final class AnswerRenderCache {
+    static let shared = AnswerRenderCache()
+    private let maxEntries = 48
+    private let markdownCharacterLimit = 24_000
+    private var values: [String: AttributedString] = [:]
+    private var order: [String] = []
+
+    func render(_ text: String) -> AttributedString {
+        if let cached = values[text] { return cached }
+        let rendered = parse(text)
+        values[text] = rendered
+        order.append(text)
+        while order.count > maxEntries {
+            let oldest = order.removeFirst()
+            values[oldest] = nil
+        }
+        return rendered
+    }
+
+    private func parse(_ text: String) -> AttributedString {
+        guard text.count <= markdownCharacterLimit else { return AttributedString(text) }
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
