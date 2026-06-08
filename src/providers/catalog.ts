@@ -16,13 +16,13 @@ export interface ModelOption {
 }
 
 // The reasoning ladder offered on the pill, labelled by the model's own scale (no marketing names like
-// "Fast"): Low / Medium / High / Xhigh - the model's full deliberation range, with xhigh for the hardest
-// asks. "minimal" is left off the consumer pill (too terse for real agent work).
+// "Fast"): Low / Medium / High / Extra High - the model's full deliberation range, with xhigh kept as
+// the wire value for the hardest asks. "minimal" is left off the consumer pill (too terse for real agent work).
 const SPEED_LADDER: readonly EffortOption[] = [
   { value: "low", label: "Low" },
   { value: "medium", label: "Medium" },
   { value: "high", label: "High" },
-  { value: "xhigh", label: "Xhigh" },
+  { value: "xhigh", label: "Extra High" },
 ];
 
 /**

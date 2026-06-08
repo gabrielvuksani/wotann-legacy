@@ -136,7 +136,7 @@ final class ThreadModel: Identifiable {
                 EffortChoice(value: "low", label: "Low"),
                 EffortChoice(value: "medium", label: "Medium"),
                 EffortChoice(value: "high", label: "High"),
-                EffortChoice(value: "xhigh", label: "Xhigh"),
+                EffortChoice(value: "xhigh", label: "Extra High"),
             ],
             isDefault: true
         )
@@ -406,12 +406,24 @@ final class ThreadModel: Identifiable {
     var modelLabel: String {
         // Resolve to the chosen model, else the catalog default, else the first, so the pill always reads
         // a real model name (never a bare "Model") even before a pick or before the catalog loads.
-        let chosen = models.first(where: { $0.id == modelId }) ?? models.first(where: { $0.isDefault }) ?? models.first
-        let name = chosen?.label ?? modelId ?? "Model"
-        let resolvedEffort = effort ?? chosen?.efforts.first?.value
+        let chosen = resolvedModelChoice
+        let name = chosen?.label ?? resolvedModelId ?? "Model"
         let effortLabel = chosen?.efforts.first(where: { $0.value == resolvedEffort })?.label ?? resolvedEffort
         if let effortLabel, !effortLabel.isEmpty { return "\(name) \u{00B7} \(effortLabel)" }
         return name
+    }
+
+    private var resolvedModelChoice: ModelChoice? {
+        if let modelId { return models.first { $0.id == modelId } }
+        return models.first(where: { $0.isDefault }) ?? models.first
+    }
+
+    private var resolvedModelId: String? {
+        modelId ?? resolvedModelChoice?.id
+    }
+
+    private var resolvedEffort: String? {
+        effort ?? resolvedModelChoice?.efforts.first?.value
     }
 
     private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) async {
@@ -441,9 +453,9 @@ final class ThreadModel: Identifiable {
         if accessLevel != "ask" {
             _ = try? await link.rpc("session.access", ["sessionId": sessionId, "level": accessLevel])
         }
-        if let modelId {
+        if let modelId = resolvedModelId {
             var params: [String: Any] = ["sessionId": sessionId, "model": modelId]
-            if let effort { params["effort"] = effort }
+            if let effort = resolvedEffort { params["effort"] = effort }
             _ = try? await link.rpc("session.model", params)
         }
         if let projectId {

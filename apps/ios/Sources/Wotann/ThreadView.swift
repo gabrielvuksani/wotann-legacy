@@ -867,6 +867,16 @@ struct ConsoleComposer: View {
         default: return Ink.ink3
         }
     }
+    private var currentModel: ModelChoice? {
+        if let modelId { return models.first { $0.id == modelId } }
+        return models.first(where: { $0.isDefault }) ?? models.first
+    }
+    private var currentModelId: String? {
+        modelId ?? currentModel?.id
+    }
+    private var currentEffort: String? {
+        effort ?? currentModel?.efforts.first?.value
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -934,11 +944,11 @@ struct ConsoleComposer: View {
                 Menu {
                     ForEach(models) { choice in
                         if choice.efforts.isEmpty {
-                            modelItem(choice.label, choice.id, nil, on: modelId == choice.id)
+                            modelItem(choice.label, choice.id, nil, on: currentModelId == choice.id && currentEffort == nil)
                         } else {
                             ForEach(choice.efforts) { effort in
                                 modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value,
-                                          on: modelId == choice.id && self.effort == effort.value)
+                                          on: currentModelId == choice.id && currentEffort == effort.value)
                             }
                         }
                     }

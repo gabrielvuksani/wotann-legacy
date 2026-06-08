@@ -25,9 +25,9 @@ describe("providers/catalog", () => {
     }
   });
 
-  test("the default model offers the full Low/Medium/High/Xhigh ladder (#139)", () => {
+  test("the default model offers the full Low/Medium/High/Extra High ladder (#139)", () => {
     const ladder = defaultModel().efforts;
     expect(ladder.map((e) => e.value)).toEqual(["low", "medium", "high", "xhigh"]);
-    expect(ladder.find((e) => e.value === "xhigh")?.label).toBe("Xhigh");
+    expect(ladder.find((e) => e.value === "xhigh")?.label).toBe("Extra High");
   });
 });
