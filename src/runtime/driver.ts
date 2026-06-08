@@ -18,7 +18,7 @@ import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs } from "./retry";
-import { buildVerifyMessages, parseVerdict, clip } from "./verify";
+import { buildVerifyMessages, parseVerdict, shouldRerunVerification, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
 
@@ -240,19 +240,27 @@ export async function runTurn(
   // verifier failure is reported as `unverified` - never a false "verified".
   const runVerification = async (answer: string): Promise<Verdict | undefined> => {
     if (services.verify !== true || actions.length === 0) return undefined;
-    try {
-      const response = await services.provider.complete(
-        { messages: buildVerifyMessages(userText, actions, answer), tools: [] },
-        services.signal ? { signal: services.signal } : undefined,
-      );
-      const verdict = parseVerdict(response.content);
-      await log("verification", { verdict: verdict.verdict, confidence: verdict.confidence, note: verdict.note });
-      return verdict;
-    } catch (err) {
-      const note = `the verifier could not run: ${errMessage(err)}`;
-      await log("verification", { verdict: "unverified", confidence: "low", note });
-      return { verdict: "unverified", confidence: "low", note };
-    }
+    const verifyOnce = async (attempt: number): Promise<Verdict> => {
+      try {
+        const response = await services.provider.complete(
+          { messages: buildVerifyMessages(userText, actions, answer), tools: [] },
+          services.signal ? { signal: services.signal } : undefined,
+        );
+        const verdict = parseVerdict(response.content);
+        await log("verification", { attempt, verdict: verdict.verdict, confidence: verdict.confidence, note: verdict.note });
+        return verdict;
+      } catch (err) {
+        const note = `the verifier could not run: ${errMessage(err)}`;
+        await log("verification", { attempt, verdict: "unverified", confidence: "low", note });
+        return { verdict: "unverified", confidence: "low", note };
+      }
+    };
+    const first = await verifyOnce(1);
+    if (!shouldRerunVerification(first)) return first;
+    await log("verification_retry", {
+      reason: first.verdict === "unverified" ? "unverified" : "low confidence",
+    });
+    return verifyOnce(2);
   };
 
   // Replay the session's earlier turns so the model has the context of what was already said

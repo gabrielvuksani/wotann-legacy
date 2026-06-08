@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip } from "./verify";
+import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, shouldRerunVerification } from "./verify";
 import type { VerifyAction } from "./verify";
 
 describe("runtime/verify clip", () => {
@@ -40,6 +40,18 @@ describe("runtime/verify parseVerdict", () => {
     const v = parseVerdict("I think the answer looks pretty good to me");
     expect(v.verdict).toBe("unverified");
     expect(v.confidence).toBe("medium");
+  });
+});
+
+describe("runtime/verify shouldRerunVerification", () => {
+  test("reruns inconclusive or low-confidence verifier results", () => {
+    expect(shouldRerunVerification({ verdict: "unverified", confidence: "medium", note: "" })).toBe(true);
+    expect(shouldRerunVerification({ verdict: "verified", confidence: "low", note: "" })).toBe(true);
+  });
+
+  test("does not rerun hard contradictions or confident verification", () => {
+    expect(shouldRerunVerification({ verdict: "contradicted", confidence: "low", note: "" })).toBe(false);
+    expect(shouldRerunVerification({ verdict: "verified", confidence: "high", note: "" })).toBe(false);
   });
 });
 

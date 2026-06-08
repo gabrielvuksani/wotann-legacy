@@ -17,6 +17,10 @@ export interface Verdict {
   readonly note: string;
 }
 
+export function shouldRerunVerification(verdict: Verdict): boolean {
+  return verdict.verdict !== "contradicted" && (verdict.verdict === "unverified" || verdict.confidence === "low");
+}
+
 /**
  * Keep a tool result usable as evidence when it's long: head + tail, so BOTH the kind of
  * result and its substance survive. A page read, for example, puts a big structural outline
