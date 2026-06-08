@@ -58,6 +58,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSCameraUsageDescription: Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.
+        NSFaceIDUsageDescription: Wotann uses Face ID only when you turn on app lock to protect your local workspace.
         NSMicrophoneUsageDescription: Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.
         NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
         NSSpeechRecognitionUsageDescription: Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.

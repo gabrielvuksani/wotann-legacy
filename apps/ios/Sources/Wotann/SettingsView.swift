@@ -10,6 +10,7 @@ private let goalCadenceChoices: [(value: String, title: String)] = [
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppLock.self) private var appLock
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
@@ -24,6 +25,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
+                    appLockControl
                     memoryPrivacyControl
                     autonomyMode
                     StepperRow(
@@ -127,6 +129,28 @@ struct SettingsView: View {
             }
         }
         .settingCard()
+    }
+
+    private var appLockControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "faceid", title: "Face ID", value: appLock.statusTitle)
+            HStack(spacing: 6) {
+                ModeButton(title: "Off", active: !appLock.isEnabled) {
+                    Task { await appLock.setEnabled(false) }
+                }
+                ModeButton(title: "On", active: appLock.isEnabled) {
+                    Task { await appLock.setEnabled(true) }
+                }
+                .disabled((!appLock.canEnable && !appLock.isEnabled) || appLock.isAuthenticating)
+                .opacity((!appLock.canEnable && !appLock.isEnabled) ? 0.45 : 1)
+            }
+            Text(appLock.settingsDetail)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(appLock.canEnable ? Ink.ink3 : Ink.clayInk)
+                .lineLimit(2)
+        }
+        .settingCard()
+        .task { appLock.refreshAvailability() }
     }
 
     private var goalsSection: some View {

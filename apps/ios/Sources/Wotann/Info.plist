@@ -26,6 +26,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Wotann uses Face ID only when you turn on app lock to protect your local workspace.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
