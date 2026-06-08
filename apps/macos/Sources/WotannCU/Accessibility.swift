@@ -10,18 +10,23 @@ import AppKit
 private let maxNodes = 240
 private let maxDepth = 14
 
-// The app to operate: a named running app, or the frontmost one.
-func targetApplication(_ named: String?) -> (pid: pid_t, name: String)? {
+private func targetRunningApplication(_ named: String?) -> NSRunningApplication? {
     let workspace = NSWorkspace.shared
     if let named, !named.isEmpty {
+        let wanted = named.trimmingCharacters(in: .whitespacesAndNewlines)
         let match = workspace.runningApplications.first {
-            ($0.localizedName ?? "").caseInsensitiveCompare(named) == .orderedSame
+            ($0.localizedName ?? "").caseInsensitiveCompare(wanted) == .orderedSame ||
+                ($0.bundleIdentifier ?? "").caseInsensitiveCompare(wanted) == .orderedSame
         }
-        guard let match else { return nil }
-        return (match.processIdentifier, match.localizedName ?? named)
+        return match
     }
-    guard let front = workspace.frontmostApplication else { return nil }
-    return (front.processIdentifier, front.localizedName ?? "the app")
+    return workspace.frontmostApplication
+}
+
+// The app to operate: a named running app, or the frontmost one.
+func targetApplication(_ named: String?) -> (pid: pid_t, name: String)? {
+    guard let app = targetRunningApplication(named) else { return nil }
+    return (app.processIdentifier, app.localizedName ?? named ?? "the app")
 }
 
 private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -131,6 +136,67 @@ func listWindows() -> [String: Any] {
         "ok": true,
         "app": workspace.frontmostApplication?.localizedName ?? "",
         "apps": Array(records),
+    ]
+}
+
+// Bring a running app/window forward before scroll/type/shortcut work. This is a focus operation only:
+// it never launches an app and never clicks inside the window.
+func focusWindow(app requestedApp: String?, title requestedTitle: String?) -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to focus app windows.", "needsPermission": "accessibility"]
+    }
+    guard let requestedApp, !requestedApp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return ["ok": false, "error": "Give the running app name or bundle id to focus."]
+    }
+    guard let app = targetRunningApplication(requestedApp) else {
+        return ["ok": false, "error": "That app is not running: \(requestedApp)."]
+    }
+    let appName = app.localizedName ?? requestedApp
+    let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    let windows = (attribute(appElement, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+    guard !windows.isEmpty else {
+        return ["ok": false, "error": "Could not find a readable window for \(appName)."]
+    }
+
+    let title = requestedTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let candidates: [AXUIElement]
+    if let title, !title.isEmpty {
+        candidates = windows.filter { label(of: $0).range(of: title, options: .caseInsensitive) != nil }
+        if candidates.isEmpty {
+            return ["ok": false, "error": "Could not find a \(appName) window matching \"\(title)\"."]
+        }
+        if candidates.count > 1 {
+            let choices = candidates.prefix(6).map { "\"\(label(of: $0))\"" }
+            return [
+                "ok": false,
+                "ambiguous": true,
+                "error": "That matches \(candidates.count) \(appName) windows: \(choices.joined(separator: ", ")). Give a more exact window title.",
+            ]
+        }
+    } else if let focusedValue = attribute(appElement, kAXFocusedWindowAttribute as String) {
+        candidates = [focusedValue as! AXUIElement]
+    } else {
+        candidates = [windows.first!]
+    }
+
+    let window = candidates[0]
+    let wasMinimized = (attribute(window, kAXMinimizedAttribute as String) as? Bool) ?? false
+    if wasMinimized {
+        _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+    _ = app.unhide()
+    let activated = app.activate()
+    let raised = AXUIElementPerformAction(window, kAXRaiseAction as CFString) == .success
+    let focused = AXUIElementSetAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, window) == .success
+    _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+
+    return [
+        "ok": true,
+        "app": appName,
+        "activated": activated,
+        "raised": raised,
+        "focused": focused,
+        "window": windowRecord(window, focusedWindow: window),
     ]
 }
 

@@ -47,6 +47,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   desktop_click_point: "desktop_control",
   desktop_double_click_point: "desktop_control",
   desktop_execute: "desktop_control",
+  desktop_focus_window: "desktop_control",
   desktop_right_click_point: "desktop_control",
   desktop_drag_point: "desktop_control",
   desktop_key: "desktop_control",

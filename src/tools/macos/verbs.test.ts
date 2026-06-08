@@ -98,6 +98,7 @@ describe("macosTools", () => {
         "create_note",
         "draft_email",
         "desktop_list_windows",
+        "desktop_focus_window",
         "desktop_read",
         "desktop_screenshot",
         "desktop_wait_for",

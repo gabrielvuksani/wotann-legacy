@@ -36,6 +36,18 @@ export interface CuResult {
       readonly height?: number;
     }>;
   }>;
+  readonly window?: {
+    readonly title: string;
+    readonly focused?: boolean;
+    readonly minimized?: boolean;
+    readonly x?: number;
+    readonly y?: number;
+    readonly width?: number;
+    readonly height?: number;
+  };
+  readonly activated?: boolean;
+  readonly raised?: boolean;
+  readonly focused?: boolean;
   readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
   readonly acted?: string;
   readonly needsPermission?: string;

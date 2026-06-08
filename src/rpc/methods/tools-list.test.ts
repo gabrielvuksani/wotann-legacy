@@ -154,6 +154,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(windows?.description).toContain("running Mac apps");
+    const focus = (await list()).find((t) => t.name === "desktop_focus_window");
+    expect(focus).toMatchObject({
+      label: "Focus an app window",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(focus?.description).toContain("running Mac app");
     const rightClick = (await list()).find((t) => t.name === "desktop_right_click_point");
     expect(rightClick).toMatchObject({
       label: "Right-click a screen point",

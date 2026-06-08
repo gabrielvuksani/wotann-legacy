@@ -846,6 +846,7 @@ func symbolFor(_ tool: String) -> String {
     case "draft_email": return "envelope"
     case "run_command": return "terminal"
     case "desktop_read": return "macwindow"
+    case "desktop_focus_window": return "rectangle.on.rectangle"
     case "desktop_screenshot": return "camera.viewfinder"
     case "desktop_wait_for": return "hourglass"
     case "desktop_key", "desktop_shortcut": return "command"
@@ -900,6 +901,10 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "draft_email": return s("to").map { "Drafting an email to \($0)" } ?? "Drafting an email"
     case "run_command": return s("purpose") ?? "Running a command"
     case "desktop_read": return s("app").map { "Reading the screen in \($0)" } ?? "Reading the screen"
+    case "desktop_focus_window":
+        let app = s("app") ?? "an app"
+        if let title = s("title") { return "Focusing \(app) window \(title)" }
+        return "Focusing \(app)"
     case "desktop_screenshot": return "Capturing the screen image"
     case "desktop_wait_for": return "Waiting for \(s("text") ?? s("title") ?? s("role") ?? "the screen")"
     case "desktop_click": return "Clicking \(s("title") ?? s("role") ?? "on screen")"
@@ -981,6 +986,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "desktop_double_click_point": return "Double-clicked"
     case "desktop_right_click_point": return "Right-clicked"
     case "desktop_drag_point": return "Dragged"
+    case "desktop_focus_window": return "Focused"
     case "desktop_read", "desktop_wait_for": return "Read"
     case "desktop_shortcut": return "Pressed"
     default: return "Did"
@@ -1026,6 +1032,9 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_double_click_point", "desktop_right_click_point": return "\(s("x") ?? "?"),\(s("y") ?? "?")"
     case "desktop_drag_point": return "\(s("fromX") ?? "?"),\(s("fromY") ?? "?") to \(s("toX") ?? "?"),\(s("toY") ?? "?")"
     case "desktop_read": return s("app") ?? ""
+    case "desktop_focus_window":
+        if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }
+        return s("app") ?? ""
     case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
     case "desktop_shortcut":
         let modifiers = (args["modifiers"] as? [String] ?? []).joined(separator: "-")
