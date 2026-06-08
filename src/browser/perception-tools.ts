@@ -161,6 +161,14 @@ export const browseScreenshot = defineTool({
         height: shot.height,
         cropped: shot.cropped === true,
         scale: shot.scale ?? 1,
+        ...(shot.previewImageUrl !== undefined
+          ? {
+              previewImageUrl: shot.previewImageUrl,
+              previewWidth: shot.previewWidth ?? shot.width,
+              previewHeight: shot.previewHeight ?? shot.height,
+              previewBytes: shot.previewBytes ?? 0,
+            }
+          : {}),
       },
     };
   },

@@ -55,6 +55,10 @@ const fakeBrowser: BrowserSession = {
       title: "Current",
       pageState: currentState,
       imageUrl: "data:image/png;base64,abc",
+      previewImageUrl: "data:image/jpeg;base64,preview",
+      previewWidth: 320,
+      previewHeight: 213,
+      previewBytes: 12,
       width: options?.clip ? 600 : 1200,
       height: options?.clip ? 400 : 800,
       scale: options?.scale ?? 1,
@@ -329,6 +333,8 @@ describe("browser/tools", () => {
     expect(res.content).toContain("1200x800");
     expect(res.images).toEqual([{ imageUrl: "data:image/png;base64,abc", detail: "high" }]);
     expect(res.data).toMatchObject({ url: "https://example.com/current", title: "Current", pageState: currentState, width: 1200, height: 800, cropped: false, scale: 1 });
+    expect(res.data).toMatchObject({ previewImageUrl: "data:image/jpeg;base64,preview", previewWidth: 320, previewHeight: 213, previewBytes: 12 });
+    expect(JSON.stringify(res.data)).not.toContain("data:image/png;base64,abc");
   });
 
   test("browse_screenshot can crop and zoom a page region", async () => {

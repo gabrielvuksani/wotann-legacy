@@ -10,7 +10,8 @@ import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
-import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screenshot";
+import type { BrowserScreenshotOptions } from "./screenshot";
+import { captureBrowserScreenshot } from "./screenshot-capture";
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
 import { findTextMatches } from "./find-text";
@@ -590,23 +591,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         sess,
         `({ width: window.innerWidth, height: window.innerHeight })`,
       );
-      const plan = screenshotCapturePlan(viewport, options);
-      const captured = await c.send<{ data?: string }>(
-        "Page.captureScreenshot",
-        plan.params,
-        sess,
-      );
-      if (captured.data === undefined || captured.data.length === 0) throw new Error("Chrome did not return a screenshot image.");
-      return {
-        url: view.url,
-        title: view.title,
-        pageState: view.state,
-        imageUrl: `data:image/png;base64,${captured.data}`,
-        width: plan.width,
-        height: plan.height,
-        scale: plan.scale,
-        cropped: plan.cropped,
-      };
+      return captureBrowserScreenshot(c, sess, viewport, view, options);
     },
 
     async tabs(): Promise<readonly BrowserTab[]> {

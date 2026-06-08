@@ -39,6 +39,10 @@ export interface BrowserScreenshot {
   readonly height: number;
   readonly scale?: number;
   readonly cropped?: boolean;
+  readonly previewImageUrl?: string;
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
+  readonly previewBytes?: number;
 }
 
 export interface BrowserDownload {

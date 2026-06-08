@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { screenshotCapturePlan } from "./screenshot";
+import { screenshotCapturePlan, screenshotPreviewPlan } from "./screenshot";
 
 describe("browser/screenshot capture planning", () => {
   test("uses the full viewport by default", () => {
@@ -29,6 +29,22 @@ describe("browser/screenshot capture planning", () => {
       width: 10,
       height: 10,
       cropped: true,
+    });
+  });
+
+  test("plans a bounded jpeg preview for review history", () => {
+    expect(screenshotPreviewPlan({ width: 1280, height: 720 })).toEqual({
+      params: { format: "jpeg", quality: 42, fromSurface: true, clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.25 } },
+      width: 320,
+      height: 180,
+    });
+  });
+
+  test("keeps preview clips bounded to the requested region", () => {
+    expect(screenshotPreviewPlan({ width: 1200, height: 800 }, { clip: { x: 100, y: 50, width: 300, height: 200 } })).toEqual({
+      params: { format: "jpeg", quality: 42, fromSurface: true, clip: { x: 100, y: 50, width: 300, height: 200, scale: 1 } },
+      width: 300,
+      height: 200,
     });
   });
 });

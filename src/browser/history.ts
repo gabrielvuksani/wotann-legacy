@@ -174,6 +174,7 @@ function browserScreenshotReceipt(data: Record<string, unknown>, args: Record<st
   if (width === null || height === null) return null;
   const clip = rec(args["clip"]);
   const hasClip = Object.keys(clip).length > 0;
+  const previewImageUrl = str(data["previewImageUrl"]);
   return {
     kind: "browser_screenshot",
     url: str(data["url"]),
@@ -183,6 +184,10 @@ function browserScreenshotReceipt(data: Record<string, unknown>, args: Record<st
     height,
     cropped: bool(data["cropped"]) ?? hasClip,
     scale: num(data["scale"]) ?? num(args["scale"]) ?? 1,
+    previewImageUrl,
+    previewWidth: num(data["previewWidth"]),
+    previewHeight: num(data["previewHeight"]),
+    previewBytes: num(data["previewBytes"]),
     clip: hasClip
       ? {
           x: num(clip["x"]),
@@ -191,7 +196,7 @@ function browserScreenshotReceipt(data: Record<string, unknown>, args: Record<st
           height: num(clip["height"]),
         }
       : null,
-    imageStored: false,
+    imageStored: previewImageUrl !== null,
   };
 }
 

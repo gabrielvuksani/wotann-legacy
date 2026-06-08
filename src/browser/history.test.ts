@@ -65,7 +65,7 @@ describe("browser/history", () => {
     expect(entries[0]?.receipt).toMatchObject({ verified: true, steps: [{ action: "click", ok: true }] });
   });
 
-  test("exposes screenshot review metadata while keeping image bytes out of the history feed", () => {
+  test("exposes screenshot review metadata with only the bounded preview image", () => {
     const entries = browserHistoryForSession("s2", [
       ev(1, "user_message", { text: "Look at this page" }),
       ev(2, "tool_call", {
@@ -82,6 +82,10 @@ describe("browser/history", () => {
           title: "Example",
           pageState: "page-shot",
           imageUrl: "data:image/png;base64,PRIVATE",
+          previewImageUrl: "data:image/jpeg;base64,SAFE_PREVIEW",
+          previewWidth: 320,
+          previewHeight: 213,
+          previewBytes: 9,
           width: 1200,
           height: 800,
         },
@@ -101,13 +105,18 @@ describe("browser/history", () => {
         pageState: "page-shot",
         width: 1200,
         height: 800,
+        previewImageUrl: "data:image/jpeg;base64,SAFE_PREVIEW",
+        previewWidth: 320,
+        previewHeight: 213,
+        previewBytes: 9,
         cropped: true,
         scale: 2,
-        imageStored: false,
+        imageStored: true,
         clip: { x: 10, y: 20, width: 300, height: 200 },
       },
     });
     expect(JSON.stringify(entries[0])).not.toContain("PRIVATE");
+    expect(JSON.stringify(entries[0])).toContain("SAFE_PREVIEW");
   });
 
   test("includes browser file uploads and downloads as reviewable actions", () => {

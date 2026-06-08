@@ -119,6 +119,10 @@ struct BrowserScreenshotReceipt: Hashable, Sendable {
     let cropped: Bool
     let scale: Int
     let imageStored: Bool
+    let previewImageUrl: String?
+    let previewWidth: Int?
+    let previewHeight: Int?
+    let previewBytes: Int?
 
     init?(json: [String: Any]) {
         guard json["kind"] as? String == "browser_screenshot" else { return nil }
@@ -131,9 +135,17 @@ struct BrowserScreenshotReceipt: Hashable, Sendable {
         self.cropped = json["cropped"] as? Bool ?? false
         self.scale = Self.int(json["scale"]) ?? 1
         self.imageStored = json["imageStored"] as? Bool ?? false
+        self.previewImageUrl = json["previewImageUrl"] as? String
+        self.previewWidth = Self.int(json["previewWidth"])
+        self.previewHeight = Self.int(json["previewHeight"])
+        self.previewBytes = Self.int(json["previewBytes"])
     }
 
     var sizeLabel: String { "\(width)x\(height)" }
+    var previewSizeLabel: String? {
+        guard let previewWidth, let previewHeight else { return nil }
+        return "\(previewWidth)x\(previewHeight)"
+    }
     var captureLabel: String { cropped ? "Region x\(scale)" : "Viewport x\(scale)" }
     var stateLabel: String? {
         guard let pageState, !pageState.isEmpty else { return nil }
@@ -154,12 +166,20 @@ private struct BrowserScreenshotReceiptPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let image = browserHistoryPreviewImage(receipt.previewImageUrl) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, minHeight: 92, maxHeight: 126)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.hair, lineWidth: 0.5))
+            }
             HStack(spacing: 6) {
                 BrowserHistoryReceiptChip(symbol: "camera.viewfinder", text: receipt.captureLabel, color: Ink.warm)
-                BrowserHistoryReceiptChip(symbol: "rectangle.dashed", text: receipt.sizeLabel, color: Ink.ink2)
+                BrowserHistoryReceiptChip(symbol: "rectangle.dashed", text: receipt.previewSizeLabel ?? receipt.sizeLabel, color: Ink.ink2)
                 BrowserHistoryReceiptChip(
                     symbol: receipt.imageStored ? "photo" : "eye.slash",
-                    text: receipt.imageStored ? "Image saved" : "Image not saved",
+                    text: receipt.imageStored ? "Preview saved" : "Preview not saved",
                     color: receipt.imageStored ? Ink.ok : Ink.ink3
                 )
             }
@@ -180,6 +200,13 @@ private struct BrowserScreenshotReceiptPreview: View {
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
     }
+}
+
+private func browserHistoryPreviewImage(_ dataURL: String?) -> UIImage? {
+    guard let dataURL, let marker = dataURL.range(of: "base64,") else { return nil }
+    let encoded = String(dataURL[marker.upperBound...])
+    guard let data = Data(base64Encoded: encoded) else { return nil }
+    return UIImage(data: data)
 }
 
 private struct BrowserHistoryReceiptPreview: View {
