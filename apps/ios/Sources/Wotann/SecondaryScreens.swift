@@ -862,6 +862,7 @@ private struct RecipeLibraryRow: View {
                         Menu {
                             Button("Calendar meeting") { watchPath = "Calendar: meeting starts" }
                             Button("Reminder due") { watchPath = "Reminders: reminder due" }
+                            Button("Unread mail") { watchPath = "Mail: unread message" }
                             Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                             Button("Leave here") { fillCurrentLocationTrigger(.exit) }
                         } label: {
