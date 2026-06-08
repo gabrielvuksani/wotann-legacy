@@ -29,8 +29,8 @@ export interface AuthSession {
   phase(): LoginPhase;
   /** A human-readable reason for the last failure, for the wizard to show. */
   error(): string | undefined;
-  /** Run the browser sign-in, then adopt the resulting provider live. Resolves when login finishes. */
-  signIn(opts?: { deviceAuth?: boolean }): Promise<AuthOutcome>;
+  /** Run a Codex sign-in, then adopt the resulting provider live. Resolves when login finishes. */
+  signIn(opts?: { deviceAuth?: boolean; accessTokenFromEnv?: boolean }): Promise<AuthOutcome>;
   /** Install the codex sign-in helper (the caller obtains consent first). */
   installCli(): Promise<boolean>;
 }

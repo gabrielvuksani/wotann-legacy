@@ -105,6 +105,23 @@ describe("rpc/auth.login", () => {
     expect(signInCalls).toBe(1);
   });
 
+  test("can start the official access-token-from-env sign-in without a secret param", async () => {
+    let opts: { accessTokenFromEnv?: boolean } | undefined;
+    const auth = fakeAuth({
+      signIn: async (o) => {
+        opts = o;
+        return { ok: true };
+      },
+    });
+    const res = await dispatch(
+      { id: "x", method: "auth.login", params: { accessTokenFromEnv: true } },
+      ctxWithAuth(auth),
+    );
+    if (!res.ok) throw new Error("auth.login failed");
+    expect(res.result).toEqual({ started: true });
+    expect(opts).toEqual({ accessTokenFromEnv: true });
+  });
+
   test("reports needsCli and never starts a sign-in when the helper is missing", async () => {
     let signInCalls = 0;
     const auth = fakeAuth({
