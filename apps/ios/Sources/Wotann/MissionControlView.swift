@@ -469,7 +469,7 @@ struct WorkingHero: View {
             .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, 8)
 
             Text(session.title).font(.serif(22)).foregroundStyle(Ink.ink)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2).padding(.bottom, 13)
 
             WorkStage(frame: live.frame, thinking: "", steps: liveStep, running: true, elapsed: live.elapsed)
@@ -580,7 +580,11 @@ struct RunningTile: View {
             HStack(spacing: 10) {
                 Circle().fill(Ink.warm).frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(2)
+                    Text(session.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(live.action).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(2)
                 }
                 Spacer(minLength: 6)
@@ -757,7 +761,7 @@ struct AskBar: View {
             .lift()
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 16)
+        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 24)
     }
 }
 
@@ -897,7 +901,13 @@ func shortTitle(_ text: String) -> String {
         .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         .trimmingCharacters(in: .whitespacesAndNewlines)
     var sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
-    for prefix in ["hey wotann ", "wotann ", "can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please "] {
+    for prefix in ["hey wotann ", "wotann ", "can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please ", "handle this: ", "handle this "] {
+        if sentence.lowercased().hasPrefix(prefix) {
+            sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+    }
+    for prefix in ["can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please "] {
         if sentence.lowercased().hasPrefix(prefix) {
             sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             break
@@ -905,6 +915,10 @@ func shortTitle(_ text: String) -> String {
     }
     var words = sentence.split(separator: " ").prefix(4).map(String.init)
     while words.count > 1 && words.joined(separator: " ").count > 34 {
+        words.removeLast()
+    }
+    let trailing = Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"])
+    while words.count > 1, let last = words.last, trailing.contains(last.lowercased()) {
         words.removeLast()
     }
     let title = words.joined(separator: " ")

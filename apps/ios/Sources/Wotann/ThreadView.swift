@@ -701,6 +701,9 @@ struct ThreadAnswer: View {
         .lineSpacing(5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
+        .transaction { transaction in
+            if live { transaction.animation = nil }
+        }
         .onAppear { if !live { parsed = Self.render(text) } }
         .onChange(of: live) { _, nowLive in if !nowLive { parsed = Self.render(text) } }
         .onChange(of: text) { _, newText in if !live { parsed = Self.render(newText) } }
@@ -934,7 +937,7 @@ struct ConsoleComposer: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Ink.hair2, lineWidth: 0.5))
         .lift()
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 18)
         .background(Ink.paper)
         .onAppear(perform: seedIfNeeded)
         .onDisappear {

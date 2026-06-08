@@ -10,8 +10,9 @@ import type { SessionEvent } from "./types";
 
 const FILE_SUFFIX = ".session.jsonl";
 const MAX_LEN = 200;
-const TITLE_WORDS = 6;
-const TITLE_MAX_LEN = 56;
+const TITLE_WORDS = 4;
+const TITLE_MAX_LEN = 34;
+const TRAILING_TITLE_WORDS = new Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"]);
 
 /** A one-line description of a session, for a conversation list or a pick-up card. */
 export interface SessionSummary {
@@ -39,6 +40,7 @@ function oneLine(text: string): string {
 function stripPromptPrefix(text: string): string {
   let title = text;
   const prefixes = [
+    /^handle\s+this:?\s+/i,
     /^hey\s+wotann[:,]?\s+/i,
     /^wotann[:,]?\s+/i,
     /^can\s+you\s+please\s+/i,
@@ -58,6 +60,7 @@ function sessionTitle(text: string): string {
   const firstSentence = oneLine(text).split(/[.!?]/)[0]?.trim() ?? "";
   const words = stripPromptPrefix(firstSentence).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
   while (words.length > 1 && words.join(" ").length > TITLE_MAX_LEN) words.pop();
+  while (words.length > 1 && TRAILING_TITLE_WORDS.has(words[words.length - 1]!.toLowerCase())) words.pop();
   const title = words.join(" ");
   return title === "" ? "(untitled)" : title[0]!.toUpperCase() + title.slice(1);
 }

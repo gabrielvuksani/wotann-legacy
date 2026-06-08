@@ -26,7 +26,7 @@ describe("sessions/summary", () => {
       ]);
       expect(s).toEqual({
         id: "s1",
-        title: "Plan my trip to Lisbon",
+        title: "Plan my trip",
         preview: "I found four quiet hotels.",
         messageCount: 2,
         lastActivity: "t4",
@@ -74,14 +74,21 @@ describe("sessions/summary", () => {
 
     test("a multi-line title is collapsed to a single line", () => {
       const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "line one\n\nline two   with   spaces" })]);
-      expect(s?.title).toBe("Line one line two with spaces");
+      expect(s?.title).toBe("Line one line two");
     });
 
     test("long prompt titles are shortened without losing the full preview", () => {
       const prompt = "Can you please summarize the documents in my Downloads and make a plan for tomorrow";
       const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: prompt })]);
-      expect(s?.title).toBe("Summarize the documents in my Downloads");
+      expect(s?.title).toBe("Summarize the documents");
       expect(s?.preview).toBe(prompt);
+    });
+
+    test("share-intake titles drop the handle-this prefix and stay whole-word short", () => {
+      const prompt = "Handle this:\n\nCan you please review the exported bank statement and explain anything unusual";
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: prompt })]);
+      expect(s?.title).toBe("Review the exported bank");
+      expect(s?.preview).toBe("Handle this: Can you please review the exported bank statement and explain anything unusual");
     });
 
     test("a session with only a user message previews that message", () => {
