@@ -20,26 +20,28 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_wotann._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Wotann uses your location only for location triggers you create, such as arriving somewhere and letting your Mac start a prepared task.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

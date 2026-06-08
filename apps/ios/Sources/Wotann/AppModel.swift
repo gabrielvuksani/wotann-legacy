@@ -117,6 +117,7 @@ final class AppModel {
         signingIn = false
         signInError = nil
         needsCli = false
+        Task { await WotannLiveActivityController.shared.endAll() }
     }
 
     // Connect to the paired Mac and load the workspace. Proves the link with a health round trip before
@@ -140,6 +141,7 @@ final class AppModel {
                 questions = []
                 projects = []
                 tools = []
+                await WotannLiveActivityController.shared.endAll()
                 return
             }
             await loadTools()
@@ -547,6 +549,11 @@ final class AppModel {
             // If the selected context was deleted on the Mac, fall back to All so the home is never stuck empty.
             if let pid = selectedProjectId, !projects.contains(where: { $0.id == pid }) { selectedProjectId = nil }
         }
+        await WotannLiveActivityController.shared.sync(
+            running: sessions.filter { $0.running },
+            needsYouCount: approvals.count + questions.count,
+            macName: macName
+        )
     }
 
     // A fresh session id for new work. The daemon creates the session on the first chat.send (the same

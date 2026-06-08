@@ -33,11 +33,15 @@ targets:
       - path: Sources
       - path: Shared/SharedIntakeStore.swift
         group: Shared
+      - path: Shared/WotannLiveActivityAttributes.swift
+        group: Shared
       # The UniFFI-generated transport binding is source the app compiles (gitignored, regenerable).
       - path: ../../crates/wotann-net/bindings/swift/wotann_net.swift
         group: Generated
     dependencies:
       - target: WotannShare
+        embed: true
+      - target: WotannLiveActivity
         embed: true
       # The Rust P2P transport as a static-library xcframework: linked, not embedded.
       - framework: ../../crates/wotann-net/bindings/WotannNet.xcframework
@@ -58,6 +62,7 @@ targets:
         NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
         NSSpeechRecognitionUsageDescription: Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.
         NSLocalNetworkUsageDescription: Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.
+        NSSupportsLiveActivities: true
         NSBonjourServices:
           - _wotann._tcp
         NSLocationWhenInUseUsageDescription: Wotann uses your location only for location triggers you create, such as arriving somewhere and letting your Mac start a prepared task.
@@ -108,5 +113,29 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.wotann.appios.share
         PRODUCT_NAME: Wotann Share
         CODE_SIGN_ENTITLEMENTS: ShareExtension/WotannShare.entitlements
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  WotannLiveActivity:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: LiveActivityExtension
+      - path: Shared/WotannLiveActivityAttributes.swift
+        group: Shared
+    info:
+      path: LiveActivityExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Wotann Live
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSSupportsLiveActivities: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wotann.appios.liveactivity
+        PRODUCT_NAME: Wotann Live Activity
+        APPLICATION_EXTENSION_API_ONLY: YES
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
