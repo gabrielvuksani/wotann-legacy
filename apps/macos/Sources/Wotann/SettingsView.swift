@@ -268,6 +268,11 @@ struct SettingsView: View {
                     goalCadence = "manual"
                     goalTriggerPath = "Mail: unread message"
                 }
+                Button("Note changed") {
+                    goalTriggerKind = "app_event"
+                    goalCadence = "manual"
+                    goalTriggerPath = "Notes: note changed"
+                }
             } label: {
                 SettingTitle(symbol: composerTriggerSymbol, title: "Trigger", value: composerTriggerTitle)
                     .padding(10)
@@ -317,7 +322,7 @@ struct SettingsView: View {
     }
 
     private var goalTriggerPlaceholder: String {
-        goalTriggerKind == "app_event" ? "Calendar: meeting starts, Reminders: reminder due, or Mail: unread message" : "Workspace path to watch"
+        goalTriggerKind == "app_event" ? "Calendar, Reminders, Mail, or Notes event" : "Workspace path to watch"
     }
 
     private var canAddGoal: Bool {
@@ -547,6 +552,11 @@ private struct GoalCard: View {
                     draftTriggerPath = "Mail: unread message"
                     showsFileTriggerEditor = true
                 }
+                Button("Note changed") {
+                    draftTriggerKind = "app_event"
+                    draftTriggerPath = "Notes: note changed"
+                    showsFileTriggerEditor = true
+                }
             } label: {
                 SettingTitle(symbol: goalTriggerSymbol, title: "Trigger", value: goal.triggerTitle)
                     .padding(10)
@@ -616,7 +626,7 @@ private struct GoalCard: View {
     }
 
     private var editorPlaceholder: String {
-        editorTriggerKind == "app_event" ? "Calendar: meeting starts, Reminders: reminder due, or Mail: unread message" : "Workspace path to watch"
+        editorTriggerKind == "app_event" ? "Calendar, Reminders, Mail, or Notes event" : "Workspace path to watch"
     }
 
     private var goalTriggerSymbol: String {

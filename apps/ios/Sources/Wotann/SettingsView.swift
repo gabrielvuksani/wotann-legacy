@@ -263,6 +263,11 @@ struct SettingsView: View {
                     goalCadence = "manual"
                     goalTriggerPath = "Mail: unread message"
                 }
+                Button("Note changed") {
+                    goalTriggerKind = "app_event"
+                    goalCadence = "manual"
+                    goalTriggerPath = "Notes: note changed"
+                }
                 Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                 Button("Leave here") { fillCurrentLocationTrigger(.exit) }
             } label: {
@@ -324,7 +329,7 @@ struct SettingsView: View {
     }
 
     private var goalTriggerPlaceholder: String {
-        goalTriggerKind == "app_event" ? "Calendar, Reminders, Mail, or Location event" : "Workspace path to watch"
+        goalTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, or Location event" : "Workspace path to watch"
     }
 
     private var canAddGoal: Bool {
@@ -593,6 +598,11 @@ private struct GoalCard: View {
                     draftTriggerPath = "Mail: unread message"
                     showsFileTriggerEditor = true
                 }
+                Button("Note changed") {
+                    draftTriggerKind = "app_event"
+                    draftTriggerPath = "Notes: note changed"
+                    showsFileTriggerEditor = true
+                }
                 Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                 Button("Leave here") { fillCurrentLocationTrigger(.exit) }
             } label: {
@@ -658,7 +668,7 @@ private struct GoalCard: View {
     }
 
     private var editorPlaceholder: String {
-        editorTriggerKind == "app_event" ? "Calendar, Reminders, Mail, or Location event" : "Workspace path to watch"
+        editorTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, or Location event" : "Workspace path to watch"
     }
 
     private var goalTriggerSymbol: String {
