@@ -33,8 +33,9 @@ struct RecipesView: View {
                                 recipe: recipe,
                                 onRun: { app.runRecipe(recipe) },
                                 onActivate: { app.activateRecipe(recipe.id) },
+                                onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
-                                onOpenSource: { app.openSession(id: recipe.sourceSessionId) }
+                                onOpenSource: recipe.sourceSessionId.isEmpty ? nil : { app.openSession(id: recipe.sourceSessionId) }
                             )
                         }
                     }
@@ -75,8 +76,9 @@ private struct RecipeRow: View {
     let recipe: RecipeSummary
     let onRun: () -> Void
     let onActivate: () -> Void
+    let onShare: () -> Void
     let onDelete: () -> Void
-    let onOpenSource: () -> Void
+    let onOpenSource: (() -> Void)?
     @State private var hover = false
 
     var body: some View {
@@ -123,12 +125,21 @@ private struct RecipeRow: View {
                     .help("Activate draft")
                 }
 
-                Button(action: onOpenSource) {
-                    Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                Button(action: onShare) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 12)).foregroundStyle(Theme.ink3)
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0)
-                .help("Open source conversation")
+                .help("Copy shareable recipe")
+
+                if let onOpenSource {
+                    Button(action: onOpenSource) {
+                        Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Open source conversation")
+                }
 
                 Button(action: onDelete) {
                     Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)

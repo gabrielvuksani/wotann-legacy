@@ -198,6 +198,11 @@ final class AppModel {
         return result["sessionId"] as? String
     }
 
+    func exportRecipe(_ recipe: RecipeSummary) async -> String? {
+        guard let result = try? await link.rpc("recipes.export", ["id": recipe.id]) else { return nil }
+        return result["shareText"] as? String
+    }
+
     func loadAutonomyReview() async {
         if let result = try? await link.rpc("autonomy.settings"),
            let json = result["settings"] as? [String: Any],

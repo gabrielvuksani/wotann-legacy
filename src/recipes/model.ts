@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describeAction, isConsequential } from "../sessions/activity";
 import { eventText } from "../sessions/payload";
 import type { SessionEvent } from "../sessions/types";
-import type { Recipe } from "./types";
+import type { Recipe, RecipeShare } from "./types";
 
 const MAX_STEP = 220;
 
@@ -78,4 +78,34 @@ export function markRecipeRun(recipes: readonly Recipe[], id: string, now: strin
       ? { ...recipe, runCount: recipe.runCount + 1, lastRunAt: now, updatedAt: now }
       : recipe,
   );
+}
+
+export function exportRecipe(recipe: Recipe): RecipeShare {
+  return {
+    type: "wotann.recipe",
+    version: 1,
+    name: recipe.name,
+    description: recipe.description,
+    prompt: recipe.prompt,
+    steps: [...recipe.steps],
+  };
+}
+
+export function recipeFromShare(
+  share: RecipeShare,
+  input: { readonly id?: string; readonly now: string },
+): Recipe {
+  return {
+    id: input.id ?? `rcp_${randomUUID()}`,
+    name: oneLine(share.name, 80),
+    description: share.description.trim(),
+    status: "active",
+    sourceSessionId: "",
+    prompt: share.prompt,
+    steps: [...share.steps],
+    createdAt: input.now,
+    updatedAt: input.now,
+    runCount: 0,
+    lastRunAt: null,
+  };
 }

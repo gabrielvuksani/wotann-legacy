@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // A plain serif screen header in the locked language, for the secondary tabs (which have no pushes,
 // so they need no navigation bar).
@@ -135,6 +136,7 @@ struct MemoryView: View {
                                     recipe: recipe,
                                     run: { runRecipe(recipe) },
                                     activate: { Task { await app.activateRecipe(recipe.id) } },
+                                    share: { shareRecipe(recipe) },
                                     openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
                                     delete: { Task { await app.deleteRecipe(recipe.id) } }
                                 )
@@ -210,6 +212,13 @@ struct MemoryView: View {
         Task {
             guard let sessionId = await app.runRecipe(recipe) else { return }
             openSession(sessionId, title: recipe.name)
+        }
+    }
+
+    private func shareRecipe(_ recipe: RecipeSummary) {
+        Task {
+            guard let text = await app.exportRecipe(recipe) else { return }
+            UIPasteboard.general.string = text
         }
     }
 
@@ -299,6 +308,7 @@ private struct RecipeLibraryRow: View {
     let recipe: RecipeSummary
     let run: () -> Void
     let activate: () -> Void
+    let share: () -> Void
     let openSource: (() -> Void)?
     let delete: () -> Void
 
@@ -323,6 +333,10 @@ private struct RecipeLibraryRow: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button(action: share) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 12)).foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
                 if let openSource {
                     Button(action: openSource) {
                         Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Ink.ink3)

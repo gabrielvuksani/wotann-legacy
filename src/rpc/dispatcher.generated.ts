@@ -43,7 +43,9 @@ import { method as questionsPending } from "./methods/questions-pending";
 import { method as recipesActivate } from "./methods/recipes-activate";
 import { method as recipesCreate } from "./methods/recipes-create";
 import { method as recipesDelete } from "./methods/recipes-delete";
+import { method as recipesExport } from "./methods/recipes-export";
 import { method as recipesGet } from "./methods/recipes-get";
+import { method as recipesImport } from "./methods/recipes-import";
 import { method as recipesList } from "./methods/recipes-list";
 import { method as recipesRun } from "./methods/recipes-run";
 import { method as sessionAccess } from "./methods/session-access";
@@ -97,7 +99,9 @@ export const methods: readonly RegisteredMethod[] = [
   recipesActivate,
   recipesCreate,
   recipesDelete,
+  recipesExport,
   recipesGet,
+  recipesImport,
   recipesList,
   recipesRun,
   sessionAccess,

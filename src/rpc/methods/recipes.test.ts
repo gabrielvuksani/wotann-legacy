@@ -70,6 +70,47 @@ describe("rpc recipes", () => {
     expect((deleted.result as { deleted: boolean }).deleted).toBe(true);
   });
 
+  test("recipes.export returns a shareable envelope without local history", async () => {
+    const c = ctx();
+    const id = await createRecipe(c);
+
+    const exported = await dispatch({ id: 9, method: "recipes.export", params: { id } }, c);
+
+    expect(exported.ok).toBe(true);
+    if (!exported.ok) throw new Error("unreachable");
+    const result = exported.result as { share: Record<string, unknown>; shareText: string };
+    expect(result.share).toMatchObject({ type: "wotann.recipe", version: 1, name: "Weekly summary" });
+    expect(result.share).not.toHaveProperty("id");
+    expect(result.share).not.toHaveProperty("sourceSessionId");
+    expect(result.share).not.toHaveProperty("runCount");
+    expect(result.shareText).toContain('"type": "wotann.recipe"');
+  });
+
+  test("recipes.import creates a fresh active recipe from a shared envelope", async () => {
+    const c = ctx();
+    const imported = await dispatch({
+      id: 10,
+      method: "recipes.import",
+      params: {
+        share: {
+          type: "wotann.recipe",
+          version: 1,
+          name: "Shared weekly summary",
+          description: "Imported recipe",
+          prompt: "Repeat the summary workflow.",
+          steps: ["User asked: Prepare my weekly summary"],
+        },
+      },
+    }, c);
+
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error("unreachable");
+    const recipe = (imported.result as { recipe: { id: string; sourceSessionId: string; status: string } }).recipe;
+    expect(recipe.id).toStartWith("rcp_");
+    expect(recipe.sourceSessionId).toBe("");
+    expect(recipe.status).toBe("active");
+  });
+
   test("recipes.run starts a normal turn in a new session", async () => {
     const c = ctx();
     const id = await createRecipe(c);

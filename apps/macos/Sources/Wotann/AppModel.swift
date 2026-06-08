@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import AppKit
 
 // Which project sheet is open: creating a new one, or editing an existing one. Both use the same
 // editor (ProjectEditor); the caller decides whether to create or update on save.
@@ -450,6 +451,15 @@ final class AppModel {
         Task { [weak self] in
             _ = try? await client.activateRecipe(id: id)
             self?.refreshRecipes()
+        }
+    }
+
+    func copyRecipeShare(_ recipe: RecipeSummary) {
+        guard let client else { return }
+        Task {
+            guard let text = try? await client.exportRecipe(id: recipe.id) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
         }
     }
 

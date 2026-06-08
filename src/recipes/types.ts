@@ -5,7 +5,7 @@ export const recipeSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   status: z.enum(["draft", "active"]).default("active"),
-  sourceSessionId: z.string().min(1),
+  sourceSessionId: z.string(),
   prompt: z.string().min(1),
   steps: z.array(z.string()),
   createdAt: z.string().min(1),
@@ -17,3 +17,14 @@ export const recipeSchema = z.object({
 export const recipesFileSchema = z.array(recipeSchema);
 
 export type Recipe = Readonly<z.infer<typeof recipeSchema>>;
+
+export const recipeShareSchema = z.object({
+  type: z.literal("wotann.recipe"),
+  version: z.literal(1),
+  name: z.string().min(1).max(120),
+  description: z.string().max(1000),
+  prompt: z.string().min(1).max(20_000),
+  steps: z.array(z.string().min(1).max(500)).min(1).max(200),
+}).strict();
+
+export type RecipeShare = Readonly<z.infer<typeof recipeShareSchema>>;

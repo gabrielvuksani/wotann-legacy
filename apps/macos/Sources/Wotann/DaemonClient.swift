@@ -259,6 +259,11 @@ actor DaemonClient {
         return r["sessionId"] as? String
     }
 
+    func exportRecipe(id: String) async throws -> String? {
+        let r = try await rpc("recipes.export", ["id": id])
+        return r["shareText"] as? String
+    }
+
     @discardableResult
     func activateRecipe(id: String) async throws -> RecipeSummary? {
         let r = try await rpc("recipes.activate", ["id": id])
