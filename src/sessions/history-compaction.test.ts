@@ -26,8 +26,9 @@ describe("sessions/history-compaction", () => {
   test("bounds repetitive read/perception units and inserts an audit marker", () => {
     const events: SessionEvent[] = [ev(1, "user_message", { text: "watch Notes" })];
     for (let i = 0; i < 6; i++) {
-      events.push(tool(2 + i * 2, `r${i}`, "desktop_read"));
-      events.push(result(3 + i * 2, `r${i}`, `screen ${i}`));
+      const name = i % 2 === 0 ? "desktop_list_windows" : "desktop_read";
+      events.push(tool(2 + i * 2, `r${i}`, name));
+      events.push(result(3 + i * 2, `r${i}`, name === "desktop_list_windows" ? `windows ${i}` : `screen ${i}`));
     }
     events.push(ev(14, "assistant_message", { text: "Ready." }));
 

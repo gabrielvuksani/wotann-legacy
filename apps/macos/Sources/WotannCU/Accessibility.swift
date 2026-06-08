@@ -79,6 +79,61 @@ func frontWindowFrame(app named: String?) -> (app: String, frame: CGRect)? {
     return nil
 }
 
+private func windowRecord(_ window: AXUIElement, focusedWindow: AXUIElement?) -> [String: Any] {
+    var record: [String: Any] = [
+        "title": label(of: window),
+        "focused": focusedWindow.map { CFEqual($0, window) } ?? false,
+        "minimized": (attribute(window, kAXMinimizedAttribute as String) as? Bool) ?? false,
+    ]
+    if let box = frame(of: window), !box.isEmpty {
+        record["x"] = Int(box.minX.rounded())
+        record["y"] = Int(box.minY.rounded())
+        record["width"] = Int(box.width.rounded())
+        record["height"] = Int(box.height.rounded())
+    }
+    return record
+}
+
+// List running regular apps plus their visible Accessibility windows. This is desktop grounding: before
+// choosing a target app/window, the model can inspect what exists instead of guessing from screenshots.
+func listWindows() -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to list app windows.", "needsPermission": "accessibility"]
+    }
+    let workspace = NSWorkspace.shared
+    let frontPid = workspace.frontmostApplication?.processIdentifier
+    let apps = workspace.runningApplications
+        .filter { $0.activationPolicy == .regular && !$0.isTerminated && ($0.localizedName ?? "").isEmpty == false }
+        .sorted {
+            if $0.processIdentifier == frontPid { return true }
+            if $1.processIdentifier == frontPid { return false }
+            return ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "") == .orderedAscending
+        }
+
+    let records = apps.prefix(80).map { app -> [String: Any] in
+        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        let focusedWindow = attribute(appElement, kAXFocusedWindowAttribute as String).map { $0 as! AXUIElement }
+        let windows = (attribute(appElement, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+        var record: [String: Any] = [
+            "name": app.localizedName ?? "App",
+            "pid": Int(app.processIdentifier),
+            "frontmost": app.processIdentifier == frontPid,
+            "active": app.isActive,
+            "windowCount": windows.count,
+            "windows": windows.prefix(12).map { windowRecord($0, focusedWindow: focusedWindow) },
+        ]
+        if let bundleIdentifier = app.bundleIdentifier {
+            record["bundleId"] = bundleIdentifier
+        }
+        return record
+    }
+    return [
+        "ok": true,
+        "app": workspace.frontmostApplication?.localizedName ?? "",
+        "apps": Array(records),
+    ]
+}
+
 // Read the target app's accessibility tree into a flat, depth-tagged list of meaningful elements.
 func readTree(app named: String?) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {

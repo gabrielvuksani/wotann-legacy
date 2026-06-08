@@ -12,6 +12,7 @@ import Foundation
 //
 //   wotann-cu '{"cmd":"ax_tree"}'
 //   wotann-cu '{"cmd":"ax_tree","app":"Safari"}'
+//   wotann-cu '{"cmd":"windows"}'
 //   wotann-cu '{"cmd":"ax_click","role":"AXButton","title":"Send"}'
 //   wotann-cu '{"cmd":"screenshot"}'
 //   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
@@ -45,6 +46,8 @@ guard arguments.count >= 2,
 switch cmd {
 case "ax_tree":
     emit(readTree(app: command["app"] as? String))
+case "windows":
+    emit(listWindows())
 case "ax_click":
     emit(clickElement(role: command["role"] as? String, title: command["title"] as? String, app: command["app"] as? String))
 case "screenshot":

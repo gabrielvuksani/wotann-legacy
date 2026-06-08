@@ -19,6 +19,23 @@ export interface CuResult {
   readonly ok: boolean;
   readonly error?: string;
   readonly app?: string;
+  readonly apps?: ReadonlyArray<{
+    readonly name: string;
+    readonly bundleId?: string;
+    readonly pid?: number;
+    readonly frontmost?: boolean;
+    readonly active?: boolean;
+    readonly windowCount?: number;
+    readonly windows?: ReadonlyArray<{
+      readonly title: string;
+      readonly focused?: boolean;
+      readonly minimized?: boolean;
+      readonly x?: number;
+      readonly y?: number;
+      readonly width?: number;
+      readonly height?: number;
+    }>;
+  }>;
   readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
   readonly acted?: string;
   readonly needsPermission?: string;

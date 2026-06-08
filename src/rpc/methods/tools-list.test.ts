@@ -146,6 +146,14 @@ describe("rpc/tools.list", () => {
   test("describes desktop drag as a plain-language screen action", async () => {
     if (process.platform !== "darwin") return;
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const windows = (await list()).find((t) => t.name === "desktop_list_windows");
+    expect(windows).toMatchObject({
+      label: "List app windows",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(windows?.description).toContain("running Mac apps");
     const rightClick = (await list()).find((t) => t.name === "desktop_right_click_point");
     expect(rightClick).toMatchObject({
       label: "Right-click a screen point",

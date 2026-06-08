@@ -97,6 +97,7 @@ describe("macosTools", () => {
         "add_calendar_event",
         "create_note",
         "draft_email",
+        "desktop_list_windows",
         "desktop_read",
         "desktop_screenshot",
         "desktop_wait_for",

@@ -74,6 +74,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
 
   // Desktop - act on the wider machine and other apps' screens (macOS).
   open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },
+  desktop_list_windows: { label: "List app windows", description: "Show running Mac apps and windows so Wotann can pick the right desktop target." },
   desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
   desktop_screenshot: { label: "See the screen image", description: "Capture the screen or a single app window as an image when visual fallback is needed." },
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear or disappear in a Mac app." },
