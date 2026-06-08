@@ -120,7 +120,9 @@ struct MissionControlView: View {
             }
         }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.refresh() } }) { model in
-            ThreadView(model: model)
+            ThreadView(model: model) { sessionId, title in
+                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+            }
         }
         .sheet(isPresented: $showNewProject) { NewProjectSheet() }
     }

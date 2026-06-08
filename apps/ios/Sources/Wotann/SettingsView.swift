@@ -58,7 +58,9 @@ struct SettingsView: View {
         .task { await app.loadAutonomyReview() }
         .refreshable { await app.loadAutonomyReview() }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadAutonomyReview() } }) { model in
-            ThreadView(model: model)
+            ThreadView(model: model) { sessionId, title in
+                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+            }
         }
     }
 

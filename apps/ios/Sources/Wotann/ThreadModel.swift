@@ -52,6 +52,7 @@ final class Turn: Identifiable {
     // frames route to THIS turn instead of always to the latest one - the fix for messages landing on
     // the wrong turn (or vanishing) when a second message is queued while one is running. (#142)
     var turnId: String?
+    var userSeq: Int?
     let userText: String?          // the message that began this turn (nil for a loaded standalone reply)
     var steps: [TurnStep] = []     // the see-everything feed
     var thinking = ""              // the agent's latest narration before it acts (the live caption)
@@ -67,9 +68,10 @@ final class Turn: Identifiable {
     let startedAt = Date()
     var elapsed: TimeInterval = 0
 
-    init(userText: String?, imageCount: Int = 0, running: Bool) {
+    init(userText: String?, imageCount: Int = 0, userSeq: Int? = nil, running: Bool) {
         self.userText = userText
         self.userImageCount = imageCount
+        self.userSeq = userSeq
         self.running = running
     }
 }
@@ -236,6 +238,27 @@ final class ThreadModel: Identifiable {
         Task { [weak self] in
             _ = try? await self?.link.rpc("chat.approve", ["callId": pending.id, "decision": approved ? "approve" : "deny"])
         }
+    }
+
+    func forkFrom(seq: Int) async -> String? {
+        await awaitReady()
+        guard let result = try? await link.rpc("session.fork", ["sourceSessionId": sessionId, "upToSeq": seq]) else { return nil }
+        return result["sessionId"] as? String
+    }
+
+    func editFrom(seq: Int, text: String) async -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        await awaitReady()
+        guard let result = try? await link.rpc("chat.edit", ["sourceSessionId": sessionId, "userSeq": seq, "text": trimmed]) else { return nil }
+        return result["sessionId"] as? String
+    }
+
+    func assignProject(_ id: String?) async {
+        guard id != projectId else { return }
+        projectId = id
+        await awaitReady()
+        _ = try? await link.rpc("session.assign", ["sessionId": sessionId, "projectId": id ?? NSNull()])
     }
 
     // Answer the question the agent asked (chat.answer). This RESUMES the parked turn with the reply as
@@ -557,6 +580,8 @@ final class ThreadModel: Identifiable {
                                        text: "Compacted \(dropped) repetitive perception \(dropped == 1 ? "step" : "steps")",
                                        running: false,
                                        kind: .note))
+        case "user_message":
+            if turn.userSeq == nil, let seq = payload["seq"] as? Int { turn.userSeq = seq }
         default:
             break
         }
@@ -591,7 +616,7 @@ final class ThreadModel: Identifiable {
             switch kind {
             case "user_message":
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let turn = Turn(userText: text, imageCount: data["imageCount"] as? Int ?? 0, running: false)
+                let turn = Turn(userText: text, imageCount: data["imageCount"] as? Int ?? 0, userSeq: event["seq"] as? Int, running: false)
                 built.append(turn)
                 current = turn
             case "assistant_message":

@@ -192,7 +192,9 @@ struct MemoryView: View {
         .task(id: loadToken) { await loadDebounced() }
         .refreshable { await load() }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await load() } }) { model in
-            ThreadView(model: model)
+            ThreadView(model: model) { sessionId, title in
+                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+            }
         }
         .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
             if let item = forgetCandidate {
@@ -339,7 +341,9 @@ struct ArtifactsView: View {
         .task(id: app.selectedProjectId) { await app.loadArtifacts() }
         .refreshable { await app.loadArtifacts() }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadArtifacts() } }) { model in
-            ThreadView(model: model)
+            ThreadView(model: model) { sessionId, title in
+                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+            }
         }
     }
 

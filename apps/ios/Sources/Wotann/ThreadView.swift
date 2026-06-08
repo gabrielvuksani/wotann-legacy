@@ -7,6 +7,7 @@ import UIKit
 // and the dialogue.
 struct ThreadView: View {
     @Bindable var model: ThreadModel
+    var openSession: ((String, String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @State private var composerDraft: String?
@@ -77,13 +78,25 @@ struct ThreadView: View {
                     .frame(width: 28, height: 30)
             }
             .buttonStyle(.plain)
-            Text(headerTitle)
-                .font(.serif(17))
-                .foregroundStyle(Ink.ink)
-                .lineLimit(nil)
-                .minimumScaleFactor(0.82)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(headerTitle)
+                    .font(.serif(17))
+                    .foregroundStyle(Ink.ink)
+                    .lineLimit(nil)
+                    .minimumScaleFactor(0.82)
+                    .fixedSize(horizontal: false, vertical: true)
+                ConversationProjectMenu(
+                    current: app.projects.first { $0.id == model.projectId },
+                    projects: app.projects,
+                    setProject: { projectId in
+                        Task {
+                            await model.assignProject(projectId)
+                            await app.refresh()
+                        }
+                    }
+                )
+            }
+            .layoutPriority(1)
             Spacer(minLength: 8)
             ConnPill()
                 .padding(.top, 1)
@@ -111,6 +124,8 @@ struct ThreadView: View {
                                 turn: turn,
                                 openCanvas: { artifactId in model.openCanvas(artifactId) },
                                 promote: { turn in model.promote(turn) },
+                                forkFrom: { seq in await openFork(seq) },
+                                editFrom: { seq, text in await openEdited(seq, text) },
                                 scrollToBottom: { scrollDown(proxy, animated: false) }
                             )
                             .id(turn.id)
@@ -141,6 +156,56 @@ struct ThreadView: View {
         } else {
             proxy.scrollTo("bottom", anchor: .bottom)
         }
+    }
+
+    private func openFork(_ seq: Int) async {
+        guard let id = await model.forkFrom(seq: seq) else { return }
+        openSession?(id, model.title.isEmpty ? "Conversation" : model.title)
+    }
+
+    private func openEdited(_ seq: Int, _ text: String) async {
+        guard let id = await model.editFrom(seq: seq, text: text) else { return }
+        openSession?(id, "Edited")
+    }
+}
+
+private struct ConversationProjectMenu: View {
+    let current: Project?
+    let projects: [Project]
+    let setProject: (String?) -> Void
+
+    var body: some View {
+        Menu {
+            Button { setProject(nil) } label: {
+                if current == nil { Label("No project", systemImage: "checkmark") }
+                else { Text("No project") }
+            }
+            if !projects.isEmpty { Divider() }
+            ForEach(projects) { project in
+                Button { setProject(project.id) } label: {
+                    if current?.id == project.id { Label(project.name, systemImage: "checkmark") }
+                    else { Text(project.name) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(current.map { Color(hexString: $0.colorHex) } ?? Ink.ink3)
+                    .frame(width: 7, height: 7)
+                Text(current?.name ?? "No project")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(Ink.ink2)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Ink.sunk, in: Capsule())
+            .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -300,13 +365,23 @@ struct TurnBubbles: View {
     let turn: Turn
     let openCanvas: (String) -> Void
     let promote: (Turn) -> Void
+    let forkFrom: (Int) async -> Void
+    let editFrom: (Int, String) async -> Void
     let scrollToBottom: () -> Void
 
     private var liveAnswerBucket: Int { turn.answer.count / 180 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let user = turn.userText { UserBubble(text: user, imageCount: turn.userImageCount) }
+            if let user = turn.userText {
+                UserBubble(
+                    text: user,
+                    imageCount: turn.userImageCount,
+                    seq: turn.userSeq,
+                    forkFrom: forkFrom,
+                    editFrom: editFrom
+                )
+            }
             if turn.running, turn.answer.isEmpty, turn.userText != nil { workingNote }
             if !turn.answer.isEmpty { ThreadAnswer(text: turn.answer, live: turn.running && !turn.finished) }
             // The work record (thinking + actions), differentiated and collapsed, once the turn settles.
@@ -346,6 +421,12 @@ struct TurnBubbles: View {
 struct UserBubble: View {
     let text: String
     var imageCount: Int = 0
+    var seq: Int?
+    let forkFrom: (Int) async -> Void
+    let editFrom: (Int, String) async -> Void
+    @State private var editing = false
+    @State private var editDraft = ""
+
     var body: some View {
         HStack {
             Spacer(minLength: 36)
@@ -366,6 +447,82 @@ struct UserBubble: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair, lineWidth: 0.5))
+            .contextMenu {
+                Button { UIPasteboard.general.string = text } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+                if let seq {
+                    Divider()
+                    Button { Task { await forkFrom(seq) } } label: {
+                        Label("Fork from here", systemImage: "arrow.triangle.branch")
+                    }
+                    Button {
+                        editDraft = text
+                        editing = true
+                    } label: {
+                        Label("Edit and resend", systemImage: "square.and.pencil")
+                    }
+                }
+            }
+            .sheet(isPresented: $editing) {
+                if let seq {
+                    EditMessageSheet(text: $editDraft, original: text) {
+                        Task {
+                            await editFrom(seq, editDraft)
+                            editing = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct EditMessageSheet: View {
+    @Binding var text: String
+    let original: String
+    let onSend: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var canSend: Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed != original
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Ink.paper.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 12) {
+                    TextEditor(text: $text)
+                        .font(.system(size: 16))
+                        .foregroundStyle(Ink.ink)
+                        .scrollContentBackground(.hidden)
+                        .padding(10)
+                        .frame(minHeight: 180)
+                        .background(Ink.card, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5))
+                    Text("Creates a new branch from this message.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+            }
+            .navigationTitle("Edit message")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") {
+                        onSend()
+                        dismiss()
+                    }
+                    .disabled(!canSend)
+                }
+            }
         }
     }
 }
