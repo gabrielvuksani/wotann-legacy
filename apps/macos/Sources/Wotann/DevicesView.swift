@@ -1,10 +1,13 @@
 import SwiftUI
 import AppKit
 
-// The desktop device surface. Today the Mac bridge exposes this Mac's stable node id and health, but it
-// does not yet persist remote phone identities, so the recent-device row is deliberately honest.
+// The desktop device surface: the Mac's stable bridge id, pairing QR, and the remote iroh phone ids
+// that have actually connected to this Mac. Revoking a row marks that remote key blocked in the bridge
+// ledger, so future streams from that phone are refused before they can reach the daemon.
 struct DevicesView: View {
     @State private var copied = false
+    @State private var devices: [BridgeDevice] = []
+    @State private var ledgerError: String?
 
     private var bridge: BridgeHost { BridgeHost.shared }
 
@@ -23,6 +26,7 @@ struct DevicesView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
+        .task { loadDevices() }
     }
 
     private var header: some View {
@@ -95,11 +99,28 @@ struct DevicesView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Recent devices")
             VStack(alignment: .leading, spacing: 12) {
-                DeviceStatusRow(symbol: "iphone", title: "Phones", value: "Not tracked yet", valueColor: Theme.ink3)
-                Text("The bridge accepts paired phones, but this Mac does not yet save a named device ledger.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+                if devices.isEmpty {
+                    DeviceStatusRow(symbol: "iphone", title: "Phones", value: "No check-ins yet", valueColor: Theme.ink3)
+                    Text("A phone appears here after it connects to this Mac. Revoke any device id you do not recognize.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(devices) { device in
+                        deviceRow(device)
+                    }
+                }
+                if let ledgerError {
+                    Text(ledgerError)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button { loadDevices() } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .help("Reload recent devices")
             }
             .devicesCard()
         }
@@ -152,10 +173,118 @@ struct DevicesView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 
+    private func deviceRow(_ device: BridgeDevice) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: device.blocked ? "iphone.slash" : "iphone")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(device.blocked ? Theme.danger : Theme.ink3)
+                .frame(width: 18, height: 22)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text(device.blocked ? "Revoked iPhone" : "iPhone")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(device.lastSeenLabel)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.ink3)
+                }
+                Text(device.id)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            Button {
+                setBlocked(!device.blocked, for: device)
+            } label: {
+                Label(device.blocked ? "Allow" : "Revoke", systemImage: device.blocked ? "checkmark.shield" : "xmark.shield")
+            }
+            .buttonStyle(OutlineButtonStyle())
+            .help(device.blocked ? "Allow this device again" : "Revoke this device")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
     private func copy(_ id: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(id, forType: .string)
         copied = true
+    }
+
+    private func loadDevices() {
+        let url = URL(fileURLWithPath: bridge.devicesPath)
+        do {
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                devices = []
+                ledgerError = nil
+                return
+            }
+            let data = try Data(contentsOf: url)
+            let ledger = try JSONDecoder().decode(BridgeDeviceLedger.self, from: data)
+            devices = ledger.devices.sorted {
+                if $0.lastSeenUnix != $1.lastSeenUnix { return $0.lastSeenUnix > $1.lastSeenUnix }
+                return $0.id < $1.id
+            }
+            ledgerError = nil
+        } catch {
+            ledgerError = "Could not read the device ledger: \(error.localizedDescription)"
+        }
+    }
+
+    private func setBlocked(_ blocked: Bool, for device: BridgeDevice) {
+        var next = devices
+        guard let index = next.firstIndex(where: { $0.id == device.id }) else { return }
+        next[index].blocked = blocked
+        writeDevices(next)
+    }
+
+    private func writeDevices(_ next: [BridgeDevice]) {
+        let url = URL(fileURLWithPath: bridge.devicesPath)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let ledger = BridgeDeviceLedger(devices: next)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(ledger)
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            devices = next.sorted {
+                if $0.lastSeenUnix != $1.lastSeenUnix { return $0.lastSeenUnix > $1.lastSeenUnix }
+                return $0.id < $1.id
+            }
+            ledgerError = nil
+        } catch {
+            ledgerError = "Could not update the device ledger: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct BridgeDeviceLedger: Codable {
+    var devices: [BridgeDevice]
+}
+
+private struct BridgeDevice: Codable, Identifiable {
+    var id: String
+    var firstSeenUnix: UInt64
+    var lastSeenUnix: UInt64
+    var blocked: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case firstSeenUnix = "first_seen_unix"
+        case lastSeenUnix = "last_seen_unix"
+        case blocked
+    }
+
+    var lastSeenLabel: String {
+        let date = Date(timeIntervalSince1970: TimeInterval(lastSeenUnix))
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

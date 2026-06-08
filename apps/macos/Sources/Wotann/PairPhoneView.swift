@@ -28,7 +28,7 @@ struct PairPhoneView: View {
                 idRow(nodeID)
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield").font(.system(size: 11)).foregroundStyle(Theme.ink3)
-                    Text("Only a paired device can connect. Nothing routes through our servers.")
+                    Text("New phones appear in Devices, where you can revoke anything you do not recognize.")
                         .font(.system(size: 11)).foregroundStyle(Theme.ink3)
                 }
             } else {

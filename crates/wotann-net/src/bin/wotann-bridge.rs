@@ -8,11 +8,11 @@
 //!
 //! An optional third argument is a key file: the bridge persists its iroh secret key there so its node
 //! id (the pairing address) stays the same across restarts. Without it the id is regenerated each run,
-//! which silently invalidates a paired phone ("couldn't reach your Mac"). The host app passes a stable
-//! path under Application Support; omitting it (tests, examples) keeps the old ephemeral behaviour.
+//! which silently invalidates a paired phone ("couldn't reach your Mac"). An optional fourth argument is
+//! a device ledger JSON file: remote phone ids are recorded there, and ids marked blocked are refused.
 //!
-//!   wotann-bridge <daemon-base-url> <token-file> [key-file]
-//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token ./.agent/bridge.key
+//!   wotann-bridge <daemon-base-url> <token-file> [key-file] [devices-file]
+//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token ./.agent/bridge.key ./.agent/bridge.devices.json
 
 use std::io::Write;
 
@@ -31,15 +31,24 @@ async fn main() -> anyhow::Result<()> {
         .trim()
         .to_string();
 
+    let mut args = std::env::args();
+    let key_file = args.nth(3);
+    let devices_file = args.next();
+
     // With a key file, the node id is persisted and stable across restarts (the host app passes one);
     // without it, fall back to an ephemeral key so tests and examples need no on-disk state.
-    let node = match std::env::args().nth(3) {
-        Some(key_file) => Node::bind_with_key(std::path::Path::new(&key_file)).await?,
+    let node = match key_file.as_ref() {
+        Some(key_file) => Node::bind_with_key(std::path::Path::new(key_file)).await?,
         None => Node::bind().await?,
     };
     // First line of stdout is the pairing node id; the host app reads exactly this line.
     println!("{}", node.id());
     std::io::stdout().flush().ok();
 
-    node.serve_bridge(base, token).await
+    match devices_file {
+        Some(path) => node
+            .serve_bridge_with_devices(base, token, Some(std::path::PathBuf::from(path)))
+            .await,
+        None => node.serve_bridge(base, token).await,
+    }
 }

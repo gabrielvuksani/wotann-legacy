@@ -5,6 +5,7 @@
 //! (#49) consumes this. The point of this first cut is to prove that one Rust core generates a usable
 //! Swift binding for our own iroh-backed types, since iroh's own bindings are paused (#82).
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use iroh::{endpoint::Connection, EndpointAddr, EndpointId};
@@ -121,12 +122,14 @@ impl WotannClient {
     /// the shared runtime.
     #[uniffi::constructor]
     pub fn connect(home_node_id: String) -> Result<Arc<Self>, NetError> {
-        let id: EndpointId = home_node_id
-            .trim()
-            .parse()
-            .map_err(|_| NetError::Net("that does not look like a valid pairing id".to_string()))?;
-        let node = runtime().block_on(Node::bind())?;
-        Ok(Arc::new(Self { node, peer: EndpointAddr::new(id), conn: Arc::new(AsyncMutex::new(None)) }))
+        connect_with_node(home_node_id, None)
+    }
+
+    /// Connect with this phone's endpoint key persisted to disk. This keeps the phone's device id stable
+    /// across app launches, which lets the Mac's Devices screen show and revoke the actual phone.
+    #[uniffi::constructor]
+    pub fn connect_persisted(home_node_id: String, device_key_file: String) -> Result<Arc<Self>, NetError> {
+        connect_with_node(home_node_id, Some(device_key_file))
     }
 
     /// This device's own node id.
@@ -186,6 +189,18 @@ impl WotannClient {
         });
         Arc::new(Subscription { task: Mutex::new(Some(task)) })
     }
+}
+
+fn connect_with_node(home_node_id: String, device_key_file: Option<String>) -> Result<Arc<WotannClient>, NetError> {
+    let id: EndpointId = home_node_id
+        .trim()
+        .parse()
+        .map_err(|_| NetError::Net("that does not look like a valid pairing id".to_string()))?;
+    let node = match device_key_file {
+        Some(path) => runtime().block_on(Node::bind_with_key(Path::new(&path)))?,
+        None => runtime().block_on(Node::bind())?,
+    };
+    Ok(Arc::new(WotannClient { node, peer: EndpointAddr::new(id), conn: Arc::new(AsyncMutex::new(None)) }))
 }
 
 /// Return a live connection to the home Mac, reusing the cached one or dialing a fresh one. iroh

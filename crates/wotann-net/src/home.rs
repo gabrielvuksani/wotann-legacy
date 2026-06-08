@@ -11,6 +11,7 @@ use futures_util::StreamExt;
 use iroh::endpoint::{RecvStream, SendStream};
 
 use crate::bridge::{OP_EVENTS, OP_RPC};
+use crate::devices::{device_is_blocked, record_device_seen};
 use crate::{Node, MAX_MESSAGE_BYTES};
 
 impl Node {
@@ -19,14 +20,40 @@ impl Node {
     /// Streams are handled concurrently, so a device's long-lived events subscription never blocks
     /// its RPCs on the same connection. Loops until the endpoint is closed.
     pub async fn serve_bridge(&self, local_base: String, local_token: String) -> Result<()> {
+        self.serve_bridge_with_devices(local_base, local_token, None).await
+    }
+
+    /// Same bridge loop, plus an optional device ledger that records each remote iroh id and refuses
+    /// connections the Mac UI has revoked.
+    pub async fn serve_bridge_with_devices(
+        &self,
+        local_base: String,
+        local_token: String,
+        devices_path: Option<std::path::PathBuf>,
+    ) -> Result<()> {
         let http = reqwest::Client::new();
         while let Some(incoming) = self.endpoint.accept().await {
             let base = local_base.clone();
             let token = local_token.clone();
             let http = http.clone();
+            let devices_path = devices_path.clone();
             tokio::spawn(async move {
                 let Ok(conn) = incoming.await else { return };
+                let remote_id = conn.remote_id().to_string();
+                if let Some(path) = devices_path.as_ref() {
+                    if device_is_blocked(path, &remote_id).unwrap_or(false) {
+                        conn.close(0u8.into(), b"revoked");
+                        return;
+                    }
+                    let _ = record_device_seen(path, &remote_id, unix_now());
+                }
                 while let Ok((send, recv)) = conn.accept_bi().await {
+                    if let Some(path) = devices_path.as_ref() {
+                        if device_is_blocked(path, &remote_id).unwrap_or(false) {
+                            conn.close(0u8.into(), b"revoked");
+                            break;
+                        }
+                    }
                     let http = http.clone();
                     let base = base.clone();
                     let token = token.clone();
@@ -38,6 +65,13 @@ impl Node {
         }
         Ok(())
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 /// Serve one stream: read the op tag, then either run a one-shot RPC or stream events.
@@ -128,4 +162,77 @@ fn parse_events_request(rest: &[u8]) -> (String, Option<u64>) {
 /// bridge itself cannot reach the daemon, so the device sees a structured failure, not a dead stream.
 fn rpc_error_body(message: &str) -> Vec<u8> {
     format!(r#"{{"ok":false,"error":{{"message":"bridge: {}"}}}}"#, message.replace('"', "'")).into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn bridge_records_and_blocks_remote_device_ids() -> Result<()> {
+        let (base, http_task) = http_ok_server().await?;
+        let dir = scratch("ledger");
+        let ledger_path = dir.join("bridge.devices.json");
+
+        let home = Node::bind().await?;
+        let home_addr = home.loopback_addr()?;
+        let serving_home = home.clone();
+        let bridge_task = tokio::spawn(async move {
+            serving_home
+                .serve_bridge_with_devices(base, "test-token".to_string(), Some(ledger_path.clone()))
+                .await
+        });
+
+        let phone = Node::bind().await?;
+        let phone_id = phone.id();
+        let conn = phone.dial(home_addr).await?;
+        let response = Node::rpc_on(&conn, br#"{"method":"health","params":{}}"#).await?;
+        assert_eq!(response, br#"{"ok":true,"result":{"proof":true}}"#);
+
+        let ledger = std::fs::read_to_string(dir.join("bridge.devices.json"))?;
+        assert!(ledger.contains(&phone_id), "the Mac records the remote phone's stable id");
+
+        let blocked = format!(
+            r#"{{"devices":[{{"id":"{phone_id}","first_seen_unix":1,"last_seen_unix":2,"blocked":true}}]}}"#
+        );
+        std::fs::write(dir.join("bridge.devices.json"), blocked)?;
+
+        let blocked_result = Node::rpc_on(&conn, br#"{"method":"health","params":{}}"#).await;
+        assert!(blocked_result.is_err(), "a revoked phone is refused before opening another stream");
+
+        conn.close(0u8.into(), b"done");
+        home.close().await;
+        phone.close().await;
+        bridge_task.abort();
+        http_task.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    async fn http_ok_server() -> Result<(String, tokio::task::JoinHandle<()>)> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        let task = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf).await;
+                let body = br#"{"ok":true,"result":{"proof":true}}"#;
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\ncontent-type: application/json\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes()).await;
+                let _ = stream.write_all(body).await;
+            }
+        });
+        Ok((format!("http://{addr}"), task))
+    }
+
+    fn scratch(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("wotann-net-home-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
 }

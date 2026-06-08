@@ -28,6 +28,12 @@ final class HomeLink: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.wotann.homelink", attributes: .concurrent)
     private let lock = NSLock()
     private var client: WotannClient?
+    private let deviceKeyFile: String = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Wotann", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base.appendingPathComponent("phone.device.key").path
+    }()
 
     var isConnected: Bool { currentClient() != nil }
 
@@ -46,7 +52,9 @@ final class HomeLink: @unchecked Sendable {
     // thread; throws if the id is malformed or the endpoint cannot bind.
     func connect(nodeId: String) async throws {
         do {
-            let connected = try await background { try WotannClient.connect(homeNodeId: nodeId) }
+            let connected = try await background {
+                try WotannClient.connectPersisted(homeNodeId: nodeId, deviceKeyFile: self.deviceKeyFile)
+            }
             store(connected)
         } catch {
             // The FFI throws a raw NetError ("connect to peer" etc.); never show that. A failed dial means

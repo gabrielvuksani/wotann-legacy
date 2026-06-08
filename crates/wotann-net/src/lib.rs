@@ -163,6 +163,9 @@ mod bridge;
 #[cfg(not(target_os = "ios"))]
 mod home;
 
+#[cfg(not(target_os = "ios"))]
+mod devices;
+
 /// The UniFFI surface: the Swift/Kotlin-callable wrapper over [`Node`].
 mod ffi;
 
@@ -245,6 +248,30 @@ mod tests {
         assert_eq!(phone.request(server_addr.clone(), b"again").await?, b"again");
 
         serving.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn accepted_connection_exposes_the_remote_device_id() -> Result<()> {
+        let server = Node::bind().await?;
+        let client = Node::bind().await?;
+        let server_addr = server.loopback_addr()?;
+        let expected_client_id = client.id();
+
+        let endpoint = server.endpoint.clone();
+        let accepting = tokio::spawn(async move {
+            let incoming = endpoint.accept().await.context("accept an incoming connection")?;
+            let conn = incoming.await.context("complete the incoming connection")?;
+            Ok::<String, anyhow::Error>(conn.remote_id().to_string())
+        });
+
+        let conn = client.dial(server_addr).await?;
+        let remote_id = accepting.await.context("accept task panicked")??;
+        assert_eq!(remote_id, expected_client_id, "the Mac can identify the phone's stable iroh key");
+
+        conn.close(0u8.into(), b"done");
+        server.close().await;
+        client.close().await;
         Ok(())
     }
 

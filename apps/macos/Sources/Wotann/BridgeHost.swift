@@ -44,6 +44,7 @@ final class BridgeHost {
     private var lockPath: String { Workspace.dataDir + "/bridge.lock" }
     private var nodePath: String { Workspace.dataDir + "/bridge.node" }
     private var keyPath: String { Workspace.dataDir + "/bridge.key" }
+    var devicesPath: String { Workspace.dataDir + "/bridge.devices.json" }
 
     // Start serving (idempotent). Acquire the single-bridge lock; the owner spawns and supervises the
     // bridge, a non-owner shows the owner's published node id.
@@ -85,7 +86,7 @@ final class BridgeHost {
         // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon is
         // running), so the bridge injects the right bearer rather than this variant's own path.
         let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
-        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath]
+        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath, devicesPath]
 
         let out = Pipe()
         task.standardOutput = out
