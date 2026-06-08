@@ -98,6 +98,8 @@ enum Workspace {
         "artifacts.delete",
         "autonomy.settings",
         "autonomy.updateSettings",
+        "bridge.restart",
+        "bridge.status",
         "browser.history",
         "memory.approveSuggestion",
         "memory.create",
@@ -125,7 +127,7 @@ enum Workspace {
 
     // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
     // methods, such as a tool keeping its name while gaining new behavior.
-    static let requiredEngineProtocol = 67
+    static let requiredEngineProtocol = 68
 
     // Required core tool capabilities for this native app build. Browser and shell tools have user/env
     // kill-switches, so they are not adoption blockers here.
@@ -197,7 +199,7 @@ final class DaemonHost {
     }
 
     func stop() {
-        BridgeHost.shared.stop() // our bridge is always ours to stop, even when we reused the daemon
+        BridgeHost.shared.stop()
         guard spawned else { return } // never stop a daemon we did not start
         process?.terminate()
         process = nil
@@ -215,9 +217,15 @@ final class DaemonHost {
         env["AGENT_HOME"] = Workspace.dataDir
         env["AGENT_WORKSPACE"] = Workspace.workspaceRoot
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
-        // Tell the daemon where the computer-use sidecar is, so rung-3 desktop verbs work from a shipped
-        // app (no repo) and a dev run alike.
+        // Tell the daemon where the sidecars are, so shipped apps do not depend on a repo on disk.
         if let cu = Workspace.cuBinaryURL() { env["AGENT_CU_BIN"] = cu.path }
+        if let bridge = Workspace.bridgeBinaryURL() {
+            env["AGENT_BRIDGE_BIN"] = bridge.path
+            env["AGENT_BRIDGE_KEY_PATH"] = Workspace.dataDir + "/bridge.key"
+            env["AGENT_BRIDGE_DEVICES_PATH"] = Workspace.dataDir + "/bridge.devices.json"
+            env["AGENT_BRIDGE_PAIRING_CODE_PATH"] = Workspace.dataDir + "/bridge.pairing-code"
+            env["AGENT_BRIDGE_NODE_PATH"] = Workspace.dataDir + "/bridge.node"
+        }
         if let daemon = Workspace.bundledDaemonURL() {
             // Shipped app: run the bundled, compiled daemon directly. No bun, no codebase needed.
             task.executableURL = daemon

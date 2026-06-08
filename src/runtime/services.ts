@@ -8,6 +8,7 @@ import type { MemoryStore } from "../memory/types";
 import type { MemoryPrivacySettings } from "../memory/privacy";
 import type { CapturedMemory, MemoryExtractionInput } from "../memory/capture";
 import type { BrowserSession } from "../browser/session";
+import type { BridgeManager } from "../bridge/manager";
 
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
@@ -41,6 +42,8 @@ export interface RuntimeServices {
   readonly recipesPath?: string;
   /** JSON document of local autonomy state. Daemon only. */
   readonly autonomyPath?: string;
+  /** Daemon-owned phone bridge manager. Daemon only; absent when the bridge is not configured. */
+  readonly bridge?: BridgeManager;
   /** JSON document of persona overrides. Daemon only. */
   readonly personaPath?: string;
   /**

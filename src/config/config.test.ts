@@ -69,6 +69,11 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     expect(cfg.autonomyMode).toBe("off");
     expect(cfg.selfImproveEnabled).toBe(false);
     expect(cfg.autonomyPath).toBe("/workspace/.agent/autonomy.json");
+    expect(cfg.bridgeBinPath).toBeUndefined();
+    expect(cfg.bridgeKeyPath).toBe("/workspace/.agent/bridge.key");
+    expect(cfg.bridgeDevicesPath).toBe("/workspace/.agent/bridge.devices.json");
+    expect(cfg.bridgePairingCodePath).toBe("/workspace/.agent/bridge.pairing-code");
+    expect(cfg.bridgeNodePath).toBe("/workspace/.agent/bridge.node");
     expect(cfg.memoryPrivacyPath).toBe("/workspace/.agent/memory-privacy.json");
     expect(cfg.journalHourLocal).toBe(6);
     expect(cfg.nightBudget).toBe(40);

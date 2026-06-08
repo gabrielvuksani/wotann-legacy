@@ -6,6 +6,7 @@ import { startDaemon } from "./server";
 import { startJournalScheduler } from "../autonomy/scheduler";
 import { defaultAppEventProducers } from "../autonomy/app-events";
 import { mutateAutonomyState } from "../autonomy/store";
+import { createBridgeManager } from "../bridge/manager";
 
 /**
  * Start the loopback RPC daemon against the configured model. Shared by the `bun run daemon` entry
@@ -26,6 +27,15 @@ export async function runDaemon(): Promise<void> {
     resolve: () => resolveProvider(process.env),
   });
   const services = buildServices({ config, perSessionBrowser: true, authSession });
+  const bridge = createBridgeManager({
+    ...(config.bridgeBinPath !== undefined ? { binPath: config.bridgeBinPath } : {}),
+    baseUrl: `http://127.0.0.1:${config.port}`,
+    tokenPath: config.tokenPath,
+    keyPath: config.bridgeKeyPath,
+    devicesPath: config.bridgeDevicesPath,
+    pairingCodePath: config.bridgePairingCodePath,
+    nodePath: config.bridgeNodePath,
+  });
   if (
     process.env["AGENT_AUTONOMY"] !== undefined ||
     process.env["AGENT_JOURNAL_HOUR"] !== undefined ||
@@ -43,13 +53,14 @@ export async function runDaemon(): Promise<void> {
     }));
   }
   const daemon = startDaemon({
-    services,
+    services: { ...services, bridge },
     token,
     port: config.port,
     allowedOrigins: config.allowedOrigins,
   });
+  void bridge.start().catch((err) => console.error("phone bridge failed to start", err));
   const journalScheduler = startJournalScheduler({
-    services,
+    services: { ...services, bridge },
     statePath: config.autonomyPath,
     appEventProducers: defaultAppEventProducers(),
   });
@@ -63,6 +74,7 @@ export async function runDaemon(): Promise<void> {
   // Shut down cleanly so we don't leave Chrome subprocesses behind.
   const shutdown = async (): Promise<void> => {
     journalScheduler.stop();
+    bridge.stop();
     daemon.stop();
     await services.closeBrowsers?.();
     process.exit(0);

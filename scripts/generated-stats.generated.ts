@@ -2,8 +2,8 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 67,
-  rpcMethodCount: 67,
+  engineProtocol: 68,
+  rpcMethodCount: 69,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -16,6 +16,8 @@ export const GENERATED_STATS = {
     "auth.status",
     "autonomy.settings",
     "autonomy.updateSettings",
+    "bridge.restart",
+    "bridge.status",
     "browser.history",
     "chat.answer",
     "chat.approve",

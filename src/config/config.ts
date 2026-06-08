@@ -21,6 +21,12 @@ export interface AppConfig {
   readonly recipesPath: string;
   /** JSON document for local autonomy state, including the latest nightly journal. */
   readonly autonomyPath: string;
+  /** Optional daemon-owned phone bridge binary; absent keeps the macOS UI fallback in charge. */
+  readonly bridgeBinPath?: string;
+  readonly bridgeKeyPath: string;
+  readonly bridgeDevicesPath: string;
+  readonly bridgePairingCodePath: string;
+  readonly bridgeNodePath: string;
   readonly tokenPath: string;
   /** Operational instructions (tool use, honesty, batching). Identity/voice come from the persona. */
   readonly systemPrompt: string;
@@ -198,6 +204,11 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     artifactsPath: join(home, "artifacts.json"),
     recipesPath: join(home, "recipes.json"),
     autonomyPath: join(home, "autonomy.json"),
+    ...(env["AGENT_BRIDGE_BIN"] ? { bridgeBinPath: env["AGENT_BRIDGE_BIN"] } : {}),
+    bridgeKeyPath: env["AGENT_BRIDGE_KEY_PATH"] ?? join(home, "bridge.key"),
+    bridgeDevicesPath: env["AGENT_BRIDGE_DEVICES_PATH"] ?? join(home, "bridge.devices.json"),
+    bridgePairingCodePath: env["AGENT_BRIDGE_PAIRING_CODE_PATH"] ?? join(home, "bridge.pairing-code"),
+    bridgeNodePath: env["AGENT_BRIDGE_NODE_PATH"] ?? join(home, "bridge.node"),
     tokenPath: join(home, "token"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,

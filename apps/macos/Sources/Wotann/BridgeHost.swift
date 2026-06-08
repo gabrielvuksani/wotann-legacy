@@ -39,6 +39,7 @@ final class BridgeHost {
     private var process: Process?
     private var started = false           // start() has run and we have not stopped: idempotency guard
     private var intentionalStop = false   // a deliberate stop must not trigger the watchdog respawn
+    private var daemonOwned = false       // true when the daemon owns and supervises the bridge process
     private var lockFD: Int32 = -1        // held for our lifetime when we are the bridge owner
     private var restarts = 0              // consecutive rapid respawns, for the crash-loop guard
     private var lastStart = Date.distantPast
@@ -69,17 +70,19 @@ final class BridgeHost {
         started = true
         intentionalStop = false
         pairingCode = ensurePairingCode()
-        lockFD = acquireLock()
-        if lockFD >= 0 {
-            spawn()
-        } else {
-            adoptPublishedNode()
+        Task { @MainActor [weak self] in
+            await self?.startFromDaemonOrFallback()
         }
     }
 
     func stop() {
         intentionalStop = true
         started = false
+        if daemonOwned {
+            daemonOwned = false
+            nodeID = nil
+            return
+        }
         process?.terminationHandler = nil // do not let the watchdog fire on a deliberate stop
         process?.terminate()
         process = nil
@@ -91,9 +94,21 @@ final class BridgeHost {
         }
     }
 
+    private func startFromDaemonOrFallback() async {
+        if await adoptDaemonBridge() { return }
+        guard started, !intentionalStop else { return }
+        lockFD = acquireLock()
+        if lockFD >= 0 {
+            spawn()
+        } else {
+            adoptPublishedNode()
+        }
+    }
+
     // Launch the bridge once. Its first stdout line is the node id; capture and publish it. A
     // terminationHandler turns an exit into a watchdog respawn unless we stopped it on purpose.
     private func spawn() {
+        daemonOwned = false
         guard let bin = Workspace.bridgeBinaryURL() else {
             unavailable = "The phone bridge has not been built yet, so this Mac is not reachable from your phone."
             return
@@ -158,6 +173,7 @@ final class BridgeHost {
 
     // Another instance owns the bridge; surface its published node id (it may take a moment to appear).
     private func adoptPublishedNode() {
+        daemonOwned = false
         unavailable = nil
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -170,6 +186,73 @@ final class BridgeHost {
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
+        }
+    }
+
+    // Prefer the daemon-owned bridge when the current daemon knows about it. That makes pairing survive
+    // app-window lifecycle and gives the app one inspectable source of truth through bridge.status. If
+    // the daemon is old/unconfigured, return false so the existing UI-owned fallback still works.
+    private func adoptDaemonBridge() async -> Bool {
+        guard let tokenPath = DaemonHost.shared.activeTokenPath,
+              let token = DaemonConfig.loadToken(at: tokenPath)
+        else { return false }
+
+        var sawConfiguredDaemonBridge = false
+        for _ in 0..<60 {
+            guard started, !intentionalStop else { return true }
+            guard let status = await daemonBridgeStatus(token: token) else { return false }
+            guard status["configured"] as? Bool == true else { return false }
+            sawConfiguredDaemonBridge = true
+
+            if let code = status["pairingCode"] as? String, !code.isEmpty {
+                pairingCode = code
+            } else if pairingCode == nil {
+                pairingCode = readPairingCode()
+            }
+
+            if let id = status["nodeId"] as? String,
+               !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                nodeID = id
+                daemonOwned = true
+                unavailable = nil
+                return true
+            }
+
+            if let reason = status["unavailable"] as? String, !reason.isEmpty {
+                unavailable = reason
+            } else {
+                unavailable = nil
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+
+        if sawConfiguredDaemonBridge {
+            daemonOwned = true
+            if pairingCode == nil { pairingCode = readPairingCode() }
+            if unavailable == nil {
+                unavailable = "The phone bridge is still starting. Reopen Pair if it does not appear."
+            }
+            return true
+        }
+        return false
+    }
+
+    private func daemonBridgeStatus(token: String) async -> [String: Any]? {
+        var request = URLRequest(url: DaemonConfig.defaultBaseURL.appendingPathComponent("rpc"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 2
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["method": "bridge.status", "params": [:]])
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            guard let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (envelope["ok"] as? Bool) == true
+            else { return nil }
+            return envelope["result"] as? [String: Any]
+        } catch {
+            return nil
         }
     }
 
