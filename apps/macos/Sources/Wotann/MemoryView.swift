@@ -23,6 +23,25 @@ private enum MemorySourceFilter: String, CaseIterable, Identifiable {
     var param: String? { self == .all ? nil : String(describing: self) }
 }
 
+private enum MemoryEditorMode: Identifiable {
+    case create
+    case edit(Memory)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let memory): return memory.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .create: return "Add Memory"
+        case .edit: return "Correct Memory"
+        }
+    }
+}
+
 // What Wotann remembers about you - the continuity that makes it yours, made legible. Browse it,
 // search it, and forget anything. Read from the daemon's durable memory (memory.list / memory.forget);
 // honest when there is nothing yet, rather than invented.
@@ -33,7 +52,7 @@ struct MemoryView: View {
     @State private var sourceFilter: MemorySourceFilter = .all
     @State private var forgetCandidate: Memory?
     @State private var forgetSourceCandidate: Memory?
-    @State private var editCandidate: Memory?
+    @State private var editorMode: MemoryEditorMode?
     @State private var editText = ""
     @State private var editKind = "fact"
 
@@ -85,17 +104,22 @@ struct MemoryView: View {
         .onChange(of: query) { _, _ in refresh() }
         .onChange(of: kindFilter) { _, _ in refresh() }
         .onChange(of: sourceFilter) { _, _ in refresh() }
-        .sheet(item: $editCandidate) { memory in
-            MemoryEditSheet(text: $editText, kind: $editKind) {
-                app.updateMemory(
-                    memory.id,
-                    kind: editKind,
-                    text: editText,
-                    query: query,
-                    kindFilter: kindFilter.param,
-                    sourceKind: sourceFilter.param
-                )
-                editCandidate = nil
+        .sheet(item: $editorMode) { mode in
+            MemoryEditSheet(title: mode.title, text: $editText, kind: $editKind) {
+                switch mode {
+                case .create:
+                    app.createMemory(kind: editKind, text: editText, query: query, kindFilter: kindFilter.param, sourceKind: sourceFilter.param)
+                case .edit(let memory):
+                    app.updateMemory(
+                        memory.id,
+                        kind: editKind,
+                        text: editText,
+                        query: query,
+                        kindFilter: kindFilter.param,
+                        sourceKind: sourceFilter.param
+                    )
+                }
+                editorMode = nil
             }
         }
         .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
@@ -141,16 +165,35 @@ struct MemoryView: View {
     private func beginEdit(_ memory: Memory) {
         editText = memory.text
         editKind = memory.kind
-        editCandidate = memory
+        editorMode = .edit(memory)
+    }
+
+    private func beginCreate() {
+        editText = ""
+        editKind = "fact"
+        editorMode = .create
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Memory")
-                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
-                .foregroundStyle(Theme.ink)
-            Text("What Wotann remembers about you. It learns as you talk; forget anything anytime.")
-                .font(.system(size: 15)).foregroundStyle(Theme.ink2)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Memory")
+                    .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                    .foregroundStyle(Theme.ink)
+                Text("What Wotann remembers about you. It learns as you talk; forget anything anytime.")
+                    .font(.system(size: 15)).foregroundStyle(Theme.ink2)
+            }
+            Spacer()
+            Button(action: beginCreate) {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink2)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .help("Add memory")
         }
     }
 
@@ -272,6 +315,7 @@ private let editableMemoryKinds: [EditableMemoryKind] = [
 
 private struct MemoryEditSheet: View {
     @Environment(\.dismiss) private var dismiss
+    let title: String
     @Binding var text: String
     @Binding var kind: String
     let onSave: () -> Void
@@ -282,7 +326,7 @@ private struct MemoryEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Correct Memory")
+            Text(title)
                 .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(Theme.ink)
             Picker("Type", selection: $kind) {

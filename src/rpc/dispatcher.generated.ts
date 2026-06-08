@@ -31,6 +31,7 @@ import { method as goalsUpdate } from "./methods/goals-update";
 import { method as health } from "./methods/health";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
+import { method as memoryCreate } from "./methods/memory-create";
 import { method as memoryForgetSource } from "./methods/memory-forget-source";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
@@ -94,6 +95,7 @@ export const methods: readonly RegisteredMethod[] = [
   health,
   improvementsLatest,
   journalLatest,
+  memoryCreate,
   memoryForgetSource,
   memoryForget,
   memoryList,

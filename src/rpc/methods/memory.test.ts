@@ -221,6 +221,39 @@ describe("rpc/memory methods", () => {
     expect(memories.map((memory) => memory.text)).toEqual(["other source remains"]);
   });
 
+  test("memory.create adds an explicit manual memory with review provenance", async () => {
+    const { created, memory: row } = (await call("memory.create", {
+      kind: "preference",
+      text: " Gabriel prefers phone calls in the afternoon. ",
+    })) as { created: boolean; memory: WireMemory | null };
+
+    expect(created).toBe(true);
+    expect(row).toMatchObject({
+      kind: "preference",
+      text: "Gabriel prefers phone calls in the afternoon.",
+      source: "user",
+      sourceKind: "manual",
+      sourceLabel: "Manual note",
+      sourceSessionId: null,
+      sourceTitle: null,
+    });
+    if (row === null) throw new Error("manual memory was not returned");
+
+    const manual = (await call("memory.list", { kind: "preference", sourceKind: "manual" })) as { memories: WireMemory[] };
+    expect(manual.memories.map((m) => m.id)).toEqual([row.id]);
+  });
+
+  test("memory.create rejects empty or secret-looking manual memories", async () => {
+    for (const text of ["   ", "The password is hunter2"]) {
+      const res = await dispatch({ id: "c", method: "memory.create", params: { kind: "fact", text } }, ctx());
+      expect(res.ok).toBe(false);
+      if (res.ok) throw new Error("unreachable");
+      expect(res.error.code).toBe("invalid_params");
+    }
+
+    expect(memory.all()).toEqual([]);
+  });
+
   test("memory.update corrects a memory and returns the reviewable row", async () => {
     await appendEvent(join(home, "sessions"), "coffee-chat", {
       kind: "user_message",

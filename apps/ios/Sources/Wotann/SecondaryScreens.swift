@@ -59,6 +59,25 @@ private enum MemorySourceFilter: String, CaseIterable, Identifiable {
     var param: String? { self == .all ? nil : String(describing: self) }
 }
 
+private enum MemoryEditorMode: Identifiable {
+    case create
+    case edit(MemoryItem)
+
+    var id: String {
+        switch self {
+        case .create: return "create"
+        case .edit(let item): return item.id
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .create: return "Add Memory"
+        case .edit: return "Correct Memory"
+        }
+    }
+}
+
 struct ActivityView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ActivityItem] = []
@@ -215,7 +234,7 @@ struct MemoryView: View {
     @State private var activeThread: ThreadModel?
     @State private var forgetCandidate: MemoryItem?
     @State private var forgetSourceCandidate: MemoryItem?
-    @State private var editCandidate: MemoryItem?
+    @State private var editorMode: MemoryEditorMode?
     @State private var editText = ""
     @State private var editKind = "fact"
 
@@ -239,7 +258,7 @@ struct MemoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeader(title: "Memory")
+            memoryHeader
             Picker("Memory", selection: $mode) {
                 ForEach(MemoryMode.allCases) { mode in Text(mode.rawValue).tag(mode) }
             }
@@ -329,9 +348,14 @@ struct MemoryView: View {
                 activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
             }
         }
-        .sheet(item: $editCandidate) { item in
-            MemoryEditSheet(text: $editText, kind: $editKind) {
-                await updateMemory(item)
+        .sheet(item: $editorMode) { mode in
+            MemoryEditSheet(title: mode.title, text: $editText, kind: $editKind) {
+                switch mode {
+                case .create:
+                    await createMemory()
+                case .edit(let item):
+                    await updateMemory(item)
+                }
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -368,6 +392,23 @@ struct MemoryView: View {
 
     private var forgetSourceDialogOpen: Binding<Bool> {
         Binding(get: { forgetSourceCandidate != nil }, set: { if !$0 { forgetSourceCandidate = nil } })
+    }
+
+    private var memoryHeader: some View {
+        HStack {
+            Text("Memory").font(.serif(28)).foregroundStyle(Ink.ink)
+            Spacer()
+            Button { beginCreate() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                    .frame(width: 34, height: 34)
+                    .background(Ink.card, in: Circle())
+                    .overlay(Circle().stroke(Ink.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
     }
 
     private var memorySearchField: some View {
@@ -463,14 +504,28 @@ struct MemoryView: View {
     private func beginEdit(_ item: MemoryItem) {
         editText = item.text
         editKind = item.kind
-        editCandidate = item
+        editorMode = .edit(item)
+    }
+
+    private func beginCreate() {
+        editText = ""
+        editKind = "fact"
+        editorMode = .create
+    }
+
+    private func createMemory() async {
+        let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        _ = try? await app.link.rpc("memory.create", ["kind": editKind, "text": trimmed])
+        editorMode = nil
+        await loadMemories()
     }
 
     private func updateMemory(_ item: MemoryItem) async {
         let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         _ = try? await app.link.rpc("memory.update", ["id": item.id, "kind": editKind, "text": trimmed])
-        editCandidate = nil
+        editorMode = nil
         await loadMemories()
     }
 
@@ -509,6 +564,7 @@ private let editableMemoryKinds: [EditableMemoryKind] = [
 
 private struct MemoryEditSheet: View {
     @Environment(\.dismiss) private var dismiss
+    let title: String
     @Binding var text: String
     @Binding var kind: String
     let onSave: () async -> Void
@@ -538,7 +594,7 @@ private struct MemoryEditSheet: View {
             }
             .padding(18)
             .background(Ink.paper)
-            .navigationTitle("Correct Memory")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

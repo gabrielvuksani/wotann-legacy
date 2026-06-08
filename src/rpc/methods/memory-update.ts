@@ -1,11 +1,8 @@
 import { z } from "zod";
-import { unsafeToRemember } from "../../memory/capture";
 import type { MemoryKind } from "../../memory/types";
-import { RpcInvalidParams } from "../errors";
+import { cleanMemoryText, memoryKindSchema } from "../memory-input";
 import { defineMethod } from "../method";
 import { sessionSummaryMap, wireMemory } from "../memory-review";
-
-const memoryKindSchema = z.enum(["profile", "preference", "fact", "episode"]);
 
 /**
  * Correct one remembered item from the review surface. This is deliberately a correction, not a hidden
@@ -21,13 +18,7 @@ export const method = defineMethod({
     })
     .refine((params) => params.kind !== undefined || params.text !== undefined, "give kind or text to update"),
   async handle(params, ctx) {
-    const text = params.text?.trim();
-    if (params.text !== undefined && (text ?? "").length === 0) {
-      throw new RpcInvalidParams("memory text cannot be empty");
-    }
-    if (text !== undefined && unsafeToRemember(text)) {
-      throw new RpcInvalidParams("memory text looks like a secret; not saving");
-    }
+    const text = params.text === undefined ? undefined : cleanMemoryText(params.text);
 
     const record = ctx.services.memory?.update(params.id, {
       kind: params.kind as MemoryKind | undefined,

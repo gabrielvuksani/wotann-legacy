@@ -440,6 +440,16 @@ final class AppModel {
         }
     }
 
+    // Add a manual memory, then reload the current review/search view.
+    func createMemory(kind: String, text: String, query: String = "", kindFilter: String? = nil, sourceKind: String? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.createMemory(kind: kind, text: trimmed)
+            self?.refreshMemories(query: query, kind: kindFilter, sourceKind: sourceKind)
+        }
+    }
+
     // Forget one memory, then refresh the list.
     func forgetMemory(_ id: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         guard let client else { return }

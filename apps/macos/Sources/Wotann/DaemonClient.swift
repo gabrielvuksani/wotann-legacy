@@ -266,6 +266,13 @@ actor DaemonClient {
         return raw.compactMap { Memory(json: $0) }
     }
 
+    // Add an explicit manual memory. The daemon fixes provenance to "user".
+    func createMemory(kind: String, text: String) async throws -> Memory? {
+        let r = try await rpc("memory.create", ["kind": kind, "text": text])
+        guard (r["created"] as? Bool) == true, let raw = r["memory"] as? [String: Any] else { return nil }
+        return Memory(json: raw)
+    }
+
     // Correct one memory's text/type from the review surface. Provenance stays on the daemon.
     func updateMemory(id: String, kind: String, text: String) async throws -> Memory? {
         let r = try await rpc("memory.update", ["id": id, "kind": kind, "text": text])
