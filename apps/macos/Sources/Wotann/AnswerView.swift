@@ -53,6 +53,7 @@ func parseAnswerBlocks(_ text: String) -> [AnswerBlock] {
 
 struct AnswerView: View {
     let text: String
+    @State private var voice = VoicePlayback.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -63,6 +64,28 @@ struct AnswerView: View {
                 case .code(let language, let code):
                     CodeBlock(language: language, code: code)
                 }
+            }
+            HStack(spacing: 8) {
+                Button { voice.toggle(text) } label: {
+                    Image(systemName: voice.isSpeaking(text) ? "stop.circle.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(voice.isSpeaking(text) ? Theme.accent : Theme.ink3)
+                        .frame(width: 28, height: 24)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .help(voice.isSpeaking(text) ? "Stop speaking" : "Read aloud")
+                Button { copyToClipboard(text) } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 28, height: 24)
+                        .background(Theme.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .help("Copy answer")
             }
         }
     }

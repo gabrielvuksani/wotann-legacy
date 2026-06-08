@@ -693,12 +693,15 @@ struct ThreadAnswer: View {
     @State private var parsed = AttributedString("")
 
     var body: some View {
-        selectableAnswer
-        // The answer is body text, so it is a clean sans at a comfortable reading size, not the big
-        // editorial serif - serif is reserved for headlines and the Ledger. Professional, not shouty.
-        .font(.system(size: 15))
-        .foregroundStyle(Ink.ink)
-        .lineSpacing(5)
+        VStack(alignment: .leading, spacing: 7) {
+            selectableAnswer
+                // The answer is body text, so it is a clean sans at a comfortable reading size, not the big
+                // editorial serif - serif is reserved for headlines and the Ledger. Professional, not shouty.
+                .font(.system(size: 15))
+                .foregroundStyle(Ink.ink)
+                .lineSpacing(5)
+            if !live { AnswerActions(text: text) }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
         .transaction { transaction in
@@ -720,6 +723,36 @@ struct ThreadAnswer: View {
     static func render(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+private struct AnswerActions: View {
+    let text: String
+    @State private var voice = VoicePlayback.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { voice.toggle(text) } label: {
+                Image(systemName: voice.isSpeaking(text) ? "stop.circle.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(voice.isSpeaking(text) ? Ink.clay : Ink.ink3)
+                    .frame(width: 28, height: 25)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(voice.isSpeaking(text) ? "Stop speaking" : "Read aloud")
+            Button { UIPasteboard.general.string = text } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+                    .frame(width: 28, height: 25)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy answer")
+        }
     }
 }
 
