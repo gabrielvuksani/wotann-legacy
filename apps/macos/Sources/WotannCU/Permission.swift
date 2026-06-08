@@ -1,4 +1,5 @@
 import ApplicationServices
+import CoreGraphics
 
 // Whether this process may drive the UI through the Accessibility API. When `prompt` is true and it is not
 // yet trusted, this TRIGGERS the macOS grant dialog (the system prompt with an "Open System Settings"
@@ -11,4 +12,13 @@ func accessibilityTrusted(prompt: Bool) -> Bool {
     // string, so we pass it directly. true shows the system grant dialog when not yet trusted.
     let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
     return AXIsProcessTrustedWithOptions(options)
+}
+
+// Whether this process may capture screen pixels. CoreGraphics gives us explicit preflight/request calls,
+// so onboarding can ask for Screen Recording without taking a screenshot just to trigger TCC.
+func screenRecordingTrusted(prompt: Bool) -> Bool {
+    if prompt {
+        return CGRequestScreenCaptureAccess()
+    }
+    return CGPreflightScreenCaptureAccess()
 }

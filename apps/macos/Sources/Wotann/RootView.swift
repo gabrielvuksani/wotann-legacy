@@ -21,6 +21,8 @@ struct RootView: View {
                 connecting
             } else if !(app.auth?.ready ?? true) {
                 OnboardingView(app: app)
+            } else if app.needsPermissionsOnboarding {
+                OnboardingView(app: app)
             } else {
                 mainShell
             }

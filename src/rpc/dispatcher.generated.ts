@@ -18,6 +18,7 @@ import { method as chatCancel } from "./methods/chat-cancel";
 import { method as chatEdit } from "./methods/chat-edit";
 import { method as chatSend } from "./methods/chat-send";
 import { method as cuPermission } from "./methods/cu-permission";
+import { method as cuScreenPermission } from "./methods/cu-screen-permission";
 import { method as goalsCreate } from "./methods/goals-create";
 import { method as goalsDelete } from "./methods/goals-delete";
 import { method as goalsList } from "./methods/goals-list";
@@ -70,6 +71,7 @@ export const methods: readonly RegisteredMethod[] = [
   chatEdit,
   chatSend,
   cuPermission,
+  cuScreenPermission,
   goalsCreate,
   goalsDelete,
   goalsList,

@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import AVFoundation
+import Photos
 
 // First run: pair the phone with the home Mac by its node id (its permanent pairing address, shown on
 // the Mac's pair-your-phone screen). Once paired it is remembered, so this appears again only while the
@@ -8,6 +10,8 @@ struct PairingView: View {
     @Environment(AppModel.self) private var app
     @State private var entered = ""
     @State private var scanning = false
+    @State private var permissions = IPhonePermissionSummary.current
+    @State private var requestingPermissions = false
 
     var body: some View {
         ZStack {
@@ -32,8 +36,17 @@ struct PairingView: View {
                     .padding(.horizontal, 34)
                     .padding(.top, 16)
 
+                IPhonePermissionCard(
+                    summary: permissions,
+                    requesting: requestingPermissions,
+                    onAllow: requestOnboardingPermissions,
+                    onSettings: openSettings
+                )
+                .padding(.horizontal, 24)
+                .padding(.top, 22)
+
                 statusOrForm
-                    .padding(.top, 26)
+                    .padding(.top, 18)
 
                 Spacer(minLength: 0)
 
@@ -46,6 +59,7 @@ struct PairingView: View {
                 .padding(.bottom, 28)
             }
         }
+        .task { permissions = .current }
     }
 
     @ViewBuilder private var statusOrForm: some View {
@@ -135,6 +149,23 @@ struct PairingView: View {
             )
         }
     }
+
+    private func requestOnboardingPermissions() {
+        guard !requestingPermissions else { return }
+        requestingPermissions = true
+        Task {
+            await IPhonePermissionSummary.requestAll()
+            await MainActor.run {
+                permissions = .current
+                requestingPermissions = false
+            }
+        }
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
 }
 
 // The one solid-ink primary button, used sparingly (the design's .pri). Warm shadow, ink fill.
@@ -148,5 +179,127 @@ struct InkButton: ButtonStyle {
             .background(Ink.ink, in: RoundedRectangle(cornerRadius: 13))
             .liftSmall()
             .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
+private struct IPhonePermissionSummary {
+    let camera: AVAuthorizationStatus
+    let photos: PHAuthorizationStatus
+
+    static var current: IPhonePermissionSummary {
+        IPhonePermissionSummary(
+            camera: AVCaptureDevice.authorizationStatus(for: .video),
+            photos: PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        )
+    }
+
+    var cameraReady: Bool { camera == .authorized }
+    var photosReady: Bool { photos == .authorized || photos == .limited }
+    var allReady: Bool { cameraReady && photosReady }
+    var needsPrompt: Bool { camera == .notDetermined || photos == .notDetermined }
+
+    static func requestAll() async {
+        if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+            _ = await withCheckedContinuation { continuation in
+                AVCaptureDevice.requestAccess(for: .video) { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
+        }
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            _ = await withCheckedContinuation { continuation in
+                PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                    continuation.resume(returning: status)
+                }
+            }
+        }
+    }
+}
+
+private struct IPhonePermissionCard: View {
+    let summary: IPhonePermissionSummary
+    let requesting: Bool
+    let onAllow: () -> Void
+    let onSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                Image(systemName: summary.allReady ? "checkmark.circle.fill" : "lock.shield")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(summary.allReady ? Ink.ok : Ink.clay)
+                Text("iPhone access")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                Spacer()
+                Text(summary.allReady ? "Ready" : "Setup")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+            }
+
+            VStack(spacing: 7) {
+                IPhonePermissionLine(title: "Camera", ready: summary.cameraReady, status: status(summary.camera))
+                IPhonePermissionLine(title: "Photos", ready: summary.photosReady, status: status(summary.photos))
+            }
+
+            if !summary.allReady {
+                Button {
+                    summary.needsPrompt ? onAllow() : onSettings()
+                } label: {
+                    HStack(spacing: 8) {
+                        if requesting { ProgressView().controlSize(.mini).tint(Ink.onInk) }
+                        Text(summary.needsPrompt ? "Allow iPhone access" : "Open Settings")
+                    }
+                }
+                .buttonStyle(InkButton())
+                .disabled(requesting)
+                .padding(.top, 2)
+            }
+        }
+        .padding(14)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5))
+        .liftSmall()
+    }
+
+    private func status(_ status: AVAuthorizationStatus) -> String {
+        switch status {
+        case .authorized: return "Allowed"
+        case .notDetermined: return "Needed"
+        case .denied, .restricted: return "Off"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private func status(_ status: PHAuthorizationStatus) -> String {
+        switch status {
+        case .authorized: return "Allowed"
+        case .limited: return "Limited"
+        case .notDetermined: return "Needed"
+        case .denied, .restricted: return "Off"
+        @unknown default: return "Unknown"
+        }
+    }
+}
+
+private struct IPhonePermissionLine: View {
+    let title: String
+    let ready: Bool
+    let status: String
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: ready ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(ready ? Ink.ok : Ink.ink3)
+                .frame(width: 14)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Ink.ink)
+            Spacer()
+            Text(status)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ready ? Ink.ok : Ink.ink3)
+        }
     }
 }

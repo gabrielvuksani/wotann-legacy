@@ -166,6 +166,13 @@ actor DaemonClient {
         return (r["available"] as? Bool ?? false, r["trusted"] as? Bool ?? false)
     }
 
+    // Ask macOS for (prompt: true) or just check (prompt: false) the Screen Recording grant needed for
+    // visual computer-use fallback. Uses CoreGraphics preflight/request in the sidecar, not a screenshot.
+    func screenPermission(prompt: Bool) async throws -> (available: Bool, trusted: Bool) {
+        let r = try await rpc("cu.screenPermission", ["prompt": prompt])
+        return (r["available"] as? Bool ?? false, r["trusted"] as? Bool ?? false)
+    }
+
     // The most recent things the agent did across sessions, for the Activity tab and Today.
     func recentActivity(limit: Int = 60) async throws -> [ActivityEntry] {
         let r = try await rpc("activity.recent", ["limit": limit])

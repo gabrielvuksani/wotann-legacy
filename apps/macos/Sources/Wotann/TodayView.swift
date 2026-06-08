@@ -38,6 +38,9 @@ struct TodayView: View {
                 if app.computerControlReady == false {
                     ComputerControlBanner(requesting: app.requestingComputerControl) { app.requestComputerControl() }
                 }
+                if app.screenRecordingReady == false {
+                    ScreenRecordingBanner(requesting: app.requestingScreenRecording) { app.requestScreenRecording() }
+                }
 
                 hero
 
@@ -74,7 +77,7 @@ struct TodayView: View {
         .task {
             // Keep Today fresh while it is open: recent chats, and anything that parks needing you.
             app.refreshToday()
-            app.checkComputerControl() // surface the computer-control offer when it is not yet allowed
+            app.checkMacPermissions() // surface computer-control/screen-vision offers when not yet allowed
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
                 app.refreshToday()
@@ -190,6 +193,40 @@ private struct ComputerControlBanner: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                 Text("Allow it to see and control your screen, so it can do things in your apps for you.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            if requesting {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Allow", action: onAllow).buttonStyle(InkButtonStyle())
+            }
+        }
+        .padding(16)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct ScreenRecordingBanner: View {
+    let requesting: Bool
+    let onAllow: () -> Void
+
+    var body: some View {
+        HStack(spacing: 13) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9).fill(Theme.accentSoft)
+                Image(systemName: "rectangle.dashed")
+                    .font(.system(size: 16)).foregroundStyle(Theme.accent)
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Let Wotann see pixels")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Text("Allow Screen Recording so visual fallback can understand screens that Accessibility cannot read.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)

@@ -15,11 +15,13 @@ struct OnboardingView: View {
                 VStack(spacing: 20) {
                     mark
                     VStack(spacing: 9) {
-                        Text("Welcome to Wotann")
+                        Text(app.auth?.ready == true ? "Set up your Mac" : "Welcome to Wotann")
                             .font(.system(size: 30, weight: .bold))
                             .tracking(-0.4)
                             .foregroundStyle(Theme.ink)
-                        Text("Your AI that lives on your Mac and gets things done. Sign in with the plan you already have.")
+                        Text(app.auth?.ready == true
+                             ? "Allow Wotann to control apps and see pixels when it needs visual help."
+                             : "Your AI that lives on your Mac and gets things done. Sign in with the plan you already have.")
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.ink2)
                             .multilineTextAlignment(.center)
@@ -35,6 +37,9 @@ struct OnboardingView: View {
             }
             .padding(40)
         }
+        .task {
+            if app.auth?.ready == true { app.checkMacPermissions() }
+        }
     }
 
     private var mark: some View {
@@ -44,12 +49,67 @@ struct OnboardingView: View {
     // The action adapts to the sign-in state: install the helper if it's missing, show progress while
     // the browser is open, otherwise the sign-in button (with any error beneath it).
     @ViewBuilder private var action: some View {
-        if app.needsCli {
+        if app.auth?.ready == true {
+            permissionsStep
+        } else if app.needsCli {
             installHelper
         } else if app.signingIn {
             progress
         } else {
             signInButton
+        }
+    }
+
+    private var permissionsStep: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 8) {
+                PermissionLine(
+                    title: "Computer control",
+                    note: "Accessibility",
+                    ready: app.computerControlReady == true,
+                    requesting: app.requestingComputerControl
+                )
+                PermissionLine(
+                    title: "Screen vision",
+                    note: "Screen Recording",
+                    ready: app.screenRecordingReady == true,
+                    requesting: app.requestingScreenRecording
+                )
+            }
+            .frame(maxWidth: 390)
+
+            if app.requestingComputerControl || app.requestingScreenRecording {
+                progressPermissions
+                Button("Continue") { app.finishPermissionsOnboarding() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.ink3)
+            } else {
+                Button(action: { app.requestAllMacPermissionsFromOnboarding() }) {
+                    Text("Allow Mac permissions")
+                }
+                .buttonStyle(InkButtonStyle())
+                Button("Continue") { app.finishPermissionsOnboarding() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.ink3)
+            }
+        }
+    }
+
+    private var progressPermissions: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 9) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for macOS permissions")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+            }
+            Text("Approve the prompts in System Settings, then Wotann will continue.")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.ink3)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 360)
         }
     }
 
@@ -111,5 +171,37 @@ struct OnboardingView: View {
                 .frame(maxWidth: 400)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+private struct PermissionLine: View {
+    let title: String
+    let note: String
+    let ready: Bool
+    let requesting: Bool
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: ready ? "checkmark.circle.fill" : (requesting ? "clock" : "circle"))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ready ? Theme.ok : Theme.ink3)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(note)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.ink3)
+            }
+            Spacer()
+            Text(ready ? "Allowed" : (requesting ? "Waiting" : "Needed"))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(ready ? Theme.ok : Theme.ink3)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }

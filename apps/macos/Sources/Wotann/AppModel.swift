@@ -57,8 +57,21 @@ final class AppModel {
     /// first checked, true when granted, false when the user has not allowed it yet (so Today can offer to
     /// ask). Checked without prompting; the user is prompted only when they tap Allow.
     var computerControlReady: Bool?
+    /// Whether the Mac has granted Screen Recording, needed for visual fallback screenshots.
+    var screenRecordingReady: Bool?
+    /// Whether onboarding already asked for Mac permissions. Missing grants can still be offered later,
+    /// but first-run onboarding should not trap someone who chooses to continue.
+    var permissionsOnboardingDone = UserDefaults.standard.bool(forKey: AppModel.permissionsOnboardingDoneKey)
     /// True while the grant dialog is up and we are polling for the user to allow it.
     var requestingComputerControl = false
+    var requestingScreenRecording = false
+
+    private static let permissionsOnboardingDoneKey = "wotann.permissionsOnboardingDone"
+
+    var needsPermissionsOnboarding: Bool {
+        guard auth?.ready == true, !permissionsOnboardingDone else { return false }
+        return computerControlReady != true || screenRecordingReady != true
+    }
 
     // Connect to a locally running daemon. For now the token is read from a path (set
     // AGENT_TOKEN_PATH, else the repo's .agent/token in development). Later the app will spawn
@@ -95,6 +108,7 @@ final class AppModel {
         guard let client else { return }
         Task { [weak self] in
             self?.auth = try? await client.authStatus()
+            if self?.auth?.ready == true { self?.checkMacPermissions() }
         }
     }
 
@@ -137,6 +151,7 @@ final class AppModel {
             guard let status = try? await client.authStatus() else { continue }
             self.auth = status
             if status.ready {
+                self.checkMacPermissions()
                 self.signingIn = false
                 return
             }
@@ -181,6 +196,20 @@ final class AppModel {
         }
     }
 
+    func checkScreenRecording() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let result = try? await client.screenPermission(prompt: false) else { return }
+            self.screenRecordingReady = result.available ? result.trusted : nil
+        }
+    }
+
+    func checkMacPermissions() {
+        checkComputerControl()
+        checkScreenRecording()
+    }
+
     // Ask macOS for the grant: this shows the system dialog (with its own "Open System Settings" button),
     // then polls so the offer clears itself the moment the user allows it, no manual refresh needed.
     func requestComputerControl() {
@@ -198,6 +227,33 @@ final class AppModel {
             }
             self.requestingComputerControl = false
         }
+    }
+
+    func requestScreenRecording() {
+        guard let client, !requestingScreenRecording else { return }
+        requestingScreenRecording = true
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await client.screenPermission(prompt: true)
+            for _ in 0..<12 {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                if let result = try? await client.screenPermission(prompt: false), result.trusted {
+                    self.screenRecordingReady = true
+                    break
+                }
+            }
+            self.requestingScreenRecording = false
+        }
+    }
+
+    func requestAllMacPermissionsFromOnboarding() {
+        requestComputerControl()
+        requestScreenRecording()
+    }
+
+    func finishPermissionsOnboarding() {
+        permissionsOnboardingDone = true
+        UserDefaults.standard.set(true, forKey: Self.permissionsOnboardingDoneKey)
     }
 
     func startConversation(_ text: String) {

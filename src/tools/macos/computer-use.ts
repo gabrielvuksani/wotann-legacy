@@ -92,6 +92,15 @@ export async function requestDesktopPermission(prompt: boolean): Promise<{ avail
   return { available: true, trusted: result.ok && result.trusted === true };
 }
 
+// Ask macOS for (or just check) the Screen Recording grant the visual fallback needs. This uses the
+// sidecar's CoreGraphics preflight/request APIs, not a screenshot capture, so onboarding can request the
+// permission without reading pixels.
+export async function requestScreenPermission(prompt: boolean): Promise<{ available: boolean; trusted: boolean }> {
+  if (!existsSync(sidecarPath())) return { available: false, trusted: false };
+  const result = await runCu({ cmd: prompt ? "screen_prompt" : "screen_status" });
+  return { available: true, trusted: result.ok && result.trusted === true };
+}
+
 // Turn the sidecar's flat element list into a readable, indented outline (role + name), capped so a busy
 // app does not flood the turn. The model reads this the way it reads the browser's accessibility outline.
 function formatScreen(result: CuResult): string {

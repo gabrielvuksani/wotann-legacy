@@ -55,6 +55,12 @@ case "ax_prompt":
 case "ax_status":
     // Check the grant without prompting (for the app to poll until the user has allowed it).
     emit(["ok": true, "trusted": accessibilityTrusted(prompt: false)])
+case "screen_prompt":
+    // Ask macOS for Screen Recording permission without capturing a screenshot.
+    emit(["ok": true, "trusted": screenRecordingTrusted(prompt: true)])
+case "screen_status":
+    // Check the Screen Recording grant without prompting.
+    emit(["ok": true, "trusted": screenRecordingTrusted(prompt: false)])
 default:
     emit(["ok": false, "error": "unknown command: \(cmd)"])
 }
