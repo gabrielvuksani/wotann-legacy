@@ -28,6 +28,12 @@ export interface MemoryInput {
   readonly createdAt?: string;
 }
 
+/** Mutable fields the user is allowed to correct from the memory review surface. */
+export interface MemoryUpdateInput {
+  readonly kind?: MemoryKind;
+  readonly text?: string;
+}
+
 /**
  * The minimal durable-memory surface the shell depends on. Full-text (FTS5) today;
  * a vector/embedding backend can slot in behind `search()` later without changing
@@ -42,6 +48,8 @@ export interface MemoryStore {
   profile(limit?: number): readonly MemoryRecord[];
   /** Every memory, most recent first - for a "what do you remember about me" view. */
   all(limit?: number): readonly MemoryRecord[];
+  /** Correct a memory's kind or text while preserving provenance. Null when the id is unknown. */
+  update(id: string, input: MemoryUpdateInput): MemoryRecord | null;
   /** Delete memories older than the ISO cutoff; returns how many were removed. */
   pruneOlderThan(cutoffIso: string): number;
   /** Delete a memory by id; returns whether something was removed. */

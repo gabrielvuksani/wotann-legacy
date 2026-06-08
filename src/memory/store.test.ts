@@ -122,6 +122,32 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(all.map((r) => r.text)).toEqual(["newer", "older"]);
   });
 
+  test("update corrects kind and text while keeping provenance and FTS in sync", () => {
+    const original = store.remember({
+      kind: "fact",
+      text: "Gabriel likes espresso.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+
+    const updated = store.update(original.id, {
+      kind: "preference",
+      text: "Gabriel prefers cortado before deep work.",
+    });
+
+    expect(updated).toMatchObject({
+      id: original.id,
+      kind: "preference",
+      text: "Gabriel prefers cortado before deep work.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+    expect(store.search("espresso")).toEqual([]);
+    expect(store.search("cortado").map((m) => m.id)).toEqual([original.id]);
+    expect(store.profile().map((m) => m.id)).toEqual([original.id]);
+    expect(store.update("missing", { text: "Nope" })).toBe(null);
+  });
+
   test("pruneOlderThan removes stale memories and keeps FTS in sync", () => {
     store.remember({ kind: "fact", text: "old passport note", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
     store.remember({ kind: "fact", text: "recent passport note", source: "s", createdAt: "2026-06-01T00:00:00.000Z" });

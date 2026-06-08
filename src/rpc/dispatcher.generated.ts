@@ -37,6 +37,7 @@ import { method as memoryList } from "./methods/memory-list";
 import { method as memoryPrivacy } from "./methods/memory-privacy";
 import { method as memorySearch } from "./methods/memory-search";
 import { method as memoryUpdatePrivacy } from "./methods/memory-update-privacy";
+import { method as memoryUpdate } from "./methods/memory-update";
 import { method as modelsList } from "./methods/models-list";
 import { method as personaRevertLatest } from "./methods/persona-revert-latest";
 import { method as projectsCreate } from "./methods/projects-create";
@@ -99,6 +100,7 @@ export const methods: readonly RegisteredMethod[] = [
   memoryPrivacy,
   memorySearch,
   memoryUpdatePrivacy,
+  memoryUpdate,
   modelsList,
   personaRevertLatest,
   projectsCreate,

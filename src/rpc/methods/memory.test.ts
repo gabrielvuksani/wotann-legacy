@@ -221,6 +221,52 @@ describe("rpc/memory methods", () => {
     expect(memories.map((memory) => memory.text)).toEqual(["other source remains"]);
   });
 
+  test("memory.update corrects a memory and returns the reviewable row", async () => {
+    await appendEvent(join(home, "sessions"), "coffee-chat", {
+      kind: "user_message",
+      data: { text: "Remember my coffee setup" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    const rec = memory.remember({
+      kind: "fact",
+      text: "Gabriel likes espresso.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+
+    const { updated, memory: row } = (await call("memory.update", {
+      id: rec.id,
+      kind: "preference",
+      text: " Gabriel prefers cortado before deep work. ",
+    })) as { updated: boolean; memory: WireMemory | null };
+
+    expect(updated).toBe(true);
+    expect(row).toMatchObject({
+      id: rec.id,
+      kind: "preference",
+      text: "Gabriel prefers cortado before deep work.",
+      sourceKind: "conversation",
+      sourceSessionId: "coffee-chat",
+      sourceTitle: "Remember my coffee setup",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    expect(memory.search("espresso")).toEqual([]);
+    expect(memory.search("cortado").map((m) => m.id)).toEqual([rec.id]);
+  });
+
+  test("memory.update rejects empty or secret-looking corrections", async () => {
+    const rec = memory.remember({ kind: "fact", text: "safe memory", source: "test" });
+
+    for (const text of ["   ", "My API key is sk-test"]) {
+      const res = await dispatch({ id: "u", method: "memory.update", params: { id: rec.id, text } }, ctx());
+      expect(res.ok).toBe(false);
+      if (res.ok) throw new Error("unreachable");
+      expect(res.error.code).toBe("invalid_params");
+    }
+
+    expect(memory.all()[0]?.text).toBe("safe memory");
+  });
+
   test("memory.privacy reports the locked local-only default policy", async () => {
     const { privacy } = (await call("memory.privacy", {})) as {
       privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };

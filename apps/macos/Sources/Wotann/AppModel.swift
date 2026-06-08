@@ -449,6 +449,16 @@ final class AppModel {
         }
     }
 
+    // Correct one memory, then reload the current review/search view so filters remain honest.
+    func updateMemory(_ id: String, kind: String, text: String, query: String = "", kindFilter: String? = nil, sourceKind: String? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.updateMemory(id: id, kind: kind, text: trimmed)
+            self?.refreshMemories(query: query, kind: kindFilter, sourceKind: sourceKind)
+        }
+    }
+
     // Forget every memory learned from one source conversation/run, then refresh the current list.
     func forgetMemorySource(_ source: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         let cleanSource = source.trimmingCharacters(in: .whitespacesAndNewlines)

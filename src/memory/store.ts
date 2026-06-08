@@ -140,6 +140,9 @@ export function openMemoryStore(path: string): MemoryStore {
   const insert = db.query<Row, [string, string, string, string, string]>(
     "INSERT INTO memories (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)",
   );
+  const update = db.query<Row, [string, string, string]>(
+    "UPDATE memories SET kind = ?, text = ? WHERE id = ?",
+  );
   const exists = db.query<{ one: number }, [string]>("SELECT 1 AS one FROM memories WHERE id = ? LIMIT 1");
   const remove = db.query<Row, [string]>("DELETE FROM memories WHERE id = ?");
   const countSource = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE source = ?");
@@ -202,6 +205,14 @@ export function openMemoryStore(path: string): MemoryStore {
 
     all(limit = 200): readonly MemoryRecord[] {
       return allStmt.all(limit).map(toRecord);
+    },
+
+    update(id, input): MemoryRecord | null {
+      const existing = getById.get(id);
+      if (existing === null) return null;
+      update.run(input.kind ?? existing.kind, input.text ?? existing.text, id);
+      const row = getById.get(id);
+      return row === null ? null : toRecord(row);
     },
 
     pruneOlderThan(cutoffIso: string): number {

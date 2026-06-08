@@ -215,6 +215,9 @@ struct MemoryView: View {
     @State private var activeThread: ThreadModel?
     @State private var forgetCandidate: MemoryItem?
     @State private var forgetSourceCandidate: MemoryItem?
+    @State private var editCandidate: MemoryItem?
+    @State private var editText = ""
+    @State private var editKind = "fact"
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
@@ -267,6 +270,9 @@ struct MemoryView: View {
                                             Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
                                         }.buttonStyle(.plain)
                                     }
+                                    Button { beginEdit(item) } label: {
+                                        Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
+                                    }.buttonStyle(.plain)
                                     if !item.source.isEmpty {
                                         Button { forgetSourceCandidate = item } label: {
                                             Image(systemName: "rectangle.stack").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
@@ -322,6 +328,13 @@ struct MemoryView: View {
             ThreadView(model: model) { sessionId, title in
                 activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
             }
+        }
+        .sheet(item: $editCandidate) { item in
+            MemoryEditSheet(text: $editText, kind: $editKind) {
+                await updateMemory(item)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
             if let item = forgetCandidate {
@@ -447,6 +460,20 @@ struct MemoryView: View {
         forgetSourceCandidate = nil
     }
 
+    private func beginEdit(_ item: MemoryItem) {
+        editText = item.text
+        editKind = item.kind
+        editCandidate = item
+    }
+
+    private func updateMemory(_ item: MemoryItem) async {
+        let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        _ = try? await app.link.rpc("memory.update", ["id": item.id, "kind": editKind, "text": trimmed])
+        editCandidate = nil
+        await loadMemories()
+    }
+
     private func runRecipe(_ recipe: RecipeSummary) {
         guard recipe.isActive else { return }
         Task {
@@ -464,6 +491,70 @@ struct MemoryView: View {
 
     private func openSession(_ sessionId: String, title: String) {
         activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+    }
+}
+
+private struct EditableMemoryKind: Identifiable {
+    let value: String
+    let label: String
+    var id: String { value }
+}
+
+private let editableMemoryKinds: [EditableMemoryKind] = [
+    EditableMemoryKind(value: "profile", label: "About you"),
+    EditableMemoryKind(value: "preference", label: "Preference"),
+    EditableMemoryKind(value: "fact", label: "Fact"),
+    EditableMemoryKind(value: "episode", label: "Moment"),
+]
+
+private struct MemoryEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var text: String
+    @Binding var kind: String
+    let onSave: () async -> Void
+
+    private var canSave: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Picker("Type", selection: $kind) {
+                    ForEach(editableMemoryKinds) { option in
+                        Text(option.label).tag(option.value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                TextEditor(text: $text)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Ink.ink)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(minHeight: 150)
+                    .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .background(Ink.paper)
+            .navigationTitle("Correct Memory")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task {
+                            await onSave()
+                            dismiss()
+                        }
+                    }
+                    .disabled(!canSave)
+                }
+            }
+        }
     }
 }
 

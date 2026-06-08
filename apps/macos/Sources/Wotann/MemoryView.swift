@@ -33,6 +33,9 @@ struct MemoryView: View {
     @State private var sourceFilter: MemorySourceFilter = .all
     @State private var forgetCandidate: Memory?
     @State private var forgetSourceCandidate: Memory?
+    @State private var editCandidate: Memory?
+    @State private var editText = ""
+    @State private var editKind = "fact"
 
     private var searchQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,6 +66,7 @@ struct MemoryView: View {
                             MemoryRow(
                                 memory: memory,
                                 onOpenSource: memory.sourceSessionId.map { id in { app.openSession(id: id) } },
+                                onEdit: { beginEdit(memory) },
                                 onForget: { forgetCandidate = memory },
                                 onForgetSource: memory.source.isEmpty ? nil : { forgetSourceCandidate = memory }
                             )
@@ -81,6 +85,19 @@ struct MemoryView: View {
         .onChange(of: query) { _, _ in refresh() }
         .onChange(of: kindFilter) { _, _ in refresh() }
         .onChange(of: sourceFilter) { _, _ in refresh() }
+        .sheet(item: $editCandidate) { memory in
+            MemoryEditSheet(text: $editText, kind: $editKind) {
+                app.updateMemory(
+                    memory.id,
+                    kind: editKind,
+                    text: editText,
+                    query: query,
+                    kindFilter: kindFilter.param,
+                    sourceKind: sourceFilter.param
+                )
+                editCandidate = nil
+            }
+        }
         .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
             if let memory = forgetCandidate {
                 Button("Forget memory", role: .destructive) {
@@ -119,6 +136,12 @@ struct MemoryView: View {
 
     private func refresh() {
         app.refreshMemories(query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
+    }
+
+    private func beginEdit(_ memory: Memory) {
+        editText = memory.text
+        editKind = memory.kind
+        editCandidate = memory
     }
 
     private var header: some View {
@@ -171,6 +194,7 @@ struct MemoryView: View {
 private struct MemoryRow: View {
     let memory: Memory
     let onOpenSource: (() -> Void)?
+    let onEdit: () -> Void
     let onForget: () -> Void
     let onForgetSource: (() -> Void)?
     @State private var hover = false
@@ -212,6 +236,12 @@ private struct MemoryRow: View {
                     .opacity(hover ? 1 : 0)
                     .help("Forget everything from this source")
                 }
+                Button(action: onEdit) {
+                    Image(systemName: "pencil").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+                .help("Correct memory")
                 Button(action: onForget) {
                     Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
                 }
@@ -224,6 +254,67 @@ private struct MemoryRow: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
         .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+}
+
+private struct EditableMemoryKind: Identifiable {
+    let value: String
+    let label: String
+    var id: String { value }
+}
+
+private let editableMemoryKinds: [EditableMemoryKind] = [
+    EditableMemoryKind(value: "profile", label: "About you"),
+    EditableMemoryKind(value: "preference", label: "Preference"),
+    EditableMemoryKind(value: "fact", label: "Fact"),
+    EditableMemoryKind(value: "episode", label: "Moment"),
+]
+
+private struct MemoryEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var text: String
+    @Binding var kind: String
+    let onSave: () -> Void
+
+    private var canSave: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Correct Memory")
+                .font(.system(size: 21, weight: .bold))
+                .foregroundStyle(Theme.ink)
+            Picker("Type", selection: $kind) {
+                ForEach(editableMemoryKinds) { option in
+                    Text(option.label).tag(option.value)
+                }
+            }
+            .pickerStyle(.segmented)
+            TextEditor(text: $text)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink)
+                .frame(minHeight: 110)
+                .padding(8)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.ink2)
+                Button("Save") {
+                    onSave()
+                    dismiss()
+                }
+                .disabled(!canSave)
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.accent)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+        .background(Theme.paper)
     }
 }
 
