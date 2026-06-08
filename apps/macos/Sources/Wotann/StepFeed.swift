@@ -88,6 +88,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
             return ("keyboard", "Filled \(quoted(name))\(extra)", nil)
         }
         return ("keyboard", fields.isEmpty ? "Filled a form" : "Filled \(fields.count) fields", nil)
+    case "browse_execute":
+        return ("checklist", s("intent").map { "Ran \(quoted($0))" } ?? "Ran a web plan", nil)
     case "browse_scroll":
         return ("arrow.down", "Scrolled the page", nil)
     case "browse_back", "browse_undo":

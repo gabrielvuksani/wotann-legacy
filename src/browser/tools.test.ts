@@ -2,7 +2,7 @@ import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseClick, browseType, browseFillForm, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserTypeOptions } from "./typing";
 import { isAllowed } from "./allowlist";
@@ -11,6 +11,7 @@ const currentState = "page-current";
 const readState = "page-read";
 let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
+let clickCalls: { role: string; name: string }[] = [];
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -61,6 +62,7 @@ const fakeBrowser: BrowserSession = {
     return [{ host: "tracker.test", url: "https://tracker.test/pixel", count: 2 }];
   },
   async click(target) {
+    clickCalls.push(target);
     return { url: "https://example.com/clicked", title: "Clicked", state: "page-clicked", snapshot: `did ${target.role} ${target.name}`, text: "after click" };
   },
   async type(target, text, options) {
@@ -91,6 +93,7 @@ describe("browser/tools", () => {
   beforeEach(() => {
     lastType = undefined;
     typeCalls = [];
+    clickCalls = [];
   });
 
   test("registered: read/scroll/back (safe) + click/type/form/press (caution behind the consent gate)", () => {
@@ -108,6 +111,7 @@ describe("browser/tools", () => {
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browseFillForm.risk).toBe("caution");
+    expect(browseExecute.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
     expect(browserTools().map((t) => t.name)).toEqual([
       "browse_read",
@@ -121,6 +125,7 @@ describe("browser/tools", () => {
       "browse_click",
       "browse_type",
       "browse_fill_form",
+      "browse_execute",
       "browse_press",
       "browse_scroll",
       "browse_back",
@@ -245,6 +250,59 @@ describe("browser/tools", () => {
     expect(typeCalls).toEqual([]);
   });
 
+  test("browse_execute runs a short browser plan and verifies the resulting page", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Search for ready content",
+        pageState: currentState,
+        steps: [
+          { action: "type", role: "textbox", name: "Search", text: "ready", replace: true },
+          { action: "press", key: "Enter" },
+          { action: "wait_for", text: "ready", timeoutMs: 500 },
+        ],
+        expect: { text: "found ready", urlIncludes: "/waited" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Verification passed");
+    expect(res.content).toContain("- ok text \"found ready\"");
+    expect(res.content).toContain("- ok URL contains \"/waited\"");
+    expect(res.data).toMatchObject({ verified: true, pageState: "page-waited" });
+    expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Search" }, text: "ready", options: { replace: true } }]);
+  });
+
+  test("browse_execute refuses stale page state before any plan step runs", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Click sign in",
+        pageState: "page-old",
+        steps: [{ action: "click", role: "button", name: "Sign in" }],
+        expect: { text: "signed in" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("page changed");
+    expect(clickCalls).toEqual([]);
+  });
+
+  test("browse_execute reports failed verification as a tool failure value", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Click sign in",
+        pageState: currentState,
+        steps: [{ action: "click", role: "button", name: "Sign in" }],
+        expect: { text: "welcome back" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("Verification failed");
+    expect(res.content).toContain("- missing text \"welcome back\"");
+    expect(res.data).toMatchObject({ verified: false, pageState: "page-clicked" });
+  });
+
   test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {
     const res = await browsePress.invoke({ key: "Enter", pageState: currentState }, { root: "/", browser: fakeBrowser });
     expect(res.ok).toBe(true);
@@ -279,6 +337,7 @@ describe("browser/tools", () => {
     expect((await browseClick.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseFillForm.invoke({ fields: [{ role: "textbox", name: "x", text: "y" }], pageState: "page-x" }, { root: "/" })).ok).toBe(false);
+    expect((await browseExecute.invoke({ intent: "x", steps: [{ action: "press", key: "Enter" }], pageState: "page-x", expect: { text: "y" } }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseScroll.invoke({}, { root: "/" })).ok).toBe(false);
     expect((await browseBack.invoke({}, { root: "/" })).ok).toBe(false);

@@ -12,7 +12,8 @@ import {
   browseTabs,
   browseWaitFor,
 } from "./perception-tools";
-import type { PageView } from "./session";
+import type { BrowserSession, BrowserWaitTarget, PageView } from "./session";
+import { parseOutline } from "./stage";
 import { emitStage, formatPage } from "./tool-format";
 
 const pageStateField = z
@@ -33,8 +34,27 @@ async function requireFreshPageState(ctx: { browser?: { currentPage(): Promise<P
       data: { url: current.url, title: current.title, pageState: current.state },
     };
   }
-  return { ok: true as const };
+  return { ok: true as const, view: current };
 }
+
+const browserExpectationSchema = z
+  .object({
+    text: z.string().min(1).optional().describe("Visible text that should appear after the plan runs."),
+    urlIncludes: z.string().min(1).optional().describe("Substring that should appear in the final page URL."),
+    role: z.string().min(1).optional().describe("Accessibility role that should exist after the plan runs."),
+    name: z.string().min(1).optional().describe("Accessible name for the expected role."),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.text === undefined && value.urlIncludes === undefined && value.role === undefined && value.name === undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "provide at least one verification expectation" });
+    }
+    if ((value.role === undefined) !== (value.name === undefined)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "role and name must be provided together" });
+    }
+  });
+
+type BrowserExpectation = z.infer<typeof browserExpectationSchema>;
 
 /**
  * `browse_read` - the read verb: open a page in the agent's own browser and read it.
@@ -154,6 +174,108 @@ const formFieldSchema = z.object({
   replace: z.boolean().optional().describe("Select existing field contents first, then type the new text. Defaults to true."),
 });
 
+const clickStepSchema = z.object({ action: z.literal("click"), role: z.string().min(1), name: z.string().min(1) }).strict();
+const typeStepSchema = z
+  .object({
+    action: z.literal("type"),
+    role: z.string().min(1),
+    name: z.string().min(1),
+    text: z.string(),
+    replace: z.boolean().optional().describe("Select existing field contents first, then type the new text."),
+  })
+  .strict();
+const fillFormStepSchema = z.object({ action: z.literal("fill_form"), fields: z.array(formFieldSchema).min(1).max(12) }).strict();
+const pressStepSchema = z.object({ action: z.literal("press"), key: z.string().min(1) }).strict();
+const waitForStepSchema = z
+  .object({
+    action: z.literal("wait_for"),
+    text: z.string().min(1).optional(),
+    role: z.string().min(1).optional(),
+    name: z.string().min(1).optional(),
+    timeoutMs: z.number().int().min(100).max(30_000).optional(),
+  })
+  .strict();
+const executeStepSchema = z.discriminatedUnion("action", [clickStepSchema, typeStepSchema, fillFormStepSchema, pressStepSchema, waitForStepSchema]);
+type ExecuteStep = z.infer<typeof executeStepSchema>;
+
+function stepIntent(step: ExecuteStep): string {
+  switch (step.action) {
+    case "click":
+      return `Clicking "${step.name}"`;
+    case "type":
+      return `${step.replace === true ? "Replacing text in" : "Typing into"} "${step.name}"`;
+    case "fill_form":
+      return `Filling ${step.fields.length} form ${step.fields.length === 1 ? "field" : "fields"}`;
+    case "press":
+      return `Pressing ${step.key}`;
+    case "wait_for":
+      return step.text !== undefined ? `Waiting for "${step.text}"` : `Waiting for "${step.name}"`;
+  }
+  return "Running browser step";
+}
+
+async function runExecuteStep(browser: BrowserSession, step: ExecuteStep): Promise<PageView> {
+  switch (step.action) {
+    case "click":
+      return browser.click({ role: step.role, name: step.name });
+    case "type":
+      return browser.type({ role: step.role, name: step.name }, step.text, { replace: step.replace === true });
+    case "fill_form": {
+      let view: PageView | undefined;
+      for (const field of step.fields) {
+        view = await browser.type({ role: field.role, name: field.name }, field.text, { replace: field.replace !== false });
+      }
+      if (view === undefined) throw new Error("No fields were provided.");
+      return view;
+    }
+    case "press":
+      return browser.press(step.key);
+    case "wait_for": {
+      if (step.text === undefined && (step.role === undefined || step.name === undefined)) {
+        throw new Error("wait_for needs text or both role and name");
+      }
+      const target: BrowserWaitTarget = {
+        ...(step.text !== undefined ? { text: step.text } : {}),
+        ...(step.role !== undefined ? { role: step.role } : {}),
+        ...(step.name !== undefined ? { name: step.name } : {}),
+        ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
+      };
+      return browser.waitFor(target);
+    }
+  }
+  throw new Error("unknown browser plan step");
+}
+
+function stepTarget(step: ExecuteStep): { readonly role: string; readonly name: string } | undefined {
+  if (step.action === "click" || step.action === "type") return { role: step.role, name: step.name };
+  if (step.action === "wait_for" && step.role !== undefined && step.name !== undefined) return { role: step.role, name: step.name };
+  return undefined;
+}
+
+function verifyPage(view: PageView, expect: BrowserExpectation): { readonly ok: boolean; readonly lines: readonly string[] } {
+  const lines: string[] = [];
+  const lowerText = view.text.toLowerCase();
+  const lowerSnapshot = view.snapshot.toLowerCase();
+  if (expect.text !== undefined) {
+    const needle = expect.text.toLowerCase();
+    lines.push(`${lowerText.includes(needle) || lowerSnapshot.includes(needle) ? "ok" : "missing"} text "${expect.text}"`);
+  }
+  if (expect.urlIncludes !== undefined) {
+    lines.push(`${view.url.includes(expect.urlIncludes) ? "ok" : "missing"} URL contains "${expect.urlIncludes}"`);
+  }
+  if (expect.role !== undefined && expect.name !== undefined) {
+    const role = expect.role;
+    const name = expect.name;
+    const found = parseOutline(view.snapshot).some(
+      (el) =>
+        el.role.toLowerCase() === role.toLowerCase() &&
+        el.name.toLowerCase().includes(name.toLowerCase()),
+    );
+    lines.push(`${found ? "ok" : "missing"} ${role} "${name}"`);
+  }
+  return { ok: lines.every((line) => line.startsWith("ok ")), lines };
+}
+
 /**
  * `browse_fill_form` - fill several fields on the current page as one confirmed action.
  * Unlike repeated `browse_type` calls, it checks the page state once and then carries the
@@ -197,6 +319,65 @@ export const browseFillForm = defineTool({
         pageState: view.state,
         fields: args.fields.map((field) => ({ role: field.role, name: field.name, replace: field.replace !== false })),
       },
+    };
+  },
+});
+
+/**
+ * `browse_execute` - execute a short, consented browser plan and verify the final page. This is the
+ * Plan-then-Execute slice for authenticated/browser workflows: one fresh starting page, one audited plan,
+ * deterministic post-checks, and the full final page for the model to inspect.
+ */
+export const browseExecute = defineTool({
+  name: "browse_execute",
+  description:
+    "Execute a short browser plan on the current page, then verify the result. Use this when a task needs " +
+    "several page actions that should be confirmed together, such as filling fields, pressing Enter, and " +
+    "waiting for a result. Requires confirmation, a plain-language intent, a fresh pageState from the " +
+    "latest page read/extract output, and at least one expected final text, URL substring, or element.",
+  risk: "caution",
+  schema: z
+    .object({
+      intent: z.string().min(1).max(280).describe("Plain-language goal the user is confirming."),
+      pageState: pageStateField,
+      steps: z.array(executeStepSchema).min(1).max(8),
+      expect: browserExpectationSchema,
+    })
+    .strict(),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const fresh = await requireFreshPageState(ctx, args.pageState);
+    if (!fresh.ok) return fresh;
+
+    let view = fresh.view;
+    for (const step of args.steps) {
+      view = await runExecuteStep(ctx.browser, step);
+      if (view.url.startsWith("chrome-error")) {
+        return {
+          ok: false,
+          content:
+            `The browser plan started, but the ${step.action} step tried to navigate to a site that is not on the ` +
+            `allowed-sites list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
+          data: { verified: false, url: view.url, pageState: view.state, checks: [] },
+        };
+      }
+      const target = stepTarget(step);
+      emitStage(ctx, view, {
+        verb: step.action === "fill_form" ? "type" : step.action,
+        intent: stepIntent(step),
+        ...(target !== undefined ? { target } : {}),
+      });
+    }
+
+    const verified = verifyPage(view, args.expect);
+    const summary = verified.ok ? "Verification passed" : "Verification failed";
+    return {
+      ok: verified.ok,
+      content:
+        `${summary} after browser plan: ${args.intent}\n` +
+        `${verified.lines.map((line) => `- ${line}`).join("\n")}\n\n` +
+        `${formatPage(view)}`,
+      data: { verified: verified.ok, url: view.url, pageState: view.state, checks: [...verified.lines] },
     };
   },
 });
@@ -300,6 +481,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseClick,
     browseType,
     browseFillForm,
+    browseExecute,
     browsePress,
     browseScroll,
     browseBack,

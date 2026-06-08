@@ -8,6 +8,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "browse_click",
   "browse_type",
   "browse_fill_form",
+  "browse_execute",
   "browse_press",
   "add_reminder",
   "add_calendar_event",
@@ -50,6 +51,7 @@ const WEB_ACTIONS: ReadonlySet<string> = new Set([
   "browse_click",
   "browse_type",
   "browse_fill_form",
+  "browse_execute",
   "browse_press",
   "browse_scroll",
   "browse_back",
@@ -126,6 +128,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       const fields = Array.isArray(args["fields"]) ? args["fields"].length : 0;
       return `filled ${fields} form ${fields === 1 ? "field" : "fields"}`;
     }
+    case "browse_execute":
+      return `ran browser plan: ${truncate(s("intent"), 80)}`;
     case "browse_press":
       return `pressed ${s("key")}`;
     case "browse_scroll":

@@ -160,7 +160,7 @@ export function checkBrowserPageStateContract(): CheckResult {
   const formatPath = join(SRC, "browser", "tool-format.ts");
   const tools = existsSync(toolsPath) ? readFileSync(toolsPath, "utf8") : "";
   const format = existsSync(formatPath) ? readFileSync(formatPath, "utf8") : "";
-  for (const name of ["browse_click", "browse_type", "browse_press"]) {
+  for (const name of ["browse_click", "browse_type", "browse_fill_form", "browse_execute", "browse_press"]) {
     if (!hasObjectSchemaField(tools, name, "pageState")) {
       violations.push(`${rel(toolsPath)}: ${name} must require a pageState argument`);
     }

@@ -14,6 +14,7 @@ function describeCall(call: ToolCall): string {
     const fields = Array.isArray(a["fields"]) ? a["fields"] : [];
     return `fill ${fields.length} ${fields.length === 1 ? "field" : "fields"} on the page`;
   }
+  if (call.name === "browse_execute") return `run a browser plan: ${String(a["intent"] ?? "untitled plan")}`;
   if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
@@ -46,6 +47,25 @@ function previewCall(call: ToolCall): void {
       console.log(`   │ ${name}: ${value.slice(0, 120)}`);
     }
     if (a["fields"].length > 8) console.log(`   │ ...(+${a["fields"].length - 8} more fields)`);
+    console.log("   └─");
+  }
+  if (call.name === "browse_execute" && Array.isArray(a["steps"])) {
+    console.log("   ┌─ browser plan ─");
+    for (const step of a["steps"].slice(0, 8)) {
+      if (typeof step !== "object" || step === null) continue;
+      const rec = step as Record<string, unknown>;
+      const action = String(rec["action"] ?? "step");
+      const name = rec["name"] !== undefined ? ` ${String(rec["name"]).slice(0, 80)}` : "";
+      const text = rec["text"] !== undefined ? `: ${String(rec["text"]).slice(0, 120)}` : "";
+      const fields = Array.isArray(rec["fields"]) ? ` (${rec["fields"].length} fields)` : "";
+      console.log(`   │ ${action}${name}${fields}${text}`);
+    }
+    const expect = a["expect"];
+    if (typeof expect === "object" && expect !== null) {
+      const rec = expect as Record<string, unknown>;
+      const checks = ["text", "urlIncludes", "role", "name"].flatMap((key) => (rec[key] === undefined ? [] : [`${key}: ${String(rec[key]).slice(0, 80)}`]));
+      if (checks.length > 0) console.log(`   │ verify ${checks.join("; ")}`);
+    }
     console.log("   └─");
   }
 }
