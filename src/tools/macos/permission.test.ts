@@ -9,6 +9,7 @@ import {
   desktopRightClickPoint,
   desktopDragPoint,
   desktopElementMatches,
+  desktopShortcut,
   desktopScroll,
   desktopScreenshot,
   desktopWaitFor,
@@ -128,6 +129,10 @@ describe("vision fallback tools", () => {
         imageWidth: 100,
         imageHeight: 200,
       }, { root: "/tmp" });
+      const shortcut = await desktopShortcut.invoke({
+        modifiers: ["command"],
+        key: "f",
+      }, { root: "/tmp" });
       const doubleClick = await desktopDoubleClickPoint.invoke({
         x: 10,
         y: 20,
@@ -138,10 +143,12 @@ describe("vision fallback tools", () => {
       expect(click.ok).toBe(false);
       expect(doubleClick.ok).toBe(false);
       expect(rightClick.ok).toBe(false);
+      expect(shortcut.ok).toBe(false);
       expect(shot.content).toContain("helper is not installed");
       expect(click.content).toContain("helper is not installed");
       expect(doubleClick.content).toContain("helper is not installed");
       expect(rightClick.content).toContain("helper is not installed");
+      expect(shortcut.content).toContain("helper is not installed");
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
@@ -497,6 +504,36 @@ esac
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_shortcut forwards modifiers and key to the sidecar", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-shortcut-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"shortcut"'*'"modifiers":["command","shift"]'*'"key":"n"'*)
+    printf '%s\\n' '{"ok":true,"acted":"pressed shortcut","key":"n","modifiers":["command","shift"]}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"missing shortcut args"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const shortcut = await desktopShortcut.invoke({
+        modifiers: ["command", "shift"],
+        key: "n",
+      }, { root: "/tmp" });
+      expect(shortcut.ok).toBe(true);
+      expect(shortcut.content).toBe("Pressed Command-Shift-N.");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

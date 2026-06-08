@@ -610,6 +610,32 @@ export const desktopKey = defineTool({
   },
 });
 
+const shortcutModifierSchema = z.enum(["command", "shift", "option", "control"]);
+
+function shortcutLabel(modifiers: readonly string[], key: string): string {
+  const labels = modifiers.map((m) => ({ command: "Command", shift: "Shift", option: "Option", control: "Control" })[m] ?? m);
+  labels.push(key.length === 1 ? key.toUpperCase() : key);
+  return labels.join("-");
+}
+
+export const desktopShortcut = defineTool({
+  name: "desktop_shortcut",
+  description:
+    "Press a Mac keyboard shortcut in the focused app, such as Command-F, Command-N, Command-S, " +
+    "Command-W, or Command-Shift-N. Use this when a native app workflow is fastest through a menu " +
+    "shortcut after reading the screen and focusing the right app. Asks first; say what shortcut you are pressing and why.",
+  risk: "caution",
+  schema: z.object({
+    modifiers: z.array(shortcutModifierSchema).min(1).max(4),
+    key: z.string().min(1).max(20),
+  }),
+  async run(args) {
+    const result = await runCu({ cmd: "shortcut", modifiers: args.modifiers, key: args.key });
+    if (!result.ok) return failure(result, "Could not press that shortcut");
+    return { ok: true, content: `Pressed ${shortcutLabel(args.modifiers, args.key)}.` };
+  },
+});
+
 export const desktopScroll = defineTool({
   name: "desktop_scroll",
   description:

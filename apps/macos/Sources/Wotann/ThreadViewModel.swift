@@ -760,6 +760,7 @@ private func stepLabel(for tool: String) -> String {
     case "desktop_right_click_point": return "Right-clicking on the screen"
     case "desktop_drag_point": return "Dragging on the screen"
     case "desktop_type", "desktop_key": return "Typing on the screen"
+    case "desktop_shortcut": return "Pressing a shortcut"
     case "desktop_scroll": return "Scrolling the screen"
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
@@ -820,6 +821,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Type on the screen"
     case "desktop_key":
         return "Press the \(text("key") ?? "a") key"
+    case "desktop_shortcut":
+        return "Press \(shortcutSummary(args))"
     case "desktop_scroll":
         return "Scroll \(text("direction") ?? "down") on the screen"
     case "clipboard_read":

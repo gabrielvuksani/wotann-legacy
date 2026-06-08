@@ -152,6 +152,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)
     case "desktop_key":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key", nil)
+    case "desktop_shortcut":
+        return ("command", "Pressed a keyboard shortcut", shortcutSummary(args))
     case "desktop_scroll":
         return ("arrow.up.arrow.down", "Scrolled \(s("direction") ?? "down") on the screen", nil)
     case "clipboard_read":
@@ -189,6 +191,20 @@ func quoted(_ raw: String) -> String {
     let one = firstLine(raw.trimmingCharacters(in: .whitespacesAndNewlines))
     let capped = one.count > 48 ? String(one.prefix(48)) + "\u{2026}" : one
     return "\u{201C}\(capped)\u{201D}"
+}
+
+func shortcutSummary(_ args: [String: Any]) -> String {
+    let modifiers = (args["modifiers"] as? [String] ?? []).map {
+        switch $0 {
+        case "command": return "Command"
+        case "shift": return "Shift"
+        case "option": return "Option"
+        case "control": return "Control"
+        default: return $0
+        }
+    }
+    let key = (args["key"] as? String ?? "?").uppercased()
+    return (modifiers + [key]).joined(separator: "-")
 }
 
 // The last path component, so a long file path reads as just its name in the feed.

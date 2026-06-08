@@ -107,6 +107,7 @@ describe("macosTools", () => {
         "desktop_drag_point",
         "desktop_type",
         "desktop_key",
+        "desktop_shortcut",
         "desktop_scroll",
         "clipboard_read",
         "clipboard_write",

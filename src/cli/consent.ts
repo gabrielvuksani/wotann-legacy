@@ -26,6 +26,10 @@ function describeCall(call: ToolCall): string {
   if (call.name === "desktop_double_click_point") return `double-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_right_click_point") return `right-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
+  if (call.name === "desktop_shortcut") {
+    const modifiers = Array.isArray(a["modifiers"]) ? a["modifiers"].join("-") : "";
+    return `press the ${modifiers}-${String(a["key"])} shortcut`;
+  }
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
   return `run ${call.name}`;

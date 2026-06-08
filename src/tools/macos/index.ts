@@ -14,6 +14,7 @@ import {
   desktopDragPoint,
   desktopType,
   desktopKey,
+  desktopShortcut,
   desktopScroll,
 } from "./computer-use";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
@@ -49,6 +50,7 @@ export function macosTools(): readonly RegisteredTool[] {
     desktopDragPoint,
     desktopType,
     desktopKey,
+    desktopShortcut,
     desktopScroll,
     // Rung-1 conveniences: clipboard read/write (ask first) and reveal-in-Finder (safe).
     clipboardRead,

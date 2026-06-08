@@ -137,6 +137,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(doubleClick?.description).toContain("open or select");
+    const shortcut = (await list()).find((t) => t.name === "desktop_shortcut");
+    expect(shortcut).toMatchObject({
+      label: "Press a shortcut",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(shortcut?.description).toContain("Command-F");
     const drag = (await list()).find((t) => t.name === "desktop_drag_point");
     expect(drag).toMatchObject({
       label: "Drag on the screen",

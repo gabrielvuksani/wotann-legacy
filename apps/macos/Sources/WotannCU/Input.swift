@@ -33,6 +33,22 @@ private let keyCodes: [String: CGKeyCode] = [
     "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126,
 ]
 
+private let shortcutKeyCodes: [String: CGKeyCode] = keyCodes.merging([
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+    "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+    "3": 20, "4": 21, "6": 22, "5": 23, "equal": 24, "=": 24, "9": 25, "7": 26,
+    "minus": 27, "-": 27, "8": 28, "0": 29, "rightbracket": 30, "]": 30, "o": 31,
+    "u": 32, "leftbracket": 33, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38, "quote": 39,
+    "'": 39, "k": 40, "semicolon": 41, ";": 41, "backslash": 42, "\\": 42, "comma": 43,
+    ",": 43, "slash": 44, "/": 44, "n": 45, "m": 46, "period": 47, ".": 47, "grave": 50,
+    "`": 50,
+]) { current, _ in current }
+
+private let shortcutModifierFlags: [String: CGEventFlags] = [
+    "command": .maskCommand, "cmd": .maskCommand, "control": .maskControl, "ctrl": .maskControl,
+    "option": .maskAlternate, "alt": .maskAlternate, "shift": .maskShift,
+]
+
 // A synthesized left click at a screen point, used when a found element exposes no press action.
 func clickAt(_ point: CGPoint) {
     let source = CGEventSource(stateID: .hidSystemState)
@@ -83,6 +99,45 @@ func pressKey(_ key: String) -> [String: Any] {
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
     return ["ok": true, "pressed": key]
+}
+
+func pressShortcut(command: [String: Any]) -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to press shortcuts.", "needsPermission": "accessibility"]
+    }
+    let key = ((command["key"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard let code = shortcutKeyCodes[key] else {
+        return ["ok": false, "error": "Unknown shortcut key: \(key). Use a letter, digit, punctuation key, or one of: \(keyCodes.keys.sorted().joined(separator: ", "))."]
+    }
+    let rawModifiers = (command["modifiers"] as? [Any] ?? []).compactMap { ($0 as? String)?.lowercased() }
+    guard !rawModifiers.isEmpty else {
+        return ["ok": false, "error": "desktop_shortcut needs at least one modifier."]
+    }
+    var flags: CGEventFlags = []
+    var normalized: [String] = []
+    for modifier in rawModifiers {
+        guard let flag = shortcutModifierFlags[modifier] else {
+            return ["ok": false, "error": "Unknown shortcut modifier: \(modifier). Known: command, shift, option, control."]
+        }
+        flags.insert(flag)
+        let label: String
+        switch modifier {
+        case "cmd": label = "command"
+        case "ctrl": label = "control"
+        case "alt": label = "option"
+        default: label = modifier
+        }
+        if !normalized.contains(label) { normalized.append(label) }
+    }
+
+    let source = CGEventSource(stateID: .hidSystemState)
+    let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
+    down?.flags = flags
+    down?.post(tap: .cghidEventTap)
+    let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
+    up?.flags = flags
+    up?.post(tap: .cghidEventTap)
+    return ["ok": true, "acted": "pressed shortcut", "key": key, "modifiers": normalized]
 }
 
 func scrollWheel(command: [String: Any]) -> [String: Any] {

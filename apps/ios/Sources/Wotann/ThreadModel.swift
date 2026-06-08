@@ -829,7 +829,7 @@ func symbolFor(_ tool: String) -> String {
     case "desktop_read": return "macwindow"
     case "desktop_screenshot": return "camera.viewfinder"
     case "desktop_wait_for": return "hourglass"
-    case "desktop_key": return "command"
+    case "desktop_key", "desktop_shortcut": return "command"
     case "clipboard_read", "clipboard_write": return "doc.on.clipboard"
     case "remember", "recall", "forget": return "brain"
     default: return "circle.dotted"
@@ -878,6 +878,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "desktop_drag_point": return "Dragging a visual point"
     case "desktop_type": return "Typing on the screen"
     case "desktop_key": return "Pressing the \(s("key") ?? "a") key"
+    case "desktop_shortcut": return "Pressing a shortcut"
     case "desktop_scroll": return "Scrolling \(s("direction") ?? "down")"
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
@@ -948,6 +949,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "desktop_right_click_point": return "Right-clicked"
     case "desktop_drag_point": return "Dragged"
     case "desktop_read", "desktop_wait_for": return "Read"
+    case "desktop_shortcut": return "Pressed"
     default: return "Did"
     }
 }
@@ -989,6 +991,9 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_drag_point": return "\(s("fromX") ?? "?"),\(s("fromY") ?? "?") to \(s("toX") ?? "?"),\(s("toY") ?? "?")"
     case "desktop_read": return s("app") ?? ""
     case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
+    case "desktop_shortcut":
+        let modifiers = (args["modifiers"] as? [String] ?? []).joined(separator: "-")
+        return "\(modifiers)-\(s("key") ?? "?")"
     case "desktop_scroll": return s("direction") ?? "down"
     default: return ""
     }

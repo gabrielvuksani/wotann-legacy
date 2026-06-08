@@ -21,6 +21,7 @@ import Foundation
 //   wotann-cu '{"cmd":"drag_point","fromX":240,"fromY":180,"toX":420,"toY":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"type","text":"hello"}'
 //   wotann-cu '{"cmd":"key","key":"return"}'
+//   wotann-cu '{"cmd":"shortcut","modifiers":["command"],"key":"f"}'
 //   wotann-cu '{"cmd":"scroll","direction":"down","amount":5}'
 
 func emit(_ object: [String: Any]) {
@@ -60,6 +61,8 @@ case "type":
     emit(typeString(command["text"] as? String ?? ""))
 case "key":
     emit(pressKey(command["key"] as? String ?? ""))
+case "shortcut":
+    emit(pressShortcut(command: command))
 case "scroll":
     emit(scrollWheel(command: command))
 case "ax_prompt":
