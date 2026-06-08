@@ -331,6 +331,7 @@ struct ApprovalRequest: Identifiable, Sendable {
 func humanLoopReasonLabel(_ reason: String) -> String {
     switch reason {
     case "private browser value": return "Private browser value"
+    case "private desktop value": return "Private desktop value"
     case "external browser commit": return "External browser commit"
     case "hard-to-undo shell command": return "Hard-to-undo command"
     case "credential environment use": return "Credential environment use"

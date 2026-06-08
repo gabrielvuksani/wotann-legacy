@@ -197,12 +197,14 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(15, "tool_result", { id: "rc", ok: true, content: "Right-clicked the visual point.", data: null }),
     ev(16, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
     ev(17, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
-    ev(18, "tool_call", { id: "ks", name: "desktop_shortcut", arguments: { modifiers: ["command"], key: "f" } }),
-    ev(19, "tool_result", { id: "ks", ok: true, content: "Pressed Command-F.", data: null }),
-    ev(20, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
-    ev(21, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
-    ev(22, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
-    ev(23, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(18, "tool_call", { id: "sv", name: "desktop_set_value", arguments: { app: "Notes", title: "Body", value: "a new line" } }),
+    ev(19, "tool_result", { id: "sv", ok: true, content: "Set Body in Notes.", data: null }),
+    ev(20, "tool_call", { id: "ks", name: "desktop_shortcut", arguments: { modifiers: ["command"], key: "f" } }),
+    ev(21, "tool_result", { id: "ks", ok: true, content: "Pressed Command-F.", data: null }),
+    ev(22, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
+    ev(23, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
+    ev(24, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(25, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
@@ -215,6 +217,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(out).toContain("double-clicked point (20, 35) on screen");
     expect(out).toContain("right-clicked point (25, 40) on screen");
     expect(out).toContain("typed on the screen");
+    expect(out).toContain("set Body on screen");
     expect(out).toContain("pressed command-f on screen");
     expect(out).toContain("scrolled down on screen");
     expect(out).toContain("read the clipboard");
@@ -241,9 +244,9 @@ describe("sessions/activity deep computer-use is audited", () => {
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_shortcut + desktop_scroll are screen actions; desktop_list_windows + desktop_read + desktop_wait_for count as perception.
+    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll are screen actions; desktop_list_windows + desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
-    expect(s.appActions).toBe(7);
+    expect(s.appActions).toBe(8);
     expect(s.pagesRead).toBe(3);
   });
 });

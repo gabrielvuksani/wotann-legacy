@@ -626,6 +626,45 @@ export const desktopType = defineTool({
   },
 });
 
+export const desktopSetValue = defineTool({
+  name: "desktop_set_value",
+  description:
+    "Set a native Mac text field or text area by its Accessibility `role` and/or visible `title`, optionally " +
+    "inside a named running app, without choosing visual coordinates first. Use after desktop_read when you " +
+    "can name the field precisely. It refuses ambiguous matches. Set sensitive: true only after explicit " +
+    "user approval for passwords, codes, payment numbers, API keys, tokens, or other private values.",
+  risk: "caution",
+  schema: z
+    .object({
+      role: z.string().max(60).optional(),
+      title: z.string().max(200).optional(),
+      value: z.string().min(1).max(5000),
+      app: z.string().max(120).optional(),
+      sensitive: z.boolean().optional(),
+    })
+    .refine((a) => a.role !== undefined || a.title !== undefined, "give a role or title for the field"),
+  async run(args, ctx: ToolContext) {
+    const result = await runCu({ cmd: "ax_set_value", role: args.role, title: args.title, value: args.value, app: args.app });
+    if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one field." };
+    if (!result.ok) return failure(result, "Could not set that field");
+    const app = result.app ?? args.app ?? "the app";
+    const target = result.target;
+    if (target) {
+      const element: DesktopElement = { role: target.role, name: target.name, depth: 0 };
+      ctx.onStage?.(
+        desktopStageFrame(app, [element], {
+          verb: "type",
+          intent: `Setting ${target.name || target.role}`,
+          target: { role: target.role, name: target.name },
+        }),
+      );
+    }
+    const sensitive = args.sensitive === true;
+    const field = args.title ?? args.role ?? "field";
+    return { ok: true, content: sensitive ? `Set sensitive text in ${field} in ${app}.` : `Set ${field} in ${app}.`, data: { app, sensitive } };
+  },
+});
+
 export const desktopKey = defineTool({
   name: "desktop_key",
   description:

@@ -54,6 +54,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   desktop_list_windows: "desktop_observe",
   desktop_read: "desktop_observe",
   desktop_scroll: "desktop_control",
+  desktop_set_value: "desktop_control",
   desktop_shortcut: "desktop_control",
   desktop_screenshot: "desktop_observe",
   desktop_type: "desktop_control",
@@ -181,6 +182,7 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   if (call.name === "browse_fill_form" && fillFormContainsSensitiveValue(args)) return "private browser value";
   if (call.name === "browse_execute" && executeStepsContainSensitiveValue(args)) return "private browser value";
   if (call.name === "desktop_type" && booleanField(args, "sensitive")) return "private desktop value";
+  if (call.name === "desktop_set_value" && booleanField(args, "sensitive")) return "private desktop value";
   if (call.name === "desktop_execute" && executeStepsContainSensitiveValue(args)) return "private desktop value";
 
   if (

@@ -34,6 +34,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("desktop_shortcut")).toBe("desktop_control");
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("desktop_focus_window")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_set_value")).toBe("desktop_control");
     expect(humanLoopClass("desktop_list_windows")).toBe("desktop_observe");
     expect(humanLoopClass("add_calendar_event")).toBe("personal_app_write");
     expect(humanLoopClass("run_command")).toBe("shell_escape");
@@ -55,6 +56,7 @@ describe("access/human-loop policy", () => {
       steps: [{ action: "type", text: "123456", sensitive: true }],
     }))).toBe("private desktop value");
     expect(highStakesHumanLoopReason(call("desktop_type", { text: "123456", sensitive: true }))).toBe("private desktop value");
+    expect(highStakesHumanLoopReason(call("desktop_set_value", { title: "Code", value: "123456", sensitive: true }))).toBe("private desktop value");
     expect(
       highStakesHumanLoopReason(
         call("browse_execute", {
@@ -94,6 +96,7 @@ describe("access/human-loop policy", () => {
       highStakesHumanLoopReason(call("browse_type", { role: "textbox", name: "Search", text: "coffee shops", pageState: "p1" })),
     ).toBeNull();
     expect(highStakesHumanLoopReason(call("desktop_type", { text: "hello" }))).toBeNull();
+    expect(highStakesHumanLoopReason(call("desktop_set_value", { title: "Search", value: "hello" }))).toBeNull();
   });
 
   test("full access note preserves high-stakes human review", () => {

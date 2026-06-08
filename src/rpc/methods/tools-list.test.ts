@@ -202,6 +202,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(type?.description).toContain("sensitive approval");
+    const setValue = (await list()).find((t) => t.name === "desktop_set_value");
+    expect(setValue).toMatchObject({
+      label: "Set a screen field",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(setValue?.description).toContain("role or label");
   });
 
   test("describes admin case files as a plain-language Canvas ability", async () => {

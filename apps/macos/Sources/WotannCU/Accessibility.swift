@@ -294,6 +294,44 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?, app name
     return ["ok": false, "error": "That element cannot be pressed or located."]
 }
 
+// Set a native text-like control by Accessibility value instead of coordinate-clicking and typing. This
+// is more precise for forms and can work against a named app without relying on visual coordinates.
+func setElementValue(role wantedRole: String?, title wantedTitle: String?, value: String, app named: String?) -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to set screen fields.", "needsPermission": "accessibility"]
+    }
+    guard wantedRole != nil || wantedTitle != nil else {
+        return ["ok": false, "error": "Give a role or title for the field to set."]
+    }
+    guard let (pid, name) = targetApplication(named) else {
+        return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app to act on."]
+    }
+    let root = AXUIElementCreateApplication(pid)
+    var matches: [AXUIElement] = []
+    findAll(root, role: wantedRole, title: wantedTitle, depth: 0, into: &matches)
+    if matches.isEmpty {
+        return ["ok": false, "error": "Could not find that field in \(name)."]
+    }
+    if matches.count > 1 {
+        let choices = matches.prefix(6).map { "\(role(of: $0)) \"\(label(of: $0))\"" }
+        return [
+            "ok": false,
+            "ambiguous": true,
+            "error": "That matches \(matches.count) fields in \(name): \(choices.joined(separator: ", ")). "
+                + "Say which one by giving its role and exact title.",
+        ]
+    }
+    let found = matches[0]
+    let axError = AXUIElementSetAttributeValue(found, kAXValueAttribute as CFString, value as CFTypeRef)
+    if axError != .success {
+        return ["ok": false, "error": "That field in \(name) does not accept direct value setting."]
+    }
+    let box = frame(of: found)
+    var target: [String: Any] = ["role": role(of: found), "name": label(of: found)]
+    if let box { target["x"] = Int(box.midX); target["y"] = Int(box.midY) }
+    return ["ok": true, "acted": "set value", "app": name, "target": target]
+}
+
 // Collect every element matching the role (optional) and title (case-insensitive contains), bounded so a
 // pathological tree cannot stall. A matched element's subtree is not descended into, so a control and its
 // own inner label do not count as two; this is what makes the ambiguity count meaningful.

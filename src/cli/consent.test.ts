@@ -30,4 +30,22 @@ describe("cli/consent - abortable prompts (Ctrl-C denies, never hangs)", () => {
     expect(output).toContain("[sensitive text hidden]");
     expect(output).not.toContain("123456");
   });
+
+  test("cliApprove redacts sensitive desktop field-setting previews", async () => {
+    const logged: string[] = [];
+    const original = console.log;
+    console.log = (...args: unknown[]) => {
+      logged.push(args.map(String).join(" "));
+    };
+    try {
+      const call: ToolCall = { id: "c1", name: "desktop_set_value", arguments: { title: "Code", value: "123456", sensitive: true } };
+      expect(await cliApprove(call, "caution", AbortSignal.abort())).toBe(false);
+    } finally {
+      console.log = original;
+    }
+    const output = logged.join("\n");
+    expect(output).toContain('set sensitive text in "Code" on the screen');
+    expect(output).toContain("[sensitive text hidden]");
+    expect(output).not.toContain("123456");
+  });
 });

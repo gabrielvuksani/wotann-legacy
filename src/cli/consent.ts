@@ -31,6 +31,10 @@ function describeCall(call: ToolCall): string {
   if (call.name === "desktop_right_click_point") return `right-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
   if (call.name === "desktop_type") return a["sensitive"] === true ? "type sensitive text on the screen" : "type text on the screen";
+  if (call.name === "desktop_set_value") {
+    const field = String(a["title"] ?? a["role"] ?? "a field");
+    return a["sensitive"] === true ? `set sensitive text in "${field}" on the screen` : `set "${field}" on the screen`;
+  }
   if (call.name === "desktop_shortcut") {
     const modifiers = Array.isArray(a["modifiers"]) ? a["modifiers"].join("-") : "";
     return `press the ${modifiers}-${String(a["key"])} shortcut`;
@@ -68,6 +72,10 @@ function previewCall(call: ToolCall): void {
   if (call.name === "desktop_type" && typeof text === "string") {
     const preview = browserTextPreview({ text, sensitive: a["sensitive"] === true }, 120);
     console.log(`   ┌─ text to type ─\n   │ ${preview}\n   └─`);
+  }
+  if (call.name === "desktop_set_value" && typeof a["value"] === "string") {
+    const preview = browserTextPreview({ text: a["value"], sensitive: a["sensitive"] === true }, 120);
+    console.log(`   ┌─ value to set ─\n   │ ${preview}\n   └─`);
   }
   if (call.name === "browse_upload_file" && Array.isArray(a["paths"])) {
     console.log("   ┌─ files ─");

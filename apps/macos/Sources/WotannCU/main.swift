@@ -15,6 +15,7 @@ import Foundation
 //   wotann-cu '{"cmd":"windows"}'
 //   wotann-cu '{"cmd":"focus_window","app":"Safari","title":"Example"}'
 //   wotann-cu '{"cmd":"ax_click","role":"AXButton","title":"Send"}'
+//   wotann-cu '{"cmd":"ax_set_value","role":"AXTextField","title":"Search","value":"hello"}'
 //   wotann-cu '{"cmd":"screenshot"}'
 //   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
 //   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
@@ -53,6 +54,8 @@ case "focus_window":
     emit(focusWindow(app: command["app"] as? String, title: command["title"] as? String))
 case "ax_click":
     emit(clickElement(role: command["role"] as? String, title: command["title"] as? String, app: command["app"] as? String))
+case "ax_set_value":
+    emit(setElementValue(role: command["role"] as? String, title: command["title"] as? String, value: command["value"] as? String ?? "", app: command["app"] as? String))
 case "screenshot":
     emit(captureScreenshot(command: command))
 case "click_point":

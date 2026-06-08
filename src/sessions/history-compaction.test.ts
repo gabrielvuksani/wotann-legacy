@@ -66,16 +66,19 @@ describe("sessions/history-compaction", () => {
       result(9, "r3", "screen three"),
       tool(10, "t1", "desktop_type"),
       result(11, "t1", "Typed the text."),
-      ev(12, "assistant_message", { text: "Done." }),
+      tool(12, "v1", "desktop_set_value"),
+      result(13, "v1", "Set Body in Notes."),
+      ev(14, "assistant_message", { text: "Done." }),
     ];
 
     const compacted = compactHistoryEvents(events, { compact: true, keepRecentUnits: 1 });
     const names = compacted
       .filter((e) => e.kind === "tool_call")
       .map((e) => (e.data as { name?: string }).name);
-    expect(names).toEqual(["browse_screenshot", "browse_click", "desktop_read", "desktop_type"]);
+    expect(names).toEqual(["browse_screenshot", "browse_click", "desktop_read", "desktop_type", "desktop_set_value"]);
     expect(JSON.stringify(compacted)).toContain("Clicked Continue.");
     expect(JSON.stringify(compacted)).toContain("Typed the text.");
+    expect(JSON.stringify(compacted)).toContain("Set Body in Notes.");
     expect(JSON.stringify(compacted)).not.toContain("screenshot one");
   });
 

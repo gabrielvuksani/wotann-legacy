@@ -108,6 +108,7 @@ describe("macosTools", () => {
         "desktop_right_click_point",
         "desktop_drag_point",
         "desktop_type",
+        "desktop_set_value",
         "desktop_key",
         "desktop_shortcut",
         "desktop_scroll",

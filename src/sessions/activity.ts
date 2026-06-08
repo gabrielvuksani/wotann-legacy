@@ -30,6 +30,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "desktop_drag_point",
   "desktop_focus_window",
   "desktop_type",
+  "desktop_set_value",
   "desktop_key",
   "desktop_scroll",
   "desktop_shortcut",
@@ -46,6 +47,7 @@ const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_drag_point",
   "desktop_focus_window",
   "desktop_type",
+  "desktop_set_value",
   "desktop_key",
   "desktop_scroll",
   "desktop_shortcut",
@@ -215,6 +217,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return args["title"] ? `focused ${s("app")} window "${s("title")}"` : `focused ${s("app")}`;
     case "desktop_type":
       return "typed on the screen";
+    case "desktop_set_value":
+      return `set ${s("title") || s("role") || "a field"} on screen`;
     case "desktop_key":
       return `pressed ${s("key")} on screen`;
     case "desktop_shortcut": {

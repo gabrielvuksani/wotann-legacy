@@ -41,6 +41,16 @@ const desktopPlanStepSchema = z.union([
     })
     .refine((a) => a.role !== undefined || a.title !== undefined, "give a role or title to click"),
   z.object({ action: z.literal("type"), text: z.string().min(1).max(5000), sensitive: z.boolean().optional() }),
+  z
+    .object({
+      action: z.literal("set_value"),
+      role: z.string().max(60).optional(),
+      title: z.string().max(200).optional(),
+      value: z.string().min(1).max(5000),
+      app: z.string().max(120).optional(),
+      sensitive: z.boolean().optional(),
+    })
+    .refine((a) => a.role !== undefined || a.title !== undefined, "give a role or title for the field"),
   z.object({
     action: z.literal("key"),
     key: z.enum(["return", "enter", "tab", "space", "delete", "backspace", "escape", "esc", "up", "down", "left", "right"]),
@@ -105,6 +115,8 @@ function stepIntent(step: DesktopPlanStep): string {
       return `Clicking ${step.title ?? step.role ?? "an element"}`;
     case "type":
       return step.sensitive ? "Typing sensitive text" : "Typing text";
+    case "set_value":
+      return step.sensitive ? `Setting sensitive text in ${step.title ?? step.role ?? "a field"}` : `Setting ${step.title ?? step.role ?? "a field"}`;
     case "key":
       return `Pressing ${step.key}`;
     case "shortcut":
@@ -186,6 +198,21 @@ async function runPlanStep(step: DesktopPlanStep, ctx: ToolContext): Promise<{ o
       result = await runCu({ cmd: "type", text: step.text });
       if (!result.ok) return { ...failure(result, "Could not type that"), app: result.app };
       return { ok: true, content: step.sensitive ? "Typed sensitive text." : "Typed text.", app: result.app };
+    case "set_value":
+      result = await runCu({ cmd: "ax_set_value", role: step.role, title: step.title, value: step.value, app: step.app });
+      if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one field.", app: result.app ?? step.app };
+      if (!result.ok) return { ...failure(result, "Could not set that field"), app: result.app ?? step.app };
+      if (result.target) {
+        const element: DesktopElement = { role: result.target.role, name: result.target.name, depth: 0 };
+        ctx.onStage?.(
+          desktopStageFrame(result.app ?? step.app ?? "the app", [element], {
+            verb: "type",
+            intent: `Setting ${result.target.name || result.target.role}`,
+            target: { role: result.target.role, name: result.target.name },
+          }),
+        );
+      }
+      return { ok: true, content: step.sensitive ? "Set sensitive text." : `Set ${step.title ?? step.role ?? "field"}.`, app: result.app ?? step.app };
     case "key":
       result = await runCu({ cmd: "key", key: step.key });
       if (!result.ok) return { ...failure(result, "Could not press that key"), app: result.app };
@@ -210,7 +237,7 @@ export const desktopExecute = defineTool({
   name: "desktop_execute",
   description:
     "Run a short, audited native Mac app plan as one consented task. Use this when several desktop_read, " +
-    "desktop_click, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
+    "desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
     "belong to one user-visible intent. It stops at the first failed step and returns per-step receipts; " +
     "native desktop actions are not generically rolled back, so choose reversible steps and explain the intent.",
   risk: "caution",

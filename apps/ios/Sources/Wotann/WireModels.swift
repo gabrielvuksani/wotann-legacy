@@ -961,6 +961,12 @@ struct ApprovalRequest: Identifiable, Sendable {
             if (args["sensitive"] as? Bool) == true { return "Type sensitive text on the screen" }
             return "Type on the screen"
         }
+        if name == "desktop_set_value" {
+            let field = (args["title"] as? String) ?? (args["role"] as? String) ?? "a field"
+            if (args["sensitive"] as? Bool) == true { return "Set sensitive text in \(field) on the screen" }
+            if let value = args["value"] as? String { return "Set \(field) on the screen: \(value)" }
+            return "Set \(field) on the screen"
+        }
         if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
         if name == "desktop_shortcut" {
             let modifiers = (args["modifiers"] as? [String] ?? []).joined(separator: "-")
@@ -1007,6 +1013,7 @@ struct ApprovalRequest: Identifiable, Sendable {
 func humanLoopReasonLabel(_ reason: String) -> String {
     switch reason {
     case "private browser value": return "Private browser value"
+    case "private desktop value": return "Private desktop value"
     case "external browser commit": return "External browser commit"
     case "hard-to-undo shell command": return "Hard-to-undo command"
     case "credential environment use": return "Credential environment use"

@@ -11,6 +11,7 @@ import {
   desktopElementMatches,
   desktopShortcut,
   desktopScroll,
+  desktopSetValue,
   desktopScreenshot,
   desktopType,
   desktopWaitFor,
@@ -529,6 +530,46 @@ esac
       expect(typed.ok).toBe(true);
       expect(typed.content).toBe("Typed sensitive text.");
       expect(typed.data).toEqual({ sensitive: true });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("desktop_set_value targets a named field and redacts sensitive result copy", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-set-value-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_set_value"'*'"role":"AXTextField"'*'"title":"Code"'*'"value":"123456"'*'"app":"TextEdit"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","acted":"set value","target":{"role":"AXTextField","name":"Code"}}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"wrong set-value command"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const frames: StageFrame[] = [];
+      const set = await desktopSetValue.invoke({
+        app: "TextEdit",
+        role: "AXTextField",
+        title: "Code",
+        value: "123456",
+        sensitive: true,
+      }, {
+        root: "/tmp",
+        onStage: (frame) => frames.push(frame),
+      });
+      expect(set.ok).toBe(true);
+      expect(set.content).toBe("Set sensitive text in Code in TextEdit.");
+      expect(set.data).toEqual({ app: "TextEdit", sensitive: true });
+      expect(frames[0]?.verb).toBe("type");
+      expect(frames[0]?.target).toEqual({ role: "AXTextField", name: "Code" });
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;

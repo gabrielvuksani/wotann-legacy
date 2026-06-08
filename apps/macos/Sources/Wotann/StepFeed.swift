@@ -162,6 +162,10 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
     case "desktop_type":
         if (args["sensitive"] as? Bool) == true { return ("keyboard", "Typed sensitive text", nil) }
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)
+    case "desktop_set_value":
+        let field = s("title") ?? s("role") ?? "a field"
+        if (args["sensitive"] as? Bool) == true { return ("keyboard", "Set sensitive text in \(field)", nil) }
+        return ("keyboard", "Set \(quoted(field))", s("value").map { "Value: \(quoted($0))" })
     case "desktop_key":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key", nil)
     case "desktop_shortcut":

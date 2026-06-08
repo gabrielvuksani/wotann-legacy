@@ -832,7 +832,7 @@ func symbolFor(_ tool: String) -> String {
     case "browse_click", "desktop_click", "desktop_click_point", "desktop_double_click_point": return "hand.tap"
     case "desktop_right_click_point": return "contextualmenu.and.cursorarrow"
     case "desktop_drag_point": return "arrow.up.left.and.arrow.down.right"
-    case "browse_type", "browse_fill_form", "browse_press", "desktop_type": return "keyboard"
+    case "browse_type", "browse_fill_form", "browse_press", "desktop_type", "desktop_set_value": return "keyboard"
     case "browse_upload_file": return "paperclip"
     case "browse_download_file": return "arrow.down.doc"
     case "browse_select": return "checkmark.circle"
@@ -913,6 +913,9 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "desktop_right_click_point": return "Right-clicking a visual point"
     case "desktop_drag_point": return "Dragging a visual point"
     case "desktop_type": return "Typing on the screen"
+    case "desktop_set_value":
+        let field = s("title") ?? s("role") ?? "a field"
+        return (args["sensitive"] as? Bool) == true ? "Setting sensitive text in \(field)" : "Setting \(field)"
     case "desktop_key": return "Pressing the \(s("key") ?? "a") key"
     case "desktop_shortcut": return "Pressing a shortcut"
     case "desktop_scroll": return "Scrolling \(s("direction") ?? "down")"
@@ -987,6 +990,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "desktop_right_click_point": return "Right-clicked"
     case "desktop_drag_point": return "Dragged"
     case "desktop_focus_window": return "Focused"
+    case "desktop_set_value": return "Set"
     case "desktop_read", "desktop_wait_for": return "Read"
     case "desktop_shortcut": return "Pressed"
     default: return "Did"
@@ -1036,6 +1040,9 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
         if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }
         return s("app") ?? ""
     case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
+    case "desktop_set_value":
+        if (args["sensitive"] as? Bool) == true { return "sensitive text" }
+        return s("title") ?? s("role") ?? ""
     case "desktop_shortcut":
         let modifiers = (args["modifiers"] as? [String] ?? []).joined(separator: "-")
         return "\(modifiers)-\(s("key") ?? "?")"

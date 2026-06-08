@@ -781,6 +781,7 @@ private func stepLabel(for tool: String) -> String {
     case "desktop_right_click_point": return "Right-clicking on the screen"
     case "desktop_drag_point": return "Dragging on the screen"
     case "desktop_type", "desktop_key": return "Typing on the screen"
+    case "desktop_set_value": return "Setting a screen field"
     case "desktop_shortcut": return "Pressing a shortcut"
     case "desktop_scroll": return "Scrolling the screen"
     case "clipboard_read": return "Reading the clipboard"
@@ -845,6 +846,11 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         if (args["sensitive"] as? Bool) == true { return "Type sensitive text on the screen" }
         if let typed = text("text") { return "Type on the screen: \(firstLine(typed))" }
         return "Type on the screen"
+    case "desktop_set_value":
+        let field = text("title") ?? text("role") ?? "a field"
+        if (args["sensitive"] as? Bool) == true { return "Set sensitive text in \(field) on the screen" }
+        if let value = text("value") { return "Set \(field) on the screen: \(firstLine(value))" }
+        return "Set \(field) on the screen"
     case "desktop_key":
         return "Press the \(text("key") ?? "a") key"
     case "desktop_shortcut":

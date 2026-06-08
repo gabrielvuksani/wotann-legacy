@@ -36,6 +36,9 @@ case "$1" in
   *'"cmd":"type"'*'"text":"Hello"'*)
     printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
     ;;
+  *'"cmd":"ax_set_value"'*'"title":"Subject"'*'"value":"Tomorrow"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","target":{"role":"AXTextField","name":"Subject"}}'
+    ;;
   *'"cmd":"key"'*'"key":"return"'*)
     printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
     ;;
@@ -51,6 +54,7 @@ esac
           { action: "read", app: "TextEdit" },
           { action: "click", app: "TextEdit", title: "Body" },
           { action: "type", text: "Hello" },
+          { action: "set_value", app: "TextEdit", title: "Subject", value: "Tomorrow" },
           { action: "key", key: "return" },
           { action: "wait", app: "TextEdit", text: "Saved" },
         ],
@@ -66,6 +70,7 @@ esac
         ["read", true],
         ["click", true],
         ["type", true],
+        ["set_value", true],
         ["key", true],
         ["wait", true],
       ]);
@@ -109,12 +114,21 @@ esac
 
   test("is a desktop control tool and marks sensitive native typing as high stakes", () => {
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_set_value")).toBe("desktop_control");
     expect(highStakesHumanLoopReason({
       id: "c1",
       name: "desktop_execute",
       arguments: {
         intent: "Enter the code",
         steps: [{ action: "type", text: "123456", sensitive: true }],
+      },
+    })).toBe("private desktop value");
+    expect(highStakesHumanLoopReason({
+      id: "c2",
+      name: "desktop_execute",
+      arguments: {
+        intent: "Enter the code",
+        steps: [{ action: "set_value", title: "Code", value: "123456", sensitive: true }],
       },
     })).toBe("private desktop value");
   });
