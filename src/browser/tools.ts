@@ -261,6 +261,18 @@ type PlanRollbackReceipt = {
   readonly error: string | null;
 };
 
+type PlanStepReceipt = {
+  readonly index: number;
+  readonly action: ExecuteStep["action"];
+  readonly intent: string;
+  readonly beforeUrl: string;
+  readonly beforePageState: string;
+  readonly afterUrl: string | null;
+  readonly afterPageState: string | null;
+  readonly ok: boolean;
+  readonly error: string | null;
+};
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -323,6 +335,7 @@ function planReceiptData(input: {
   readonly failedUrl: string | null;
   readonly failedPageState: string | null;
   readonly checks: readonly string[];
+  readonly steps: readonly PlanStepReceipt[];
   readonly rollback: PlanRollbackReceipt;
 }): Json {
   return {
@@ -334,6 +347,17 @@ function planReceiptData(input: {
     failedUrl: input.failedUrl,
     failedPageState: input.failedPageState,
     checks: [...input.checks],
+    steps: input.steps.map((step) => ({
+      index: step.index,
+      action: step.action,
+      intent: step.intent,
+      beforeUrl: step.beforeUrl,
+      beforePageState: step.beforePageState,
+      afterUrl: step.afterUrl,
+      afterPageState: step.afterPageState,
+      ok: step.ok,
+      error: step.error,
+    })),
     rollback: {
       attempted: input.rollback.attempted,
       actionCount: input.rollback.actionCount,
@@ -343,6 +367,27 @@ function planReceiptData(input: {
       pageState: input.rollback.pageState,
       error: input.rollback.error,
     },
+  };
+}
+
+function stepReceipt(
+  index: number,
+  step: ExecuteStep,
+  before: PageView,
+  after: PageView | null,
+  ok: boolean,
+  error: string | null,
+): PlanStepReceipt {
+  return {
+    index,
+    action: step.action,
+    intent: stepIntent(step),
+    beforeUrl: before.url,
+    beforePageState: before.state,
+    afterUrl: after?.url ?? null,
+    afterPageState: after?.state ?? null,
+    ok,
+    error,
   };
 }
 
@@ -479,7 +524,8 @@ export const browseExecute = defineTool({
     "verification fails. Use this when a task needs " +
     "several page actions that should be confirmed together, such as filling fields, pressing Enter, and " +
     "waiting for a result. Requires confirmation, a plain-language intent, a fresh pageState from the " +
-    "latest page read/extract output, and at least one expected final text, URL substring, or element.",
+    "latest page read/extract output, and at least one expected final text, URL substring, or element. " +
+    "Returns per-step before/after page-state receipts.",
   risk: "caution",
   schema: z
     .object({
@@ -498,12 +544,15 @@ export const browseExecute = defineTool({
 
     let view = fresh.view;
     let completedActions = 0;
-    for (const step of args.steps) {
+    const stepReceipts: PlanStepReceipt[] = [];
+    for (const [index, step] of args.steps.entries()) {
+      const beforeStep = view;
       try {
         view = await runExecuteStep(ctx.browser, step, () => {
           completedActions += 1;
         });
       } catch (err) {
+        stepReceipts.push(stepReceipt(index, step, beforeStep, null, false, errorText(err)));
         const rollback = await rollbackBrowserPlan(ctx.browser, completedActions);
         if (rollback.view !== undefined) emitStage(ctx, rollback.view, { verb: "undo", intent: "Rolling back the browser plan" });
         const finalView = rollback.view ?? view;
@@ -522,12 +571,14 @@ export const browseExecute = defineTool({
             failedUrl: view.url,
             failedPageState: view.state,
             checks: [],
+            steps: stepReceipts,
             rollback: rollback.receipt,
           }),
         };
       }
       if (view.url.startsWith("chrome-error")) {
         const failedView = view;
+        stepReceipts.push(stepReceipt(index, step, beforeStep, failedView, false, "blocked navigation"));
         const rollback = await rollbackBrowserPlan(ctx.browser, completedActions);
         if (rollback.view !== undefined) emitStage(ctx, rollback.view, { verb: "undo", intent: "Rolling back the browser plan" });
         const finalView = rollback.view ?? failedView;
@@ -546,10 +597,12 @@ export const browseExecute = defineTool({
             failedUrl: failedView.url,
             failedPageState: failedView.state,
             checks: [],
+            steps: stepReceipts,
             rollback: rollback.receipt,
           }),
         };
       }
+      stepReceipts.push(stepReceipt(index, step, beforeStep, view, true, null));
       const target = stepTarget(step);
       emitStage(ctx, view, {
         verb: step.action === "fill_form" ? "type" : step.action,
@@ -581,6 +634,7 @@ export const browseExecute = defineTool({
           failedUrl: failedView.url,
           failedPageState: failedView.state,
           checks: [...verified.lines],
+          steps: stepReceipts,
           rollback: rollback.receipt,
         }),
       };
@@ -600,6 +654,7 @@ export const browseExecute = defineTool({
         failedUrl: null,
         failedPageState: null,
         checks: [...verified.lines],
+        steps: stepReceipts,
         rollback: { attempted: false, actionCount: completedActions, undoneCount: 0, ok: true, url: null, pageState: null, error: null },
       }),
     };

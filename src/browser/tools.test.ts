@@ -312,7 +312,17 @@ describe("browser/tools", () => {
     expect(res.content).toContain("Verification passed");
     expect(res.content).toContain("- ok text \"found ready\"");
     expect(res.content).toContain("- ok URL contains \"/waited\"");
-    expect(res.data).toMatchObject({ verified: true, pageState: "page-waited", completedActions: 2, rollback: { attempted: false } });
+    expect(res.data).toMatchObject({
+      verified: true,
+      pageState: "page-waited",
+      completedActions: 2,
+      rollback: { attempted: false },
+      steps: [
+        { index: 0, action: "type", beforePageState: currentState, afterPageState: "page-typed", ok: true },
+        { index: 1, action: "press", beforePageState: "page-typed", afterPageState: "page-pressed", ok: true },
+        { index: 2, action: "wait_for", beforePageState: "page-pressed", afterPageState: "page-waited", ok: true },
+      ],
+    });
     expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Search" }, text: "ready", options: { replace: true } }]);
     expect(undoCalls).toBe(0);
   });
@@ -372,6 +382,7 @@ describe("browser/tools", () => {
       pageState: "page-undo",
       failedPageState: "page-clicked",
       rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1, pageState: "page-undo" },
+      steps: [{ index: 0, action: "click", beforePageState: currentState, afterPageState: "page-clicked", ok: true }],
     });
     expect(undoCalls).toBe(1);
   });
@@ -403,6 +414,7 @@ describe("browser/tools", () => {
       verified: false,
       pageState: "page-undo",
       rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1 },
+      steps: [{ index: 0, action: "fill_form", beforePageState: currentState, afterPageState: null, ok: false, error: "field Last name was not editable" }],
     });
     expect(typeCalls).toEqual([{ target: { role: "textbox", name: "First name" }, text: "Ada", options: { replace: true } }]);
     expect(undoCalls).toBe(1);
