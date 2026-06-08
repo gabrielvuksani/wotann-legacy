@@ -54,6 +54,8 @@ const fakeBrowser: BrowserSession = {
     };
   },
   async extract(kind) {
+    if (kind === "tables") return { kind, items: [{ caption: "Plans", headers: "Plan | Price", rows: "Free | $0 / Pro | $20", rowCount: "2" }] };
+    if (kind === "lists") return { kind, items: [{ ordered: "false", itemCount: "2", items: "Inbox / Sent" }] };
     return { kind, items: [{ text: "Home", href: "https://example.com/" }] };
   },
   async tabs() {
@@ -178,6 +180,19 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(true);
     expect(res.content).toContain("links on the current page");
     expect(res.content).toContain("href: https://example.com/");
+  });
+
+  test("browse_extract can read tables and lists as structured page data", async () => {
+    const tables = await browseExtract.invoke({ kind: "tables", limit: 5 }, { root: "/", browser: fakeBrowser });
+    expect(tables.ok).toBe(true);
+    expect(tables.content).toContain("tables on the current page");
+    expect(tables.content).toContain("headers: Plan | Price");
+    expect(tables.content).toContain("rows: Free | $0 / Pro | $20");
+
+    const lists = await browseExtract.invoke({ kind: "lists", limit: 5 }, { root: "/", browser: fakeBrowser });
+    expect(lists.ok).toBe(true);
+    expect(lists.content).toContain("lists on the current page");
+    expect(lists.content).toContain("items: Inbox / Sent");
   });
 
   test("browse_tabs and browse_switch_tab expose multi-tab control", async () => {

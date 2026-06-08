@@ -12,6 +12,7 @@ import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screenshot";
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
+import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -43,14 +44,6 @@ export interface BlockedRequest {
   readonly host: string;
   readonly url: string;
   readonly count: number;
-}
-
-/** Deterministic data the browser can extract from the current DOM. */
-export type BrowserExtractKind = "links" | "headings" | "buttons" | "fields";
-
-export interface BrowserExtract {
-  readonly kind: BrowserExtractKind;
-  readonly items: readonly Record<string, string>[];
 }
 
 export interface BrowserScreenshot {
@@ -606,17 +599,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
     async extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract> {
       const { c, sess } = await ensure();
-      const safeLimit = Math.max(1, Math.min(limit, 100));
-      const expression = `(() => {
-        const clean = (v) => String(v || "").replace(/\\s+/g, " ").trim();
-        const label = (el) => clean(el.getAttribute("aria-label") || el.innerText || el.textContent || el.value || el.placeholder || el.name || el.id);
-        const limited = (items) => items.slice(0, ${safeLimit});
-        if (${JSON.stringify(kind)} === "links") return limited(Array.from(document.querySelectorAll("a[href]")).map((a) => ({ text: label(a), href: a.href })));
-        if (${JSON.stringify(kind)} === "headings") return limited(Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).map((h) => ({ level: h.tagName.toLowerCase(), text: label(h) })));
-        if (${JSON.stringify(kind)} === "buttons") return limited(Array.from(document.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']")).map((b) => ({ text: label(b), role: b.getAttribute("role") || "button" })));
-        return limited(Array.from(document.querySelectorAll("input,textarea,select,[contenteditable='true']")).map((f) => ({ label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")) })));
-      })()`;
-      return { kind, items: await evalJson<Record<string, string>[]>(c, sess, expression) };
+      return { kind, items: await evalJson<Record<string, string>[]>(c, sess, browserExtractExpression(kind, limit)) };
     },
 
     async screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshot> {
