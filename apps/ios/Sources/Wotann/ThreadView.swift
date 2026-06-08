@@ -197,7 +197,9 @@ private struct ThreadConversation: View {
         if model.turns.isEmpty {
             EmptyConversation(
                 macName: app.macName ?? "your Mac",
-                pick: { text in composerDraft = text }
+                recent: Array(app.sessions.filter { !$0.running && $0.id != model.sessionId }.prefix(3)),
+                pick: { text in composerDraft = text },
+                openSession: { session in openSession?(session.id, session.title) }
             )
         } else {
             ScrollViewReader { proxy in
@@ -295,23 +297,23 @@ private struct ConversationProjectMenu: View {
 
 private struct EmptyConversation: View {
     let macName: String
+    let recent: [SessionSummary]
     let pick: (String) -> Void
+    let openSession: (SessionSummary) -> Void
 
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(spacing: 12) {
-                    Text("Start from your Mac, or hand Wotann a task.")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(Ink.ink3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 3)
+                VStack(alignment: .leading, spacing: 12) {
                     NewThreadPrimer(macName: macName, pick: pick)
+                    if !recent.isEmpty {
+                        RecentConversationPickups(sessions: recent, open: openSession)
+                    }
                 }
-                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 360), alignment: .center)
+                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 390), alignment: .bottom)
                 .padding(.horizontal, 16)
-                .padding(.top, 22)
-                .padding(.bottom, 28)
+                .padding(.top, 18)
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
@@ -387,6 +389,63 @@ private struct NewThreadPrimer: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
         .liftSmall()
         .padding(.top, 10)
+    }
+}
+
+private struct RecentConversationPickups: View {
+    let sessions: [SessionSummary]
+    let open: (SessionSummary) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Ink.clay)
+                Text("Pick up")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 3)
+
+            ForEach(sessions) { session in
+                Button { open(session) } label: {
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ink.clay)
+                            .frame(width: 28, height: 28)
+                            .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.clayLine, lineWidth: 0.5))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.title)
+                                .font(.serif(14.5))
+                                .foregroundStyle(Ink.ink)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !session.preview.isEmpty {
+                                Text(session.preview)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(Ink.ink3)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .layoutPriority(1)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 
@@ -483,6 +542,7 @@ struct TurnBubbles: View {
     let scrollToBottom: () -> Void
 
     private var liveAnswerBucket: Int { turn.answer.count / 320 }
+    private var liveStepBucket: Int { turn.steps.count / 3 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -515,7 +575,7 @@ struct TurnBubbles: View {
         .onChange(of: liveAnswerBucket) { _, _ in
             if turn.running { scrollToBottom() }
         }
-        .onChange(of: turn.steps.count) { _, _ in
+        .onChange(of: liveStepBucket) { _, _ in
             if turn.running { scrollToBottom() }
         }
     }
@@ -806,7 +866,7 @@ private struct AnswerActions: View {
 struct TurnWork: View {
     let turn: Turn
     @State private var open = false
-    @State private var rowLimit = 28
+    @State private var rowLimit = 14
 
     private var visibleSteps: [TurnStep] { Array(turn.steps.prefix(rowLimit)) }
     private var hiddenCount: Int { max(0, turn.steps.count - visibleSteps.count) }
@@ -827,10 +887,10 @@ struct TurnWork: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(visibleSteps) { WorkStepRow(step: $0) }
                     if hiddenCount > 0 {
-                        Button { rowLimit += 28 } label: {
+                        Button { rowLimit += 14 } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "ellipsis").font(.system(size: 10, weight: .semibold))
-                                Text("Show \(min(hiddenCount, 28)) more")
+                                Text("Show \(min(hiddenCount, 14)) more")
                                     .font(.system(size: 11.5, weight: .semibold))
                             }
                             .foregroundStyle(Ink.ink3)
