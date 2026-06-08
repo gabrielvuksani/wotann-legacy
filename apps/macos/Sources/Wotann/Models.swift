@@ -140,6 +140,54 @@ struct Memory: Identifiable, Sendable {
     }
 }
 
+struct RecalledMemory: Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let text: String
+    let source: String
+    let createdAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+    }
+}
+
+struct MemoryRecall: Identifiable, Sendable {
+    let id: String
+    let sessionId: String
+    let title: String
+    let at: String
+    let profileCount: Int
+    let relevantCount: Int
+    let totalCount: Int
+    let omittedCount: Int
+    let memories: [RecalledMemory]
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let sessionId = json["sessionId"] as? String else { return nil }
+        let parsedMemories = (json["memories"] as? [[String: Any]] ?? []).compactMap { RecalledMemory(json: $0) }
+        self.id = id
+        self.sessionId = sessionId
+        self.title = json["title"] as? String ?? "Conversation"
+        self.at = json["at"] as? String ?? ""
+        self.profileCount = json["profileCount"] as? Int ?? 0
+        self.relevantCount = json["relevantCount"] as? Int ?? 0
+        self.totalCount = json["totalCount"] as? Int ?? parsedMemories.count
+        self.omittedCount = json["omittedCount"] as? Int ?? 0
+        self.memories = parsedMemories
+    }
+
+    var countLabel: String {
+        let noun = totalCount == 1 ? "memory" : "memories"
+        return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) not shown" : "\(totalCount) \(noun) used"
+    }
+}
+
 struct MemoryOverviewCount: Identifiable, Sendable, Equatable {
     let id: String
     let label: String

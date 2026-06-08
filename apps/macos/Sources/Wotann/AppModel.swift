@@ -27,6 +27,7 @@ final class AppModel {
     var memories: [Memory] = []
     var memorySuggestions: [Memory] = []
     var memoryOverview = MemoryOverview()
+    var memoryRecall: [MemoryRecall] = []
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
     /// Saved repeatable workflows, built from prior conversations.
@@ -485,6 +486,15 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
+        }
+    }
+
+    func refreshMemoryRecall() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.memoryRecall = (try? await client.recentMemoryRecall()) ?? []
         }
     }
 

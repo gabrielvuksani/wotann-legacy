@@ -43,6 +43,26 @@ type WireMemoryOverview = {
   pendingByKind: MemoryOverviewCount[];
 };
 
+type WireRecalledMemory = {
+  id: string;
+  kind: string;
+  text: string;
+  source: string;
+  createdAt: string;
+};
+
+type WireMemoryRecall = {
+  id: string;
+  sessionId: string;
+  title: string;
+  at: string;
+  profileCount: number;
+  relevantCount: number;
+  totalCount: number;
+  omittedCount: number;
+  memories: WireRecalledMemory[];
+};
+
 describe("rpc/memory methods", () => {
   let home: string;
   let memory: MemoryStore;
@@ -167,6 +187,97 @@ describe("rpc/memory methods", () => {
     expect(overview.bySourceKind).toContainEqual({ sourceKind: "manual", label: "Manual", count: 1 });
     expect(overview.bySourceKind).toContainEqual({ sourceKind: "scheduled", label: "Scheduled", count: 1 });
     expect(overview.bySourceKind).toContainEqual({ sourceKind: "agent", label: "Agent", count: 0 });
+  });
+
+  test("memory.recentRecall shows which memories were used across sessions", async () => {
+    await appendEvent(join(home, "sessions"), "porto-chat", {
+      kind: "user_message",
+      data: { text: "Plan the Porto trip" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "porto-chat", {
+      kind: "memory_recalled",
+      data: {
+        profileCount: 1,
+        relevantCount: 2,
+        totalCount: 3,
+        omittedCount: 1,
+        memories: [
+          {
+            id: "mem-1",
+            kind: "profile",
+            text: "Gabriel lives in Toronto.",
+            source: "user",
+            createdAt: "2026-05-31T12:00:00.000Z",
+          },
+          {
+            id: "mem-2",
+            kind: "fact",
+            text: "Gabriel is planning a Porto trip.",
+            source: "porto-chat",
+            createdAt: "2026-06-01T10:01:00.000Z",
+          },
+        ],
+      },
+      at: "2026-06-01T10:02:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "mail-chat", {
+      kind: "user_message",
+      data: { text: "Draft follow up email" },
+      at: "2026-06-02T09:00:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "mail-chat", {
+      kind: "memory_recalled",
+      data: {
+        profileCount: 0,
+        relevantCount: 1,
+        totalCount: 1,
+        memories: [
+          {
+            id: "mem-3",
+            kind: "preference",
+            text: "Gabriel prefers concise status updates.",
+            source: "test",
+            createdAt: "2026-06-02T08:00:00.000Z",
+          },
+        ],
+      },
+      at: "2026-06-02T09:01:00.000Z",
+    });
+
+    const { recall } = (await call("memory.recentRecall", { limit: 10 })) as { recall: WireMemoryRecall[] };
+
+    expect(recall.map((entry) => entry.sessionId)).toEqual(["mail-chat", "porto-chat"]);
+    expect(recall[0]).toMatchObject({
+      id: "mail-chat-2",
+      title: "Draft follow up email",
+      profileCount: 0,
+      relevantCount: 1,
+      totalCount: 1,
+      omittedCount: 0,
+    });
+    expect(recall[0]?.memories).toEqual([
+      {
+        id: "mem-3",
+        kind: "preference",
+        text: "Gabriel prefers concise status updates.",
+        source: "test",
+        createdAt: "2026-06-02T08:00:00.000Z",
+      },
+    ]);
+    expect(recall[1]).toMatchObject({
+      id: "porto-chat-2",
+      title: "Plan the Porto trip",
+      profileCount: 1,
+      relevantCount: 2,
+      totalCount: 3,
+      omittedCount: 1,
+    });
+  });
+
+  test("memory.recentRecall is empty before any session logs exist", async () => {
+    const { recall } = (await call("memory.recentRecall", {})) as { recall: WireMemoryRecall[] };
+    expect(recall).toEqual([]);
   });
 
   test("memory.list filters review memory by kind and source kind", async () => {

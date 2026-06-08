@@ -250,6 +250,7 @@ struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
     @State private var suggestions: [MemoryItem] = []
+    @State private var recalls: [MemoryRecallItem] = []
     @State private var overview = MemoryOverview()
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
@@ -264,6 +265,7 @@ struct MemoryView: View {
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
+        case used = "Used"
         case review = "Review"
         case recipes = "Recipes"
         var id: String { rawValue }
@@ -340,6 +342,18 @@ struct MemoryView: View {
                             .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
                             .padding(.horizontal, 18).padding(.bottom, 10)
+                        }
+                    case .used:
+                        if recalls.isEmpty {
+                            EmptyNote(text: "No recent memory use yet.")
+                        } else {
+                            ForEach(recalls) { item in
+                                MemoryRecallCard(
+                                    item: item,
+                                    openSession: { openSession(item.sessionId, title: item.title) }
+                                )
+                                .padding(.horizontal, 18).padding(.bottom, 10)
+                            }
                         }
                     case .review:
                         if suggestions.isEmpty {
@@ -554,6 +568,8 @@ struct MemoryView: View {
         switch mode {
         case .memory:
             await loadMemories()
+        case .used:
+            await loadRecalls()
         case .review:
             await loadSuggestions()
         case .recipes:
@@ -575,6 +591,12 @@ struct MemoryView: View {
     private func loadSuggestions() async {
         guard let result = try? await app.link.rpc("memory.suggestions", ["limit": 100]) else { return }
         suggestions = (result["suggestions"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+        await loadOverview()
+    }
+
+    private func loadRecalls() async {
+        guard let result = try? await app.link.rpc("memory.recentRecall", ["limit": 40]) else { return }
+        recalls = (result["recall"] as? [[String: Any]] ?? []).compactMap { MemoryRecallItem(json: $0) }
         await loadOverview()
     }
 
@@ -799,6 +821,53 @@ private struct SuggestedMemoryCard: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Ink.ink3)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryRecallCard: View {
+    let item: MemoryRecallItem
+    let openSession: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.title.isEmpty ? "Conversation" : item.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(shortRelative(item.at))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Ink.ink3)
+                Spacer(minLength: 8)
+                Button(action: openSession) {
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+            Text(item.countLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(Ink.ink3)
+            ForEach(item.memories.prefix(2)) { memory in
+                HStack(alignment: .top, spacing: 7) {
+                    Text(memory.kindLabel.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .tracking(0.55)
+                        .foregroundStyle(Ink.clay)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Ink.clay.opacity(0.10), in: Capsule())
+                    Text(memory.text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Ink.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
         .padding(13)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
@@ -1354,5 +1423,62 @@ struct MemoryItem: Identifiable {
         let when = shortRelative(createdAt)
         if when.isEmpty { return sourceLabel }
         return "\(when) · \(sourceLabel)"
+    }
+}
+
+struct RecalledMemoryItem: Identifiable {
+    let id: String
+    let kind: String
+    let text: String
+    let source: String
+    let createdAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+    }
+
+    var kindLabel: String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+}
+
+struct MemoryRecallItem: Identifiable {
+    let id: String
+    let sessionId: String
+    let title: String
+    let at: String
+    let profileCount: Int
+    let relevantCount: Int
+    let totalCount: Int
+    let omittedCount: Int
+    let memories: [RecalledMemoryItem]
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let sessionId = json["sessionId"] as? String else { return nil }
+        let parsedMemories = (json["memories"] as? [[String: Any]] ?? []).compactMap { RecalledMemoryItem(json: $0) }
+        self.id = id
+        self.sessionId = sessionId
+        self.title = json["title"] as? String ?? "Conversation"
+        self.at = json["at"] as? String ?? ""
+        self.profileCount = json["profileCount"] as? Int ?? 0
+        self.relevantCount = json["relevantCount"] as? Int ?? 0
+        self.totalCount = json["totalCount"] as? Int ?? parsedMemories.count
+        self.omittedCount = json["omittedCount"] as? Int ?? 0
+        self.memories = parsedMemories
+    }
+
+    var countLabel: String {
+        let noun = totalCount == 1 ? "memory" : "memories"
+        return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) not shown" : "\(totalCount) \(noun) used"
     }
 }

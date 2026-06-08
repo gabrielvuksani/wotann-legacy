@@ -296,6 +296,12 @@ actor DaemonClient {
         MemoryOverview(json: try await rpc("memory.overview", [:]))
     }
 
+    func recentMemoryRecall(limit: Int = 40) async throws -> [MemoryRecall] {
+        let r = try await rpc("memory.recentRecall", ["limit": limit])
+        let raw = r["recall"] as? [[String: Any]] ?? []
+        return raw.compactMap { MemoryRecall(json: $0) }
+    }
+
     func scanSessionMemories(sessionId: String) async throws -> MemoryScanResult {
         MemoryScanResult(json: try await rpc("memory.scanSession", ["sessionId": sessionId]))
     }

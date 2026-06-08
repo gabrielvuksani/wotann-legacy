@@ -69,6 +69,9 @@ struct MemoryView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 overviewSection
+                if !app.memoryRecall.isEmpty {
+                    recentRecallSection
+                }
                 if !app.memorySuggestions.isEmpty {
                     suggestedSection
                 }
@@ -104,7 +107,10 @@ struct MemoryView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear { refresh() }
+        .onAppear {
+            refresh()
+            app.refreshMemoryRecall()
+        }
         .onChange(of: query) { _, _ in refresh() }
         .onChange(of: kindFilter) { _, _ in refresh() }
         .onChange(of: sourceFilter) { _, _ in refresh() }
@@ -276,6 +282,25 @@ struct MemoryView: View {
         }
     }
 
+    private var recentRecallSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel("Used recently")
+                Spacer()
+                Text("\(app.memoryRecall.count)")
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+            }
+            VStack(spacing: 10) {
+                ForEach(app.memoryRecall.prefix(5)) { recall in
+                    MemoryRecallRow(recall: recall) {
+                        app.openSession(id: recall.sessionId)
+                    }
+                }
+            }
+        }
+    }
+
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.ink3)
@@ -342,6 +367,58 @@ private struct MemoryOverviewCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryRecallRow: View {
+    let recall: MemoryRecall
+    let openSession: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "bookmark")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 25, height: 25)
+                .background(Theme.accent.opacity(0.11), in: Circle())
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(recall.title.isEmpty ? "Conversation" : recall.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(shortRelative(recall.at))
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                }
+                Text(recall.countLabel)
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+                ForEach(recall.memories.prefix(2)) { memory in
+                    HStack(alignment: .top, spacing: 7) {
+                        KindChip(kind: memory.kind)
+                        Text(memory.text)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            Button(action: openSession) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .opacity(hover ? 1 : 0.8)
+            .help("Open conversation")
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+        .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
     }
 }
 
