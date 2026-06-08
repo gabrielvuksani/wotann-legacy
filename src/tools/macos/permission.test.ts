@@ -1,5 +1,6 @@
 import { expect, test, describe } from "bun:test";
 import {
+  desktopClick,
   desktopClickPoint,
   desktopElementMatches,
   desktopScreenshot,
@@ -116,6 +117,23 @@ describe("vision fallback tools", () => {
         space: "screenshot",
         label: "visual point",
       });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_click accepts a named app target for focus-preserving AXPress attempts", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    try {
+      const click = await desktopClick.invoke({
+        app: "TextEdit",
+        role: "AXButton",
+        title: "OK",
+      }, { root: "/tmp" });
+      expect(click.ok).toBe(false);
+      expect(click.content).toContain("helper is not installed");
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;

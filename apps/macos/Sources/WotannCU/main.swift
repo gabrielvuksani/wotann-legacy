@@ -40,7 +40,7 @@ switch cmd {
 case "ax_tree":
     emit(readTree(app: command["app"] as? String))
 case "ax_click":
-    emit(clickElement(role: command["role"] as? String, title: command["title"] as? String))
+    emit(clickElement(role: command["role"] as? String, title: command["title"] as? String, app: command["app"] as? String))
 case "screenshot":
     emit(captureScreenshot())
 case "click_point":

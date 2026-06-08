@@ -111,12 +111,12 @@ private func isInteractive(_ role: String) -> Bool {
 // to disambiguate, rather than guessing. Acting on the wrong one of several look-alikes is exactly how a
 // computer-use agent does the wrong thing; refusing on ambiguity is the desktop analogue of the browser
 // refusing an off-allowlist navigation, and it costs nothing because the read already shows the choices.
-func clickElement(role wantedRole: String?, title wantedTitle: String?) -> [String: Any] {
+func clickElement(role wantedRole: String?, title wantedTitle: String?, app named: String?) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to act on the screen.", "needsPermission": "accessibility"]
     }
-    guard let (pid, name) = targetApp(nil) else {
-        return ["ok": false, "error": "There is no frontmost app to act on."]
+    guard let (pid, name) = targetApp(named) else {
+        return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app to act on."]
     }
     let root = AXUIElementCreateApplication(pid)
     var matches: [AXUIElement] = []
@@ -142,6 +142,13 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?) -> [Stri
         return ["ok": true, "acted": "pressed", "app": name, "target": target]
     }
     if let box {
+        let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if named != nil && frontmostPid != pid {
+            return [
+                "ok": false,
+                "error": "That element in \(name) cannot be pressed through Accessibility, and Wotann will not coordinate-click a background app. Bring \(name) forward first, then try again.",
+            ]
+        }
         clickAt(CGPoint(x: box.midX, y: box.midY))
         return ["ok": true, "acted": "clicked", "app": name, "target": target]
     }

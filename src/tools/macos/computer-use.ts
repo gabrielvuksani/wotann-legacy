@@ -297,15 +297,21 @@ export const desktopClick = defineTool({
   name: "desktop_click",
   description:
     "Click an element on the screen by its `role` (e.g. AXButton) and/or `title` (its visible label), " +
-    "after reading the screen with desktop_read. Acts on the frontmost app. If the description matches " +
-    "more than one element it will not guess: it tells you the matches so you can give a more specific " +
-    "role and title. Asks first; say what you are clicking and why.",
+    "after reading the screen with desktop_read. Optionally pass `app` to target a running Mac app by " +
+    "name; Wotann uses Accessibility press actions for background apps and refuses coordinate fallback " +
+    "unless the app is frontmost. If the description matches more than one element it will not guess: it " +
+    "tells you the matches so you can give a more specific role and title. Asks first; say what you are " +
+    "clicking and why.",
   risk: "caution",
   schema: z
-    .object({ role: z.string().max(60).optional(), title: z.string().max(200).optional() })
+    .object({
+      role: z.string().max(60).optional(),
+      title: z.string().max(200).optional(),
+      app: z.string().max(120).optional(),
+    })
     .refine((a) => a.role !== undefined || a.title !== undefined, "give a role or a title to click"),
   async run(args, ctx: ToolContext) {
-    const result = await runCu({ cmd: "ax_click", role: args.role, title: args.title });
+    const result = await runCu({ cmd: "ax_click", role: args.role, title: args.title, app: args.app });
     // The grounding gate refused an ambiguous match: surface its disambiguation ask verbatim.
     if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one element." };
     if (!result.ok) return failure(result, "Could not click that");
