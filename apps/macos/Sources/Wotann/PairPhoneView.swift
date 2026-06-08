@@ -18,17 +18,18 @@ struct PairPhoneView: View {
             VStack(spacing: 7) {
                 Text("Connect your phone")
                     .font(.title2.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Open Wotann on your iPhone, then scan this code or enter the id below. Your phone reaches this Mac directly, encrypted end to end.")
+                Text("Open Wotann on your iPhone, then scan this code or enter the id and code below. Your phone reaches this Mac directly, encrypted end to end.")
                     .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
 
             if let nodeID {
-                qrCode(nodeID)
-                idRow(nodeID)
+                let payload = BridgeHost.shared.pairingPayload ?? nodeID
+                qrCode(payload)
+                pairRows(nodeID, code: BridgeHost.shared.pairingCode, payload: payload)
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield").font(.system(size: 11)).foregroundStyle(Theme.ink3)
-                    Text("New phones appear in Devices, where you can revoke anything you do not recognize.")
+                    Text("The pairing code is required for new phones. Devices still lets you revoke anything you do not recognize.")
                         .font(.system(size: 11)).foregroundStyle(Theme.ink3)
                 }
             } else {
@@ -47,9 +48,9 @@ struct PairPhoneView: View {
         .background(Theme.paper)
     }
 
-    private func qrCode(_ id: String) -> some View {
+    private func qrCode(_ payload: String) -> some View {
         Group {
-            if let image = Self.qrImage(id) {
+            if let image = Self.qrImage(payload) {
                 Image(nsImage: image)
                     .interpolation(.none)
                     .resizable()
@@ -61,27 +62,42 @@ struct PairPhoneView: View {
         }
     }
 
-    private func idRow(_ id: String) -> some View {
+    private func pairRows(_ id: String, code: String?, payload: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            pairValueRow(title: "Pairing id", value: id, mono: true, copyValue: payload)
+            if let code {
+                pairValueRow(title: "Code", value: code, mono: false, copyValue: payload)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.hair2, lineWidth: 0.5))
+    }
+
+    private func pairValueRow(title: String, value: String, mono: Bool, copyValue: String) -> some View {
         HStack(spacing: 8) {
-            Text(id)
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.ink2)
-                .lineLimit(1).truncationMode(.middle)
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Theme.ink3)
+                .frame(width: 64, alignment: .leading)
+            Text(value)
+                .font(mono ? .system(size: 11, design: .monospaced) : .system(size: 14, weight: .semibold))
+                .foregroundStyle(mono ? Theme.ink2 : Theme.ink)
+                .lineLimit(mono ? 1 : 2)
+                .truncationMode(.middle)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
             Button {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(id, forType: .string)
+                NSPasteboard.general.setString(copyValue, forType: .string)
                 copied = true
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 12)).foregroundStyle(copied ? Theme.ok : Theme.ink2)
             }
             .buttonStyle(.plain)
-            .help("Copy the pairing id")
+            .help("Copy the pairing link")
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.hair2, lineWidth: 0.5))
     }
 
     private func starting(_ unavailable: String?) -> some View {

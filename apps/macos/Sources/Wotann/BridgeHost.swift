@@ -31,6 +31,8 @@ final class BridgeHost {
 
     // The pairing address for this Mac, once the bridge has bound its endpoint (or read from the owner).
     var nodeID: String?
+    // Short code new phones must present before the bridge proxies daemon RPCs for that device id.
+    var pairingCode: String?
     // A human-readable reason the bridge could not start, if it did not (the app still works locally).
     var unavailable: String?
 
@@ -44,7 +46,21 @@ final class BridgeHost {
     private var lockPath: String { Workspace.dataDir + "/bridge.lock" }
     private var nodePath: String { Workspace.dataDir + "/bridge.node" }
     private var keyPath: String { Workspace.dataDir + "/bridge.key" }
+    private var pairingCodePath: String { Workspace.dataDir + "/bridge.pairing-code" }
     var devicesPath: String { Workspace.dataDir + "/bridge.devices.json" }
+
+    var pairingPayload: String? {
+        guard let nodeID else { return nil }
+        guard let code = pairingCode, !code.isEmpty else { return nodeID }
+        var components = URLComponents()
+        components.scheme = "wotann"
+        components.host = "pair"
+        components.queryItems = [
+            URLQueryItem(name: "node", value: nodeID),
+            URLQueryItem(name: "code", value: code),
+        ]
+        return components.string ?? "\(nodeID)#\(code)"
+    }
 
     // Start serving (idempotent). Acquire the single-bridge lock; the owner spawns and supervises the
     // bridge, a non-owner shows the owner's published node id.
@@ -52,6 +68,7 @@ final class BridgeHost {
         guard !started else { return }
         started = true
         intentionalStop = false
+        pairingCode = ensurePairingCode()
         lockFD = acquireLock()
         if lockFD >= 0 {
             spawn()
@@ -86,7 +103,7 @@ final class BridgeHost {
         // The token file the daemon actually answered to (DaemonHost adopts whichever variant's daemon is
         // running), so the bridge injects the right bearer rather than this variant's own path.
         let tokenPath = DaemonHost.shared.activeTokenPath ?? Workspace.tokenPath
-        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath, devicesPath]
+        task.arguments = [DaemonConfig.defaultBaseURL.absoluteString, tokenPath, keyPath, devicesPath, pairingCodePath]
 
         let out = Pipe()
         task.standardOutput = out
@@ -148,6 +165,7 @@ final class BridgeHost {
                 if let id = try? String(contentsOfFile: self.nodePath, encoding: .utf8)
                     .trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty {
                     self.nodeID = id
+                    self.pairingCode = self.readPairingCode()
                     return
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -167,5 +185,24 @@ final class BridgeHost {
             return -1
         }
         return fd
+    }
+
+    private func ensurePairingCode() -> String {
+        Workspace.ensureDataDir()
+        if let existing = readPairingCode() {
+            return existing
+        }
+        let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        var rng = SystemRandomNumberGenerator()
+        let code = String((0..<8).compactMap { _ in alphabet.randomElement(using: &rng) })
+        try? code.write(toFile: pairingCodePath, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: pairingCodePath)
+        return code
+    }
+
+    private func readPairingCode() -> String? {
+        guard let raw = try? String(contentsOfFile: pairingCodePath, encoding: .utf8) else { return nil }
+        let normalized = raw.filter { $0.isLetter || $0.isNumber }.uppercased()
+        return normalized.count >= 6 ? normalized : nil
     }
 }

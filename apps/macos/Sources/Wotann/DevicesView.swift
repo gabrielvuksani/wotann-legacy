@@ -62,8 +62,9 @@ struct DevicesView: View {
             SectionLabel("Pair phone")
             VStack(alignment: .leading, spacing: 14) {
                 if let id = bridge.nodeID {
+                    let payload = bridge.pairingPayload ?? id
                     HStack(alignment: .center, spacing: 18) {
-                        if let image = PairPhoneView.qrImage(id) {
+                        if let image = PairPhoneView.qrImage(payload) {
                             Image(nsImage: image)
                                 .interpolation(.none)
                                 .resizable()
@@ -78,13 +79,16 @@ struct DevicesView: View {
                             Text("The phone reaches this Mac directly over the encrypted home link.")
                                 .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if let code = bridge.pairingCode {
+                                DeviceStatusRow(symbol: "number", title: "Pairing code", value: code, valueColor: Theme.ink)
+                            }
                             Button {
-                                copy(id)
+                                copy(payload)
                             } label: {
-                                Label(copied ? "Copied" : "Copy pairing id", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                Label(copied ? "Copied" : "Copy pairing link", systemImage: copied ? "checkmark" : "doc.on.doc")
                             }
                             .buttonStyle(OutlineButtonStyle())
-                            .help("Copy the pairing id")
+                            .help("Copy the pairing link")
                         }
                     }
                 } else {
@@ -101,7 +105,7 @@ struct DevicesView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if devices.isEmpty {
                     DeviceStatusRow(symbol: "iphone", title: "Phones", value: "No check-ins yet", valueColor: Theme.ink3)
-                    Text("A phone appears here after it connects to this Mac. Revoke any device id you do not recognize.")
+                    Text("A phone appears here after it connects to this Mac with the pairing code. Revoke any device you do not recognize.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -181,12 +185,18 @@ struct DevicesView: View {
                 .frame(width: 18, height: 22)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    Text(device.blocked ? "Revoked iPhone" : "iPhone")
+                    Text(device.blocked ? "Revoked \(device.displayName)" : device.displayName)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(Theme.ink)
                     Text(device.lastSeenLabel)
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.ink3)
+                }
+                if let subtitle = device.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(2)
                 }
                 Text(device.id)
                     .font(.system(size: 11, design: .monospaced))
@@ -272,12 +282,30 @@ private struct BridgeDevice: Codable, Identifiable {
     var firstSeenUnix: UInt64
     var lastSeenUnix: UInt64
     var blocked: Bool
+    var name: String?
+    var platform: String?
+    var appVersion: String?
 
     enum CodingKeys: String, CodingKey {
         case id
         case firstSeenUnix = "first_seen_unix"
         case lastSeenUnix = "last_seen_unix"
         case blocked
+        case name
+        case platform
+        case appVersion = "app_version"
+    }
+
+    var displayName: String {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "iPhone" : trimmed
+    }
+
+    var subtitle: String? {
+        let parts = [platform, appVersion.map { "Wotann \($0)" }]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var lastSeenLabel: String {

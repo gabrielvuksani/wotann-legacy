@@ -9,9 +9,9 @@
 //! SSE frames are self-delimiting (`\n\n`), so the client parses them the usual way.
 
 use anyhow::{Context, Result};
-use iroh::{endpoint::Connection, EndpointAddr};
+use iroh::{EndpointAddr, endpoint::Connection};
 
-use crate::{Node, MAX_MESSAGE_BYTES, WOTANN_ALPN};
+use crate::{MAX_MESSAGE_BYTES, Node, WOTANN_ALPN};
 
 pub(crate) const OP_RPC: u8 = b'R';
 pub(crate) const OP_EVENTS: u8 = b'E';
@@ -23,7 +23,10 @@ impl Node {
     /// a real network is the dominant cost; reconnecting per rpc is what made the phone laggy and churned
     /// the OS network reporter. The home bridge already accepts many streams per connection.
     pub(crate) async fn dial(&self, peer: EndpointAddr) -> Result<Connection> {
-        self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")
+        self.endpoint
+            .connect(peer, WOTANN_ALPN)
+            .await
+            .context("connect to peer")
     }
 
     /// One RPC over an existing connection: open a fresh bi stream, send the op-tagged body, read the
@@ -36,7 +39,9 @@ impl Node {
         framed.extend_from_slice(rpc_body);
         send.write_all(&framed).await.context("write request")?;
         send.finish().context("finish request")?;
-        recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read response")
+        recv.read_to_end(MAX_MESSAGE_BYTES)
+            .await
+            .context("read response")
     }
 
     /// Subscribe over an existing connection: open a bi stream, request `session`'s events, and deliver
@@ -108,7 +113,11 @@ impl Node {
 
     /// Device side: subscribe and return only the FIRST frame (the daemon's `ready` handshake). Proves
     /// the streaming path end to end without a long-lived reader; the bridge proof example uses it.
-    pub async fn bridge_subscribe_first(&self, peer: EndpointAddr, session: &str) -> Result<Vec<u8>> {
+    pub async fn bridge_subscribe_first(
+        &self,
+        peer: EndpointAddr,
+        session: &str,
+    ) -> Result<Vec<u8>> {
         let mut first: Option<Vec<u8>> = None;
         self.bridge_subscribe(peer, session, None, |frame| {
             first = Some(frame);
@@ -156,7 +165,10 @@ mod tests {
     fn frame_buffer_yields_only_complete_frames() {
         let mut fb = FrameBuffer::new();
         fb.push(b"event: a\ndata: 1");
-        assert!(fb.next_frame().is_none(), "a frame with no boundary yet is not yielded");
+        assert!(
+            fb.next_frame().is_none(),
+            "a frame with no boundary yet is not yielded"
+        );
         fb.push(b"\n\nevent: b\ndata: 2\n\n");
         assert_eq!(fb.next_frame().unwrap(), b"event: a\ndata: 1");
         assert_eq!(fb.next_frame().unwrap(), b"event: b\ndata: 2");
@@ -197,16 +209,31 @@ mod tests {
         let addr = server.loopback_addr()?;
 
         let server_task = tokio::spawn(async move {
-            let incoming = server.endpoint.accept().await.expect("an incoming connection");
+            let incoming = server
+                .endpoint
+                .accept()
+                .await
+                .expect("an incoming connection");
             let conn = incoming.await.expect("accept the connection");
             let (mut send, mut recv) = conn.accept_bi().await.expect("accept the stream");
-            let request = recv.read_to_end(1024).await.expect("read the subscribe request");
-            assert_eq!(request.first(), Some(&OP_EVENTS), "the request is an events subscribe");
+            let request = recv
+                .read_to_end(1024)
+                .await
+                .expect("read the subscribe request");
+            assert_eq!(
+                request.first(),
+                Some(&OP_EVENTS),
+                "the request is an events subscribe"
+            );
             // Three frames. The middle one is written in two halves so its boundary lands mid-read,
             // and the third write carries the tail of frame two plus all of frame three.
             send.write_all(b"event: ready\ndata: {}\n\n").await.unwrap();
-            send.write_all(b"event: stage\ndata: {\"url\"").await.unwrap();
-            send.write_all(b":\"ex\"}\n\nevent: done\ndata: {}\n\n").await.unwrap();
+            send.write_all(b"event: stage\ndata: {\"url\"")
+                .await
+                .unwrap();
+            send.write_all(b":\"ex\"}\n\nevent: done\ndata: {}\n\n")
+                .await
+                .unwrap();
             send.finish().unwrap();
             conn.closed().await;
             server.close().await;
@@ -216,7 +243,10 @@ mod tests {
         let collected = frames.clone();
         client
             .bridge_subscribe(addr, "s1", Some(7), |frame| {
-                collected.lock().unwrap().push(String::from_utf8_lossy(&frame).to_string());
+                collected
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&frame).to_string());
                 true
             })
             .await?;
@@ -226,7 +256,11 @@ mod tests {
         let got = frames.lock().unwrap();
         assert_eq!(got.len(), 3, "all three frames are delivered");
         assert!(got[0].contains("ready"), "first frame: {:?}", got[0]);
-        assert!(got[1].contains("\"url\":\"ex\""), "middle frame reassembled across writes: {:?}", got[1]);
+        assert!(
+            got[1].contains("\"url\":\"ex\""),
+            "middle frame reassembled across writes: {:?}",
+            got[1]
+        );
         assert!(got[2].contains("done"), "last frame: {:?}", got[2]);
         Ok(())
     }
@@ -241,13 +275,21 @@ mod tests {
         let addr = server.loopback_addr()?;
 
         let server_task = tokio::spawn(async move {
-            let conn = server.endpoint.accept().await.expect("a connection").await.expect("accept");
+            let conn = server
+                .endpoint
+                .accept()
+                .await
+                .expect("a connection")
+                .await
+                .expect("accept");
             let mut served = 0u32;
             // Each rpc is its own bi stream on the SAME connection; answer two, then stop.
             while let Ok((mut send, mut recv)) = conn.accept_bi().await {
                 let _ = recv.read_to_end(1024).await.expect("read request");
                 served += 1;
-                send.write_all(format!("reply{served}").as_bytes()).await.unwrap();
+                send.write_all(format!("reply{served}").as_bytes())
+                    .await
+                    .unwrap();
                 send.finish().unwrap();
                 if served == 2 {
                     break;
@@ -267,7 +309,10 @@ mod tests {
 
         assert_eq!(r1, b"reply1", "first rpc reply");
         assert_eq!(r2, b"reply2", "second rpc reply over the SAME connection");
-        assert_eq!(served, 2, "both rpcs were served as two streams on one dialed connection");
+        assert_eq!(
+            served, 2,
+            "both rpcs were served as two streams on one dialed connection"
+        );
         Ok(())
     }
 }

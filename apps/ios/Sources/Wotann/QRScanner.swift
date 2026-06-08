@@ -3,8 +3,9 @@ import AVFoundation
 import UIKit
 
 // Pair by pointing the camera at the QR code on the Mac's "Connect your phone" screen, instead of typing a
-// 64-character id. The Mac encodes its node id verbatim in the QR, so a scan hands that string straight to
-// pairing. Uses AVFoundation directly (no dependency); the camera is only ever used here.
+// pairing id. The Mac encodes a pairing link with its node id plus the short code new phones must present,
+// so a scan hands that string straight to pairing. Uses AVFoundation directly (no dependency); the camera
+// is only ever used here.
 
 // The presented scanner: a live camera with a viewfinder, a close button, and a graceful message when the
 // camera is unavailable or access is off (the user can always fall back to pasting the id).

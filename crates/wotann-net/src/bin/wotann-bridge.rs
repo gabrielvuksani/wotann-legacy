@@ -10,9 +10,11 @@
 //! id (the pairing address) stays the same across restarts. Without it the id is regenerated each run,
 //! which silently invalidates a paired phone ("couldn't reach your Mac"). An optional fourth argument is
 //! a device ledger JSON file: remote phone ids are recorded there, and ids marked blocked are refused.
+//! An optional fifth argument is a pairing-code file: new devices must present that code through the
+//! bridge-private check-in before normal daemon RPCs are proxied.
 //!
-//!   wotann-bridge <daemon-base-url> <token-file> [key-file] [devices-file]
-//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token ./.agent/bridge.key ./.agent/bridge.devices.json
+//!   wotann-bridge <daemon-base-url> <token-file> [key-file] [devices-file] [pairing-code-file]
+//!   wotann-bridge http://127.0.0.1:7777 ./.agent/token ./.agent/bridge.key ./.agent/bridge.devices.json ./.agent/bridge.pairing-code
 
 use std::io::Write;
 
@@ -34,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
     let mut args = std::env::args();
     let key_file = args.nth(3);
     let devices_file = args.next();
+    let pairing_code_file = args.next();
 
     // With a key file, the node id is persisted and stable across restarts (the host app passes one);
     // without it, fall back to an ephemeral key so tests and examples need no on-disk state.
@@ -46,9 +49,15 @@ async fn main() -> anyhow::Result<()> {
     std::io::stdout().flush().ok();
 
     match devices_file {
-        Some(path) => node
-            .serve_bridge_with_devices(base, token, Some(std::path::PathBuf::from(path)))
-            .await,
+        Some(path) => {
+            node.serve_bridge_with_devices(
+                base,
+                token,
+                Some(std::path::PathBuf::from(path)),
+                pairing_code_file.map(std::path::PathBuf::from),
+            )
+            .await
+        }
         None => node.serve_bridge(base, token).await,
     }
 }

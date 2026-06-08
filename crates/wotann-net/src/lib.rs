@@ -14,7 +14,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use iroh::{endpoint::presets, Endpoint, EndpointAddr, SecretKey};
+use iroh::{Endpoint, EndpointAddr, SecretKey, endpoint::presets};
 
 /// The ALPN that identifies the Wotann control protocol on the wire. Both ends must agree on it,
 /// so an endpoint only accepts Wotann connections and a Wotann client only dials Wotann peers.
@@ -77,17 +77,25 @@ impl Node {
             .find(SocketAddr::is_ipv4)
             .context("endpoint has no bound IPv4 socket")?
             .port();
-        Ok(EndpointAddr::new(self.endpoint.id()).with_ip_addr(SocketAddr::from(([127, 0, 0, 1], port))))
+        Ok(EndpointAddr::new(self.endpoint.id())
+            .with_ip_addr(SocketAddr::from(([127, 0, 0, 1], port))))
     }
 
     /// Dial `peer`, send `request`, and return the response bytes. One request/response per call over
     /// a fresh bidirectional QUIC stream; the connection is closed when the exchange completes.
     pub async fn request(&self, peer: EndpointAddr, request: &[u8]) -> Result<Vec<u8>> {
-        let conn = self.endpoint.connect(peer, WOTANN_ALPN).await.context("connect to peer")?;
+        let conn = self
+            .endpoint
+            .connect(peer, WOTANN_ALPN)
+            .await
+            .context("connect to peer")?;
         let (mut send, mut recv) = conn.open_bi().await.context("open bidirectional stream")?;
         send.write_all(request).await.context("write request")?;
         send.finish().context("finish request stream")?;
-        let response = recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read response")?;
+        let response = recv
+            .read_to_end(MAX_MESSAGE_BYTES)
+            .await
+            .context("read response")?;
         conn.close(0u8.into(), b"done");
         Ok(response)
     }
@@ -104,8 +112,14 @@ impl Node {
             .await
             .context("endpoint closed before an incoming connection")?;
         let conn = incoming.await.context("accept connection")?;
-        let (mut send, mut recv) = conn.accept_bi().await.context("accept bidirectional stream")?;
-        let request = recv.read_to_end(MAX_MESSAGE_BYTES).await.context("read request")?;
+        let (mut send, mut recv) = conn
+            .accept_bi()
+            .await
+            .context("accept bidirectional stream")?;
+        let request = recv
+            .read_to_end(MAX_MESSAGE_BYTES)
+            .await
+            .context("read request")?;
         let response = handler(request);
         send.write_all(&response).await.context("write response")?;
         send.finish().context("finish response stream")?;
@@ -203,7 +217,10 @@ mod tests {
         });
 
         let response = client.request(server_addr, b"ping").await?;
-        assert_eq!(response, b"pong", "client should receive the server's response over the P2P link");
+        assert_eq!(
+            response, b"pong",
+            "client should receive the server's response over the P2P link"
+        );
 
         server_task.await.context("server task panicked")??;
         client.close().await;
@@ -242,10 +259,16 @@ mod tests {
             simulator.request(server_addr.clone(), b"simulator"),
         );
         assert_eq!(from_phone?, b"phone", "the phone is served");
-        assert_eq!(from_sim?, b"simulator", "the simulator is served at the same time");
+        assert_eq!(
+            from_sim?, b"simulator",
+            "the simulator is served at the same time"
+        );
 
         // And a device can keep making requests after the other connected (no single-device lockout).
-        assert_eq!(phone.request(server_addr.clone(), b"again").await?, b"again");
+        assert_eq!(
+            phone.request(server_addr.clone(), b"again").await?,
+            b"again"
+        );
 
         serving.abort();
         Ok(())
@@ -260,14 +283,20 @@ mod tests {
 
         let endpoint = server.endpoint.clone();
         let accepting = tokio::spawn(async move {
-            let incoming = endpoint.accept().await.context("accept an incoming connection")?;
+            let incoming = endpoint
+                .accept()
+                .await
+                .context("accept an incoming connection")?;
             let conn = incoming.await.context("complete the incoming connection")?;
             Ok::<String, anyhow::Error>(conn.remote_id().to_string())
         });
 
         let conn = client.dial(server_addr).await?;
         let remote_id = accepting.await.context("accept task panicked")??;
-        assert_eq!(remote_id, expected_client_id, "the Mac can identify the phone's stable iroh key");
+        assert_eq!(
+            remote_id, expected_client_id,
+            "the Mac can identify the phone's stable iroh key"
+        );
 
         conn.close(0u8.into(), b"done");
         server.close().await;
@@ -301,11 +330,19 @@ mod tests {
         let first = load_or_create_secret_key(&path)?;
         assert!(path.exists(), "the key file is created on first use");
         let second = load_or_create_secret_key(&path)?;
-        assert_eq!(first.to_bytes(), second.to_bytes(), "the persisted key is reused, not regenerated");
+        assert_eq!(
+            first.to_bytes(),
+            second.to_bytes(),
+            "the persisted key is reused, not regenerated"
+        );
 
         std::fs::write(&path, b"too short to be a key")?;
         let regenerated = load_or_create_secret_key(&path)?;
-        assert_ne!(regenerated.to_bytes(), first.to_bytes(), "a corrupt key file is replaced");
+        assert_ne!(
+            regenerated.to_bytes(),
+            first.to_bytes(),
+            "a corrupt key file is replaced"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
@@ -341,10 +378,17 @@ mod tests {
         let id2 = second.id();
         second.close().await;
 
-        assert_eq!(id1, id2, "a persisted key gives the same node id on every bind");
+        assert_eq!(
+            id1, id2,
+            "a persisted key gives the same node id on every bind"
+        );
 
         let ephemeral = Node::bind().await?;
-        assert_ne!(id1, ephemeral.id(), "an ephemeral bind still gets its own distinct id");
+        assert_ne!(
+            id1,
+            ephemeral.id(),
+            "an ephemeral bind still gets its own distinct id"
+        );
         ephemeral.close().await;
 
         let _ = std::fs::remove_dir_all(&dir);

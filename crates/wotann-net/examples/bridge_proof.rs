@@ -14,7 +14,9 @@ use wotann_net::Node;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let base = std::env::args().nth(1).unwrap_or_else(|| "http://127.0.0.1:7777".to_string());
+    let base = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "http://127.0.0.1:7777".to_string());
     let token = std::env::args()
         .nth(2)
         .expect("usage: cargo run --example bridge_proof -- <base_url> <daemon_token>");
@@ -35,11 +37,18 @@ async fn main() -> anyhow::Result<()> {
     let device = Node::bind().await?;
 
     // 1) RPC over iroh: ask the real daemon for its health.
-    let health = device.bridge_rpc(home_addr.clone(), br#"{"method":"health","params":{}}"#).await?;
+    let health = device
+        .bridge_rpc(home_addr.clone(), br#"{"method":"health","params":{}}"#)
+        .await?;
     println!("rpc health over iroh: {}", String::from_utf8_lossy(&health));
 
     // 2) Events over iroh: subscribe and receive the daemon's first live frame (the ready handshake).
-    let frame = device.bridge_subscribe_first(home_addr, "proof-session").await?;
-    println!("first event frame over iroh: {}", String::from_utf8_lossy(&frame));
+    let frame = device
+        .bridge_subscribe_first(home_addr, "proof-session")
+        .await?;
+    println!(
+        "first event frame over iroh: {}",
+        String::from_utf8_lossy(&frame)
+    );
     Ok(())
 }

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use iroh::{endpoint::Connection, EndpointAddr, EndpointId};
+use iroh::{EndpointAddr, EndpointId, endpoint::Connection};
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::JoinHandle;
@@ -128,7 +128,10 @@ impl WotannClient {
     /// Connect with this phone's endpoint key persisted to disk. This keeps the phone's device id stable
     /// across app launches, which lets the Mac's Devices screen show and revoke the actual phone.
     #[uniffi::constructor]
-    pub fn connect_persisted(home_node_id: String, device_key_file: String) -> Result<Arc<Self>, NetError> {
+    pub fn connect_persisted(
+        home_node_id: String,
+        device_key_file: String,
+    ) -> Result<Arc<Self>, NetError> {
         connect_with_node(home_node_id, Some(device_key_file))
     }
 
@@ -187,11 +190,16 @@ impl WotannClient {
             }
             sink.on_end(result.err().map(|err| err.to_string()));
         });
-        Arc::new(Subscription { task: Mutex::new(Some(task)) })
+        Arc::new(Subscription {
+            task: Mutex::new(Some(task)),
+        })
     }
 }
 
-fn connect_with_node(home_node_id: String, device_key_file: Option<String>) -> Result<Arc<WotannClient>, NetError> {
+fn connect_with_node(
+    home_node_id: String,
+    device_key_file: Option<String>,
+) -> Result<Arc<WotannClient>, NetError> {
     let id: EndpointId = home_node_id
         .trim()
         .parse()
@@ -200,7 +208,11 @@ fn connect_with_node(home_node_id: String, device_key_file: Option<String>) -> R
         Some(path) => runtime().block_on(Node::bind_with_key(Path::new(&path)))?,
         None => runtime().block_on(Node::bind())?,
     };
-    Ok(Arc::new(WotannClient { node, peer: EndpointAddr::new(id), conn: Arc::new(AsyncMutex::new(None)) }))
+    Ok(Arc::new(WotannClient {
+        node,
+        peer: EndpointAddr::new(id),
+        conn: Arc::new(AsyncMutex::new(None)),
+    }))
 }
 
 /// Return a live connection to the home Mac, reusing the cached one or dialing a fresh one. iroh

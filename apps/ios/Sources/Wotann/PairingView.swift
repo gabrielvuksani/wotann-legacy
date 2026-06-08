@@ -11,6 +11,7 @@ import UserNotifications
 struct PairingView: View {
     @Environment(AppModel.self) private var app
     @State private var entered = ""
+    @State private var enteredCode = ""
     @State private var scanning = false
     @State private var permissions = IPhonePermissionSummary.placeholder
     @State private var requestingPermissions = false
@@ -111,7 +112,7 @@ struct PairingView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 40)
 
-            // The fallback: paste or type the id by hand.
+            // The fallback: paste or type the id and short code by hand.
             HStack(spacing: 10) {
                 Rectangle().fill(Ink.hair).frame(height: 0.5)
                 Text("or enter it by hand").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).fixedSize()
@@ -122,7 +123,7 @@ struct PairingView: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "link").font(.system(size: 13)).foregroundStyle(Ink.ink3)
-                TextField("Your Mac's pairing id", text: $entered, axis: .vertical)
+                TextField("Pairing link or id", text: $entered, axis: .vertical)
                     .font(.monoUI(12))
                     .foregroundStyle(Ink.ink)
                     .textInputAutocapitalization(.never)
@@ -141,8 +142,28 @@ struct PairingView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
             .padding(.horizontal, 24)
 
+            HStack(spacing: 8) {
+                Image(systemName: "number").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                TextField("Pairing code", text: $enteredCode)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                Button {
+                    if let pasted = UIPasteboard.general.string { enteredCode = pasted }
+                } label: {
+                    Image(systemName: "doc.on.clipboard").font(.system(size: 13))
+                }
+                .foregroundStyle(Ink.ink2)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair2, lineWidth: 0.5))
+            .padding(.horizontal, 24)
+
             if !entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Button("Connect") { app.pair(nodeID: entered) }
+                Button("Connect") { app.pair(nodeID: entered, pairingCode: enteredCode) }
                     .buttonStyle(InkButton())
             }
         }

@@ -16,6 +16,7 @@ final class AppModel {
 
     let link = HomeLink()
     var homeNodeID: String?
+    var pairingCode: String?
     var connection: Connection = .idle
     var sessions: [SessionSummary] = []
     var approvals: [ApprovalRequest] = []
@@ -78,6 +79,7 @@ final class AppModel {
     var nextSharedIntake: SharedIntakeItem? { sharedIntakeQueue.first }
 
     private let nodeKey = "wotann.homeNodeID"
+    private let pairingCodeKey = "wotann.homePairingCode"
     private let themeKey = "wotann.appearance"
     private let pendingLocationEventsKey = "wotann.pendingLocationEvents"
 
@@ -88,6 +90,8 @@ final class AppModel {
         // the Simulator at a bridge on this Mac) that neither persists nor overrides a real pairing.
         homeNodeID = UserDefaults.standard.string(forKey: nodeKey)
             ?? ProcessInfo.processInfo.environment["WOTANN_HOME_NODE"]
+        pairingCode = UserDefaults.standard.string(forKey: pairingCodeKey)
+            ?? ProcessInfo.processInfo.environment["WOTANN_PAIRING_CODE"]
         locationTriggers.onEvent = { [weak self] event in
             Task { await self?.queueLocationTrigger(event) }
         }
@@ -97,17 +101,23 @@ final class AppModel {
 
     // Pair with the home Mac by its node id (pasted or scanned in the pair-your-phone screen). The id is
     // the Mac's permanent address, so pairing is once; persist it and connect.
-    func pair(nodeID: String) {
-        let trimmed = nodeID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        homeNodeID = trimmed
-        UserDefaults.standard.set(trimmed, forKey: nodeKey)
+    func pair(nodeID: String, pairingCode manualCode: String? = nil) {
+        let parsed = PairingPayload.parse(nodeID, manualCode: manualCode)
+        guard !parsed.nodeID.isEmpty else { return }
+        homeNodeID = parsed.nodeID
+        UserDefaults.standard.set(parsed.nodeID, forKey: nodeKey)
+        if let code = parsed.pairingCode, !code.isEmpty {
+            pairingCode = code
+            UserDefaults.standard.set(code, forKey: pairingCodeKey)
+        }
         Task { await connect() }
     }
 
     func unpair() {
         homeNodeID = nil
+        pairingCode = nil
         UserDefaults.standard.removeObject(forKey: nodeKey)
+        UserDefaults.standard.removeObject(forKey: pairingCodeKey)
         link.disconnect()
         connection = .idle
         sessions = []
@@ -128,12 +138,16 @@ final class AppModel {
         connection = .connecting
         do {
             try await link.connect(nodeId: nodeID)
+            let checkIn = try await link.checkIn(pairingCode: pairingCode)
+            if let remoteID = checkIn["deviceId"] as? String, !remoteID.isEmpty {
+                deviceID = remoteID
+            }
             let health = try await link.rpc("health")
             connection = .connected
             if let name = (health["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 macName = name
             }
-            deviceID = await link.deviceID()
+            if deviceID == nil { deviceID = await link.deviceID() }
             await loadAuth()
             guard auth?.ready == true else {
                 sessions = []
@@ -598,5 +612,38 @@ final class AppModel {
             }
         }
         UserDefaults.standard.set(remaining, forKey: pendingLocationEventsKey)
+    }
+}
+
+private struct PairingPayload {
+    let nodeID: String
+    let pairingCode: String?
+
+    static func parse(_ raw: String, manualCode: String?) -> PairingPayload {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let components = URLComponents(string: trimmed),
+           components.scheme?.lowercased() == "wotann",
+           components.host?.lowercased() == "pair" {
+            let node = components.queryItems?.first { $0.name == "node" }?.value ?? ""
+            let code = components.queryItems?.first { $0.name == "code" }?.value
+            return PairingPayload(nodeID: cleanNode(node), pairingCode: cleanCode(code ?? manualCode))
+        }
+        if let marker = trimmed.range(of: "#") {
+            let node = String(trimmed[..<marker.lowerBound])
+            let code = String(trimmed[marker.upperBound...])
+            return PairingPayload(nodeID: cleanNode(node), pairingCode: cleanCode(code))
+        }
+        return PairingPayload(nodeID: cleanNode(trimmed), pairingCode: cleanCode(manualCode))
+    }
+
+    private static func cleanNode(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func cleanCode(_ value: String?) -> String? {
+        let normalized = (value ?? "")
+            .filter { $0.isLetter || $0.isNumber }
+            .uppercased()
+        return normalized.isEmpty ? nil : normalized
     }
 }

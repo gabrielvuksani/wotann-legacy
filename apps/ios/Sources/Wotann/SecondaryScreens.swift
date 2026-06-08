@@ -1027,10 +1027,10 @@ struct AccountView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     row("Connection", value: connectionValue, valueColor: connectionColor, symbol: connectionSymbol)
                     if let mac = app.homeNodeID {
-                        row("Your Mac", value: shortID(mac), symbol: "desktopcomputer", mono: true)
+                        row("Your Mac", value: app.macName ?? shortID(mac), symbol: "desktopcomputer", mono: app.macName == nil)
                     }
                     if let device = app.deviceID {
-                        row("This phone", value: shortID(device), symbol: "iphone", mono: true)
+                        row(UIDevice.current.name, value: shortID(device), symbol: "iphone", mono: true)
                     }
 
                     settingsLink

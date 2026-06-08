@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 enum LinkError: Error, LocalizedError {
     case notConnected
@@ -71,6 +72,28 @@ final class HomeLink: @unchecked Sendable {
     func deviceID() async -> String? {
         guard let client = currentClient() else { return nil }
         return try? await background { client.deviceId() }
+    }
+
+    @discardableResult
+    func checkIn(pairingCode: String?) async throws -> [String: Any] {
+        let bundle = Bundle.main
+        let device = await MainActor.run {
+            (
+                name: UIDevice.current.name,
+                platform: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
+            )
+        }
+        var params: [String: Any] = [
+            "name": device.name,
+            "platform": device.platform,
+        ]
+        if let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !version.isEmpty {
+            params["appVersion"] = version
+        }
+        if let code = pairingCode?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty {
+            params["pairingCode"] = code
+        }
+        return try await rpc("devices.checkIn", params)
     }
 
     // One RPC against the home daemon, carried over iroh. Builds the daemon's own envelope, sends it,
