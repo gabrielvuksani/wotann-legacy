@@ -596,6 +596,10 @@ final class ThreadViewModel: Identifiable {
             if let callId = payload["id"] as? String,
                let idx = turn.steps.lastIndex(where: { $0.callId == callId }) {
                 turn.steps[idx].tone = ok ? .ok : .failed
+                if turn.steps[idx].toolName == "browse_execute",
+                   let result = payload["data"] as? [String: Any] {
+                    turn.steps[idx].detail = browserPlanReceiptDetail(result)
+                }
             }
             // A structured artifact (e.g. a comparison) rides in the result data: tie it to the turn so
             // the transcript shows a card that opens it in the Canvas.

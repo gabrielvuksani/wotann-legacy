@@ -391,12 +391,21 @@ struct WorkStepRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(step.kind == .thought ? Ink.ink3 : Ink.clay.opacity(0.85))
                 .frame(width: 15)
-            Text(step.text)
-                .font(.system(size: 12.5, weight: step.kind == .thought ? .regular : .medium))
-                .italic(step.kind == .thought)
-                .foregroundStyle(textTint)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.text)
+                    .font(.system(size: 12.5, weight: step.kind == .thought ? .regular : .medium))
+                    .italic(step.kind == .thought)
+                    .foregroundStyle(textTint)
+                    .lineLimit(2)
+                if let detail = step.detail {
+                    Text(detail)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if step.kind == .action {
                 if step.running { ProgressView().controlSize(.mini).tint(Ink.clay) }
                 else { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.ok.opacity(0.7)) }

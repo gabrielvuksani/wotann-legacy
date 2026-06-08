@@ -37,6 +37,8 @@ struct TurnStep: Identifiable {
     var text: String
     var running: Bool
     var kind: StepKind = .action
+    var detail: String? = nil
+    var toolName: String? = nil
 }
 
 // One exchange: your message and the agent's response to it. A class so streamed deltas mutate in place
@@ -507,7 +509,7 @@ final class ThreadModel: Identifiable {
             let args = payload["arguments"] as? [String: Any] ?? [:]
             let callId = payload["callId"] as? String ?? UUID().uuidString
             turn.steps.append(TurnStep(id: callId, symbol: symbolFor(name), text: stepCaption(name, args),
-                                       running: true, kind: .action))
+                                       running: true, kind: .action, toolName: name))
             turn.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, turn.frame)))
             turn.thinking = "" // the action supersedes the thought it narrated
         case "tool_result":
@@ -515,6 +517,10 @@ final class ThreadModel: Identifiable {
             let cid = (payload["callId"] as? String) ?? (payload["id"] as? String)
             if let cid, let index = turn.steps.firstIndex(where: { $0.id == cid }) {
                 turn.steps[index].running = false
+                if turn.steps[index].toolName == "browse_execute",
+                   let resultData = payload["data"] as? [String: Any] {
+                    turn.steps[index].detail = browserPlanReceiptDetail(resultData)
+                }
             }
             // An artifact the agent built this step (e.g. a comparison): the result carries its id + type,
             // top-level on the live stream or nested under `data` in the replayed log. Tag the turn so it
@@ -718,6 +724,38 @@ private func browserEntryIsSensitive(_ args: [String: Any]) -> Bool {
 private func browserTypedLedgerTarget(_ args: [String: Any]) -> String {
     guard let text = args["text"] as? String else { return "" }
     return browserEntryIsSensitive(args) ? "sensitive text" : shortArg(text)
+}
+
+func browserPlanReceiptDetail(_ data: [String: Any]) -> String? {
+    guard let steps = data["steps"] as? [[String: Any]], !steps.isEmpty else { return nil }
+    let okCount = steps.filter { ($0["ok"] as? Bool) == true }.count
+    let verified = (data["verified"] as? Bool) == true
+    var parts = ["\(verified ? "Verified" : "Checked") \(okCount)/\(steps.count) browser steps"]
+    let start = (steps.first?["beforeUrl"] as? String).map(hostOf)
+    let final = ((data["url"] as? String) ?? (steps.last?["afterUrl"] as? String)).map(hostOf)
+    if let start, let final, start != final {
+        parts.append("\(start) -> \(final)")
+    } else if let final {
+        parts.append(final)
+    }
+    if let failed = steps.first(where: { ($0["ok"] as? Bool) == false }) {
+        let index = (failed["index"] as? Int ?? 0) + 1
+        let action = failed["action"] as? String ?? "step"
+        let error = receiptClip((failed["error"] as? String) ?? "failed")
+        parts.append("step \(index) \(action): \(error)")
+    }
+    if let rollback = data["rollback"] as? [String: Any], (rollback["attempted"] as? Bool) == true {
+        let undone = rollback["undoneCount"] as? Int ?? 0
+        let count = rollback["actionCount"] as? Int ?? 0
+        parts.append((rollback["ok"] as? Bool) == true ? "rollback \(undone)/\(count)" : "rollback failed")
+    }
+    return parts.joined(separator: " - ")
+}
+
+private func receiptClip(_ raw: String) -> String {
+    let one = raw.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? raw
+    let trimmed = one.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.count > 64 ? String(trimmed.prefix(64)) + "\u{2026}" : trimmed
 }
 
 // The last path component, so a long file path reads as just its name.
