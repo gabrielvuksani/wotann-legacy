@@ -100,6 +100,7 @@ describe("rpc/health", () => {
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_double_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_right_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_drag_point");
+    if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_execute");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_wait_for");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_shortcut");
   });

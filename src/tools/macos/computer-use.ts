@@ -15,7 +15,7 @@ import type { Json } from "../../shared/json";
 // conversation autonomy and these run without a per-action prompt, the same as the shell and the browser;
 // the structural sandbox and the one-time macOS Accessibility grant still gate what is possible.
 
-interface CuResult {
+export interface CuResult {
   readonly ok: boolean;
   readonly error?: string;
   readonly app?: string;
@@ -54,7 +54,7 @@ export function desktopAvailable(): boolean {
   return existsSync(sidecarPath());
 }
 
-async function runCu(command: Record<string, unknown>): Promise<CuResult> {
+export async function runCu(command: Record<string, unknown>): Promise<CuResult> {
   const bin = sidecarPath();
   if (!existsSync(bin)) {
     return { ok: false, error: "The computer-use helper is not installed on this Mac yet." };
@@ -105,7 +105,7 @@ export async function requestScreenPermission(prompt: boolean): Promise<{ availa
 
 // Turn the sidecar's flat element list into a readable, indented outline (role + name), capped so a busy
 // app does not flood the turn. The model reads this the way it reads the browser's accessibility outline.
-function formatScreen(result: CuResult): string {
+export function formatScreen(result: CuResult): string {
   const elements = result.elements ?? [];
   if (elements.length === 0) return `No readable elements in ${result.app ?? "the app"}.`;
   const lines = elements.slice(0, 120).map((el) => {
@@ -179,7 +179,7 @@ function findDesktopElement(result: CuResult, target: DesktopWaitTarget): Deskto
 }
 
 // A consistent failure message, surfacing the macOS permission ask when that is the cause.
-function failure(result: CuResult, fallback: string): { ok: false; content: string } {
+export function failure(result: CuResult, fallback: string): { ok: false; content: string } {
   if (result.needsPermission === "accessibility") {
     return {
       ok: false,

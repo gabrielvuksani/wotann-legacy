@@ -125,7 +125,7 @@ enum Workspace {
 
     // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
     // methods, such as a tool keeping its name while gaining new behavior.
-    static let requiredEngineProtocol = 64
+    static let requiredEngineProtocol = 65
 
     // Required core tool capabilities for this native app build. Browser and shell tools have user/env
     // kill-switches, so they are not adoption blockers here.
@@ -136,6 +136,7 @@ enum Workspace {
         "desktop_click",
         "desktop_click_point",
         "desktop_double_click_point",
+        "desktop_execute",
         "desktop_right_click_point",
         "desktop_drag_point",
         "desktop_type",

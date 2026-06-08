@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { highStakesHumanLoopReason, humanLoopClass } from "../../access/human-loop";
+import type { StageFrame } from "../../stage/frame";
+import { desktopExecute } from "./desktop-execute";
+
+async function withFakeSidecar(script: string, run: () => Promise<void>): Promise<void> {
+  const previous = process.env["AGENT_CU_BIN"];
+  const dir = await mkdtemp(join(tmpdir(), "agentic-desktop-execute-"));
+  const bin = join(dir, "wotann-cu");
+  await writeFile(bin, script);
+  await chmod(bin, 0o755);
+  process.env["AGENT_CU_BIN"] = bin;
+  try {
+    await run();
+  } finally {
+    if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+    else process.env["AGENT_CU_BIN"] = previous;
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe("desktop_execute", () => {
+  test("runs a short audited native-app plan and returns per-step receipts", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_tree"'*'"app":"TextEdit"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","elements":[{"role":"AXTextArea","name":"Body","depth":0},{"role":"AXStaticText","name":"Saved","depth":0}]}'
+    ;;
+  *'"cmd":"ax_click"'*'"title":"Body"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","acted":"Clicked","target":{"role":"AXTextArea","name":"Body"}}'
+    ;;
+  *'"cmd":"type"'*'"text":"Hello"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
+    ;;
+  *'"cmd":"key"'*'"key":"return"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const frames: StageFrame[] = [];
+      const result = await desktopExecute.invoke({
+        intent: "Write a short TextEdit note",
+        steps: [
+          { action: "read", app: "TextEdit" },
+          { action: "click", app: "TextEdit", title: "Body" },
+          { action: "type", text: "Hello" },
+          { action: "key", key: "return" },
+          { action: "wait", app: "TextEdit", text: "Saved" },
+        ],
+      }, {
+        root: "/tmp",
+        onStage: (frame) => frames.push(frame),
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.content).toBe("Completed desktop plan: Write a short TextEdit note.");
+      const data = result.data as { completedSteps: readonly { action: string; ok: boolean }[] };
+      expect(data.completedSteps.map((step) => [step.action, step.ok])).toEqual([
+        ["read", true],
+        ["click", true],
+        ["type", true],
+        ["key", true],
+        ["wait", true],
+      ]);
+      expect(frames.map((frame) => frame.verb)).toContain("read");
+      expect(frames.map((frame) => frame.verb)).toContain("click");
+      expect(frames.map((frame) => frame.verb)).toContain("wait");
+    });
+  });
+
+  test("stops on the first failed desktop step and reports the failed receipt", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_click"'*)
+    printf '%s\\n' '{"ok":false,"error":"button missing"}'
+    ;;
+  *'"cmd":"type"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const result = await desktopExecute.invoke({
+        intent: "Click a missing button",
+        steps: [
+          { action: "click", title: "Missing" },
+          { action: "type", text: "Should not type" },
+        ],
+      }, { root: "/tmp" });
+
+      expect(result.ok).toBe(false);
+      expect(result.content).toContain("Desktop plan failed at step 1");
+      const data = result.data as { failedStep: number; completedSteps: readonly { action: string; ok: boolean }[] };
+      expect(data.failedStep).toBe(1);
+      expect(data.completedSteps).toEqual([
+        expect.objectContaining({ action: "click", ok: false }),
+      ]);
+    });
+  });
+
+  test("is a desktop control tool and marks sensitive native typing as high stakes", () => {
+    expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
+    expect(highStakesHumanLoopReason({
+      id: "c1",
+      name: "desktop_execute",
+      arguments: {
+        intent: "Enter the code",
+        steps: [{ action: "type", text: "123456", sensitive: true }],
+      },
+    })).toBe("private desktop value");
+  });
+});

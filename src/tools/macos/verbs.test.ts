@@ -109,6 +109,7 @@ describe("macosTools", () => {
         "desktop_key",
         "desktop_shortcut",
         "desktop_scroll",
+        "desktop_execute",
         "clipboard_read",
         "clipboard_write",
         "reveal_in_finder",

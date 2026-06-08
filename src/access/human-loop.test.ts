@@ -32,6 +32,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_drag_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_shortcut")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("add_calendar_event")).toBe("personal_app_write");
     expect(humanLoopClass("run_command")).toBe("shell_escape");
   });
@@ -47,6 +48,10 @@ describe("access/human-loop policy", () => {
     expect(highStakesHumanLoopReason(call("browse_type", { role: "textbox", name: "Password", text: "x", sensitive: true }))).toBe(
       "private browser value",
     );
+    expect(highStakesHumanLoopReason(call("desktop_execute", {
+      intent: "Enter a code",
+      steps: [{ action: "type", text: "123456", sensitive: true }],
+    }))).toBe("private desktop value");
     expect(
       highStakesHumanLoopReason(
         call("browse_execute", {

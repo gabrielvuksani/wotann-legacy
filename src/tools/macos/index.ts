@@ -17,6 +17,7 @@ import {
   desktopShortcut,
   desktopScroll,
 } from "./computer-use";
+import { desktopExecute } from "./desktop-execute";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { showNotification } from "./notifications";
 import { musicControl } from "./music";
@@ -52,6 +53,7 @@ export function macosTools(): readonly RegisteredTool[] {
     desktopKey,
     desktopShortcut,
     desktopScroll,
+    desktopExecute,
     // Rung-1 conveniences: clipboard read/write (ask first) and reveal-in-Finder (safe).
     clipboardRead,
     clipboardWrite,
