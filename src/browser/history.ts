@@ -20,6 +20,7 @@ const BROWSER_TOOLS: ReadonlySet<string> = new Set([
   "browse_screenshot",
   "browse_click",
   "browse_type",
+  "browse_select",
   "browse_fill_form",
   "browse_execute",
   "browse_press",
@@ -31,6 +32,7 @@ const BROWSER_TOOLS: ReadonlySet<string> = new Set([
 const BROWSER_ACTIONS: ReadonlySet<string> = new Set([
   "browse_click",
   "browse_type",
+  "browse_select",
   "browse_fill_form",
   "browse_execute",
   "browse_press",

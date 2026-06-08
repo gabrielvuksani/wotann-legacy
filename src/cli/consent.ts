@@ -11,6 +11,7 @@ function describeCall(call: ToolCall): string {
   if (call.name === "browse_type") {
     return `${a["replace"] === true ? "replace text in" : "type into"} the ${String(a["role"])} "${String(a["name"])}" on the page`;
   }
+  if (call.name === "browse_select") return `select "${String(a["option"])}" in the ${String(a["role"])} "${String(a["name"])}" on the page`;
   if (call.name === "browse_fill_form") {
     const fields = Array.isArray(a["fields"]) ? a["fields"] : [];
     return `fill ${fields.length} ${fields.length === 1 ? "field" : "fields"} on the page`;
@@ -44,6 +45,9 @@ function previewCall(call: ToolCall): void {
     });
     console.log(`   ┌─ ${label} ─\n   │ ${preview}\n   └─`);
   }
+  if (call.name === "browse_select" && typeof a["option"] === "string") {
+    console.log(`   ┌─ option ─\n   │ ${a["option"].slice(0, 120)}\n   └─`);
+  }
   if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
     console.log("   ┌─ fields ─");
     for (const field of a["fields"].slice(0, 8)) {
@@ -69,6 +73,7 @@ function previewCall(call: ToolCall): void {
       const rec = step as Record<string, unknown>;
       const action = String(rec["action"] ?? "step");
       const name = rec["name"] !== undefined ? ` ${String(rec["name"]).slice(0, 80)}` : "";
+      const option = rec["option"] !== undefined ? ` -> ${String(rec["option"]).slice(0, 80)}` : "";
       const text =
         rec["text"] !== undefined
           ? `: ${browserTextPreview({
@@ -79,7 +84,7 @@ function previewCall(call: ToolCall): void {
             }, 120)}`
           : "";
       const fields = Array.isArray(rec["fields"]) ? ` (${rec["fields"].length} fields)` : "";
-      console.log(`   │ ${action}${name}${fields}${text}`);
+      console.log(`   │ ${action}${name}${option}${fields}${text}`);
     }
     const expect = a["expect"];
     if (typeof expect === "object" && expect !== null) {

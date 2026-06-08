@@ -812,6 +812,7 @@ func symbolFor(_ tool: String) -> String {
     case "browse_read", "open_website": return "globe"
     case "browse_click", "desktop_click", "desktop_click_point": return "hand.tap"
     case "browse_type", "browse_fill_form", "browse_press", "desktop_type": return "keyboard"
+    case "browse_select": return "checkmark.circle"
     case "browse_execute": return "checklist"
     case "browse_scroll", "desktop_scroll": return "arrow.up.arrow.down"
     case "browse_back", "browse_undo": return "arrow.uturn.backward"
@@ -847,6 +848,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "browse_read": return "Reading \(s("url").map(hostOf) ?? "the page")"
     case "browse_click": return "Clicking \(s("name") ?? s("role") ?? "an element")"
     case "browse_type", "browse_press": return "Filling in a field"
+    case "browse_select": return "Selecting \(s("option") ?? s("name") ?? "an option")"
     case "browse_fill_form":
         if let fields = args["fields"] as? [[String: Any]], fields.count > 1 { return "Filling \(fields.count) fields" }
         return "Filling a form"
@@ -919,6 +921,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "browse_read", "files_read", "files_read_many", "files_search": return "Read"
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
+    case "browse_select": return "Selected"
     case "browse_execute": return "Ran"
     case "browse_scroll", "desktop_scroll": return "Scrolled"
     case "open_website": return "Opened"
@@ -948,6 +951,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "open_website": return s("host") ?? frame?.host ?? "a site"
     case "browse_click": return s("name") ?? s("role") ?? ""
     case "browse_type": return browserTypedLedgerTarget(args)
+    case "browse_select": return s("option") ?? s("name") ?? ""
     case "browse_press": return s("key") ?? ""
     case "browse_fill_form":
         guard let fields = args["fields"] as? [[String: Any]], let first = fields.first else { return "form" }

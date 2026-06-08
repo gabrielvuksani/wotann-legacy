@@ -7,6 +7,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "files_move",
   "browse_click",
   "browse_type",
+  "browse_select",
   "browse_fill_form",
   "browse_execute",
   "browse_press",
@@ -52,6 +53,7 @@ const NATIVE_APP_ACTIONS: ReadonlySet<string> = new Set([
 const WEB_ACTIONS: ReadonlySet<string> = new Set([
   "browse_click",
   "browse_type",
+  "browse_select",
   "browse_fill_form",
   "browse_execute",
   "browse_press",
@@ -126,6 +128,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `clicked ${s("role")} "${s("name")}"`;
     case "browse_type":
       return `${args["replace"] === true ? "replaced text in" : "typed into"} ${s("role")} "${s("name")}"`;
+    case "browse_select":
+      return `selected "${s("option")}" in ${s("role")} "${s("name")}"`;
     case "browse_fill_form": {
       const fields = Array.isArray(args["fields"]) ? args["fields"].length : 0;
       return `filled ${fields} form ${fields === 1 ? "field" : "fields"}`;

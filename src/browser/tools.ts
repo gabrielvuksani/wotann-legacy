@@ -22,6 +22,9 @@ import {
 } from "./sensitive";
 import { parseOutline } from "./stage";
 import { emitStage, formatPage } from "./tool-format";
+import { browseSelect } from "./select-tool";
+
+export { browseSelect } from "./select-tool";
 
 const pageStateField = z
   .string()
@@ -201,6 +204,7 @@ const typeStepSchema = z
     sensitive: sensitiveField,
   })
   .strict();
+const selectStepSchema = z.object({ action: z.literal("select"), role: z.string().min(1), name: z.string().min(1), option: z.string().min(1) }).strict();
 const fillFormStepSchema = z.object({ action: z.literal("fill_form"), fields: z.array(formFieldSchema).min(1).max(12) }).strict();
 const pressStepSchema = z.object({ action: z.literal("press"), key: z.string().min(1) }).strict();
 const waitForStepSchema = z
@@ -213,7 +217,14 @@ const waitForStepSchema = z
     timeoutMs: z.number().int().min(100).max(30_000).optional(),
   })
   .strict();
-const executeStepSchema = z.discriminatedUnion("action", [clickStepSchema, typeStepSchema, fillFormStepSchema, pressStepSchema, waitForStepSchema]);
+const executeStepSchema = z.discriminatedUnion("action", [
+  clickStepSchema,
+  typeStepSchema,
+  selectStepSchema,
+  fillFormStepSchema,
+  pressStepSchema,
+  waitForStepSchema,
+]);
 type ExecuteStep = z.infer<typeof executeStepSchema>;
 
 function firstUnacknowledgedSensitiveEntry(entries: readonly BrowserTextEntry[]): BrowserTextEntry | undefined {
@@ -242,6 +253,8 @@ function stepIntent(step: ExecuteStep): string {
       return `Clicking "${step.name}"`;
     case "type":
       return `${step.replace === true ? "Replacing text in" : "Typing into"} "${step.name}"`;
+    case "select":
+      return `Selecting "${step.option}" in "${step.name}"`;
     case "fill_form":
       return `Filling ${step.fields.length} form ${step.fields.length === 1 ? "field" : "fields"}`;
     case "press":
@@ -406,6 +419,11 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
       onMutation();
       return view;
     }
+    case "select": {
+      const view = await browser.select({ role: step.role, name: step.name }, step.option);
+      onMutation();
+      return view;
+    }
     case "fill_form": {
       let view: PageView | undefined;
       for (const field of step.fields) {
@@ -438,7 +456,7 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
 }
 
 function stepTarget(step: ExecuteStep): { readonly role: string; readonly name: string } | undefined {
-  if (step.action === "click" || step.action === "type") return { role: step.role, name: step.name };
+  if (step.action === "click" || step.action === "type" || step.action === "select") return { role: step.role, name: step.name };
   if (step.action === "wait_for" && step.role !== undefined && step.name !== undefined) return { role: step.role, name: step.name };
   return undefined;
 }
@@ -763,6 +781,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseScreenshot,
     browseClick,
     browseType,
+    browseSelect,
     browseFillForm,
     browseExecute,
     browsePress,

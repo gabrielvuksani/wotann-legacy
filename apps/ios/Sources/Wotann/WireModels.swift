@@ -708,6 +708,11 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "browse_type" {
             return "Type into \((args["name"] as? String) ?? (args["role"] as? String) ?? "a field") on the page"
         }
+        if name == "browse_select" {
+            let option = (args["option"] as? String) ?? "an option"
+            let target = (args["name"] as? String) ?? (args["role"] as? String) ?? "a dropdown"
+            return "Select \(option) in \(target) on the page"
+        }
         if name == "browse_fill_form" {
             let count = (args["fields"] as? [[String: Any]])?.count ?? 0
             return "Fill \(count) web \(count == 1 ? "field" : "fields")"

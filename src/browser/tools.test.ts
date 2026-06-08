@@ -2,7 +2,7 @@ import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseClick, browseType, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browseSelect, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
@@ -12,6 +12,8 @@ const currentState = "page-current";
 const readState = "page-read";
 let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
+let lastSelect: { target: { role: string; name: string }; option: string } | undefined;
+let selectCalls: { target: { role: string; name: string }; option: string }[] = [];
 let clickCalls: { role: string; name: string }[] = [];
 let undoCalls = 0;
 let typeFailureName: string | undefined;
@@ -89,6 +91,17 @@ const fakeBrowser: BrowserSession = {
     typeCalls.push(lastType);
     return { url: "https://example.com/typed", title: "Typed", state: "page-typed", snapshot: `typed into ${target.name}`, text: `wrote ${text}` };
   },
+  async select(target, option) {
+    lastSelect = { target, option };
+    selectCalls.push(lastSelect);
+    return {
+      url: "https://example.com/selected",
+      title: "Selected",
+      state: "page-selected",
+      snapshot: `selected ${option} in ${target.name}`,
+      text: `selected ${option}`,
+    };
+  },
   async press(key) {
     return { url: "https://example.com/pressed", title: "Pressed", state: "page-pressed", snapshot: `pressed ${key}`, text: `after ${key}` };
   },
@@ -113,6 +126,8 @@ describe("browser/tools", () => {
   beforeEach(() => {
     lastType = undefined;
     typeCalls = [];
+    lastSelect = undefined;
+    selectCalls = [];
     clickCalls = [];
     undoCalls = 0;
     typeFailureName = undefined;
@@ -132,6 +147,7 @@ describe("browser/tools", () => {
     expect(browseScreenshot.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
+    expect(browseSelect.risk).toBe("caution");
     expect(browseFillForm.risk).toBe("caution");
     expect(browseExecute.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
@@ -146,6 +162,7 @@ describe("browser/tools", () => {
       "browse_screenshot",
       "browse_click",
       "browse_type",
+      "browse_select",
       "browse_fill_form",
       "browse_execute",
       "browse_press",
@@ -288,6 +305,18 @@ describe("browser/tools", () => {
     expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Password" }, text: "correct horse battery staple", options: { replace: true } }]);
   });
 
+  test("browse_select chooses a native dropdown option", async () => {
+    const res = await browseSelect.invoke(
+      { role: "combobox", name: "Plan", option: "Pro", pageState: currentState },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain('Selected "Pro" in combobox "Plan"');
+    expect(res.content).toContain("selected Pro");
+    expect(res.data).toMatchObject({ pageState: "page-selected", role: "combobox", name: "Plan", option: "Pro" });
+    expect(lastSelect).toEqual({ target: { role: "combobox", name: "Plan" }, option: "Pro" });
+  });
+
   test("browse_fill_form fills multiple fields as one fresh-state action", async () => {
     const res = await browseFillForm.invoke(
       {
@@ -400,6 +429,32 @@ describe("browser/tools", () => {
         },
       ],
     });
+  });
+
+  test("browse_execute can select a native dropdown option and verify it", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Choose a plan",
+        pageState: currentState,
+        steps: [
+          { action: "select", role: "combobox", name: "Plan", option: "Pro" },
+          { action: "wait_for", text: "selected Pro", timeoutMs: 500 },
+        ],
+        expect: { text: "found selected Pro", urlIncludes: "/waited" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.data).toMatchObject({
+      verified: true,
+      pageState: "page-waited",
+      completedActions: 1,
+      steps: [
+        { index: 0, action: "select", beforePageState: currentState, afterPageState: "page-selected", ok: true },
+        { index: 1, action: "wait_for", beforePageState: "page-selected", afterPageState: "page-waited", ok: true },
+      ],
+    });
+    expect(selectCalls).toEqual([{ target: { role: "combobox", name: "Plan" }, option: "Pro" }]);
   });
 
   test("browse_execute refuses stale page state before any plan step runs", async () => {
@@ -528,6 +583,7 @@ describe("browser/tools", () => {
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
+    expect((await browseSelect.invoke({ role: "combobox", name: "x", option: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseFillForm.invoke({ fields: [{ role: "textbox", name: "x", text: "y" }], pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseExecute.invoke({ intent: "x", steps: [{ action: "press", key: "Enter" }], pageState: "page-x", expect: { text: "y" } }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter", pageState: "page-x" }, { root: "/" })).ok).toBe(false);

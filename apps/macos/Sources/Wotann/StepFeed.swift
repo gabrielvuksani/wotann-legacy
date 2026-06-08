@@ -85,6 +85,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("hand.tap", "Clicked \(quoted(s("name") ?? s("role") ?? "an element"))", nil)
     case "browse_type":
         return ("keyboard", browserTypedLabel(args) ?? "Filled in a field", nil)
+    case "browse_select":
+        return ("checkmark.circle", "Selected \(quoted(s("option") ?? s("name") ?? "an option"))", nil)
     case "browse_press":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key on the page", nil)
     case "browse_fill_form":

@@ -92,16 +92,17 @@ export const DEFAULT_SYSTEM_PROMPT =
   "environment variable such as GITHUB_TOKEN, request only its name with `secretEnv`; never put the value " +
   "in the command or purpose, and model-provider credentials cannot be brokered. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline and Page state; to act on a page, " +
-  "target elements by the exact role and name from that outline using browse_click, browse_type, browse_fill_form, or browse_execute, and pass " +
+  "target elements by the exact role and name from that outline using browse_click, browse_type, browse_select, browse_fill_form, or browse_execute, and pass " +
   "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +
   "changed, read it again and re-plan instead of reusing the stale target. Use " +
   "browse_get_text for just the page copy, browse_wait_for for content appearing or disappearing after asynchronous loads, browse_extract for " +
-  "links/headings/buttons/fields, browse_tabs/browse_switch_tab for multiple tabs, and " +
+  "links/headings/buttons/fields (including native select options), browse_tabs/browse_switch_tab for multiple tabs, and " +
   "browse_blocked_requests when missing content may be from the default-deny egress guard. If the page's " +
   "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; pass " +
   "clip {x,y,width,height} and scale 1-3 when you need a zoomed region instead of the full viewport. The " +
   "image will be shown to you in the next model call. To submit a " +
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
+  "for a native dropdown/select control, use browse_select with the visible option label or exact value; " +
   "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies, returns per-step before/after receipts, and rolls back if verification fails; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
   "When entering a password, one-time code, payment number, identity number, API key, token, recovery phrase, or other private secret, include sensitive: true on the browse_type field, each browse_fill_form field, or each browse_execute type/fill_form field only after the user explicitly approved entering that private value; otherwise the browser tool refuses before typing. " +

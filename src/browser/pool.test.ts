@@ -17,6 +17,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     blockedRequests: () => [],
     click: async () => view,
     type: async () => view,
+    select: async () => view,
     press: async () => view,
     scroll: async () => view,
     back: async () => view,

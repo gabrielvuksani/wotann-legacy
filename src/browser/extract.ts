@@ -15,7 +15,13 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
     if (${JSON.stringify(kind)} === "links") return limited(Array.from(document.querySelectorAll("a[href]")).map((a) => ({ text: label(a), href: a.href })));
     if (${JSON.stringify(kind)} === "headings") return limited(Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).map((h) => ({ level: h.tagName.toLowerCase(), text: label(h) })));
     if (${JSON.stringify(kind)} === "buttons") return limited(Array.from(document.querySelectorAll("button,[role='button'],input[type='button'],input[type='submit']")).map((b) => ({ text: label(b), role: b.getAttribute("role") || "button" })));
-    if (${JSON.stringify(kind)} === "fields") return limited(Array.from(document.querySelectorAll("input,textarea,select,[contenteditable='true']")).map((f) => ({ label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")) })));
+    if (${JSON.stringify(kind)} === "fields") return limited(Array.from(document.querySelectorAll("input,textarea,select,[contenteditable='true']")).map((f) => {
+      const isSelect = f instanceof HTMLSelectElement;
+      const options = isSelect
+        ? Array.from(f.options).slice(0, 20).map((o) => clean(o.label || o.textContent || o.value)).filter(Boolean).join(" / ")
+        : "";
+      return { label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")), options };
+    }));
     if (${JSON.stringify(kind)} === "tables") return limited(Array.from(document.querySelectorAll("table")).map((table) => {
       const caption = clean(table.querySelector("caption")?.textContent || table.getAttribute("aria-label") || "");
       const headerCells = Array.from(table.querySelectorAll("thead th, tr:first-child th"));

@@ -13,6 +13,7 @@ import { keyStroke, SUPPORTED_KEYS } from "./keys";
 import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screenshot";
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
+import { selectNativeOption } from "./select";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -90,6 +91,8 @@ export interface BrowserSession {
   click(target: ElementTarget): Promise<PageView>;
   /** Type text into an element; returns the resulting page state. */
   type(target: ElementTarget, text: string, options?: BrowserTypeOptions): Promise<PageView>;
+  /** Select an option in a native dropdown/select control; returns the resulting page state. */
+  select(target: ElementTarget, option: string): Promise<PageView>;
   /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
   press(key: string): Promise<PageView>;
   /** Scroll the current page (loads lazy/infinite content); returns the resulting page. */
@@ -163,8 +166,8 @@ function killOrphanChrome(userDataDir: string): void {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-function pageState(url: string, title: string, snapshot: string): string {
-  return `page-${createHash("sha256").update(url).update("\n").update(title).update("\n").update(snapshot).digest("hex").slice(0, 16)}`;
+function pageState(url: string, title: string, snapshot: string, text: string): string {
+  return `page-${createHash("sha256").update(url).update("\n").update(title).update("\n").update(snapshot).update("\n").update(text).digest("hex").slice(0, 16)}`;
 }
 
 /**
@@ -505,7 +508,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       }
     }
     const stitched = stitchOutline(formatAxTree(mainAx.nodes ?? []), frameOutlines);
-    return { url, title, state: pageState(url, title, stitched), snapshot: stitched, text, blockedRequests: blockedList() };
+    return { url, title, state: pageState(url, title, stitched, text), snapshot: stitched, text, blockedRequests: blockedList() };
   }
 
   async function tabList(c: CdpClient): Promise<readonly BrowserTab[]> {
@@ -685,6 +688,16 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await c.send("Input.insertText", { text }, sess);
       lastActed = sess;
       await sleep(150); // brief settle for input handlers
+      return snapshot(c);
+    },
+
+    async select(target: ElementTarget, option: string): Promise<PageView> {
+      const { c } = await ensure();
+      await recordUndoPoint(c); // remember where we were, so this action can be undone
+      const { sess, backendNodeId } = await locate(c, target);
+      await selectNativeOption({ c, sess, backendNodeId, target, option });
+      lastActed = sess;
+      await sleep(150); // brief settle for change handlers
       return snapshot(c);
     },
 
