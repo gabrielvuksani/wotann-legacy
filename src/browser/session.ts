@@ -61,6 +61,7 @@ export interface BrowserWaitTarget {
   readonly text?: string;
   readonly role?: string;
   readonly name?: string;
+  readonly absent?: boolean;
   readonly timeoutMs?: number;
 }
 
@@ -73,7 +74,7 @@ export interface BrowserSession {
   read(url: string): Promise<PageView>;
   /** Read the current page without navigating. */
   currentPage(): Promise<PageView>;
-  /** Wait until text or an accessible element appears on the current page. */
+  /** Wait until text or an accessible element appears or disappears on the current page. */
   waitFor(target: BrowserWaitTarget): Promise<PageView>;
   /** Extract structured, deterministic page data from the current DOM. */
   extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract>;
@@ -574,27 +575,30 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       const wantText = target.text?.trim().toLowerCase();
       const wantRole = target.role?.trim() ?? "";
       const wantName = target.name?.trim() ?? "";
+      const absent = target.absent === true;
       if ((wantText ?? "").length === 0 && wantName.length === 0) {
         throw new Error("wait_for needs either text, or a role/name target.");
       }
       while (Date.now() <= deadline) {
+        let found = false;
         const cur = current();
         if (cur !== null && wantText !== undefined && wantText.length > 0) {
           const text = await evalString(c, cur, "document.body ? document.body.innerText : ''");
-          if (text.toLowerCase().includes(wantText)) return snapshot(c);
+          found ||= text.toLowerCase().includes(wantText);
         }
         if (wantName.length > 0) {
           try {
             await locate(c, { role: wantRole, name: wantName });
-            return snapshot(c);
+            found = true;
           } catch {
             /* keep polling */
           }
         }
+        if (absent ? !found : found) return snapshot(c);
         await sleep(250);
       }
       const desc = wantText !== undefined && wantText.length > 0 ? `text "${target.text}"` : `${wantRole || "element"} "${wantName}"`;
-      throw new Error(`timed out waiting for ${desc}`);
+      throw new Error(`timed out waiting for ${desc}${absent ? " to disappear" : ""}`);
     },
 
     async extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract> {

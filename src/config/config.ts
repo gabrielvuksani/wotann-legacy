@@ -95,7 +95,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "target elements by the exact role and name from that outline using browse_click, browse_type, browse_fill_form, or browse_execute, and pass " +
   "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +
   "changed, read it again and re-plan instead of reusing the stale target. Use " +
-  "browse_get_text for just the page copy, browse_wait_for after asynchronous loads, browse_extract for " +
+  "browse_get_text for just the page copy, browse_wait_for for content appearing or disappearing after asynchronous loads, browse_extract for " +
   "links/headings/buttons/fields, browse_tabs/browse_switch_tab for multiple tabs, and " +
   "browse_blocked_requests when missing content may be from the default-deny egress guard. If the page's " +
   "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; pass " +

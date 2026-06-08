@@ -45,6 +45,15 @@ const fakeBrowser: BrowserSession = {
     };
   },
   async waitFor(target) {
+    if (target.absent === true) {
+      return {
+        url: "https://example.com/waited",
+        title: "Waited",
+        state: "page-waited-absent",
+        snapshot: `waited for ${target.text ?? target.name} to disappear`,
+        text: `${target.text ?? target.name} gone`,
+      };
+    }
     return {
       url: "https://example.com/waited",
       title: "Waited",
@@ -173,6 +182,14 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(true);
     expect(res.content).toContain("Found what I was waiting for");
     expect(res.content).toContain("found ready");
+  });
+
+  test("browse_wait_for can wait for text to disappear", async () => {
+    const res = await browseWaitFor.invoke({ text: "loading", absent: true, timeoutMs: 500 }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("No longer found what I was waiting for");
+    expect(res.content).toContain("loading gone");
+    expect(res.data).toMatchObject({ pageState: "page-waited-absent" });
   });
 
   test("browse_extract returns deterministic page data", async () => {
@@ -355,6 +372,34 @@ describe("browser/tools", () => {
     });
     expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Search" }, text: "ready", options: { replace: true } }]);
     expect(undoCalls).toBe(0);
+  });
+
+  test("browse_execute can wait for transient text to disappear", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Wait for loading to finish",
+        pageState: currentState,
+        steps: [{ action: "wait_for", text: "loading", absent: true, timeoutMs: 500 }],
+        expect: { text: "loading gone" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.data).toMatchObject({
+      verified: true,
+      pageState: "page-waited-absent",
+      completedActions: 0,
+      steps: [
+        {
+          index: 0,
+          action: "wait_for",
+          intent: 'Waiting for "loading" to disappear',
+          beforePageState: currentState,
+          afterPageState: "page-waited-absent",
+          ok: true,
+        },
+      ],
+    });
   });
 
   test("browse_execute refuses stale page state before any plan step runs", async () => {

@@ -40,24 +40,27 @@ export const browseGetText = defineTool({
 export const browseWaitFor = defineTool({
   name: "browse_wait_for",
   description:
-    "Wait for text or an accessible element to appear on the current browser page, then return the page. " +
+    "Wait for text or an accessible element to appear or disappear on the current browser page, then return the page. " +
     "Use it after an action that loads content asynchronously. Read-only.",
   risk: "safe",
   schema: z.object({
     text: z.string().min(1).optional(),
     role: z.string().optional(),
     name: z.string().min(1).optional(),
+    absent: z.boolean().optional().describe("Wait for the text or element to disappear instead of appear."),
     timeoutMs: z.number().int().min(250).max(30_000).optional(),
   }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.waitFor(args);
+    const suffix = args.absent === true ? " to disappear" : "";
     emitStage(ctx, view, {
       verb: "wait",
-      intent: args.text ? `Waiting for "${args.text}"` : `Waiting for "${args.name}"`,
+      intent: args.text ? `Waiting for "${args.text}"${suffix}` : `Waiting for "${args.name}"${suffix}`,
       ...(args.name ? { target: { role: args.role ?? "", name: args.name } } : {}),
     });
-    return { ok: true, content: `Found what I was waiting for.\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
+    const content = args.absent === true ? "No longer found what I was waiting for." : "Found what I was waiting for.";
+    return { ok: true, content: `${content}\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
   },
 });
 

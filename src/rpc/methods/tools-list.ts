@@ -52,7 +52,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   // Browser - read and operate the web in the agent's own browser.
   browse_read: { label: "Read a web page", description: "Open a web page and read what is on it." },
   browse_get_text: { label: "Read page text", description: "Read just the visible text from the web page that is open." },
-  browse_wait_for: { label: "Wait for a page", description: "Wait for text or a control to appear on the current page." },
+  browse_wait_for: { label: "Wait for a page", description: "Wait for text or a control to appear or disappear on the current page." },
   browse_extract: { label: "Extract page items", description: "Pull links, headings, buttons, fields, tables, or lists from the current page." },
   browse_tabs: { label: "List browser tabs", description: "Show the tabs open in the agent's browser." },
   browse_switch_tab: { label: "Switch browser tabs", description: "Move the agent's browser back to another open tab." },

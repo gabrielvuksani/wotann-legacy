@@ -209,6 +209,7 @@ const waitForStepSchema = z
     text: z.string().min(1).optional(),
     role: z.string().min(1).optional(),
     name: z.string().min(1).optional(),
+    absent: z.boolean().optional().describe("Wait for the text or element to disappear instead of appear."),
     timeoutMs: z.number().int().min(100).max(30_000).optional(),
   })
   .strict();
@@ -245,8 +246,10 @@ function stepIntent(step: ExecuteStep): string {
       return `Filling ${step.fields.length} form ${step.fields.length === 1 ? "field" : "fields"}`;
     case "press":
       return `Pressing ${step.key}`;
-    case "wait_for":
-      return step.text !== undefined ? `Waiting for "${step.text}"` : `Waiting for "${step.name}"`;
+    case "wait_for": {
+      const suffix = step.absent === true ? " to disappear" : "";
+      return step.text !== undefined ? `Waiting for "${step.text}"${suffix}` : `Waiting for "${step.name}"${suffix}`;
+    }
   }
   return "Running browser step";
 }
@@ -425,6 +428,7 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
         ...(step.text !== undefined ? { text: step.text } : {}),
         ...(step.role !== undefined ? { role: step.role } : {}),
         ...(step.name !== undefined ? { name: step.name } : {}),
+        ...(step.absent !== undefined ? { absent: step.absent } : {}),
         ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
       };
       return browser.waitFor(target);
