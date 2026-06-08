@@ -144,6 +144,7 @@ struct SettingsView: View {
                         updateCadence: { cadence in Task { await app.updateAutonomyGoalCadence(goal, cadence: cadence) } },
                         updateFileTrigger: { path in Task { await app.updateAutonomyGoalFileTrigger(goal, path: path) } },
                         updateAppEventTrigger: { event in Task { await app.updateAutonomyGoalAppEventTrigger(goal, event: event) } },
+                        makeLocationEvent: { phase in await app.currentLocationTriggerEvent(phase: phase) },
                         delete: { Task { await app.deleteAutonomyGoal(goal) } }
                     )
                 }
@@ -201,6 +202,13 @@ struct SettingsView: View {
                     goalTriggerKind = "app_event"
                     goalCadence = "manual"
                 }
+                Button("Calendar meeting") {
+                    goalTriggerKind = "app_event"
+                    goalCadence = "manual"
+                    goalTriggerPath = "Calendar: meeting starts"
+                }
+                Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
+                Button("Leave here") { fillCurrentLocationTrigger(.exit) }
             } label: {
                 SettingTitle(symbol: composerTriggerSymbol, title: "Trigger", value: composerTriggerTitle)
                     .padding(10)
@@ -245,18 +253,22 @@ struct SettingsView: View {
 
     private var composerTriggerTitle: String {
         if goalTriggerKind == "file_change" { return "File changes" }
-        if goalTriggerKind == "app_event" { return "App event" }
+        if goalTriggerKind == "app_event" {
+            if let title = LocationTriggerEvent.compactTitle(for: goalTriggerPath) { return title }
+            return "App event"
+        }
         return AutonomyGoal.cadenceTitle(goalCadence)
     }
 
     private var composerTriggerSymbol: String {
         if goalTriggerKind == "file_change" { return "doc.text" }
+        if goalTriggerKind == "app_event", LocationTriggerEvent.parse(goalTriggerPath) != nil { return "location.circle" }
         if goalTriggerKind == "app_event" { return "app.badge" }
         return "calendar"
     }
 
     private var goalTriggerPlaceholder: String {
-        goalTriggerKind == "app_event" ? "App event to watch" : "Workspace path to watch"
+        goalTriggerKind == "app_event" ? "Calendar: meeting starts or Location event" : "Workspace path to watch"
     }
 
     private var canAddGoal: Bool {
@@ -273,6 +285,15 @@ struct SettingsView: View {
         goalCadence = "daily"
         goalTriggerKind = "schedule"
         goalTriggerPath = ""
+    }
+
+    private func fillCurrentLocationTrigger(_ phase: LocationTriggerPhase) {
+        Task {
+            guard let event = await app.currentLocationTriggerEvent(phase: phase) else { return }
+            goalTriggerKind = "app_event"
+            goalCadence = "manual"
+            goalTriggerPath = event
+        }
     }
 
     private var autonomyMode: some View {
@@ -454,6 +475,7 @@ private struct GoalCard: View {
     let updateCadence: (String) -> Void
     let updateFileTrigger: (String) -> Void
     let updateAppEventTrigger: (String) -> Void
+    let makeLocationEvent: (LocationTriggerPhase) async -> String?
     let delete: () -> Void
     @State private var draftTriggerPath = ""
     @State private var draftTriggerKind = "file_change"
@@ -500,6 +522,13 @@ private struct GoalCard: View {
                         draftTriggerPath = goal.triggerPath ?? ""
                     }
                 }
+                Button("Calendar meeting") {
+                    draftTriggerKind = "app_event"
+                    draftTriggerPath = "Calendar: meeting starts"
+                    showsFileTriggerEditor = true
+                }
+                Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
+                Button("Leave here") { fillCurrentLocationTrigger(.exit) }
             } label: {
                 SettingTitle(symbol: goalTriggerSymbol, title: "Trigger", value: goal.triggerTitle)
                     .padding(10)
@@ -563,13 +592,23 @@ private struct GoalCard: View {
     }
 
     private var editorPlaceholder: String {
-        editorTriggerKind == "app_event" ? "App event to watch" : "Workspace path to watch"
+        editorTriggerKind == "app_event" ? "Calendar: meeting starts or Location event" : "Workspace path to watch"
     }
 
     private var goalTriggerSymbol: String {
         if goal.isFileTrigger { return "doc.text" }
+        if goal.isAppEventTrigger, let path = goal.triggerPath, LocationTriggerEvent.parse(path) != nil { return "location.circle" }
         if goal.isAppEventTrigger { return "app.badge" }
         return "calendar"
+    }
+
+    private func fillCurrentLocationTrigger(_ phase: LocationTriggerPhase) {
+        Task {
+            guard let event = await makeLocationEvent(phase) else { return }
+            draftTriggerKind = "app_event"
+            draftTriggerPath = event
+            showsFileTriggerEditor = true
+        }
     }
 
     private func goalButton(_ title: String, _ symbol: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {

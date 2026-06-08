@@ -326,6 +326,7 @@ struct MemoryView: View {
                                     scheduleAction: { Task { await app.scheduleActionRecipe(recipe) } },
                                     scheduleFile: { path, actionMode in Task { await app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) } },
                                     scheduleEvent: { event, actionMode in Task { await app.scheduleRecipeOnAppEvent(recipe, event: event, actionMode: actionMode) } },
+                                    makeLocationEvent: { phase in await app.currentLocationTriggerEvent(phase: phase) },
                                     preapprove: { Task { await app.preapproveRecipe(recipe) } },
                                     share: { shareRecipe(recipe) },
                                     openLastRun: lastRunSessionId.isEmpty ? nil : { openSession(lastRunSessionId, title: recipe.name) },
@@ -701,6 +702,7 @@ private struct RecipeLibraryRow: View {
     let scheduleAction: () -> Void
     let scheduleFile: (String, Bool) -> Void
     let scheduleEvent: (String, Bool) -> Void
+    let makeLocationEvent: (LocationTriggerPhase) async -> String?
     let preapprove: () -> Void
     let share: () -> Void
     let openLastRun: (() -> Void)?
@@ -751,6 +753,18 @@ private struct RecipeLibraryRow: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(cleanWatchPath.isEmpty)
+                        Menu {
+                            Button("Calendar meeting") { watchPath = "Calendar: meeting starts" }
+                            Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
+                            Button("Leave here") { fillCurrentLocationTrigger(.exit) }
+                        } label: {
+                            Image(systemName: LocationTriggerEvent.parse(cleanWatchPath) == nil ? "location.circle" : "location.circle.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Ink.clayInk)
+                                .frame(width: 34, height: 34)
+                                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
                         if recipe.isPreapproved {
                             Button { scheduleFile(cleanWatchPath, true) } label: {
                                 Image(systemName: "bolt.badge.clock")
@@ -832,6 +846,13 @@ private struct RecipeLibraryRow: View {
 
     private var cleanWatchPath: String {
         watchPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func fillCurrentLocationTrigger(_ phase: LocationTriggerPhase) {
+        Task {
+            guard let event = await makeLocationEvent(phase) else { return }
+            watchPath = event
+        }
     }
 }
 

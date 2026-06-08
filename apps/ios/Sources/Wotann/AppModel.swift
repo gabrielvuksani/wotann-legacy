@@ -33,6 +33,7 @@ final class AppModel {
     var latestSelfImprovement: SelfImprovementRecord?
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
+    let locationTriggers = LocationTriggerCoordinator()
 
     // The app theme. Dark is the default (Gabriel's call, "dark is better design-wise"); both themes ship.
     // The choice persists and drives the whole app's color scheme; the switch lives in You for now (it moves
@@ -71,6 +72,7 @@ final class AppModel {
 
     private let nodeKey = "wotann.homeNodeID"
     private let themeKey = "wotann.appearance"
+    private let pendingLocationEventsKey = "wotann.pendingLocationEvents"
 
     init() {
         // Dark is the default until the user picks otherwise (the choice persists in UserDefaults).
@@ -79,6 +81,9 @@ final class AppModel {
         // the Simulator at a bridge on this Mac) that neither persists nor overrides a real pairing.
         homeNodeID = UserDefaults.standard.string(forKey: nodeKey)
             ?? ProcessInfo.processInfo.environment["WOTANN_HOME_NODE"]
+        locationTriggers.onEvent = { [weak self] event in
+            Task { await self?.queueLocationTrigger(event) }
+        }
     }
 
     var isPaired: Bool { homeNodeID != nil }
@@ -119,6 +124,7 @@ final class AppModel {
             deviceID = await link.deviceID()
             await loadTools()
             await refresh()
+            await flushLocationTriggers()
         } catch {
             connection = .failed((error as? LinkError)?.errorDescription ?? error.localizedDescription)
         }
@@ -266,6 +272,7 @@ final class AppModel {
         } else {
             autonomyGoalRuns = []
         }
+        locationTriggers.sync(goals: autonomyGoals)
         if let result = try? await link.rpc("journal.latest") {
             if let json = result["journal"] as? [String: Any] {
                 latestJournal = JournalRecord(json: json)
@@ -326,6 +333,10 @@ final class AppModel {
         guard let trigger = autonomyGoalTrigger(kind: "app_event", path: event) else { return }
         _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": "manual", "trigger": trigger])
         await loadAutonomyReview()
+    }
+
+    func currentLocationTriggerEvent(phase: LocationTriggerPhase) async -> String? {
+        await locationTriggers.currentLocationEvent(phase: phase)
     }
 
     func deleteAutonomyGoal(_ goal: AutonomyGoal) async {
@@ -438,5 +449,30 @@ final class AppModel {
         guard !trimmed.isEmpty else { return }
         _ = try? await link.rpc("chat.answer", ["callId": question.callId, "answer": trimmed])
         await refresh()
+    }
+
+    private func queueLocationTrigger(_ event: String) async {
+        var pending = UserDefaults.standard.stringArray(forKey: pendingLocationEventsKey) ?? []
+        if !pending.contains(event) {
+            pending.append(event)
+            UserDefaults.standard.set(Array(pending.suffix(20)), forKey: pendingLocationEventsKey)
+        }
+        if isPaired {
+            await reconnectIfNeeded()
+            await flushLocationTriggers()
+        }
+    }
+
+    private func flushLocationTriggers() async {
+        guard case .connected = connection else { return }
+        let pending = UserDefaults.standard.stringArray(forKey: pendingLocationEventsKey) ?? []
+        guard !pending.isEmpty else { return }
+        var remaining: [String] = []
+        for event in pending {
+            if (try? await link.rpc("goals.triggerEvent", ["event": event])) == nil {
+                remaining.append(event)
+            }
+        }
+        UserDefaults.standard.set(remaining, forKey: pendingLocationEventsKey)
     }
 }

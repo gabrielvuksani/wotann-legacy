@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import AVFoundation
+import CoreLocation
 import Photos
 
 // First run: pair the phone with the home Mac by its node id (its permanent pairing address, shown on
@@ -154,7 +155,7 @@ struct PairingView: View {
         guard !requestingPermissions else { return }
         requestingPermissions = true
         Task {
-            await IPhonePermissionSummary.requestAll()
+            await IPhonePermissionSummary.requestAll(location: app.locationTriggers)
             await MainActor.run {
                 permissions = .current
                 requestingPermissions = false
@@ -185,20 +186,28 @@ struct InkButton: ButtonStyle {
 private struct IPhonePermissionSummary {
     let camera: AVAuthorizationStatus
     let photos: PHAuthorizationStatus
+    let location: CLAuthorizationStatus
 
     static var current: IPhonePermissionSummary {
         IPhonePermissionSummary(
             camera: AVCaptureDevice.authorizationStatus(for: .video),
-            photos: PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            photos: PHPhotoLibrary.authorizationStatus(for: .readWrite),
+            location: CLLocationManager().authorizationStatus
         )
     }
 
     var cameraReady: Bool { camera == .authorized }
     var photosReady: Bool { photos == .authorized || photos == .limited }
-    var allReady: Bool { cameraReady && photosReady }
-    var needsPrompt: Bool { camera == .notDetermined || photos == .notDetermined }
+    var locationReady: Bool { location == .authorizedAlways }
+    var allReady: Bool { cameraReady && photosReady && locationReady }
+    var needsPrompt: Bool {
+        camera == .notDetermined ||
+        photos == .notDetermined ||
+        location == .notDetermined ||
+        location == .authorizedWhenInUse
+    }
 
-    static func requestAll() async {
+    static func requestAll(location: LocationTriggerCoordinator) async {
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
             _ = await withCheckedContinuation { continuation in
                 AVCaptureDevice.requestAccess(for: .video) { granted in
@@ -212,6 +221,9 @@ private struct IPhonePermissionSummary {
                     continuation.resume(returning: status)
                 }
             }
+        }
+        await MainActor.run {
+            location.requestOnboardingAuthorization()
         }
     }
 }
@@ -240,6 +252,7 @@ private struct IPhonePermissionCard: View {
             VStack(spacing: 7) {
                 IPhonePermissionLine(title: "Camera", ready: summary.cameraReady, status: status(summary.camera))
                 IPhonePermissionLine(title: "Photos", ready: summary.photosReady, status: status(summary.photos))
+                IPhonePermissionLine(title: "Location", ready: summary.locationReady, status: status(summary.location))
             }
 
             if !summary.allReady {
@@ -275,6 +288,16 @@ private struct IPhonePermissionCard: View {
         switch status {
         case .authorized: return "Allowed"
         case .limited: return "Limited"
+        case .notDetermined: return "Needed"
+        case .denied, .restricted: return "Off"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private func status(_ status: CLAuthorizationStatus) -> String {
+        switch status {
+        case .authorizedAlways: return "Always"
+        case .authorizedWhenInUse: return "While using"
         case .notDetermined: return "Needed"
         case .denied, .restricted: return "Off"
         @unknown default: return "Unknown"

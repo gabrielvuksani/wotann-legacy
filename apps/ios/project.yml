@@ -43,6 +43,25 @@ targets:
       # hickory-resolver) and Network (iroh's path monitoring). Without these the app fails to link.
       - sdk: SystemConfiguration.framework
       - sdk: Network.framework
+    info:
+      path: Sources/Wotann/Info.plist
+      properties:
+        CFBundleDisplayName: Wotann
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.
+        NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
+        NSLocalNetworkUsageDescription: Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.
+        NSLocationWhenInUseUsageDescription: Wotann uses your location only for location triggers you create, such as arriving somewhere and letting your Mac start a prepared task.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.
+        NSLocationAlwaysUsageDescription: Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.
+        UIBackgroundModes:
+          - location
+        UILaunchScreen:
+          UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIStatusBarStyle: UIStatusBarStyleDefault
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wotann.appios
@@ -53,13 +72,3 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
-        GENERATE_INFOPLIST_FILE: "YES"
-        # The camera scans the Mac's pairing QR code and can attach a photo to a message when the user asks.
-        INFOPLIST_KEY_NSCameraUsageDescription: Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.
-        # Photos are attached only when the user picks them in the composer for a single turn.
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.
-        INFOPLIST_KEY_CFBundleDisplayName: Wotann
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDefault

@@ -405,7 +405,10 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     var isAppEventTrigger: Bool { triggerKind == "app_event" }
     var triggerTitle: String {
         if isFileTrigger { return "File changes" }
-        if isAppEventTrigger { return "App event" }
+        if isAppEventTrigger {
+            if let triggerPath, let title = LocationTriggerEvent.compactTitle(for: triggerPath) { return title }
+            return "App event"
+        }
         return cadenceTitle
     }
     var triggerDetailTitle: String {
@@ -415,6 +418,7 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
         }
         if isAppEventTrigger {
             guard let triggerPath, !triggerPath.isEmpty else { return "App event" }
+            if let title = LocationTriggerEvent.detailTitle(for: triggerPath) { return title }
             return "App event: \(triggerPath)"
         }
         return cadenceTitle
