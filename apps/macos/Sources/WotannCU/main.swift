@@ -14,7 +14,8 @@ import Foundation
 //   wotann-cu '{"cmd":"ax_tree","app":"Safari"}'
 //   wotann-cu '{"cmd":"ax_click","role":"AXButton","title":"Send"}'
 //   wotann-cu '{"cmd":"screenshot"}'
-//   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800}'
+//   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
+//   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"type","text":"hello"}'
 //   wotann-cu '{"cmd":"key","key":"return"}'
 
@@ -42,7 +43,7 @@ case "ax_tree":
 case "ax_click":
     emit(clickElement(role: command["role"] as? String, title: command["title"] as? String, app: command["app"] as? String))
 case "screenshot":
-    emit(captureScreenshot())
+    emit(captureScreenshot(command: command))
 case "click_point":
     emit(clickScreenshotPoint(command: command))
 case "type":

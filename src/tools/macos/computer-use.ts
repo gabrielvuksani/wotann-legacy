@@ -31,6 +31,8 @@ interface CuResult {
   readonly imageUrl?: string;
   readonly width?: number;
   readonly height?: number;
+  readonly screenX?: number;
+  readonly screenY?: number;
   readonly screenWidth?: number;
   readonly screenHeight?: number;
 }
@@ -123,14 +125,18 @@ export interface ScreenshotPoint {
   readonly y: number;
   readonly imageWidth: number;
   readonly imageHeight: number;
+  readonly screenX?: number;
+  readonly screenY?: number;
   readonly screenWidth: number;
   readonly screenHeight: number;
 }
 
 export function scaleScreenshotPoint(point: ScreenshotPoint): { readonly x: number; readonly y: number } {
+  const originX = point.screenX ?? 0;
+  const originY = point.screenY ?? 0;
   return {
-    x: Math.round(point.x * (point.screenWidth / point.imageWidth)),
-    y: Math.round(point.y * (point.screenHeight / point.imageHeight)),
+    x: Math.round(originX + point.x * (point.screenWidth / point.imageWidth)),
+    y: Math.round(originY + point.y * (point.screenHeight / point.imageHeight)),
   };
 }
 
@@ -212,28 +218,38 @@ export const desktopRead = defineTool({
 export const desktopScreenshot = defineTool({
   name: "desktop_screenshot",
   description:
-    "Capture the main Mac display as an image for visual fallback when the accessibility tree is not " +
-    "enough. Use this after desktop_read if important visual content is missing or coordinates matter. " +
-    "The screenshot is fed into the next model call as an image, not stored in the session log. Reads the " +
+    "Capture the main Mac display, or a named app's front window, as an image for visual fallback when " +
+    "the accessibility tree is not enough. Use this after desktop_read if important visual content is " +
+    "missing or coordinates matter. Pass `app` to crop to that app window and reduce guesswork. The " +
+    "screenshot is fed into the next model call as an image, not stored in the session log. Reads the " +
     "user's screen, so it asks first.",
   risk: "caution",
-  schema: z.object({}),
-  async run() {
-    const result = await runCu({ cmd: "screenshot" });
+  schema: z.object({ app: z.string().max(120).optional() }),
+  async run(args) {
+    const result = await runCu({ cmd: "screenshot", app: args.app });
     if (!result.ok) return failure(result, "Could not capture the screen");
     if (result.imageUrl === undefined || result.width === undefined || result.height === undefined) {
       return { ok: false, content: "The screen helper did not return an image." };
     }
+    const app = result.app ?? args.app;
+    const screenX = result.screenX ?? 0;
+    const screenY = result.screenY ?? 0;
     const screenWidth = result.screenWidth ?? result.width;
     const screenHeight = result.screenHeight ?? result.height;
+    const target = app ? `${app} window` : "screen";
+    const data: Json =
+      app !== undefined
+        ? { app, width: result.width, height: result.height, screenX, screenY, screenWidth, screenHeight }
+        : { width: result.width, height: result.height, screenX, screenY, screenWidth, screenHeight };
     return {
       ok: true,
       content:
-        `Captured a screen image (${result.width}x${result.height}). ` +
+        `Captured a ${target} image (${result.width}x${result.height}). ` +
         `If you need to click a visual target, call desktop_click_point with x/y measured in this image ` +
-        `and imageWidth=${result.width}, imageHeight=${result.height}.`,
+        `and imageWidth=${result.width}, imageHeight=${result.height}, screenX=${screenX}, ` +
+        `screenY=${screenY}, screenWidth=${screenWidth}, screenHeight=${screenHeight}.`,
       images: [{ imageUrl: result.imageUrl, detail: "high" }],
-      data: { width: result.width, height: result.height, screenWidth, screenHeight },
+      data,
     };
   },
 });
@@ -336,9 +352,10 @@ export const desktopClick = defineTool({
 export const desktopClickPoint = defineTool({
   name: "desktop_click_point",
   description:
-    "Click a point selected from the latest desktop_screenshot image. Pass x/y in screenshot pixels plus " +
-    "the screenshot imageWidth/imageHeight returned by desktop_screenshot; the helper scales to the real " +
-    "screen before clicking. Use only when desktop_click cannot target a visible element by role/title. " +
+    "Click a point selected from the latest desktop_screenshot image. Pass x/y in screenshot pixels, " +
+    "imageWidth/imageHeight, and the screenX/screenY/screenWidth/screenHeight geometry returned by " +
+    "desktop_screenshot when present; the helper scales to the real screen before clicking. Use only " +
+    "when desktop_click cannot target a visible element by role/title. " +
     "Asks first; say what visual target you are clicking.",
   risk: "caution",
   schema: z.object({
@@ -346,6 +363,10 @@ export const desktopClickPoint = defineTool({
     y: z.number().min(0),
     imageWidth: z.number().positive(),
     imageHeight: z.number().positive(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
+    screenWidth: z.number().positive().optional(),
+    screenHeight: z.number().positive().optional(),
   }),
   async run(args, ctx: ToolContext) {
     ctx.onStage?.(
@@ -368,6 +389,10 @@ export const desktopClickPoint = defineTool({
       y: args.y,
       imageWidth: args.imageWidth,
       imageHeight: args.imageHeight,
+      screenX: args.screenX,
+      screenY: args.screenY,
+      screenWidth: args.screenWidth,
+      screenHeight: args.screenHeight,
     });
     if (!result.ok) return failure(result, "Could not click that point");
     const what = result.acted ?? "clicked";

@@ -11,7 +11,7 @@ private let maxNodes = 240
 private let maxDepth = 14
 
 // The app to operate: a named running app, or the frontmost one.
-private func targetApp(_ named: String?) -> (pid: pid_t, name: String)? {
+func targetApplication(_ named: String?) -> (pid: pid_t, name: String)? {
     let workspace = NSWorkspace.shared
     if let named, !named.isEmpty {
         let match = workspace.runningApplications.first {
@@ -61,12 +61,30 @@ private func frame(of element: AXUIElement) -> CGRect? {
     return CGRect(origin: point, size: size)
 }
 
+func frontWindowFrame(app named: String?) -> (app: String, frame: CGRect)? {
+    guard let (pid, name) = targetApplication(named) else { return nil }
+    let appElement = AXUIElementCreateApplication(pid)
+    if let focusedValue = attribute(appElement, kAXFocusedWindowAttribute as String) {
+        let focused = focusedValue as! AXUIElement
+        if let box = frame(of: focused), !box.isEmpty {
+            return (name, box)
+        }
+    }
+    let windows = (attribute(appElement, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+    for window in windows {
+        if let box = frame(of: window), !box.isEmpty {
+            return (name, box)
+        }
+    }
+    return nil
+}
+
 // Read the target app's accessibility tree into a flat, depth-tagged list of meaningful elements.
 func readTree(app named: String?) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to read the screen.", "needsPermission": "accessibility"]
     }
-    guard let (pid, name) = targetApp(named) else {
+    guard let (pid, name) = targetApplication(named) else {
         return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app."]
     }
     let root = AXUIElementCreateApplication(pid)
@@ -115,7 +133,7 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?, app name
     guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to act on the screen.", "needsPermission": "accessibility"]
     }
-    guard let (pid, name) = targetApp(named) else {
+    guard let (pid, name) = targetApplication(named) else {
         return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app to act on."]
     }
     let root = AXUIElementCreateApplication(pid)

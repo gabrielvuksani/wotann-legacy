@@ -14,13 +14,15 @@ private func finiteNumber(_ value: Any?) -> Double? {
     return nil
 }
 
-func captureScreenshot() -> [String: Any] {
+func captureScreenshot(command: [String: Any] = [:]) -> [String: Any] {
     if #available(macOS 15.2, *) {
-        let bounds = mainDisplayBounds()
+        let target = screenshotTarget(command: command)
+        if let failure = target.failure { return failure }
+        let bounds = target.bounds
         let result = blockingCaptureImage(in: bounds)
         switch result {
         case .success(let image):
-            return encodeScreenshot(image: image, bounds: bounds)
+            return encodeScreenshot(image: image, bounds: bounds, app: target.app)
         case .failure(let error):
             return [
                 "ok": false,
@@ -33,6 +35,46 @@ func captureScreenshot() -> [String: Any] {
         "ok": false,
         "error": "Wotann needs macOS 15.2 or later to capture screen images with ScreenCaptureKit.",
     ]
+}
+
+private func screenshotTarget(command: [String: Any]) -> (bounds: CGRect, app: String?, failure: [String: Any]?) {
+    let displayBounds = mainDisplayBounds()
+    guard let requestedApp = command["app"] as? String, !requestedApp.isEmpty else {
+        return (displayBounds, nil, nil)
+    }
+    guard accessibilityTrusted(prompt: true) else {
+        return (
+            displayBounds,
+            nil,
+            [
+                "ok": false,
+                "error": "Wotann needs Accessibility permission to locate the app window.",
+                "needsPermission": "accessibility",
+            ]
+        )
+    }
+    guard let target = frontWindowFrame(app: requestedApp) else {
+        return (
+            displayBounds,
+            nil,
+            [
+                "ok": false,
+                "error": "Could not find a visible window for \(requestedApp).",
+            ]
+        )
+    }
+    let bounds = target.frame.standardized.intersection(displayBounds)
+    if bounds.isNull || bounds.isEmpty {
+        return (
+            displayBounds,
+            nil,
+            [
+                "ok": false,
+                "error": "\(target.app)'s front window is not on the main display.",
+            ]
+        )
+    }
+    return (bounds, target.app, nil)
 }
 
 @available(macOS 15.2, *)
@@ -82,7 +124,7 @@ private enum ScreenshotError: LocalizedError {
     }
 }
 
-private func encodeScreenshot(image: CGImage, bounds: CGRect) -> [String: Any] {
+private func encodeScreenshot(image: CGImage, bounds: CGRect, app: String?) -> [String: Any] {
     let rep = NSBitmapImageRep(cgImage: image)
     guard let png = rep.representation(using: .png, properties: [:]) else {
         return [
@@ -90,14 +132,18 @@ private func encodeScreenshot(image: CGImage, bounds: CGRect) -> [String: Any] {
             "error": "Could not encode the screen image.",
         ]
     }
-    return [
+    var result: [String: Any] = [
         "ok": true,
         "imageUrl": "data:image/png;base64,\(png.base64EncodedString())",
         "width": image.width,
         "height": image.height,
+        "screenX": Int(bounds.minX.rounded()),
+        "screenY": Int(bounds.minY.rounded()),
         "screenWidth": Int(bounds.width.rounded()),
         "screenHeight": Int(bounds.height.rounded()),
     ]
+    if let app { result["app"] = app }
+    return result
 }
 
 func clickScreenshotPoint(command: [String: Any]) -> [String: Any] {
@@ -107,7 +153,12 @@ func clickScreenshotPoint(command: [String: Any]) -> [String: Any] {
           let imageHeight = finiteNumber(command["imageHeight"]), imageHeight > 0 else {
         return ["ok": false, "error": "click_point needs x, y, imageWidth, and imageHeight."]
     }
-    let bounds = mainDisplayBounds()
+    let mainBounds = mainDisplayBounds()
+    let originX = finiteNumber(command["screenX"]) ?? Double(mainBounds.minX)
+    let originY = finiteNumber(command["screenY"]) ?? Double(mainBounds.minY)
+    let screenWidth = finiteNumber(command["screenWidth"]).flatMap { $0 > 0 ? $0 : nil } ?? Double(mainBounds.width)
+    let screenHeight = finiteNumber(command["screenHeight"]).flatMap { $0 > 0 ? $0 : nil } ?? Double(mainBounds.height)
+    let bounds = CGRect(x: originX, y: originY, width: screenWidth, height: screenHeight)
     let point = CGPoint(
         x: bounds.minX + CGFloat(x) * bounds.width / CGFloat(imageWidth),
         y: bounds.minY + CGFloat(y) * bounds.height / CGFloat(imageHeight)

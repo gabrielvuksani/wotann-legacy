@@ -1,4 +1,7 @@
 import { expect, test, describe } from "bun:test";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   desktopClick,
   desktopClickPoint,
@@ -87,6 +90,19 @@ describe("scaleScreenshotPoint", () => {
       screenHeight: 300,
     })).toEqual({ x: 300, y: 150 });
   });
+
+  test("adds the captured window origin when screenshot geometry is cropped", () => {
+    expect(scaleScreenshotPoint({
+      x: 50,
+      y: 50,
+      imageWidth: 100,
+      imageHeight: 100,
+      screenX: 200,
+      screenY: 300,
+      screenWidth: 400,
+      screenHeight: 200,
+    })).toEqual({ x: 400, y: 400 });
+  });
 });
 
 describe("vision fallback tools", () => {
@@ -142,6 +158,80 @@ describe("vision fallback tools", () => {
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_screenshot can request a named app window and returns click geometry", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-screenshot-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"screenshot"'*'"app":"Preview"'*)
+    printf '%s\\n' '{"ok":true,"app":"Preview","imageUrl":"data:image/png;base64,abc","width":500,"height":400,"screenX":100,"screenY":200,"screenWidth":250,"screenHeight":200}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"wrong command"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const shot = await desktopScreenshot.invoke({ app: "Preview" }, { root: "/tmp" });
+      expect(shot.ok).toBe(true);
+      expect(shot.content).toContain("Captured a Preview window image");
+      expect(shot.content).toContain("screenX=100");
+      expect(shot.images).toEqual([{ imageUrl: "data:image/png;base64,abc", detail: "high" }]);
+      expect(shot.data).toEqual({
+        app: "Preview",
+        width: 500,
+        height: 400,
+        screenX: 100,
+        screenY: 200,
+        screenWidth: 250,
+        screenHeight: 200,
+      });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("desktop_click_point forwards cropped screenshot geometry to the sidecar", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-click-point-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"click_point"'*'"screenX":100'*'"screenY":200'*'"screenWidth":250'*'"screenHeight":200'*)
+    printf '%s\\n' '{"ok":true,"acted":"clicked","x":125,"y":225}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"missing geometry"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const click = await desktopClickPoint.invoke({
+        x: 50,
+        y: 50,
+        imageWidth: 500,
+        imageHeight: 400,
+        screenX: 100,
+        screenY: 200,
+        screenWidth: 250,
+        screenHeight: 200,
+      }, { root: "/tmp" });
+      expect(click.ok).toBe(true);
+      expect(click.content).toBe("Clicked the visual point.");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
     }
   });
 
