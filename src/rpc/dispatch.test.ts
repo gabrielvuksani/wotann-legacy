@@ -85,6 +85,7 @@ describe("rpc/dispatch (generated router)", () => {
       "memory.forget",
       "memory.list",
       "memory.privacy",
+      "memory.search",
       "memory.updatePrivacy",
       "models.list",
       "persona.revertLatest",

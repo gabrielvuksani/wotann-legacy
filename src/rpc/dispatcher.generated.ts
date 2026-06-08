@@ -31,6 +31,7 @@ import { method as journalLatest } from "./methods/journal-latest";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
 import { method as memoryPrivacy } from "./methods/memory-privacy";
+import { method as memorySearch } from "./methods/memory-search";
 import { method as memoryUpdatePrivacy } from "./methods/memory-update-privacy";
 import { method as modelsList } from "./methods/models-list";
 import { method as personaRevertLatest } from "./methods/persona-revert-latest";
@@ -84,6 +85,7 @@ export const methods: readonly RegisteredMethod[] = [
   memoryForget,
   memoryList,
   memoryPrivacy,
+  memorySearch,
   memoryUpdatePrivacy,
   modelsList,
   personaRevertLatest,

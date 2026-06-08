@@ -7,31 +7,29 @@ struct MemoryView: View {
     @Bindable var app: AppModel
     @State private var query = ""
 
-    private var filtered: [Memory] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return app.memories }
-        return app.memories.filter { $0.text.lowercased().contains(q) }
+    private var searchQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                if !app.memories.isEmpty { searchField }
-                if app.memories.isEmpty {
+                if !app.memories.isEmpty || !searchQuery.isEmpty { searchField }
+                if app.memories.isEmpty && searchQuery.isEmpty {
                     ComingSoon(
                         title: "Nothing yet",
                         note: "Wotann hasn't learned anything about you yet. As you talk, it remembers what matters - and you can prune it here anytime."
                     )
-                } else if filtered.isEmpty {
+                } else if app.memories.isEmpty {
                     ComingSoon(title: "No matches", note: "No memory contains \u{201C}\(query)\u{201D}.")
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(filtered) { memory in
+                        ForEach(app.memories) { memory in
                             MemoryRow(
                                 memory: memory,
                                 onOpenSource: memory.sourceSessionId.map { id in { app.openSession(id: id) } },
-                                onForget: { app.forgetMemory(memory.id) }
+                                onForget: { app.forgetMemory(memory.id, query: query) }
                             )
                         }
                     }
@@ -44,7 +42,8 @@ struct MemoryView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear { app.refreshMemories() }
+        .onAppear { app.refreshMemories(query: query) }
+        .onChange(of: query) { _, value in app.refreshMemories(query: value) }
     }
 
     private var header: some View {

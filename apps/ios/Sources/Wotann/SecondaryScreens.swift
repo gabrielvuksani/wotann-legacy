@@ -62,12 +62,21 @@ struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
     @State private var mode: MemoryMode = .memory
+    @State private var query = ""
     @State private var activeThread: ThreadModel?
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
         case recipes = "Recipes"
         var id: String { rawValue }
+    }
+
+    private var searchQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var loadToken: String {
+        "\(mode.rawValue)|\(searchQuery)"
     }
 
     var body: some View {
@@ -79,12 +88,18 @@ struct MemoryView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 18).padding(.bottom, 12)
 
+            if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty) {
+                memorySearchField
+            }
+
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch mode {
                     case .memory:
-                        if items.isEmpty {
+                        if items.isEmpty && searchQuery.isEmpty {
                             EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
+                        } else if items.isEmpty {
+                            EmptyNote(text: "No memory matches \"\(query)\".")
                         }
                         ForEach(items) { item in
                             VStack(alignment: .leading, spacing: 6) {
@@ -132,12 +147,40 @@ struct MemoryView: View {
             }
         }
         .background(Ink.paper)
-        .task { await load() }
-        .onChange(of: mode) { _, _ in Task { await load() } }
+        .task(id: loadToken) { await loadDebounced() }
         .refreshable { await load() }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await load() } }) { model in
             ThreadView(model: model)
         }
+    }
+
+    private var memorySearchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+            TextField("Search memory", text: $query)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+                .font(.system(size: 14))
+                .foregroundStyle(Ink.ink)
+            if !searchQuery.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+        .padding(.horizontal, 18).padding(.bottom, 12)
+    }
+
+    private func loadDebounced() async {
+        if mode == .memory && !searchQuery.isEmpty {
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            if Task.isCancelled { return }
+        }
+        await load()
     }
 
     private func load() async {
@@ -150,7 +193,10 @@ struct MemoryView: View {
     }
 
     private func loadMemories() async {
-        guard let result = try? await app.link.rpc("memory.list", ["limit": 300]) else { return }
+        let trimmed = searchQuery
+        let method = trimmed.isEmpty ? "memory.list" : "memory.search"
+        let params: [String: Any] = trimmed.isEmpty ? ["limit": 300] : ["query": trimmed, "limit": 100]
+        guard let result = try? await app.link.rpc(method, params) else { return }
         items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
     }
 

@@ -364,22 +364,25 @@ final class AppModel {
     }
 
     // Load what the agent remembers about you, for the Memory tab.
-    func refreshMemories() {
+    func refreshMemories(query: String = "") {
         connectIfNeeded()
         guard let client else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { [weak self] in
             guard let self else { return }
-            let list = (try? await client.listMemories()) ?? []
+            let list = trimmed.isEmpty
+                ? ((try? await client.listMemories()) ?? [])
+                : ((try? await client.searchMemories(query: trimmed)) ?? [])
             self.memories = list
         }
     }
 
     // Forget one memory, then refresh the list.
-    func forgetMemory(_ id: String) {
+    func forgetMemory(_ id: String, query: String = "") {
         guard let client else { return }
         Task { [weak self] in
             _ = try? await client.forgetMemory(id: id)
-            self?.refreshMemories()
+            self?.refreshMemories(query: query)
         }
     }
 

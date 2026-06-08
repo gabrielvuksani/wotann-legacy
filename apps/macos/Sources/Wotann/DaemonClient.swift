@@ -187,6 +187,13 @@ actor DaemonClient {
         return raw.compactMap { Memory(json: $0) }
     }
 
+    // Full-text memory search with the same provenance fields as memory.list.
+    func searchMemories(query: String, limit: Int = 100) async throws -> [Memory] {
+        let r = try await rpc("memory.search", ["query": query, "limit": limit])
+        let raw = r["memories"] as? [[String: Any]] ?? []
+        return raw.compactMap { Memory(json: $0) }
+    }
+
     // Forget one memory by id. Returns whether it existed.
     @discardableResult
     func forgetMemory(id: String) async throws -> Bool {

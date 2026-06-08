@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { defineMethod } from "../method";
+import { sessionSummaryMap, wireMemory } from "../memory-review";
+
+/**
+ * Search durable local memory with the same FTS-backed recall path the model uses, while preserving the
+ * reviewable provenance fields native clients show in the Memory surface.
+ */
+export const method = defineMethod({
+  name: "memory.search",
+  params: z.object({
+    query: z.string().min(1),
+    limit: z.number().int().positive().max(100).optional(),
+  }),
+  async handle(params, ctx) {
+    const store = ctx.services.memory;
+    const records = store ? store.search(params.query, params.limit ?? 50) : [];
+    const sessions = await sessionSummaryMap(ctx.services.sessionsDir);
+    return {
+      query: params.query,
+      memories: records.map((record) => wireMemory(record, sessions)),
+    };
+  },
+});

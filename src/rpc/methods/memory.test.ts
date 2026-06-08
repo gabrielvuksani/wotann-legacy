@@ -106,6 +106,36 @@ describe("rpc/memory methods", () => {
     });
   });
 
+  test("memory.search returns ranked memories with the same provenance fields", async () => {
+    await appendEvent(join(home, "sessions"), "coffee-chat", {
+      kind: "user_message",
+      data: { text: "Remember my coffee setup" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    memory.remember({ kind: "fact", text: "Gabriel is planning a Porto trip.", source: "agent" });
+
+    const { query, memories } = (await call("memory.search", { query: "espresso focus", limit: 5 })) as {
+      query: string;
+      memories: WireMemory[];
+    };
+
+    expect(query).toBe("espresso focus");
+    expect(memories).toHaveLength(1);
+    expect(memories[0]).toMatchObject({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      sourceKind: "conversation",
+      sourceSessionId: "coffee-chat",
+      sourceTitle: "Remember my coffee setup",
+    });
+  });
+
   test("memory.forget removes a memory by id", async () => {
     const rec = memory.remember({ kind: "fact", text: "to be forgotten", source: "test" });
     const { forgotten } = (await call("memory.forget", { id: rec.id })) as { forgotten: boolean };
