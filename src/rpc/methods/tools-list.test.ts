@@ -106,6 +106,19 @@ describe("rpc/tools.list", () => {
     expect(hover?.description).toContain("reveal menus");
   });
 
+  test("describes desktop drag as a plain-language screen action", async () => {
+    if (process.platform !== "darwin") return;
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const drag = (await list()).find((t) => t.name === "desktop_drag_point");
+    expect(drag).toMatchObject({
+      label: "Drag on the screen",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(drag?.description).toContain("Drag between two points");
+  });
+
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();

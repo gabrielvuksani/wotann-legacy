@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   desktopClick,
   desktopClickPoint,
+  desktopDragPoint,
   desktopElementMatches,
   desktopScroll,
   desktopScreenshot,
@@ -230,6 +231,80 @@ esac
       }, { root: "/tmp" });
       expect(click.ok).toBe(true);
       expect(click.content).toBe("Clicked the visual point.");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("desktop_drag_point emits a Stage cursor before attempting the visual drag", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    let captured: StageFrame | undefined;
+    try {
+      const drag = await desktopDragPoint.invoke({
+        fromX: 10,
+        fromY: 20,
+        toX: 80,
+        toY: 25,
+        imageWidth: 100,
+        imageHeight: 200,
+      }, {
+        root: "/tmp",
+        onStage: (frame) => {
+          captured = frame;
+        },
+      });
+
+      expect(drag.ok).toBe(false);
+      expect(captured?.verb).toBe("drag");
+      expect(captured?.intent).toBe("Dragging visual point (10, 20) to (80, 25)");
+      expect(captured?.cursor).toEqual({
+        x: 10,
+        y: 20,
+        width: 100,
+        height: 200,
+        space: "screenshot",
+        label: "drag start",
+      });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_drag_point forwards cropped screenshot geometry to the sidecar", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-drag-point-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"drag_point"'*'"fromX":50'*'"fromY":50'*'"toX":150'*'"toY":70'*'"screenX":100'*'"screenY":200'*'"screenWidth":250'*'"screenHeight":200'*)
+    printf '%s\\n' '{"ok":true,"acted":"dragged","fromX":125,"fromY":225,"toX":175,"toY":235}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"missing drag geometry"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const drag = await desktopDragPoint.invoke({
+        fromX: 50,
+        fromY: 50,
+        toX: 150,
+        toY: 70,
+        imageWidth: 500,
+        imageHeight: 400,
+        screenX: 100,
+        screenY: 200,
+        screenWidth: 250,
+        screenHeight: 200,
+      }, { root: "/tmp" });
+      expect(drag.ok).toBe(true);
+      expect(drag.content).toBe("Dragged from (50, 50) to (150, 70) on the screen.");
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;

@@ -76,6 +76,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear or disappear in a Mac app." },
   desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
   desktop_click_point: { label: "Click a screen point", description: "Click a point chosen from the latest screen image, including app-window geometry when provided." },
+  desktop_drag_point: { label: "Drag on the screen", description: "Drag between two points chosen from the latest screen image, including app-window geometry when provided." },
   desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
   desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },
   desktop_scroll: { label: "Scroll the screen", description: "Scroll the frontmost Mac app to reveal more content." },

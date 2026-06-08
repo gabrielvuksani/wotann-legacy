@@ -422,6 +422,63 @@ export const desktopClickPoint = defineTool({
   },
 });
 
+export const desktopDragPoint = defineTool({
+  name: "desktop_drag_point",
+  description:
+    "Drag from one point to another point selected from the latest desktop_screenshot image. Pass fromX/fromY " +
+    "and toX/toY in screenshot pixels, imageWidth/imageHeight, and the screenX/screenY/screenWidth/screenHeight " +
+    "geometry returned by desktop_screenshot when present. Use for sliders, splitters, canvas handles, text " +
+    "selection, and drag/drop only when desktop_click/desktop_scroll cannot express the action. Asks first; " +
+    "say what you are dragging and why.",
+  risk: "caution",
+  schema: z.object({
+    fromX: z.number().min(0),
+    fromY: z.number().min(0),
+    toX: z.number().min(0),
+    toY: z.number().min(0),
+    imageWidth: z.number().positive(),
+    imageHeight: z.number().positive(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
+    screenWidth: z.number().positive().optional(),
+    screenHeight: z.number().positive().optional(),
+  }),
+  async run(args, ctx: ToolContext) {
+    ctx.onStage?.(
+      desktopStageFrame("Screen", [], {
+        verb: "drag",
+        intent: `Dragging visual point (${Math.round(args.fromX)}, ${Math.round(args.fromY)}) to (${Math.round(args.toX)}, ${Math.round(args.toY)})`,
+        cursor: {
+          x: args.fromX,
+          y: args.fromY,
+          width: args.imageWidth,
+          height: args.imageHeight,
+          space: "screenshot",
+          label: "drag start",
+        },
+      }),
+    );
+    const result = await runCu({
+      cmd: "drag_point",
+      fromX: args.fromX,
+      fromY: args.fromY,
+      toX: args.toX,
+      toY: args.toY,
+      imageWidth: args.imageWidth,
+      imageHeight: args.imageHeight,
+      screenX: args.screenX,
+      screenY: args.screenY,
+      screenWidth: args.screenWidth,
+      screenHeight: args.screenHeight,
+    });
+    if (!result.ok) return failure(result, "Could not drag between those points");
+    return {
+      ok: true,
+      content: `Dragged from (${Math.round(args.fromX)}, ${Math.round(args.fromY)}) to (${Math.round(args.toX)}, ${Math.round(args.toY)}) on the screen.`,
+    };
+  },
+});
+
 export const desktopType = defineTool({
   name: "desktop_type",
   description:

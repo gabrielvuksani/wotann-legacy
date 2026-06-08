@@ -19,6 +19,7 @@ function describeCall(call: ToolCall): string {
   }
   if (call.name === "browse_execute") return `run and verify a browser plan: ${String(a["intent"] ?? "untitled plan")}`;
   if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
+  if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
   return `run ${call.name}`;

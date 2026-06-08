@@ -40,6 +40,19 @@ func clickAt(_ point: CGPoint) {
     CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
 }
 
+func dragAt(from start: CGPoint, to end: CGPoint) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)
+    CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)
+    for step in 1...12 {
+        let t = CGFloat(step) / 12
+        let point = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+        CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        usleep(10_000)
+    }
+    CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: end, mouseButton: .left)?.post(tap: .cghidEventTap)
+}
+
 func pressKey(_ key: String) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {
         return ["ok": false, "error": "Wotann needs Accessibility permission to press keys.", "needsPermission": "accessibility"]

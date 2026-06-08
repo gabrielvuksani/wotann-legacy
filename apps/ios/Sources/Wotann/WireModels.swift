@@ -697,6 +697,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_click" {
             return "Click \((args["title"] as? String) ?? (args["role"] as? String) ?? "an element") on the screen"
         }
+        if name == "desktop_drag_point" {
+            return "Drag between two points on the screen"
+        }
         if name == "desktop_type" { return "Type on the screen" }
         if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
         if name == "desktop_scroll" { return "Scroll \((args["direction"] as? String) ?? "down") on the screen" }

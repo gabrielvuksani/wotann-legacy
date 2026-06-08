@@ -138,6 +138,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("cursorarrow.click", "Clicked \(quoted(s("title") ?? s("role") ?? "on the screen"))", nil)
     case "desktop_click_point":
         return ("cursorarrow.rays", "Clicked a visual point on the screen", nil)
+    case "desktop_drag_point":
+        return ("arrow.up.left.and.arrow.down.right", "Dragged on the screen", nil)
     case "desktop_type":
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)
     case "desktop_key":

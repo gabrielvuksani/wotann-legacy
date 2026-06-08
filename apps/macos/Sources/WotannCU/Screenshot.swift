@@ -146,12 +146,12 @@ private func encodeScreenshot(image: CGImage, bounds: CGRect, app: String?) -> [
     return result
 }
 
-func clickScreenshotPoint(command: [String: Any]) -> [String: Any] {
-    guard let x = finiteNumber(command["x"]),
-          let y = finiteNumber(command["y"]),
+private func screenshotPoint(command: [String: Any], xKey: String, yKey: String, commandName: String) -> (point: CGPoint, failure: [String: Any]?) {
+    guard let x = finiteNumber(command[xKey]),
+          let y = finiteNumber(command[yKey]),
           let imageWidth = finiteNumber(command["imageWidth"]), imageWidth > 0,
           let imageHeight = finiteNumber(command["imageHeight"]), imageHeight > 0 else {
-        return ["ok": false, "error": "click_point needs x, y, imageWidth, and imageHeight."]
+        return (.zero, ["ok": false, "error": "\(commandName) needs \(xKey), \(yKey), imageWidth, and imageHeight."])
     }
     let mainBounds = mainDisplayBounds()
     let originX = finiteNumber(command["screenX"]) ?? Double(mainBounds.minX)
@@ -163,11 +163,34 @@ func clickScreenshotPoint(command: [String: Any]) -> [String: Any] {
         x: bounds.minX + CGFloat(x) * bounds.width / CGFloat(imageWidth),
         y: bounds.minY + CGFloat(y) * bounds.height / CGFloat(imageHeight)
     )
+    return (point, nil)
+}
+
+func clickScreenshotPoint(command: [String: Any]) -> [String: Any] {
+    let scaled = screenshotPoint(command: command, xKey: "x", yKey: "y", commandName: "click_point")
+    if let failure = scaled.failure { return failure }
+    let point = scaled.point
     clickAt(point)
     return [
         "ok": true,
         "acted": "clicked",
         "x": Int(point.x.rounded()),
         "y": Int(point.y.rounded()),
+    ]
+}
+
+func dragScreenshotPoint(command: [String: Any]) -> [String: Any] {
+    let start = screenshotPoint(command: command, xKey: "fromX", yKey: "fromY", commandName: "drag_point")
+    if let failure = start.failure { return failure }
+    let end = screenshotPoint(command: command, xKey: "toX", yKey: "toY", commandName: "drag_point")
+    if let failure = end.failure { return failure }
+    dragAt(from: start.point, to: end.point)
+    return [
+        "ok": true,
+        "acted": "dragged",
+        "fromX": Int(start.point.x.rounded()),
+        "fromY": Int(start.point.y.rounded()),
+        "toX": Int(end.point.x.rounded()),
+        "toY": Int(end.point.y.rounded()),
     ]
 }

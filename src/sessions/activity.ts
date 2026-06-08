@@ -23,6 +23,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   // exposes private data and writing it changes it. All worth an audit mark.
   "desktop_click",
   "desktop_click_point",
+  "desktop_drag_point",
   "desktop_type",
   "desktop_key",
   "desktop_scroll",
@@ -34,6 +35,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
 const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_click",
   "desktop_click_point",
+  "desktop_drag_point",
   "desktop_type",
   "desktop_key",
   "desktop_scroll",
@@ -180,6 +182,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `clicked ${s("title") || s("role") || "an element"} on screen`;
     case "desktop_click_point":
       return `clicked point (${s("x")}, ${s("y")}) on screen`;
+    case "desktop_drag_point":
+      return `dragged point (${s("fromX")}, ${s("fromY")}) to (${s("toX")}, ${s("toY")}) on screen`;
     case "desktop_type":
       return "typed on the screen";
     case "desktop_key":

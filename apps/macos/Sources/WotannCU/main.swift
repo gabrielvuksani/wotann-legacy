@@ -16,6 +16,7 @@ import Foundation
 //   wotann-cu '{"cmd":"screenshot"}'
 //   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
 //   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
+//   wotann-cu '{"cmd":"drag_point","fromX":240,"fromY":180,"toX":420,"toY":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"type","text":"hello"}'
 //   wotann-cu '{"cmd":"key","key":"return"}'
 //   wotann-cu '{"cmd":"scroll","direction":"down","amount":5}'
@@ -47,6 +48,8 @@ case "screenshot":
     emit(captureScreenshot(command: command))
 case "click_point":
     emit(clickScreenshotPoint(command: command))
+case "drag_point":
+    emit(dragScreenshotPoint(command: command))
 case "type":
     emit(typeString(command["text"] as? String ?? ""))
 case "key":
