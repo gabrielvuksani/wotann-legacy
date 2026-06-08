@@ -103,6 +103,16 @@ private struct RecipeRow: View {
                 Text(recipeDetail)
                     .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if !recipe.stepsPreview.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(recipe.stepsPreview.prefix(2).enumerated()), id: \.offset) { _, step in
+                            Text("- \(step)")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(Theme.ink3)
+                                .lineLimit(1)
+                        }
+                    }
+                }
                 HStack(spacing: 8) {
                     if !recipe.isActive {
                         Text("Draft")

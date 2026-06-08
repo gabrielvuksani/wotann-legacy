@@ -60,10 +60,15 @@ describe("rpc recipes", () => {
     const list = await dispatch({ id: 2, method: "recipes.list", params: {} }, c);
     expect(list.ok).toBe(true);
     if (!list.ok) throw new Error("unreachable");
-    expect((list.result as { recipes: Array<{ id: string; preapprovedAt: string | null }> }).recipes[0]).toMatchObject({
+    expect((list.result as { recipes: Array<{ id: string; preapprovedAt: string | null; stepsPreview: string[] }> }).recipes[0]).toMatchObject({
       id,
       preapprovedAt: null,
     });
+    expect((list.result as { recipes: Array<{ stepsPreview: string[] }> }).recipes[0]?.stepsPreview).toEqual([
+      "User asked: Prepare my weekly summary",
+      "Agent action: wrote summary.md",
+      "Agent replied: Summary ready.",
+    ]);
 
     const got = await dispatch({ id: 3, method: "recipes.get", params: { id } }, c);
     expect(got.ok).toBe(true);

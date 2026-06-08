@@ -325,7 +325,8 @@ private struct RecipeLibraryRow: View {
                     symbol: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars",
                     title: recipe.name,
                     detail: recipeDetail,
-                    foot: recipeFoot
+                    foot: recipeFoot,
+                    steps: Array(recipe.stepsPreview.prefix(2))
                 )
             }
             .buttonStyle(.plain)
@@ -401,7 +402,7 @@ private func libraryRow(
 ) -> some View {
     HStack(alignment: .top, spacing: 10) {
         Button(action: primary) {
-            LibraryRowBody(symbol: symbol, title: title, detail: detail, foot: foot)
+            LibraryRowBody(symbol: symbol, title: title, detail: detail, foot: foot, steps: [])
         }
         .buttonStyle(.plain)
 
@@ -419,6 +420,7 @@ private struct LibraryRowBody: View {
     let title: String
     let detail: String
     let foot: String
+    let steps: [String]
 
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
@@ -426,6 +428,9 @@ private struct LibraryRowBody: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(Ink.ink2).lineLimit(2)
+                ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
+                    Text("- \(step)").font(.system(size: 11)).foregroundStyle(Ink.ink3).lineLimit(1)
+                }
                 if !foot.isEmpty {
                     Text(foot).font(.system(size: 10.5)).foregroundStyle(Ink.ink3).lineLimit(1)
                 }

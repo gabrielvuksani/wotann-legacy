@@ -13,6 +13,7 @@ function summary(recipe: Recipe): Json {
     status: recipe.status,
     sourceSessionId: recipe.sourceSessionId,
     stepCount: recipe.steps.length,
+    stepsPreview: recipe.steps.slice(0, 4),
     createdAt: recipe.createdAt,
     updatedAt: recipe.updatedAt,
     runCount: recipe.runCount,

@@ -264,6 +264,7 @@ struct RecipeSummary: Identifiable, Sendable {
     let status: String
     let sourceSessionId: String
     let stepCount: Int
+    let stepsPreview: [String]
     let runCount: Int
     let updatedAt: String
     let lastRunAt: String?
@@ -277,6 +278,7 @@ struct RecipeSummary: Identifiable, Sendable {
         self.status = json["status"] as? String ?? "active"
         self.sourceSessionId = json["sourceSessionId"] as? String ?? ""
         self.stepCount = json["stepCount"] as? Int ?? 0
+        self.stepsPreview = json["stepsPreview"] as? [String] ?? []
         self.runCount = json["runCount"] as? Int ?? 0
         self.updatedAt = json["updatedAt"] as? String ?? ""
         self.lastRunAt = json["lastRunAt"] as? String
