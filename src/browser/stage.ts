@@ -64,5 +64,6 @@ export function toStageFrame(page: StagePage, action: StageAction): StageFrame {
     intent: action.intent,
     elements,
     ...(tgt !== undefined ? { target: tgt } : {}),
+    ...(action.cursor !== undefined ? { cursor: action.cursor } : {}),
   };
 }

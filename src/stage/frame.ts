@@ -21,6 +21,18 @@ export interface StageAction {
   readonly verb: string; // machine: read | click | type | press | scroll | back | undo
   readonly intent: string; // human: 'Clicking "Sign in"'
   readonly target?: { readonly role: string; readonly name: string };
+  /** Optional pixel point for visual actions that target an image/screen coordinate instead of a row. */
+  readonly cursor?: StageCursorPoint;
+}
+
+/** A cursor point in a known coordinate space, normalized by clients for the watch surface. */
+export interface StageCursorPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly space: "screenshot" | "screen";
+  readonly label?: string;
 }
 
 /** A single frame of the Stage: the surface the agent perceives + the action it is taking on it. */
@@ -31,6 +43,7 @@ export interface StageFrame {
   readonly intent: string;
   readonly elements: readonly StageElement[];
   readonly target?: { readonly role: string; readonly name: string };
+  readonly cursor?: StageCursorPoint;
 }
 
 /** A desktop element as the computer-use sidecar reports it (role + name + nesting depth). */
@@ -67,5 +80,6 @@ export function desktopStageFrame(
     intent: action.intent,
     elements: staged,
     ...(tgt !== undefined ? { target: tgt } : {}),
+    ...(action.cursor !== undefined ? { cursor: action.cursor } : {}),
   };
 }

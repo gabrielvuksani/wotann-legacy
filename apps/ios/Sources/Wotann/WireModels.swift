@@ -83,6 +83,42 @@ struct StageElement: Identifiable, Sendable, Hashable {
     ]
 }
 
+// A pixel cursor point carried by a Stage frame when the agent targets a visual coordinate rather than an
+// accessibility row. x/y are normalized by width/height for display, never used as authority by the client.
+struct StageCursorPoint: Sendable, Hashable {
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let space: String
+    let label: String
+
+    init?(json: [String: Any]) {
+        guard let x = Self.double(json["x"]),
+              let y = Self.double(json["y"]),
+              let width = Self.double(json["width"]),
+              let height = Self.double(json["height"])
+        else { return nil }
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.space = json["space"] as? String ?? "screenshot"
+        self.label = json["label"] as? String ?? "visual point"
+    }
+
+    var normalizedX: CGFloat { CGFloat(width > 0 ? min(max(x / width, 0), 1) : 0.5) }
+    var normalizedY: CGFloat { CGFloat(height > 0 ? min(max(y / height, 0), 1) : 0.5) }
+    var coordinateLabel: String { "\(Int(x.rounded())), \(Int(y.rounded()))" }
+
+    private static func double(_ value: Any?) -> Double? {
+        if let value = value as? Double { return value }
+        if let value = value as? Int { return Double(value) }
+        if let value = value as? NSNumber { return value.doubleValue }
+        return nil
+    }
+}
+
 // One frame of the Work Stage: the page the agent is on, what it is doing, in plain language, and the
 // elements it perceives with the acted-on target marked. A semantic re-render, never a screenshot.
 struct StageFrame: Sendable {
@@ -93,6 +129,7 @@ struct StageFrame: Sendable {
     let elements: [StageElement]
     let targetRole: String?
     let targetName: String?
+    let cursor: StageCursorPoint?
 
     init?(json: [String: Any]) {
         guard let url = json["url"] as? String else { return nil }
@@ -108,6 +145,7 @@ struct StageFrame: Sendable {
         let target = json["target"] as? [String: Any]
         self.targetRole = target?["role"] as? String
         self.targetName = target?["name"] as? String
+        self.cursor = (json["cursor"] as? [String: Any]).flatMap { StageCursorPoint(json: $0) }
     }
 
     // The host shown in the Stage's address bar (the bare domain), from the full url.

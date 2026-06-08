@@ -112,6 +112,7 @@ struct WindowDisplay: View {
     let running: Bool
     let elapsed: TimeInterval
     let compact: Bool
+    private var rows: [StageElement] { frame?.elements ?? [] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -119,11 +120,17 @@ struct WindowDisplay: View {
             ZStack {
                 RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.62, y: 0.62), startRadius: 8, endRadius: 230)
                     .background(Ink.screen)
-                VStack(spacing: 8) {
-                    ForEach((frame?.elements ?? []).prefix(compact ? 4 : 6)) { ElementRow(element: $0) }
+                if let cursor = frame?.cursor {
+                    PixelCursorCanvas(cursor: cursor, compact: compact)
+                        .padding(compact ? 10 : 14)
                 }
-                .padding(compact ? 10 : 14)
-                .frame(maxWidth: .infinity, alignment: .top)
+                if !rows.isEmpty {
+                    VStack(spacing: 8) {
+                        ForEach(rows.prefix(compact ? 4 : 6)) { ElementRow(element: $0) }
+                    }
+                    .padding(compact ? 10 : 14)
+                    .frame(maxWidth: .infinity, alignment: .top)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: compact ? 156 : 208)
         }

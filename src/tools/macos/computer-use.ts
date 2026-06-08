@@ -332,7 +332,21 @@ export const desktopClickPoint = defineTool({
     imageWidth: z.number().positive(),
     imageHeight: z.number().positive(),
   }),
-  async run(args) {
+  async run(args, ctx: ToolContext) {
+    ctx.onStage?.(
+      desktopStageFrame("Screen", [], {
+        verb: "click",
+        intent: `Clicking visual point (${Math.round(args.x)}, ${Math.round(args.y)})`,
+        cursor: {
+          x: args.x,
+          y: args.y,
+          width: args.imageWidth,
+          height: args.imageHeight,
+          space: "screenshot",
+          label: "visual point",
+        },
+      }),
+    );
     const result = await runCu({
       cmd: "click_point",
       x: args.x,

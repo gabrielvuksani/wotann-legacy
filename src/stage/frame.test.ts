@@ -41,4 +41,21 @@ describe("desktopStageFrame", () => {
     desktopStageFrame("Mail", input, { verb: "click", intent: "x", target: { role: "AXButton", name: "Send" } });
     expect(input[0]).not.toHaveProperty("target");
   });
+
+  test("carries a pixel cursor for coordinate-based visual actions", () => {
+    const frame = desktopStageFrame("Screen", [], {
+      verb: "click",
+      intent: "Clicking visual point",
+      cursor: { x: 420, y: 240, width: 1200, height: 800, space: "screenshot", label: "visual point" },
+    });
+
+    expect(frame.cursor).toEqual({
+      x: 420,
+      y: 240,
+      width: 1200,
+      height: 800,
+      space: "screenshot",
+      label: "visual point",
+    });
+  });
 });

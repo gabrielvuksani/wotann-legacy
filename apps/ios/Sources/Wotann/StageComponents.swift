@@ -205,6 +205,55 @@ struct InkTrailCursor: View {
     }
 }
 
+// A coordinate-target canvas for visual fallback clicks. The daemon sends the screenshot point; the phone
+// renders the clay cursor at the same relative place, so "click point" work has a visible pre-action ghost.
+struct PixelCursorCanvas: View {
+    let cursor: StageCursorPoint
+    let compact: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let px = min(max(geo.size.width * cursor.normalizedX, 24), max(24, geo.size.width - 24))
+            let py = min(max(geo.size.height * cursor.normalizedY, 24), max(24, geo.size.height - 24))
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Ink.hair, lineWidth: 0.5)
+                    .background(Ink.sunk.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        Rectangle().fill(Ink.hair.opacity(0.45)).frame(height: 0.5)
+                        Spacer(minLength: 0)
+                    }
+                }
+                HStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        Rectangle().fill(Ink.hair.opacity(0.45)).frame(width: 0.5)
+                        Spacer(minLength: 0)
+                    }
+                }
+                Circle()
+                    .stroke(Ink.clay.opacity(pulse ? 0 : 0.55), lineWidth: 2)
+                    .frame(width: pulse ? 68 : 24, height: pulse ? 68 : 24)
+                    .position(x: px, y: py)
+                InkTrailCursor()
+                    .position(x: px, y: py)
+                Text(cursor.coordinateLabel)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Ink.clay)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Ink.card, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.clayLine, lineWidth: 0.75))
+                    .position(x: min(max(px + 42, 44), max(44, geo.size.width - 44)), y: min(max(py - 22, 18), max(18, geo.size.height - 18)))
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: compact ? 136 : 180)
+        .onAppear { withAnimation(.easeOut(duration: 1.0).repeatForever(autoreverses: false)) { pulse = true } }
+    }
+}
+
 // A small LIVE tag with a breathing clay dot, shown in the Stage chrome while the agent is acting.
 struct LiveTag: View {
     @State private var on = false

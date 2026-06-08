@@ -6,6 +6,7 @@ import {
   requestDesktopPermission,
   scaleScreenshotPoint,
 } from "./computer-use";
+import type { StageFrame } from "../../stage/frame";
 
 describe("requestDesktopPermission", () => {
   test("reports unavailable (never trusted) when the sidecar is not installed", async () => {
@@ -65,6 +66,40 @@ describe("vision fallback tools", () => {
       expect(click.ok).toBe(false);
       expect(shot.content).toContain("helper is not installed");
       expect(click.content).toContain("helper is not installed");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_click_point emits a Stage cursor before attempting the visual click", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    let captured: StageFrame | undefined;
+    try {
+      const click = await desktopClickPoint.invoke({
+        x: 10,
+        y: 20,
+        imageWidth: 100,
+        imageHeight: 200,
+      }, {
+        root: "/tmp",
+        onStage: (frame) => {
+          captured = frame;
+        },
+      });
+
+      expect(click.ok).toBe(false);
+      expect(captured?.verb).toBe("click");
+      expect(captured?.intent).toBe("Clicking visual point (10, 20)");
+      expect(captured?.cursor).toEqual({
+        x: 10,
+        y: 20,
+        width: 100,
+        height: 200,
+        space: "screenshot",
+        label: "visual point",
+      });
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;

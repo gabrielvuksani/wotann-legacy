@@ -44,6 +44,42 @@ struct StageElement: Identifiable, Hashable {
     ]
 }
 
+// A pixel cursor point for visual/coordinate actions. The app normalizes it into the Stage canvas; it is
+// display telemetry only, not an instruction source.
+struct StageCursorPoint: Hashable {
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let space: String
+    let label: String
+
+    init?(json: [String: Any]) {
+        guard let x = Self.double(json["x"]),
+              let y = Self.double(json["y"]),
+              let width = Self.double(json["width"]),
+              let height = Self.double(json["height"])
+        else { return nil }
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.space = json["space"] as? String ?? "screenshot"
+        self.label = json["label"] as? String ?? "visual point"
+    }
+
+    var normalizedX: CGFloat { CGFloat(width > 0 ? min(max(x / width, 0), 1) : 0.5) }
+    var normalizedY: CGFloat { CGFloat(height > 0 ? min(max(y / height, 0), 1) : 0.5) }
+    var coordinateLabel: String { "\(Int(x.rounded())), \(Int(y.rounded()))" }
+
+    private static func double(_ value: Any?) -> Double? {
+        if let value = value as? Double { return value }
+        if let value = value as? Int { return Double(value) }
+        if let value = value as? NSNumber { return value.doubleValue }
+        return nil
+    }
+}
+
 // One frame of the Work Stage: the page or app the agent is on, what it is doing in plain language, and
 // the elements it perceives with the acted-on target marked. Mirrors src/stage/frame.ts (StageFrame) and
 // the iOS WireModels parsing. A semantic re-render, never a screenshot.
@@ -55,6 +91,7 @@ struct StageFrame: Equatable {
     let elements: [StageElement]
     let targetRole: String?
     let targetName: String?
+    let cursor: StageCursorPoint?
 
     init?(json: [String: Any]) {
         guard let url = json["url"] as? String else { return nil }
@@ -68,6 +105,7 @@ struct StageFrame: Equatable {
         let target = json["target"] as? [String: Any]
         self.targetRole = target?["role"] as? String
         self.targetName = target?["name"] as? String
+        self.cursor = (json["cursor"] as? [String: Any]).flatMap { StageCursorPoint(json: $0) }
     }
 
     // Equatable so SwiftUI only redraws the Stage when a genuinely new frame arrives (UUID-keyed elements
@@ -75,6 +113,7 @@ struct StageFrame: Equatable {
     static func == (a: StageFrame, b: StageFrame) -> Bool {
         a.url == b.url && a.title == b.title && a.verb == b.verb && a.intent == b.intent
             && a.targetRole == b.targetRole && a.targetName == b.targetName
+            && a.cursor == b.cursor
             && a.elements.count == b.elements.count
             && zip(a.elements, b.elements).allSatisfy {
                 $0.role == $1.role && $0.name == $1.name && $0.depth == $1.depth && $0.isTarget == $1.isTarget
@@ -168,6 +207,9 @@ struct WorkStage: View {
             }
             .padding(13)
             .frame(maxWidth: .infinity, alignment: .top)
+        } else if let cursor = frame.cursor {
+            StagePixelCursorCanvas(cursor: cursor, intent: frame.intent)
+                .padding(13)
         } else {
             VStack(spacing: 10) {
                 StageCursor()
@@ -247,6 +289,48 @@ private struct StageCursor: View {
         .onAppear {
             withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) { breathing = true }
         }
+    }
+}
+
+// Renders a coordinate-target cursor for visual fallback clicks. This is the macOS counterpart to the iOS
+// pixel cursor canvas, kept quiet and compact for the desktop work feed.
+private struct StagePixelCursorCanvas: View {
+    let cursor: StageCursorPoint
+    let intent: String
+    @State private var pulse = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let px = min(max(geo.size.width * cursor.normalizedX, 22), max(22, geo.size.width - 22))
+            let py = min(max(geo.size.height * cursor.normalizedY, 22), max(22, geo.size.height - 22))
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Theme.hair, lineWidth: 0.5)
+                    .background(Theme.surface2.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                Circle()
+                    .stroke(Theme.accent.opacity(pulse ? 0 : 0.5), lineWidth: 2)
+                    .frame(width: pulse ? 58 : 20, height: pulse ? 58 : 20)
+                    .position(x: px, y: py)
+                StageCursor().position(x: px, y: py)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(cursor.coordinateLabel)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .monospacedDigit()
+                    if !intent.isEmpty {
+                        Text(intent)
+                            .font(.system(size: 10))
+                    }
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent.opacity(0.35), lineWidth: 0.75))
+                .position(x: min(max(px + 54, 58), max(58, geo.size.width - 58)), y: min(max(py - 28, 24), max(24, geo.size.height - 24)))
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 112)
+        .onAppear { withAnimation(.easeOut(duration: 1.0).repeatForever(autoreverses: false)) { pulse = true } }
     }
 }
 
