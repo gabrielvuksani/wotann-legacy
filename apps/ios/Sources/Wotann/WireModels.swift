@@ -715,6 +715,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_click" {
             return "Click \((args["title"] as? String) ?? (args["role"] as? String) ?? "an element") on the screen"
         }
+        if name == "desktop_double_click_point" {
+            return "Double-click a point from the screen image"
+        }
         if name == "desktop_right_click_point" {
             return "Right-click a point from the screen image"
         }

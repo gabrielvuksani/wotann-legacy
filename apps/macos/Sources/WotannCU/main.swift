@@ -17,6 +17,7 @@ import Foundation
 //   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
 //   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"right_click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
+//   wotann-cu '{"cmd":"double_click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"drag_point","fromX":240,"fromY":180,"toX":420,"toY":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"type","text":"hello"}'
 //   wotann-cu '{"cmd":"key","key":"return"}'
@@ -51,6 +52,8 @@ case "click_point":
     emit(clickScreenshotPoint(command: command))
 case "right_click_point":
     emit(rightClickScreenshotPoint(command: command))
+case "double_click_point":
+    emit(doubleClickScreenshotPoint(command: command))
 case "drag_point":
     emit(dragScreenshotPoint(command: command))
 case "type":

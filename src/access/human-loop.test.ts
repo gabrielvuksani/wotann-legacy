@@ -26,6 +26,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("browse_select")).toBe("browser_action");
     expect(humanLoopClass("browse_upload_file")).toBe("browser_action");
     expect(humanLoopClass("desktop_click")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_double_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_drag_point")).toBe("desktop_control");
     expect(humanLoopClass("add_calendar_event")).toBe("personal_app_write");

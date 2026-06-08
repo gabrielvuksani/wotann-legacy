@@ -46,6 +46,19 @@ func rightClickAt(_ point: CGPoint) {
     CGEvent(mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: point, mouseButton: .right)?.post(tap: .cghidEventTap)
 }
 
+func doubleClickAt(_ point: CGPoint) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    for clickState in 1...2 {
+        let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left)
+        down?.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
+        down?.post(tap: .cghidEventTap)
+        let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)
+        up?.setIntegerValueField(.mouseEventClickState, value: Int64(clickState))
+        up?.post(tap: .cghidEventTap)
+        usleep(70_000)
+    }
+}
+
 func dragAt(from start: CGPoint, to end: CGPoint) {
     let source = CGEventSource(stateID: .hidSystemState)
     CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: start, mouseButton: .left)?.post(tap: .cghidEventTap)

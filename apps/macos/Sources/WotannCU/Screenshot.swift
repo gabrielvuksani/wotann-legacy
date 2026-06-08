@@ -192,6 +192,19 @@ func rightClickScreenshotPoint(command: [String: Any]) -> [String: Any] {
     ]
 }
 
+func doubleClickScreenshotPoint(command: [String: Any]) -> [String: Any] {
+    let scaled = screenshotPoint(command: command, xKey: "x", yKey: "y", commandName: "double_click_point")
+    if let failure = scaled.failure { return failure }
+    let point = scaled.point
+    doubleClickAt(point)
+    return [
+        "ok": true,
+        "acted": "double-clicked",
+        "x": Int(point.x.rounded()),
+        "y": Int(point.y.rounded()),
+    ]
+}
+
 func dragScreenshotPoint(command: [String: Any]) -> [String: Any] {
     let start = screenshotPoint(command: command, xKey: "fromX", yKey: "fromY", commandName: "drag_point")
     if let failure = start.failure { return failure }

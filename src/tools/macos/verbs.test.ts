@@ -102,6 +102,7 @@ describe("macosTools", () => {
         "desktop_wait_for",
         "desktop_click",
         "desktop_click_point",
+        "desktop_double_click_point",
         "desktop_right_click_point",
         "desktop_drag_point",
         "desktop_type",

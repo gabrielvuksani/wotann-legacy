@@ -77,6 +77,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear or disappear in a Mac app." },
   desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
   desktop_click_point: { label: "Click a screen point", description: "Click a point chosen from the latest screen image, including app-window geometry when provided." },
+  desktop_double_click_point: { label: "Double-click a screen point", description: "Double-click a point chosen from the latest screen image to open or select a visual item." },
   desktop_right_click_point: { label: "Right-click a screen point", description: "Right-click a point chosen from the latest screen image to open a context menu." },
   desktop_drag_point: { label: "Drag on the screen", description: "Drag between two points chosen from the latest screen image, including app-window geometry when provided." },
   desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },

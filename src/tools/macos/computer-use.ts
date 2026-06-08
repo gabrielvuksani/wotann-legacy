@@ -250,7 +250,7 @@ export const desktopScreenshot = defineTool({
       content:
         `Captured a ${target} image (${result.width}x${result.height}). ` +
         `If you need to click a visual target, call desktop_click_point with x/y measured in this image ` +
-        `or desktop_right_click_point when you need a context menu, ` +
+        `or desktop_double_click_point to open/select a visual item, or desktop_right_click_point when you need a context menu, ` +
         `and imageWidth=${result.width}, imageHeight=${result.height}, screenX=${screenX}, ` +
         `screenY=${screenY}, screenWidth=${screenWidth}, screenHeight=${screenHeight}.`,
       images: [{ imageUrl: result.imageUrl, detail: "high" }],
@@ -420,6 +420,56 @@ export const desktopClickPoint = defineTool({
     if (!result.ok) return failure(result, "Could not click that point");
     const what = result.acted ?? "clicked";
     return { ok: true, content: `${what[0]?.toUpperCase() ?? "C"}${what.slice(1)} the visual point.` };
+  },
+});
+
+export const desktopDoubleClickPoint = defineTool({
+  name: "desktop_double_click_point",
+  description:
+    "Double-click a point selected from the latest desktop_screenshot image to open or select a visual item. " +
+    "Pass x/y in screenshot pixels, imageWidth/imageHeight, and the screenX/screenY/screenWidth/screenHeight " +
+    "geometry returned by desktop_screenshot when present; the helper scales to the real screen before double-clicking. " +
+    "Use only when desktop_click cannot target the item by role/title and a single click is not enough. " +
+    "Asks first; say what visual target you are double-clicking.",
+  risk: "caution",
+  schema: z.object({
+    x: z.number().min(0),
+    y: z.number().min(0),
+    imageWidth: z.number().positive(),
+    imageHeight: z.number().positive(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
+    screenWidth: z.number().positive().optional(),
+    screenHeight: z.number().positive().optional(),
+  }),
+  async run(args, ctx: ToolContext) {
+    ctx.onStage?.(
+      desktopStageFrame("Screen", [], {
+        verb: "double_click",
+        intent: `Double-clicking visual point (${Math.round(args.x)}, ${Math.round(args.y)})`,
+        cursor: {
+          x: args.x,
+          y: args.y,
+          width: args.imageWidth,
+          height: args.imageHeight,
+          space: "screenshot",
+          label: "double-click point",
+        },
+      }),
+    );
+    const result = await runCu({
+      cmd: "double_click_point",
+      x: args.x,
+      y: args.y,
+      imageWidth: args.imageWidth,
+      imageHeight: args.imageHeight,
+      screenX: args.screenX,
+      screenY: args.screenY,
+      screenWidth: args.screenWidth,
+      screenHeight: args.screenHeight,
+    });
+    if (!result.ok) return failure(result, "Could not double-click that point");
+    return { ok: true, content: `Double-clicked the visual point.` };
   },
 });
 

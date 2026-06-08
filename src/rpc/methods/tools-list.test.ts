@@ -129,6 +129,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(rightClick?.description).toContain("context menu");
+    const doubleClick = (await list()).find((t) => t.name === "desktop_double_click_point");
+    expect(doubleClick).toMatchObject({
+      label: "Double-click a screen point",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(doubleClick?.description).toContain("open or select");
     const drag = (await list()).find((t) => t.name === "desktop_drag_point");
     expect(drag).toMatchObject({
       label: "Drag on the screen",
