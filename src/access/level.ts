@@ -1,7 +1,7 @@
 import type { Json } from "../shared/json";
 import type { Risk, ToolCall } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
-import { FULL_ACCESS_HUMAN_LOOP_NOTE } from "./human-loop";
+import { FULL_ACCESS_HUMAN_LOOP_NOTE, highStakesHumanLoopReason } from "./human-loop";
 
 /**
  * How much a conversation may do on its own:
@@ -72,18 +72,18 @@ export function toolAllowed(level: AccessLevel, risk: Risk): boolean {
 }
 
 /**
- * Wrap the base consent function with the level's policy. `full` auto-approves EVERY action: the user
- * has granted this conversation full autonomy, so nothing prompts (the structural sandbox still applies -
- * a dedicated browser profile, path confinement, the loopback-only daemon, the AGENT_SHELL kill switch).
- * `read` allows only safe tools and denies in-sandbox writes, but still defers opening a website to the
- * base approver so a read conversation can be widened with a prompt. `ask` (the default) defers every
- * decision to the base approver, the real consent gate.
+ * Wrap the base consent function with the level's policy. `full` auto-approves routine actions: the user
+ * has granted this conversation full autonomy, so ordinary work does not prompt (the structural sandbox
+ * still applies - a dedicated browser profile, path confinement, the loopback-only daemon, the AGENT_SHELL
+ * kill switch). High-stakes calls still route to the real consent gate. `read` allows only safe tools and
+ * denies in-sandbox writes, but still defers opening a website to the base approver so a read conversation
+ * can be widened with a prompt. `ask` (the default) defers every decision to the base approver.
  */
 export function approverFor(
   level: AccessLevel,
   base: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>,
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
-  if (level === "full") return () => true;
+  if (level === "full") return (call, risk) => (highStakesHumanLoopReason(call) === null ? true : base(call, risk));
   if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
   return base;
 }

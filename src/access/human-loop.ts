@@ -1,4 +1,5 @@
-import type { Risk } from "../core/types";
+import type { Risk, ToolCall } from "../core/types";
+import type { Json } from "../shared/json";
 
 export type ToolHumanLoopClass =
   | "read"
@@ -74,6 +75,113 @@ export function humanLoopClass(name: string): ToolHumanLoopClass | "unknown" {
 
 export function unclassifiedToolNames(toolNames: readonly string[]): string[] {
   return toolNames.filter((name) => humanLoopClass(name) === "unknown").sort();
+}
+
+type JsonObject = { readonly [key: string]: Json };
+
+function asObject(value: Json | undefined): JsonObject | null {
+  if (value === undefined || typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return value as JsonObject;
+}
+
+function asArray(value: Json | undefined): readonly Json[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function stringField(object: JsonObject, key: string): string {
+  const value = object[key];
+  return typeof value === "string" ? value : "";
+}
+
+function booleanField(object: JsonObject, key: string): boolean {
+  return object[key] === true;
+}
+
+function entryIsMarkedSensitive(value: Json): boolean {
+  const object = asObject(value);
+  return object !== null && booleanField(object, "sensitive");
+}
+
+function executeStepsContainSensitiveValue(args: JsonObject): boolean {
+  return asArray(args["steps"]).some((stepValue) => {
+    const step = asObject(stepValue);
+    if (step === null) return false;
+    if (entryIsMarkedSensitive(stepValue)) return true;
+    return asArray(step["fields"]).some(entryIsMarkedSensitive);
+  });
+}
+
+function fillFormContainsSensitiveValue(args: JsonObject): boolean {
+  return asArray(args["fields"]).some(entryIsMarkedSensitive);
+}
+
+const browserCommitPattern =
+  /\b(place\s+order|submit\s+order|confirm(?:\s+(?:purchase|order|payment|booking|reservation|trade|transfer))?|pay(?:ment| now)?|purchase|checkout|buy now|donate|transfer|wire|send|publish|post|share|book|reserve|subscribe|unsubscribe|delete|remove|cancel)\b/i;
+
+function browserActionText(args: JsonObject): string {
+  const parts = [stringField(args, "intent"), stringField(args, "role"), stringField(args, "name")];
+  for (const stepValue of asArray(args["steps"])) {
+    const step = asObject(stepValue);
+    if (step === null) continue;
+    parts.push(stringField(step, "action"), stringField(step, "role"), stringField(step, "name"));
+    for (const fieldValue of asArray(step["fields"])) {
+      const field = asObject(fieldValue);
+      if (field !== null) parts.push(stringField(field, "role"), stringField(field, "name"));
+    }
+  }
+  return parts.filter((part) => part.length > 0).join(" ");
+}
+
+const hardToUndoShellPattern =
+  /\b(sudo|su\s+-|rm\s+-[^\n;|&]*r[^\n;|&]*|git\s+reset\s+--hard|git\s+clean\s+-[^\n;|&]*f|diskutil\s+(?:erase|partition|apfs\s+delete)|mkfs(?:\.|\b)|dd\s+if=|chmod\s+-R|chown\s+-R|security\s+delete-|curl\b[^\n]*\|\s*(?:sh|bash|zsh|python|ruby)|wget\b[^\n]*\|\s*(?:sh|bash|zsh|python|ruby))\b/i;
+
+function shellText(args: JsonObject): string {
+  return [stringField(args, "purpose"), stringField(args, "command")].filter((part) => part.length > 0).join("\n");
+}
+
+const credentialPathPattern =
+  /(^|[/\\])(?:\.env(?:\.|$)|\.ssh(?:[/\\]|$)|\.gnupg(?:[/\\]|$)|\.aws[/\\]credentials$|\.npmrc$|\.pypirc$|\.netrc$|id_(?:rsa|dsa|ecdsa|ed25519)(?:$|[.\s_-])|[^/\\]*(?:credential|secret|token|private[_-]?key)[^/\\]*)/i;
+
+function credentialPathText(args: JsonObject): string {
+  return [stringField(args, "path"), stringField(args, "from"), stringField(args, "to")].filter((part) => part.length > 0).join("\n");
+}
+
+const memorySecretPattern =
+  /\b(password|passcode|api\s*key|secret|token|private\s+key|recovery\s+key|credit\s+card|card\s+number|ssn|social\s+security|one[-\s]?time\s+code|2fa|mfa|auth\s+code)\b/i;
+
+/**
+ * A deterministic backstop for the promise in the full-access copy: full access is a session-level
+ * approval for routine work, but it must still stop for credentials, money, external commits, deletion,
+ * and hard-to-undo operations. This classifier is deliberately conservative and argument-only so it
+ * can run before the tool touches the world.
+ */
+export function highStakesHumanLoopReason(call: ToolCall): string | null {
+  const args = asObject(call.arguments);
+  if (args === null) return null;
+
+  if (call.name === "browse_type" && booleanField(args, "sensitive")) return "private browser value";
+  if (call.name === "browse_fill_form" && fillFormContainsSensitiveValue(args)) return "private browser value";
+  if (call.name === "browse_execute" && executeStepsContainSensitiveValue(args)) return "private browser value";
+
+  if (
+    (call.name === "browse_click" || call.name === "browse_execute") &&
+    browserCommitPattern.test(browserActionText(args))
+  ) {
+    return "external browser commit";
+  }
+
+  if (call.name === "run_command" && hardToUndoShellPattern.test(shellText(args))) return "hard-to-undo shell command";
+
+  if (
+    (call.name === "files_write" || call.name === "files_restore" || call.name === "files_move") &&
+    credentialPathPattern.test(credentialPathText(args))
+  ) {
+    return "credential file operation";
+  }
+
+  if (call.name === "remember" && memorySecretPattern.test(stringField(args, "text"))) return "credential memory";
+
+  return null;
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {

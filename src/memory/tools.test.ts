@@ -76,6 +76,15 @@ describe("memory/tools", () => {
     expect(memory.all()).toEqual([]);
   });
 
+  test("remember refuses obvious secrets even though the tool is otherwise safe", async () => {
+    const saved = await rememberTool.invoke({ text: "Your password is correct-horse-battery-staple" }, { root: dir, memory });
+
+    expect(saved.ok).toBe(false);
+    expect(saved.content).toContain("did not save");
+    expect(saved.data).toEqual({ reason: "unsafe_memory_secret" });
+    expect(memory.all()).toEqual([]);
+  });
+
   test("remember honors an explicit kind (profile -> always-loaded)", async () => {
     await rememberTool.invoke({ text: "Your name is Gabriel", kind: "profile" }, { root: dir, memory });
     expect(memory.profile().some((r) => r.text.includes("Gabriel"))).toBe(true);

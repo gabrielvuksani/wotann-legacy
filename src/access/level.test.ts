@@ -10,8 +10,8 @@ function ev(kind: string, data: SessionEvent["data"]): SessionEvent {
   return { seq, at: `2026-06-04T00:00:0${seq % 10}.000Z`, kind, data };
 }
 
-function call(name: string): ToolCall {
-  return { id: "c1", name, arguments: {} };
+function call(name: string, args: ToolCall["arguments"] = {}): ToolCall {
+  return { id: "c1", name, arguments: args };
 }
 
 describe("access/level", () => {
@@ -68,6 +68,39 @@ describe("access/level", () => {
       const approve = approverFor("full", base);
       expect(await approve(call("open_website"), "caution")).toBe(true);
       expect(consulted).toBe(false);
+    });
+
+    test("full still prompts for high-stakes browser writes", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      const approve = approverFor("full", base);
+
+      expect(
+        await approve(
+          call("browse_type", { role: "textbox", name: "Password", text: "secret", pageState: "p1", sensitive: true }),
+          "caution",
+        ),
+      ).toBe(false);
+      expect(seen).toEqual(["browse_type"]);
+    });
+
+    test("full still prompts for hard-to-undo shell commands", async () => {
+      let consulted = false;
+      const approve = approverFor("full", () => {
+        consulted = true;
+        return true;
+      });
+
+      expect(
+        await approve(
+          call("run_command", { command: "git reset --hard HEAD~1", purpose: "Reset the repository hard" }),
+          "caution",
+        ),
+      ).toBe(true);
+      expect(consulted).toBe(true);
     });
 
     test("read denies an in-sandbox non-safe action but still prompts to open a website", async () => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
+import { unsafeToRemember } from "./capture";
 import { memoryPrivacyAllowsWrite } from "./privacy";
 import type { MemoryKind } from "./types";
 
@@ -31,6 +32,13 @@ export const rememberTool = defineTool({
         ok: false,
         content: "Memory learning is off. Nothing was saved.",
         data,
+      };
+    }
+    if (unsafeToRemember(args.text)) {
+      return {
+        ok: false,
+        content: "That looks like a credential, payment number, government ID, or one-time code. I did not save it to memory.",
+        data: { reason: "unsafe_memory_secret" },
       };
     }
     const kind: MemoryKind = args.kind ?? "fact";

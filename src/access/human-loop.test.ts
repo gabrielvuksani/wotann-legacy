@@ -4,9 +4,15 @@ import { GENERATED_STATS } from "../../scripts/generated-stats.generated";
 import {
   humanLoopClass,
   humanLoopRequirement,
+  highStakesHumanLoopReason,
   unclassifiedToolNames,
   FULL_ACCESS_HUMAN_LOOP_NOTE,
 } from "./human-loop";
+import type { ToolCall } from "../core/types";
+
+function call(name: string, args: ToolCall["arguments"]): ToolCall {
+  return { id: "c1", name, arguments: args };
+}
 
 describe("access/human-loop policy", () => {
   test("every generated tool has an explicit human-loop class", () => {
@@ -26,6 +32,32 @@ describe("access/human-loop policy", () => {
     expect(humanLoopRequirement("read", "files_write", "caution")).toBe("not_available");
     expect(humanLoopRequirement("full", "files_write", "caution")).toBe("session_preapproved");
     expect(humanLoopRequirement("full", "files_read", "safe")).toBe("none");
+  });
+
+  test("detects credentials and external commits that full access must still ask for", () => {
+    expect(highStakesHumanLoopReason(call("browse_type", { role: "textbox", name: "Password", text: "x", sensitive: true }))).toBe(
+      "private browser value",
+    );
+    expect(
+      highStakesHumanLoopReason(
+        call("browse_execute", {
+          intent: "Confirm the checkout",
+          steps: [{ action: "click", role: "button", name: "Place order" }],
+          expect: { text: "Thanks" },
+        }),
+      ),
+    ).toBe("external browser commit");
+    expect(highStakesHumanLoopReason(call("files_write", { path: ".env", content: "TOKEN=x" }))).toBe("credential file operation");
+    expect(highStakesHumanLoopReason(call("run_command", { command: "rm -rf build", purpose: "Delete the build folder" }))).toBe(
+      "hard-to-undo shell command",
+    );
+  });
+
+  test("does not classify routine full-access work as high-stakes", () => {
+    expect(highStakesHumanLoopReason(call("files_write", { path: "notes/todo.md", content: "ship it" }))).toBeNull();
+    expect(
+      highStakesHumanLoopReason(call("browse_type", { role: "textbox", name: "Search", text: "coffee shops", pageState: "p1" })),
+    ).toBeNull();
   });
 
   test("full access note preserves high-stakes human review", () => {

@@ -39,7 +39,7 @@ function normalizedEvidence(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-function unsafeToRemember(s: string): boolean {
+export function unsafeToRemember(s: string): boolean {
   return /\b(password|passcode|api\s*key|secret|token|private\s+key|recovery\s+key|credit\s+card|card\s+number|ssn|social\s+security|one[-\s]?time\s+code|2fa|mfa|auth\s+code)\b/i.test(s);
 }
 

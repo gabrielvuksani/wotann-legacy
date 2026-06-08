@@ -9,6 +9,7 @@ import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../access/level";
+import { highStakesHumanLoopReason } from "../access/human-loop";
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
@@ -459,8 +460,9 @@ export async function runTurn(
       }
 
       case "await_approval": {
+        const humanLoopReason = highStakesHumanLoopReason(step.call);
         const decision = (await approve(step.call, step.risk)) ? "approve" : "deny";
-        await log("approval", { id: step.call.id, risk: step.risk, decision });
+        await log("approval", { id: step.call.id, risk: step.risk, decision, ...(humanLoopReason !== null ? { humanLoopReason } : {}) });
         transition = reduce(state, { type: "approval", callId: step.call.id, decision });
         state = transition.state;
         next = transition.next;
