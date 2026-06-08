@@ -565,6 +565,29 @@ final class ThreadModel: Identifiable {
                 turn.frame = f
                 if !f.intent.isEmpty { turn.thinking = f.intent }
             }
+        case "verification":
+            let grade = payload["evidenceGrade"] as? String
+            let label = (payload["evidenceLabel"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let verified = grade == nil && (payload["verdict"] as? String) == "verified"
+            let symbol: String
+            switch grade {
+            case "strong", "partial":
+                symbol = "checkmark.seal"
+            case "conflict":
+                symbol = "exclamationmark.triangle"
+            default:
+                symbol = verified ? "checkmark.seal" : "questionmark.circle"
+            }
+            let text = {
+                if let label, !label.isEmpty { return label }
+                return verified ? "Checked its own work" : "Could not fully verify"
+            }()
+            turn.steps.append(TurnStep(
+                id: "verify-\(UUID().uuidString)",
+                symbol: symbol,
+                text: text,
+                running: false,
+                kind: .note))
         case "memory_captured":
             // The agent learned something durable about you this turn. Show it as a settled note step so
             // the "I'll remember that" moment is visible here, not only later in the Memory tab.
@@ -623,7 +646,7 @@ final class ThreadModel: Identifiable {
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 let turn = turnForWork()
                 turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-            case "model_response", "tool_call", "tool_result", "memory_captured", "history_compacted":
+            case "model_response", "tool_call", "tool_result", "verification", "memory_captured", "history_compacted":
                 // Fold the work exactly as the live stream does (handleStep reads {kind, data}), so the
                 // rebuilt feed and ledger match a turn watched live.
                 handleStep(turnForWork(), ["kind": kind, "data": data])

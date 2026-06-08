@@ -10,6 +10,7 @@ export interface VerifyAction {
 
 export type VerifyVerdict = "verified" | "unverified" | "contradicted";
 export type VerifyConfidence = "high" | "medium" | "low";
+export type EvidenceGrade = "strong" | "partial" | "thin" | "conflict";
 
 export interface Verdict {
   readonly verdict: VerifyVerdict;
@@ -19,6 +20,63 @@ export interface Verdict {
 
 export function shouldRerunVerification(verdict: Verdict): boolean {
   return verdict.verdict !== "contradicted" && (verdict.verdict === "unverified" || verdict.confidence === "low");
+}
+
+export interface EvidenceRating {
+  readonly grade: EvidenceGrade;
+  readonly label: string;
+  readonly reason: string;
+  readonly successfulActions: number;
+  readonly failedActions: number;
+}
+
+export function rateEvidence(verdict: Verdict, actions: readonly VerifyAction[]): EvidenceRating {
+  const successfulActions = actions.filter((action) => action.ok).length;
+  const failedActions = actions.length - successfulActions;
+  const counts = { successfulActions, failedActions };
+
+  if (verdict.verdict === "contradicted") {
+    return {
+      ...counts,
+      grade: "conflict",
+      label: "Evidence conflict",
+      reason: "The verifier found a conflict between the answer and the action log.",
+    };
+  }
+
+  if (successfulActions === 0) {
+    return {
+      ...counts,
+      grade: "thin",
+      label: "Thin evidence",
+      reason: "No successful tool result supported the answer.",
+    };
+  }
+
+  if (verdict.verdict === "verified" && verdict.confidence === "high") {
+    return {
+      ...counts,
+      grade: "strong",
+      label: "Strong evidence",
+      reason: "The verifier found the answer consistent with successful action evidence.",
+    };
+  }
+
+  if (verdict.verdict === "verified") {
+    return {
+      ...counts,
+      grade: "partial",
+      label: "Partial evidence",
+      reason: "The verifier found support, but not with high confidence.",
+    };
+  }
+
+  return {
+    ...counts,
+    grade: "thin",
+    label: "Thin evidence",
+    reason: "The verifier could not find enough support in the action log.",
+  };
 }
 
 /**

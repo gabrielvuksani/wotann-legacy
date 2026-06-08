@@ -18,7 +18,7 @@ import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs } from "./retry";
-import { buildVerifyMessages, parseVerdict, shouldRerunVerification, clip } from "./verify";
+import { buildVerifyMessages, parseVerdict, rateEvidence, shouldRerunVerification, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
 
@@ -247,12 +247,35 @@ export async function runTurn(
           services.signal ? { signal: services.signal } : undefined,
         );
         const verdict = parseVerdict(response.content);
-        await log("verification", { attempt, verdict: verdict.verdict, confidence: verdict.confidence, note: verdict.note });
+        const evidence = rateEvidence(verdict, actions);
+        await log("verification", {
+          attempt,
+          verdict: verdict.verdict,
+          confidence: verdict.confidence,
+          note: verdict.note,
+          evidenceGrade: evidence.grade,
+          evidenceLabel: evidence.label,
+          evidenceReason: evidence.reason,
+          evidenceSuccessfulActions: evidence.successfulActions,
+          evidenceFailedActions: evidence.failedActions,
+        });
         return verdict;
       } catch (err) {
         const note = `the verifier could not run: ${errMessage(err)}`;
-        await log("verification", { attempt, verdict: "unverified", confidence: "low", note });
-        return { verdict: "unverified", confidence: "low", note };
+        const verdict: Verdict = { verdict: "unverified", confidence: "low", note };
+        const evidence = rateEvidence(verdict, actions);
+        await log("verification", {
+          attempt,
+          verdict: verdict.verdict,
+          confidence: verdict.confidence,
+          note,
+          evidenceGrade: evidence.grade,
+          evidenceLabel: evidence.label,
+          evidenceReason: evidence.reason,
+          evidenceSuccessfulActions: evidence.successfulActions,
+          evidenceFailedActions: evidence.failedActions,
+        });
+        return verdict;
       }
     };
     const first = await verifyOnce(1);

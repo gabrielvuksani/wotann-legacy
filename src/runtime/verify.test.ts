@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, shouldRerunVerification } from "./verify";
+import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, shouldRerunVerification, rateEvidence } from "./verify";
 import type { VerifyAction } from "./verify";
 
 describe("runtime/verify clip", () => {
@@ -52,6 +52,40 @@ describe("runtime/verify shouldRerunVerification", () => {
   test("does not rerun hard contradictions or confident verification", () => {
     expect(shouldRerunVerification({ verdict: "contradicted", confidence: "low", note: "" })).toBe(false);
     expect(shouldRerunVerification({ verdict: "verified", confidence: "high", note: "" })).toBe(false);
+  });
+});
+
+describe("runtime/verify rateEvidence", () => {
+  test("grades high-confidence verified action evidence as strong", () => {
+    expect(rateEvidence(
+      { verdict: "verified", confidence: "high", note: "" },
+      [{ name: "files_read", ok: true, detail: "notes.md -> done" }],
+    )).toMatchObject({ grade: "strong", successfulActions: 1, failedActions: 0 });
+  });
+
+  test("grades lower-confidence support as partial", () => {
+    expect(rateEvidence(
+      { verdict: "verified", confidence: "medium", note: "" },
+      [{ name: "browse_read", ok: true, detail: "page" }],
+    ).grade).toBe("partial");
+  });
+
+  test("grades unverified or no-success evidence as thin", () => {
+    expect(rateEvidence(
+      { verdict: "unverified", confidence: "low", note: "" },
+      [{ name: "files_search", ok: true, detail: "matches" }],
+    ).grade).toBe("thin");
+    expect(rateEvidence(
+      { verdict: "verified", confidence: "high", note: "" },
+      [{ name: "files_read", ok: false, detail: "missing" }],
+    )).toMatchObject({ grade: "thin", successfulActions: 0, failedActions: 1 });
+  });
+
+  test("grades contradictions as conflicts even when actions succeeded", () => {
+    expect(rateEvidence(
+      { verdict: "contradicted", confidence: "high", note: "" },
+      [{ name: "browse_read", ok: true, detail: "page" }],
+    ).grade).toBe("conflict");
   });
 });
 

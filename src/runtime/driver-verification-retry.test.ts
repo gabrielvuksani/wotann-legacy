@@ -58,6 +58,7 @@ describe("runtime/driver verification retry", () => {
     const verifications = events.filter((e) => e.kind === "verification");
     expect(verifications.map((e) => (e.data as { attempt?: unknown }).attempt)).toEqual([1, 2]);
     expect(verifications.map((e) => (e.data as { verdict?: unknown }).verdict)).toEqual(["unverified", "verified"]);
+    expect(verifications.map((e) => (e.data as { evidenceGrade?: unknown }).evidenceGrade)).toEqual(["thin", "strong"]);
     expect(events.find((e) => e.kind === "verification_retry")?.data).toEqual({ reason: "unverified" });
   });
 
@@ -80,6 +81,7 @@ describe("runtime/driver verification retry", () => {
 
     const events = await readEvents(dir, "turnVerifyContradicted");
     expect(events.filter((e) => e.kind === "verification")).toHaveLength(1);
+    expect((events.find((e) => e.kind === "verification")?.data as { evidenceGrade?: unknown })?.evidenceGrade).toBe("conflict");
     expect(events.some((e) => e.kind === "verification_retry")).toBe(false);
   });
 });

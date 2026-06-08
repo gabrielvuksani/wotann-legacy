@@ -615,11 +615,32 @@ final class ThreadViewModel: Identifiable {
             let of = payload["of"] as? Int ?? 0
             turn.steps.append(noteStep(symbol: "arrow.clockwise", text: "Retrying the model (\(attempt) of \(of))"))
         case "verification":
-            let verified = (payload["verdict"] as? String) == "verified"
+            let grade = payload["evidenceGrade"] as? String
+            let label = payload["evidenceLabel"] as? String
+            let verified = grade == nil && (payload["verdict"] as? String) == "verified"
+            let symbol: String
+            let tone: StepTone
+            switch grade {
+            case "strong":
+                symbol = "checkmark.seal"
+                tone = .ok
+            case "partial":
+                symbol = "checkmark.seal"
+                tone = .note
+            case "thin":
+                symbol = "questionmark.circle"
+                tone = .note
+            case "conflict":
+                symbol = "exclamationmark.triangle"
+                tone = .failed
+            default:
+                symbol = verified ? "checkmark.seal" : "questionmark.circle"
+                tone = verified ? .ok : .note
+            }
             turn.steps.append(noteStep(
-                symbol: verified ? "checkmark.seal" : "questionmark.circle",
-                text: verified ? "Checked its own work" : "Could not fully verify",
-                tone: verified ? .ok : .note))
+                symbol: symbol,
+                text: label ?? (verified ? "Checked its own work" : "Could not fully verify"),
+                tone: tone))
         case "approval":
             let approved = (payload["decision"] as? String) == "approve"
             turn.steps.append(noteStep(

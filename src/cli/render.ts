@@ -30,8 +30,10 @@ export function printStep(kind: string, data: Json): void {
     const d = data as { message?: string };
     console.log(`  ! ${d.message ?? "error"}`);
   } else if (kind === "verification") {
-    const d = data as { verdict?: string; confidence?: string; note?: string };
+    const d = data as { verdict?: string; confidence?: string; note?: string; evidenceLabel?: string };
     const mark = d.verdict === "verified" ? "✓" : d.verdict === "contradicted" ? "✗" : "⚠";
-    console.log(`  ${mark} ${d.verdict ?? "?"} (${d.confidence ?? "?"} confidence)${d.note ? ` - ${d.note}` : ""}`);
+    const label = d.evidenceLabel ?? d.verdict ?? "?";
+    const verdict = d.verdict ? `: ${d.verdict}` : "";
+    console.log(`  ${mark} ${label}${verdict} (${d.confidence ?? "?"} confidence)${d.note ? ` - ${d.note}` : ""}`);
   }
 }
