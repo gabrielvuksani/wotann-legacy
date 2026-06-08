@@ -31,6 +31,16 @@ struct BrowserPlanReceipt: Hashable, Sendable {
         if let startLabel, startLabel != finalLabel { return "\(startLabel) -> \(finalLabel)" }
         return finalLabel
     }
+
+    var stateTransition: String? {
+        let start = startPageState ?? steps.first?.beforePageState
+        let final = pageState ?? steps.last?.afterPageState
+        guard let final else { return nil }
+        let finalLabel = shortState(final)
+        guard let start else { return "state \(finalLabel)" }
+        let startLabel = shortState(start)
+        return startLabel == finalLabel ? "state \(finalLabel)" : "state \(startLabel) -> \(finalLabel)"
+    }
 }
 
 struct BrowserPlanStepReceipt: Identifiable, Hashable, Sendable {
@@ -126,6 +136,9 @@ struct BrowserPlanReceiptView: View {
                     .foregroundStyle(Theme.ink2)
                     .lineLimit(2)
             }
+            if receipt.routeSummary != nil || receipt.stateTransition != nil || !receipt.checks.isEmpty {
+                BrowserPlanStateDiff(receipt: receipt)
+            }
             ForEach(receipt.steps) { step in
                 BrowserPlanStepRow(step: step)
             }
@@ -137,6 +150,77 @@ struct BrowserPlanReceiptView: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
+}
+
+private struct BrowserPlanStateDiff: View {
+    let receipt: BrowserPlanReceipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.left.and.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.ink3)
+                Text("Browser state")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Theme.ink2)
+                Spacer(minLength: 4)
+                if let state = receipt.stateTransition {
+                    Text(state)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(1)
+                }
+            }
+            if let route = receipt.routeSummary {
+                Text(route)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(2)
+            }
+            if !receipt.checks.isEmpty {
+                FlowChips(values: Array(receipt.checks.prefix(3)))
+            }
+        }
+        .padding(8)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct FlowChips: View {
+    let values: [String]
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(values.prefix(2)).indices, id: \.self) { index in
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 7, weight: .bold))
+                    Text(shortCheck(values[index]))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Theme.ok)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Theme.ok.opacity(0.10), in: Capsule())
+            }
+            if values.count > 2 {
+                Text("+ \(values.count - 2)")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(Theme.ok)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Theme.ok.opacity(0.10), in: Capsule())
+            }
+        }
+    }
+}
+
+private func shortCheck(_ raw: String) -> String {
+    let clean = receiptClip(raw)
+    return clean.count > 34 ? String(clean.prefix(34)) + "\u{2026}" : clean
 }
 
 private struct BrowserPlanStepRow: View {

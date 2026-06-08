@@ -130,6 +130,13 @@ private struct BrowserHistoryReceiptPreview: View {
                         color: rollback.ok ? Ink.ink2 : Ink.clayInk
                     )
                 }
+                if !receipt.checks.isEmpty {
+                    BrowserHistoryReceiptChip(
+                        symbol: "checklist",
+                        text: "\(receipt.checks.count) checks",
+                        color: Ink.ok
+                    )
+                }
             }
             if let route = receipt.routeSummary {
                 Text(route)
@@ -143,6 +150,7 @@ private struct BrowserHistoryReceiptPreview: View {
                     .foregroundStyle(Ink.ink3)
                     .lineLimit(1)
             }
+            BrowserHistoryStepPreview(steps: receipt.steps)
             if let failedStep {
                 Text("Step \(failedStep.displayIndex): \(browserHistoryClip(failedStep.error ?? failedStep.title))")
                     .font(.system(size: 10.5, weight: .medium))
@@ -153,6 +161,38 @@ private struct BrowserHistoryReceiptPreview: View {
         .padding(9)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserHistoryStepPreview: View {
+    let steps: [BrowserPlanStepReceipt]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(steps.prefix(3))) { step in
+                HStack(spacing: 6) {
+                    Text("\(step.displayIndex)")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundStyle(step.ok ? Ink.ok : Ink.clayInk)
+                        .frame(width: 15, height: 15)
+                        .background(step.ok ? Ink.ok.opacity(0.10) : Ink.clayTint, in: Circle())
+                    Text(step.title)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(step.ok ? Ink.ink2 : Ink.clayInk)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(step.ok ? "OK" : "Failed")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(step.ok ? Ink.ok : Ink.clayInk)
+                }
+            }
+            if steps.count > 3 {
+                Text("+ \(steps.count - 3) more")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+                    .padding(.leading, 21)
+            }
+        }
     }
 }
 
