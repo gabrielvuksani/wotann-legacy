@@ -40,6 +40,38 @@ struct SSEFrame: Sendable {
     }
 }
 
+// Whether the paired Mac is signed in and ready to run a model-backed turn. The phone reads this over
+// the same daemon RPC as macOS so pairing never masquerades as product readiness.
+struct AuthStatus: Sendable, Equatable {
+    let ready: Bool
+    let provider: String?
+    let model: String?
+    let label: String
+    let detail: String
+    let phase: String
+
+    init(json: [String: Any]) {
+        self.ready = json["ready"] as? Bool ?? false
+        self.provider = json["provider"] as? String
+        self.model = json["model"] as? String
+        self.label = json["label"] as? String ?? "Unknown"
+        self.detail = json["detail"] as? String ?? ""
+        self.phase = json["phase"] as? String ?? (self.ready ? "ready" : "idle")
+    }
+}
+
+struct SignInStart: Sendable, Equatable {
+    let started: Bool
+    let needsCli: Bool
+    let reason: String?
+
+    init(json: [String: Any]) {
+        self.started = json["started"] as? Bool ?? false
+        self.needsCli = json["needsCli"] as? Bool ?? false
+        self.reason = json["reason"] as? String
+    }
+}
+
 // One element of the agent's accessibility-tree perception, the unit the Work Stage re-renders as a
 // native row (role + name, indented by depth, the acted-on one flagged). Mirrors src/browser/stage.ts.
 struct StageElement: Identifiable, Sendable, Hashable {

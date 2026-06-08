@@ -8,8 +8,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if app.isPaired, app.connection == .connected {
+            if app.isPaired, app.connection == .connected, app.auth?.ready == true {
                 WorkspaceShell()
+            } else if app.isPaired, app.connection == .connected {
+                RemoteSetupView()
             } else {
                 PairingView()
             }

@@ -31,6 +31,10 @@ final class AppModel {
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
+    var auth: AuthStatus?
+    var signingIn = false
+    var signInError: String?
+    var needsCli = false
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
     let locationTriggers = LocationTriggerCoordinator()
@@ -106,6 +110,10 @@ final class AppModel {
         sessions = []
         approvals = []
         questions = []
+        auth = nil
+        signingIn = false
+        signInError = nil
+        needsCli = false
     }
 
     // Connect to the paired Mac and load the workspace. Proves the link with a health round trip before
@@ -122,6 +130,15 @@ final class AppModel {
                 macName = name
             }
             deviceID = await link.deviceID()
+            await loadAuth()
+            guard auth?.ready == true else {
+                sessions = []
+                approvals = []
+                questions = []
+                projects = []
+                tools = []
+                return
+            }
             await loadTools()
             await refresh()
             await flushLocationTriggers()
@@ -149,6 +166,86 @@ final class AppModel {
         if let result = try? await link.rpc("tools.list") {
             tools = (result["tools"] as? [[String: Any]] ?? []).compactMap { ToolInfo(json: $0) }
         }
+    }
+
+    func loadAuth() async {
+        guard case .connected = connection else { return }
+        if let result = try? await link.rpc("auth.status") {
+            auth = AuthStatus(json: result)
+            if auth?.ready == true {
+                signingIn = false
+                needsCli = false
+                signInError = nil
+            }
+        }
+    }
+
+    func signInOnMac() {
+        guard case .connected = connection, !signingIn else { return }
+        signingIn = true
+        signInError = nil
+        needsCli = false
+        Task {
+            do {
+                let start = SignInStart(json: try await link.rpc("auth.login"))
+                if start.needsCli {
+                    needsCli = true
+                    signingIn = false
+                    return
+                }
+                if !start.started {
+                    signInError = start.reason ?? "Sign-in could not start on your Mac."
+                    signingIn = false
+                    return
+                }
+                await pollUntilSignedIn()
+            } catch {
+                signInError = (error as? LinkError)?.errorDescription ?? "Could not start sign-in on your Mac."
+                signingIn = false
+            }
+        }
+    }
+
+    func installSignInHelperOnMac() {
+        guard case .connected = connection, !signingIn else { return }
+        signingIn = true
+        needsCli = false
+        signInError = nil
+        Task {
+            let result = try? await link.rpc("auth.installCli")
+            let installed = result?["ok"] as? Bool ?? false
+            signingIn = false
+            if installed {
+                signInOnMac()
+            } else {
+                signInError = "Could not install the sign-in helper on your Mac."
+            }
+        }
+    }
+
+    private func pollUntilSignedIn() async {
+        for _ in 0..<150 {
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            guard case .connected = connection else {
+                signingIn = false
+                return
+            }
+            await loadAuth()
+            if auth?.ready == true {
+                await loadTools()
+                await refresh()
+                await flushLocationTriggers()
+                signingIn = false
+                return
+            }
+            if auth?.phase == "failed" {
+                signInError = auth?.detail.isEmpty == false ? auth?.detail : "Sign-in did not finish. Try again."
+                signingIn = false
+                return
+            }
+        }
+        signInError = "Sign-in is taking a while. Finish it on your Mac, then try again."
+        signingIn = false
     }
 
     // Create a new project (context) from the + menu, then refresh and scope the home to it. The phone can
