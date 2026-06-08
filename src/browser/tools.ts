@@ -14,6 +14,12 @@ import {
   browseWaitFor,
 } from "./perception-tools";
 import type { BrowserSession, BrowserWaitTarget, PageView } from "./session";
+import {
+  browserEntryNeedsSensitiveAck,
+  browserSensitiveRefusal,
+  shouldRedactBrowserEntry,
+  type BrowserTextEntry,
+} from "./sensitive";
 import { parseOutline } from "./stage";
 import { emitStage, formatPage } from "./tool-format";
 
@@ -21,6 +27,12 @@ const pageStateField = z
   .string()
   .min(1)
   .describe("Exact Page state token from the latest browse_read/browse_get_text/browse_wait_for/browse_extract output.");
+const sensitiveField = z
+  .boolean()
+  .optional()
+  .describe(
+    "Set true only after the user explicitly approved entering a password, code, payment, identity, API key, or other private secret.",
+  );
 
 async function requireFreshPageState(ctx: { browser?: { currentPage(): Promise<PageView> } }, pageState: string) {
   if (ctx.browser === undefined) return { ok: false as const, content: "The browser isn't available right now." };
@@ -148,11 +160,13 @@ export const browseType = defineTool({
     text: z.string(),
     pageState: pageStateField,
     replace: z.boolean().optional().describe("Select existing field contents first, then type the new text."),
+    sensitive: sensitiveField,
   }),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
+    if (browserEntryNeedsSensitiveAck(args)) return sensitiveRefusal(args, "type into this browser field");
     const replace = args.replace === true;
     const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text, { replace });
     emitStage(ctx, view, {
@@ -163,7 +177,7 @@ export const browseType = defineTool({
     return {
       ok: true,
       content: `${replace ? "Replaced text in" : "Typed into"} ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state, replace },
+      data: { url: view.url, pageState: view.state, replace, sensitive: shouldRedactBrowserEntry(args) },
     };
   },
 });
@@ -173,6 +187,7 @@ const formFieldSchema = z.object({
   name: z.string().min(1),
   text: z.string(),
   replace: z.boolean().optional().describe("Select existing field contents first, then type the new text. Defaults to true."),
+  sensitive: sensitiveField,
 });
 
 const clickStepSchema = z.object({ action: z.literal("click"), role: z.string().min(1), name: z.string().min(1) }).strict();
@@ -183,6 +198,7 @@ const typeStepSchema = z
     name: z.string().min(1),
     text: z.string(),
     replace: z.boolean().optional().describe("Select existing field contents first, then type the new text."),
+    sensitive: sensitiveField,
   })
   .strict();
 const fillFormStepSchema = z.object({ action: z.literal("fill_form"), fields: z.array(formFieldSchema).min(1).max(12) }).strict();
@@ -198,6 +214,26 @@ const waitForStepSchema = z
   .strict();
 const executeStepSchema = z.discriminatedUnion("action", [clickStepSchema, typeStepSchema, fillFormStepSchema, pressStepSchema, waitForStepSchema]);
 type ExecuteStep = z.infer<typeof executeStepSchema>;
+
+function firstUnacknowledgedSensitiveEntry(entries: readonly BrowserTextEntry[]): BrowserTextEntry | undefined {
+  return entries.find(browserEntryNeedsSensitiveAck);
+}
+
+function entriesForExecuteSteps(steps: readonly ExecuteStep[]): readonly BrowserTextEntry[] {
+  return steps.flatMap((step) => {
+    if (step.action === "type") return [{ role: step.role, name: step.name, text: step.text, sensitive: step.sensitive }];
+    if (step.action === "fill_form") return step.fields.map((field) => ({ role: field.role, name: field.name, text: field.text, sensitive: field.sensitive }));
+    return [];
+  });
+}
+
+function sensitiveRefusal(entry: BrowserTextEntry, action: string) {
+  return {
+    ok: false as const,
+    content: browserSensitiveRefusal(entry, action),
+    data: { sensitiveRequired: true, role: entry.role ?? "", name: entry.name ?? "" },
+  };
+}
 
 function stepIntent(step: ExecuteStep): string {
   switch (step.action) {
@@ -404,6 +440,8 @@ export const browseFillForm = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
+    const blocked = firstUnacknowledgedSensitiveEntry(args.fields);
+    if (blocked !== undefined) return sensitiveRefusal(blocked, "fill this browser form");
 
     let view: PageView | undefined;
     for (const field of args.fields) {
@@ -423,7 +461,7 @@ export const browseFillForm = defineTool({
       data: {
         url: view.url,
         pageState: view.state,
-        fields: args.fields.map((field) => ({ role: field.role, name: field.name, replace: field.replace !== false })),
+        fields: args.fields.map((field) => ({ role: field.role, name: field.name, replace: field.replace !== false, sensitive: shouldRedactBrowserEntry(field) })),
       },
     };
   },
@@ -455,6 +493,8 @@ export const browseExecute = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
+    const blocked = firstUnacknowledgedSensitiveEntry(entriesForExecuteSteps(args.steps));
+    if (blocked !== undefined) return sensitiveRefusal(blocked, "run this browser plan");
 
     let view = fresh.view;
     let completedActions = 0;

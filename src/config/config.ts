@@ -101,6 +101,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
   "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies and rolls back if verification fails; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
+  "When entering a password, one-time code, payment number, identity number, API key, token, recovery phrase, or other private secret, include sensitive: true on the browse_type field, each browse_fill_form field, or each browse_execute type/fill_form field only after the user explicitly approved entering that private value; otherwise the browser tool refuses before typing. " +
   "Click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +
   "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +
   "reverse your last click/type/press if it was a mistake. " +

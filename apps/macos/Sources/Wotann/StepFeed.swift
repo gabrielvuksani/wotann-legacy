@@ -79,8 +79,10 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("globe", "Read \(hostPath(s("url") ?? "a page"))", nil)
     case "browse_click":
         return ("hand.tap", "Clicked \(quoted(s("name") ?? s("role") ?? "an element"))", nil)
-    case "browse_type", "browse_press":
-        return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Filled in a field", nil)
+    case "browse_type":
+        return ("keyboard", browserTypedLabel(args) ?? "Filled in a field", nil)
+    case "browse_press":
+        return ("keyboard", "Pressed the \(s("key") ?? "a") key on the page", nil)
     case "browse_fill_form":
         let fields = args["fields"] as? [[String: Any]] ?? []
         if let first = fields.first, let name = first["name"] as? String, !name.isEmpty {
@@ -141,6 +143,24 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
     default:
         return ("circle.fill", "Used \(name.replacingOccurrences(of: "_", with: " "))", nil)
     }
+}
+
+private let sensitiveBrowserNeedles = [
+    "password", "passcode", "pin", "one-time", "one time", "otp", "2fa", "mfa",
+    "verification code", "security code", "cvv", "cvc", "card number", "credit card",
+    "debit card", "social security", "ssn", "routing number", "account number",
+    "api key", "secret", "token", "private key", "recovery phrase", "seed phrase"
+]
+
+private func browserEntryIsSensitive(_ args: [String: Any]) -> Bool {
+    if (args["sensitive"] as? Bool) == true { return true }
+    let target = "\((args["role"] as? String) ?? "") \((args["name"] as? String) ?? "")".lowercased()
+    return sensitiveBrowserNeedles.contains { target.contains($0) }
+}
+
+private func browserTypedLabel(_ args: [String: Any]) -> String? {
+    guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return browserEntryIsSensitive(args) ? "Typed sensitive text" : "Typed \(quoted(text))"
 }
 
 // Wrap a value in curly quotes for a label, trimmed to one line and capped so a long argument cannot

@@ -1,4 +1,5 @@
 import type { Risk, ToolCall } from "../core/types";
+import { browserTextPreview } from "../browser/sensitive";
 
 /** Describe a consequential action in plain language for the confirmation prompt. */
 function describeCall(call: ToolCall): string {
@@ -35,7 +36,13 @@ function previewCall(call: ToolCall): void {
   const text = a["text"];
   if (call.name === "browse_type" && typeof text === "string") {
     const label = a["replace"] === true ? "replacement text" : "text to type";
-    console.log(`   ┌─ ${label} ─\n   │ ${text.slice(0, 200)}\n   └─`);
+    const preview = browserTextPreview({
+      role: typeof a["role"] === "string" ? a["role"] : undefined,
+      name: typeof a["name"] === "string" ? a["name"] : undefined,
+      text,
+      sensitive: a["sensitive"] === true,
+    });
+    console.log(`   ┌─ ${label} ─\n   │ ${preview}\n   └─`);
   }
   if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
     console.log("   ┌─ fields ─");
@@ -43,7 +50,13 @@ function previewCall(call: ToolCall): void {
       if (typeof field !== "object" || field === null) continue;
       const rec = field as Record<string, unknown>;
       const name = String(rec["name"] ?? "field");
-      const value = String(rec["text"] ?? "");
+      const rawValue = String(rec["text"] ?? "");
+      const value = browserTextPreview({
+        role: typeof rec["role"] === "string" ? rec["role"] : undefined,
+        name,
+        text: rawValue,
+        sensitive: rec["sensitive"] === true,
+      }, 120);
       console.log(`   │ ${name}: ${value.slice(0, 120)}`);
     }
     if (a["fields"].length > 8) console.log(`   │ ...(+${a["fields"].length - 8} more fields)`);
@@ -56,7 +69,15 @@ function previewCall(call: ToolCall): void {
       const rec = step as Record<string, unknown>;
       const action = String(rec["action"] ?? "step");
       const name = rec["name"] !== undefined ? ` ${String(rec["name"]).slice(0, 80)}` : "";
-      const text = rec["text"] !== undefined ? `: ${String(rec["text"]).slice(0, 120)}` : "";
+      const text =
+        rec["text"] !== undefined
+          ? `: ${browserTextPreview({
+              role: typeof rec["role"] === "string" ? rec["role"] : undefined,
+              name: typeof rec["name"] === "string" ? rec["name"] : undefined,
+              text: String(rec["text"]),
+              sensitive: rec["sensitive"] === true,
+            }, 120)}`
+          : "";
       const fields = Array.isArray(rec["fields"]) ? ` (${rec["fields"].length} fields)` : "";
       console.log(`   │ ${action}${name}${fields}${text}`);
     }

@@ -702,6 +702,24 @@ private func shortArg(_ s: String) -> String {
     return one.count > 40 ? String(one.prefix(40)) + "\u{2026}" : one
 }
 
+private let sensitiveBrowserNeedles = [
+    "password", "passcode", "pin", "one-time", "one time", "otp", "2fa", "mfa",
+    "verification code", "security code", "cvv", "cvc", "card number", "credit card",
+    "debit card", "social security", "ssn", "routing number", "account number",
+    "api key", "secret", "token", "private key", "recovery phrase", "seed phrase"
+]
+
+private func browserEntryIsSensitive(_ args: [String: Any]) -> Bool {
+    if (args["sensitive"] as? Bool) == true { return true }
+    let target = "\((args["role"] as? String) ?? "") \((args["name"] as? String) ?? "")".lowercased()
+    return sensitiveBrowserNeedles.contains { target.contains($0) }
+}
+
+private func browserTypedLedgerTarget(_ args: [String: Any]) -> String {
+    guard let text = args["text"] as? String else { return "" }
+    return browserEntryIsSensitive(args) ? "sensitive text" : shortArg(text)
+}
+
 // The last path component, so a long file path reads as just its name.
 private func baseName(_ path: String) -> String {
     let name = (path as NSString).lastPathComponent
@@ -750,7 +768,8 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "browse_read": return s("url").map(hostOf) ?? frame?.host ?? "the page"
     case "open_website": return s("host") ?? frame?.host ?? "a site"
     case "browse_click": return s("name") ?? s("role") ?? ""
-    case "browse_type", "browse_press": return s("text").map(shortArg) ?? ""
+    case "browse_type": return browserTypedLedgerTarget(args)
+    case "browse_press": return s("key") ?? ""
     case "browse_fill_form":
         guard let fields = args["fields"] as? [[String: Any]], let first = fields.first else { return "form" }
         let firstName = (first["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -220,6 +220,27 @@ describe("browser/tools", () => {
     expect(lastType).toEqual({ target: { role: "textbox", name: "Search" }, text: "gpt-5.5", options: { replace: true } });
   });
 
+  test("browse_type refuses sensitive fields unless they are explicitly acknowledged", async () => {
+    const res = await browseType.invoke(
+      { role: "textbox", name: "Password", text: "correct horse battery staple", pageState: currentState, replace: true },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("sensitive: true");
+    expect(res.data).toMatchObject({ sensitiveRequired: true, name: "Password" });
+    expect(typeCalls).toEqual([]);
+  });
+
+  test("browse_type allows sensitive fields after explicit acknowledgement", async () => {
+    const res = await browseType.invoke(
+      { role: "textbox", name: "Password", text: "correct horse battery staple", pageState: currentState, replace: true, sensitive: true },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.data).toMatchObject({ sensitive: true });
+    expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Password" }, text: "correct horse battery staple", options: { replace: true } }]);
+  });
+
   test("browse_fill_form fills multiple fields as one fresh-state action", async () => {
     const res = await browseFillForm.invoke(
       {
@@ -253,6 +274,23 @@ describe("browser/tools", () => {
     );
     expect(res.ok).toBe(false);
     expect(res.content).toContain("page changed");
+    expect(typeCalls).toEqual([]);
+  });
+
+  test("browse_fill_form refuses an unacknowledged sensitive field before typing any field", async () => {
+    const res = await browseFillForm.invoke(
+      {
+        pageState: currentState,
+        fields: [
+          { role: "textbox", name: "First name", text: "Ada" },
+          { role: "textbox", name: "Credit card number", text: "4111111111111111" },
+        ],
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("sensitive: true");
+    expect(res.data).toMatchObject({ sensitiveRequired: true, name: "Credit card number" });
     expect(typeCalls).toEqual([]);
   });
 
@@ -292,6 +330,26 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(false);
     expect(res.content).toContain("page changed");
     expect(clickCalls).toEqual([]);
+  });
+
+  test("browse_execute refuses a sensitive plan before any browser action runs", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Sign in",
+        pageState: currentState,
+        steps: [
+          { action: "click", role: "button", name: "Sign in" },
+          { action: "type", role: "textbox", name: "Password", text: "correct horse battery staple" },
+        ],
+        expect: { text: "welcome" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("sensitive: true");
+    expect(res.data).toMatchObject({ sensitiveRequired: true, name: "Password" });
+    expect(clickCalls).toEqual([]);
+    expect(typeCalls).toEqual([]);
   });
 
   test("browse_execute rolls back when final verification fails", async () => {
