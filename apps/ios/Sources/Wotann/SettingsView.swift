@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
     @State private var goalCadence = "daily"
+    @State private var goalTriggerKind = "schedule"
+    @State private var goalTriggerPath = ""
     @State private var activeThread: ThreadModel?
 
     var body: some View {
@@ -138,6 +140,7 @@ struct SettingsView: View {
                         toggleStatus: { Task { await app.toggleAutonomyGoalStatus(goal) } },
                         toggleMode: { Task { await app.toggleAutonomyGoalMode(goal) } },
                         updateCadence: { cadence in Task { await app.updateAutonomyGoalCadence(goal, cadence: cadence) } },
+                        updateFileTrigger: { path in Task { await app.updateAutonomyGoalFileTrigger(goal, path: path) } },
                         delete: { Task { await app.deleteAutonomyGoal(goal) } }
                     )
                 }
@@ -164,7 +167,7 @@ struct SettingsView: View {
             SettingTitle(
                 symbol: "target",
                 title: "New goal",
-                value: "\(AutonomyGoal.cadenceTitle(goalCadence)) / \(goalMode == "act" ? "Act" : "Prepare")"
+                value: "\(composerTriggerTitle) / \(goalMode == "act" ? "Act" : "Prepare")"
             )
             TextField("Short title", text: $goalTitle)
                 .font(.system(size: 13.5))
@@ -177,24 +180,44 @@ struct SettingsView: View {
                 .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
             Menu {
                 ForEach(goalCadenceChoices, id: \.value) { choice in
-                    Button(choice.title) { goalCadence = choice.value }
+                    Button(choice.title) {
+                        goalTriggerKind = "schedule"
+                        goalCadence = choice.value
+                    }
+                }
+                Divider()
+                Button("File changes") {
+                    goalTriggerKind = "file_change"
+                    goalCadence = "manual"
                 }
             } label: {
-                SettingTitle(symbol: "calendar", title: "Trigger", value: AutonomyGoal.cadenceTitle(goalCadence))
+                SettingTitle(symbol: goalTriggerKind == "file_change" ? "doc.text" : "calendar", title: "Trigger", value: composerTriggerTitle)
                     .padding(10)
                     .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
+            if goalTriggerKind == "file_change" {
+                TextField("Workspace path to watch", text: $goalTriggerPath)
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .padding(10)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
             HStack(spacing: 6) {
                 ModeButton(title: "Prepare", active: goalMode == "prepare") { goalMode = "prepare" }
                 ModeButton(title: "Act", active: goalMode == "act") { goalMode = "act" }
                 Button {
                     Task {
-                        await app.createAutonomyGoal(title: goalTitle, prompt: goalPrompt, mode: goalMode, cadence: goalCadence)
-                        goalTitle = ""
-                        goalPrompt = ""
-                        goalMode = "prepare"
-                        goalCadence = "daily"
+                        await app.createAutonomyGoal(
+                            title: goalTitle,
+                            prompt: goalPrompt,
+                            mode: goalMode,
+                            cadence: goalCadence,
+                            triggerKind: goalTriggerKind,
+                            triggerPath: goalTriggerPath
+                        )
+                        resetGoalComposer()
                     }
                 } label: {
                     Image(systemName: "plus").font(.system(size: 12, weight: .bold))
@@ -203,11 +226,30 @@ struct SettingsView: View {
                         .background(Ink.ink, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(!canAddGoal)
             }
         }
         .settingCard()
+    }
+
+    private var composerTriggerTitle: String {
+        goalTriggerKind == "file_change" ? "File changes" : AutonomyGoal.cadenceTitle(goalCadence)
+    }
+
+    private var canAddGoal: Bool {
+        let hasTitle = !goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasPrompt = !goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasTriggerPath = goalTriggerKind != "file_change" || !goalTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasTitle && hasPrompt && hasTriggerPath
+    }
+
+    private func resetGoalComposer() {
+        goalTitle = ""
+        goalPrompt = ""
+        goalMode = "prepare"
+        goalCadence = "daily"
+        goalTriggerKind = "schedule"
+        goalTriggerPath = ""
     }
 
     private var autonomyMode: some View {
@@ -380,7 +422,10 @@ private struct GoalCard: View {
     let toggleStatus: () -> Void
     let toggleMode: () -> Void
     let updateCadence: (String) -> Void
+    let updateFileTrigger: (String) -> Void
     let delete: () -> Void
+    @State private var draftTriggerPath = ""
+    @State private var showsFileTriggerEditor = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -403,14 +448,47 @@ private struct GoalCard: View {
             }
             Menu {
                 ForEach(goalCadenceChoices, id: \.value) { choice in
-                    Button(choice.title) { updateCadence(choice.value) }
+                    Button(choice.title) {
+                        showsFileTriggerEditor = false
+                        updateCadence(choice.value)
+                    }
+                }
+                Divider()
+                Button("File changes") {
+                    showsFileTriggerEditor = true
+                    if draftTriggerPath.isEmpty {
+                        draftTriggerPath = goal.triggerPath ?? ""
+                    }
                 }
             } label: {
-                SettingTitle(symbol: "calendar", title: "Trigger", value: goal.cadenceTitle)
+                SettingTitle(symbol: goal.isFileTrigger ? "doc.text" : "calendar", title: "Trigger", value: goal.triggerTitle)
                     .padding(10)
                     .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
+            if goal.isFileTrigger || showsFileTriggerEditor {
+                HStack(spacing: 6) {
+                    TextField("Workspace path to watch", text: $draftTriggerPath)
+                        .font(.system(size: 12, design: .monospaced))
+                        .padding(10)
+                        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        updateFileTrigger(draftTriggerPath)
+                        showsFileTriggerEditor = false
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Ink.onInk)
+                            .frame(width: 38).padding(.vertical, 9)
+                            .background(Ink.ink, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(draftTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              draftTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines) == (goal.triggerPath ?? ""))
+                }
+            }
             HStack(spacing: 6) {
                 goalButton("Run", "play.fill", disabled: !goal.isActive || (goal.mode == "act" && autonomyMode != "on"), action: run)
                 goalButton(goal.isActive ? "Pause" : "Resume", goal.isActive ? "pause.fill" : "play", action: toggleStatus)
@@ -429,6 +507,9 @@ private struct GoalCard: View {
             }
         }
         .settingCard()
+        .task(id: goal.triggerPath ?? "") {
+            draftTriggerPath = goal.triggerPath ?? ""
+        }
     }
 
     private func goalButton(_ title: String, _ symbol: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -446,7 +527,7 @@ private struct GoalCard: View {
     }
 
     private var goalFoot: String {
-        var parts = [goal.cadenceTitle, goal.modeTitle, "\(goal.runCount) run\(goal.runCount == 1 ? "" : "s")"]
+        var parts = [goal.triggerDetailTitle, goal.modeTitle, "\(goal.runCount) run\(goal.runCount == 1 ? "" : "s")"]
         if let last = goal.lastRunAt {
             let rel = shortRelative(last)
             if !rel.isEmpty { parts.append("last \(rel)") }

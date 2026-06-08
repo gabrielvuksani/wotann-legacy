@@ -256,16 +256,20 @@ final class AppModel {
         }
     }
 
-    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String) async {
+    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String, triggerKind: String = "schedule", triggerPath: String = "") async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trigger = autonomyGoalTrigger(kind: triggerKind, path: triggerPath)
+        guard triggerKind != "file_change" || trigger != nil else { return }
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
-        _ = try? await link.rpc("goals.create", [
+        var params: [String: Any] = [
             "title": cleanTitle,
             "prompt": cleanPrompt,
             "mode": mode,
             "cadence": cadence,
-        ])
+        ]
+        if let trigger { params["trigger"] = trigger }
+        _ = try? await link.rpc("goals.create", params)
         await loadAutonomyReview()
     }
 
@@ -282,7 +286,13 @@ final class AppModel {
     }
 
     func updateAutonomyGoalCadence(_ goal: AutonomyGoal, cadence: String) async {
-        _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": cadence])
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": cadence, "trigger": ["kind": "schedule"]])
+        await loadAutonomyReview()
+    }
+
+    func updateAutonomyGoalFileTrigger(_ goal: AutonomyGoal, path: String) async {
+        guard let trigger = autonomyGoalTrigger(kind: "file_change", path: path) else { return }
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": "manual", "trigger": trigger])
         await loadAutonomyReview()
     }
 
@@ -299,6 +309,13 @@ final class AppModel {
         await refresh()
         await loadAutonomyReview()
         return sessionId
+    }
+
+    private func autonomyGoalTrigger(kind: String, path: String) -> [String: Any]? {
+        guard kind == "file_change" else { return ["kind": "schedule"] }
+        let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPath.isEmpty else { return nil }
+        return ["kind": "file_change", "path": cleanPath]
     }
 
     func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async {

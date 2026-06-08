@@ -443,6 +443,9 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     let prompt: String
     let status: String
     let cadence: String
+    let triggerKind: String
+    let triggerPath: String?
+    let triggerSettleSeconds: Int
     let mode: String
     let projectId: String?
     let createdAt: String
@@ -458,6 +461,10 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
         self.prompt = json["prompt"] as? String ?? ""
         self.status = json["status"] as? String ?? "active"
         self.cadence = json["cadence"] as? String ?? "daily"
+        let trigger = json["trigger"] as? [String: Any] ?? [:]
+        self.triggerKind = trigger["kind"] as? String ?? "schedule"
+        self.triggerPath = trigger["path"] as? String
+        self.triggerSettleSeconds = trigger["settleSeconds"] as? Int ?? 5
         self.mode = json["mode"] as? String ?? "prepare"
         self.projectId = json["projectId"] as? String
         self.createdAt = json["createdAt"] as? String ?? ""
@@ -471,6 +478,13 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
     var statusTitle: String { isActive ? "Active" : "Paused" }
     var cadenceTitle: String { Self.cadenceTitle(cadence) }
+    var isFileTrigger: Bool { triggerKind == "file_change" }
+    var triggerTitle: String { isFileTrigger ? "File changes" : cadenceTitle }
+    var triggerDetailTitle: String {
+        guard isFileTrigger else { return cadenceTitle }
+        guard let triggerPath, !triggerPath.isEmpty else { return "File changes" }
+        return "File changes: \(triggerPath)"
+    }
 
     static func cadenceTitle(_ cadence: String) -> String {
         switch cadence {

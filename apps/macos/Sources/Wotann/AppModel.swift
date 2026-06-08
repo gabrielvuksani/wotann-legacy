@@ -568,14 +568,23 @@ final class AppModel {
         }
     }
 
-    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String) {
+    func createAutonomyGoal(title: String, prompt: String, mode: String, cadence: String, triggerKind: String = "schedule", triggerPath: String = "") {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTriggerPath = triggerPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard triggerKind != "file_change" || !cleanTriggerPath.isEmpty else { return }
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
         connectIfNeeded()
         guard let client else { return }
         Task { [weak self] in
-            _ = try? await client.createGoal(title: cleanTitle, prompt: cleanPrompt, mode: mode, cadence: cadence)
+            _ = try? await client.createGoal(
+                title: cleanTitle,
+                prompt: cleanPrompt,
+                mode: mode,
+                cadence: cadence,
+                triggerKind: triggerKind,
+                triggerPath: cleanTriggerPath
+            )
             self?.refreshAutonomyReview()
         }
     }
@@ -601,7 +610,17 @@ final class AppModel {
     func updateAutonomyGoalCadence(_ goal: AutonomyGoal, cadence: String) {
         guard let client else { return }
         Task { [weak self] in
-            _ = try? await client.updateGoal(id: goal.id, cadence: cadence)
+            _ = try? await client.updateGoal(id: goal.id, cadence: cadence, triggerKind: "schedule")
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func updateAutonomyGoalFileTrigger(_ goal: AutonomyGoal, path: String) {
+        let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPath.isEmpty else { return }
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.updateGoal(id: goal.id, cadence: "manual", triggerKind: "file_change", triggerPath: cleanPath)
             self?.refreshAutonomyReview()
         }
     }

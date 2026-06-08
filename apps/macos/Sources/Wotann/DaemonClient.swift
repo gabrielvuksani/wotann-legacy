@@ -408,26 +408,38 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func createGoal(title: String, prompt: String, mode: String, cadence: String = "daily") async throws -> AutonomyGoal? {
-        let r = try await rpc("goals.create", [
+    func createGoal(title: String, prompt: String, mode: String, cadence: String = "daily", triggerKind: String? = nil, triggerPath: String? = nil) async throws -> AutonomyGoal? {
+        var params: [String: Any] = [
             "title": title,
             "prompt": prompt,
             "mode": mode,
             "cadence": cadence,
-        ])
+        ]
+        if let triggerKind {
+            params["trigger"] = goalTriggerPayload(kind: triggerKind, path: triggerPath)
+        }
+        let r = try await rpc("goals.create", params)
         guard let goal = r["goal"] as? [String: Any] else { return nil }
         return AutonomyGoal(json: goal)
     }
 
     @discardableResult
-    func updateGoal(id: String, status: String? = nil, mode: String? = nil, cadence: String? = nil) async throws -> AutonomyGoal? {
+    func updateGoal(id: String, status: String? = nil, mode: String? = nil, cadence: String? = nil, triggerKind: String? = nil, triggerPath: String? = nil) async throws -> AutonomyGoal? {
         var params: [String: Any] = ["id": id]
         if let status { params["status"] = status }
         if let mode { params["mode"] = mode }
         if let cadence { params["cadence"] = cadence }
+        if let triggerKind {
+            params["trigger"] = goalTriggerPayload(kind: triggerKind, path: triggerPath)
+        }
         let r = try await rpc("goals.update", params)
         guard let goal = r["goal"] as? [String: Any] else { return nil }
         return AutonomyGoal(json: goal)
+    }
+
+    private func goalTriggerPayload(kind: String, path: String?) -> [String: Any] {
+        guard kind == "file_change", let path, !path.isEmpty else { return ["kind": "schedule"] }
+        return ["kind": "file_change", "path": path]
     }
 
     @discardableResult
