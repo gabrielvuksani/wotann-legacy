@@ -25,6 +25,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("browse_hover")).toBe("browser_action");
     expect(humanLoopClass("browse_select")).toBe("browser_action");
     expect(humanLoopClass("browse_upload_file")).toBe("browser_action");
+    expect(humanLoopClass("browse_download_file")).toBe("browser_action");
     expect(humanLoopClass("desktop_click")).toBe("desktop_control");
     expect(humanLoopClass("desktop_double_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
@@ -56,6 +57,9 @@ describe("access/human-loop policy", () => {
     ).toBe("external browser commit");
     expect(highStakesHumanLoopReason(call("files_write", { path: ".env", content: "TOKEN=x" }))).toBe("credential file operation");
     expect(highStakesHumanLoopReason(call("browse_upload_file", { paths: [".env"], pageState: "p1" }))).toBe(
+      "credential file operation",
+    );
+    expect(highStakesHumanLoopReason(call("browse_download_file", { path: ".env", pageState: "p1" }))).toBe(
       "credential file operation",
     );
     expect(highStakesHumanLoopReason(call("run_command", { command: "rm -rf build", purpose: "Delete the build folder" }))).toBe(

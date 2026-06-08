@@ -118,6 +118,18 @@ describe("rpc/tools.list", () => {
     expect(upload?.description).toContain("working folder");
   });
 
+  test("describes browser download as a plain-language page action", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const download = (await list()).find((t) => t.name === "browse_download_file");
+    expect(download).toMatchObject({
+      label: "Download a page file",
+      category: "browser",
+      risk: "caution",
+      available: true,
+    });
+    expect(download?.description).toContain("download to finish");
+  });
+
   test("describes desktop drag as a plain-language screen action", async () => {
     if (process.platform !== "darwin") return;
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";

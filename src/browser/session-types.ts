@@ -41,6 +41,17 @@ export interface BrowserScreenshot {
   readonly cropped?: boolean;
 }
 
+export interface BrowserDownload {
+  readonly url: string;
+  readonly title: string;
+  readonly pageState: string;
+  readonly snapshot: string;
+  readonly text: string;
+  readonly fileName: string;
+  readonly path: string;
+  readonly bytes: number;
+}
+
 export interface BrowserWaitTarget {
   readonly text?: string;
   readonly role?: string;
@@ -77,6 +88,8 @@ export interface BrowserSession {
   select(target: ElementTarget, option: string): Promise<PageView>;
   /** Set one or more local files on a file input; returns the resulting page state. */
   upload(target: ElementTarget, files: readonly string[]): Promise<PageView>;
+  /** Click a page control that starts a download and return the completed file. */
+  download(target: ElementTarget): Promise<BrowserDownload>;
   /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
   press(key: string): Promise<PageView>;
   /** Scroll the current page (loads lazy/infinite content); returns the resulting page. */
@@ -101,4 +114,6 @@ export interface BrowserOptions {
   readonly headless?: boolean;
   /** Default-deny allowlist; navigations to off-allowlist hosts are blocked at the request layer. */
   readonly allowlist?: readonly string[];
+  /** Where Chrome should place completed downloads before tools copy them into the workspace. */
+  readonly downloadDir?: string;
 }

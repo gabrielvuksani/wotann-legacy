@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseHover, browseClick, browseType, browseSelect, browseUploadFile, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseHover, browseClick, browseType, browseSelect, browseUploadFile, browseDownloadFile, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
@@ -121,6 +121,18 @@ const fakeBrowser: BrowserSession = {
       text: `uploaded ${files.length} file`,
     };
   },
+  async download(target) {
+    return {
+      url: "https://example.com/downloaded",
+      title: "Downloaded",
+      pageState: "page-downloaded",
+      snapshot: `downloaded from ${target.name}`,
+      text: "download complete",
+      fileName: "report.txt",
+      path: join(tmpdir(), "wotann-fake-download.txt"),
+      bytes: 12,
+    };
+  },
   async press(key) {
     return { url: "https://example.com/pressed", title: "Pressed", state: "page-pressed", snapshot: `pressed ${key}`, text: `after ${key}` };
   },
@@ -171,6 +183,7 @@ describe("browser/tools", () => {
     expect(browseType.risk).toBe("caution");
     expect(browseSelect.risk).toBe("caution");
     expect(browseUploadFile.risk).toBe("caution");
+    expect(browseDownloadFile.risk).toBe("caution");
     expect(browseFillForm.risk).toBe("caution");
     expect(browseExecute.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
@@ -188,6 +201,7 @@ describe("browser/tools", () => {
       "browse_type",
       "browse_select",
       "browse_upload_file",
+      "browse_download_file",
       "browse_fill_form",
       "browse_execute",
       "browse_press",

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync, readdirSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 
 import { CdpClient } from "./cdp";
 import type { RawSocket } from "./cdp";
@@ -17,6 +17,7 @@ import { selectNativeOption } from "./select";
 import { hoverElement } from "./hover";
 import type {
   BlockedRequest,
+  BrowserDownload,
   BrowserOptions,
   BrowserScreenshot,
   BrowserSession,
@@ -29,6 +30,7 @@ import type {
 
 export type {
   BlockedRequest,
+  BrowserDownload,
   BrowserOptions,
   BrowserScreenshot,
   BrowserSession,
@@ -111,6 +113,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
   // handler reads it live, so a granted host is permitted on the very next request.
   const allowlist: string[] = [...(opts.allowlist ?? [])];
+  const downloadDir = opts.downloadDir ?? join(opts.userDataDir, "Downloads");
   // Per-session DNS-rebinding cache: host -> does it resolve to an internal address. Filled lazily by
   // the egress handler so each host is resolved at most once; bounded inside resolvesToInternal.
   const dnsCache = new Map<string, boolean>();
@@ -144,6 +147,41 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
   function blockedList(): readonly BlockedRequest[] {
     return [...blocked.values()].map((b) => ({ host: b.host, url: b.url, count: b.count }));
+  }
+
+  type DownloadFile = { readonly path: string; readonly bytes: number; readonly mtimeMs: number };
+
+  function completedDownloads(): Map<string, DownloadFile> {
+    mkdirSync(downloadDir, { recursive: true });
+    const out = new Map<string, DownloadFile>();
+    for (const name of readdirSync(downloadDir)) {
+      if (name.endsWith(".crdownload") || name.endsWith(".tmp")) continue;
+      const path = join(downloadDir, name);
+      try {
+        const stat = statSync(path);
+        if (stat.isFile()) out.set(path, { path, bytes: stat.size, mtimeMs: stat.mtimeMs });
+      } catch {
+        /* a file can disappear while Chrome is renaming it */
+      }
+    }
+    return out;
+  }
+
+  async function waitForDownload(before: Map<string, DownloadFile>): Promise<DownloadFile> {
+    let stable: DownloadFile | null = null;
+    const deadline = Date.now() + 30_000;
+    while (Date.now() <= deadline) {
+      const candidates = [...completedDownloads().values()]
+        .filter((file) => {
+          const prior = before.get(file.path);
+          return prior === undefined || prior.bytes !== file.bytes || prior.mtimeMs !== file.mtimeMs;
+        }).sort((a, b) => b.mtimeMs - a.mtimeMs);
+      const candidate = candidates[0] ?? null;
+      if (candidate !== null && stable?.path === candidate.path && stable.bytes === candidate.bytes) return candidate;
+      stable = candidate;
+      await sleep(250);
+    }
+    throw new Error("download did not finish in time.");
   }
 
   const adapt = (ws: WebSocket): RawSocket => ({ send: (s) => ws.send(s), close: () => ws.close() });
@@ -207,6 +245,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       throw new Error("Google Chrome was not found. Install Chrome, or set AGENT_CHROME_PATH.");
     }
     mkdirSync(opts.userDataDir, { recursive: true });
+    mkdirSync(downloadDir, { recursive: true });
     killOrphanChrome(opts.userDataDir); // recover the profile if a prior run crashed and left Chrome holding it
     // A reused profile may still hold a DevToolsActivePort from a previous (killed)
     // run, pointing at a now-dead port. Remove it so the poll below waits for THIS
@@ -251,6 +290,11 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       ws.onmessage = (e: MessageEvent) => c.receive(String(e.data));
       ws.onclose = () => c.fail(new Error("Chrome closed the connection"));
       client = c;
+      try {
+        await c.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloadDir, eventsEnabled: true });
+      } catch {
+        /* older Chromium builds can skip this; a later download will time out honestly */
+      }
 
       // One global egress handler for EVERY target: a paused request is continued or failed on
       // the exact session that paused it (flatten mode tags each event with its sessionId). Full
@@ -638,6 +682,23 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       lastActed = sess;
       await sleep(150); // brief settle for change handlers / filename UI
       return snapshot(c);
+    },
+
+    async download(target: ElementTarget) {
+      const { c } = await ensure();
+      const before = completedDownloads();
+      await recordUndoPoint(c);
+      const { sess, backendNodeId } = await locate(c, target);
+      await c.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sess);
+      const box = await c.send<{ model: { content: number[] } }>("DOM.getBoxModel", { backendNodeId }, sess);
+      const { x, y } = boxCenter(box.model.content);
+      await c.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sess);
+      await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sess);
+      lastActed = sess;
+      const file = await waitForDownload(before);
+      await waitForNetworkIdle(250, 1000);
+      const view = await snapshot(c);
+      return { url: view.url, title: view.title, pageState: view.state, snapshot: view.snapshot, text: view.text, fileName: basename(file.path), path: file.path, bytes: file.bytes };
     },
 
     async press(key: string): Promise<PageView> {

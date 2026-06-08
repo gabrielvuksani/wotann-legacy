@@ -26,10 +26,12 @@ import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { browseSelect } from "./select-tool";
 import { browseHover } from "./hover-tool";
 import { browseUploadFile } from "./upload-tool";
+import { browseDownloadFile } from "./download-tool";
 
 export { browseSelect } from "./select-tool";
 export { browseHover } from "./hover-tool";
 export { browseUploadFile } from "./upload-tool";
+export { browseDownloadFile } from "./download-tool";
 
 const sensitiveField = z
   .boolean()
@@ -775,6 +777,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseType,
     browseSelect,
     browseUploadFile,
+    browseDownloadFile,
     browseFillForm,
     browseExecute,
     browsePress,

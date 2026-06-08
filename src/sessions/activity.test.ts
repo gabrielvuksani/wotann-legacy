@@ -118,6 +118,22 @@ describe("sessions/activity summarizeActivity", () => {
     expect(line.trimStart().startsWith("*")).toBe(true);
     expect(summarizeActivity(evs).webActions).toBe(1);
   });
+
+  test("audits browser file downloads as web actions", () => {
+    const evs = [
+      ev(1, "tool_call", {
+        id: "d",
+        name: "browse_download_file",
+        arguments: { role: "link", name: "Export", path: "downloads/report.csv" },
+      }),
+      ev(2, "tool_result", { id: "d", ok: true, content: "Downloaded report.csv", data: null }),
+    ];
+    const out = formatActivity(evs);
+    expect(out).toContain("downloaded browser file to downloads/report.csv - ok");
+    const line = out.split("\n").find((l) => l.includes("downloaded browser file")) ?? "";
+    expect(line.trimStart().startsWith("*")).toBe(true);
+    expect(summarizeActivity(evs).webActions).toBe(1);
+  });
 });
 
 describe("sessions/activity native-app actions are audited", () => {

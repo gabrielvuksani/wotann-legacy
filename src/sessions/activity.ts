@@ -10,6 +10,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "browse_type",
   "browse_select",
   "browse_upload_file",
+  "browse_download_file",
   "browse_fill_form",
   "browse_execute",
   "browse_press",
@@ -66,6 +67,7 @@ const WEB_ACTIONS: ReadonlySet<string> = new Set([
   "browse_type",
   "browse_select",
   "browse_upload_file",
+  "browse_download_file",
   "browse_fill_form",
   "browse_execute",
   "browse_press",
@@ -152,6 +154,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       const paths = Array.isArray(args["paths"]) ? args["paths"].length : 0;
       return `uploaded ${paths} browser ${paths === 1 ? "file" : "files"}`;
     }
+    case "browse_download_file":
+      return `downloaded browser file${args["path"] ? ` to ${s("path")}` : ""}`;
     case "browse_execute":
       return `ran browser plan: ${truncate(s("intent"), 80)}`;
     case "browse_press":

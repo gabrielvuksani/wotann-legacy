@@ -17,6 +17,10 @@ function describeCall(call: ToolCall): string {
     const paths = Array.isArray(a["paths"]) ? a["paths"] : [];
     return `upload ${paths.length} ${paths.length === 1 ? "file" : "files"} to the ${String(a["role"])} "${String(a["name"])}" on the page`;
   }
+  if (call.name === "browse_download_file") {
+    const dest = typeof a["path"] === "string" ? ` to "${a["path"]}"` : "";
+    return `download a file from the ${String(a["role"])} "${String(a["name"])}" on the page${dest}`;
+  }
   if (call.name === "browse_fill_form") {
     const fields = Array.isArray(a["fields"]) ? a["fields"] : [];
     return `fill ${fields.length} ${fields.length === 1 ? "field" : "fields"} on the page`;
@@ -65,6 +69,9 @@ function previewCall(call: ToolCall): void {
     for (const path of a["paths"].slice(0, 8)) console.log(`   │ ${String(path).slice(0, 120)}`);
     if (a["paths"].length > 8) console.log(`   │ ...(+${a["paths"].length - 8} more files)`);
     console.log("   └─");
+  }
+  if (call.name === "browse_download_file" && typeof a["path"] === "string") {
+    console.log(`   ┌─ save as ─\n   │ ${a["path"].slice(0, 120)}\n   └─`);
   }
   if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
     console.log("   ┌─ fields ─");

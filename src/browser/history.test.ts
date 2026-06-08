@@ -110,6 +110,21 @@ describe("browser/history", () => {
     expect(JSON.stringify(entries[0])).not.toContain("PRIVATE");
   });
 
+  test("includes browser file uploads and downloads as reviewable actions", () => {
+    const entries = browserHistoryForSession("files", [
+      ev(1, "user_message", { text: "Exchange reports" }),
+      ev(2, "tool_call", { id: "up", name: "browse_upload_file", arguments: { role: "button", name: "Upload", paths: ["a.pdf"] } }),
+      ev(3, "tool_result", { id: "up", ok: true, content: "Attached 1 file", data: { url: "https://files.example.com", pageState: "page-up" } }),
+      ev(4, "tool_call", { id: "down", name: "browse_download_file", arguments: { role: "link", name: "Export", path: "downloads/export.csv" } }),
+      ev(5, "tool_result", { id: "down", ok: true, content: "Downloaded export.csv", data: { url: "https://files.example.com", pageState: "page-down" } }),
+    ]);
+
+    expect(entries.map((entry) => [entry.toolName, entry.kind, entry.summary])).toEqual([
+      ["browse_upload_file", "action", "Uploaded 1 browser file"],
+      ["browse_download_file", "action", "Downloaded browser file to downloads/export.csv"],
+    ]);
+  });
+
   test("filters by kind, host, query, status, verification, and rollback", () => {
     const entries = browserHistoryForSession("s3", [
       ev(1, "user_message", { text: "Check the docs and fix checkout" }),

@@ -93,6 +93,9 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         let paths = args["paths"] as? [String] ?? []
         let target = s("name") ?? s("role") ?? "file picker"
         return ("paperclip", "Uploaded \(paths.count) \(paths.count == 1 ? "file" : "files") to \(quoted(target))", nil)
+    case "browse_download_file":
+        let target = s("name") ?? s("role") ?? "download"
+        return ("arrow.down.doc", "Downloaded from \(quoted(target))", s("path").map(lastComponent))
     case "browse_press":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key on the page", nil)
     case "browse_fill_form":

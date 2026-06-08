@@ -20,6 +20,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     type: async () => view,
     select: async () => view,
     upload: async () => view,
+    download: async () => ({ url: "", title: "", pageState: "page-empty", snapshot: "", text: "", fileName: "download.txt", path: "/tmp/download.txt", bytes: 1 }),
     press: async () => view,
     scroll: async () => view,
     back: async () => view,

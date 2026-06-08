@@ -741,6 +741,7 @@ private func stepLabel(for tool: String) -> String {
     case "browse_type", "browse_fill_form", "browse_press": return "Filling in a form"
     case "browse_select": return "Choosing a page option"
     case "browse_upload_file": return "Uploading a file"
+    case "browse_download_file": return "Downloading a file"
     case "browse_execute": return "Running and verifying a web plan"
     case "browse_scroll": return "Scrolling the page"
     case "browse_back", "browse_undo": return "Going back"

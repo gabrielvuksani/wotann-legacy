@@ -775,6 +775,11 @@ struct ApprovalRequest: Identifiable, Sendable {
             let target = (args["name"] as? String) ?? (args["role"] as? String) ?? "a file picker"
             return "Upload \(count) web \(count == 1 ? "file" : "files") to \(target)"
         }
+        if name == "browse_download_file" {
+            let target = (args["name"] as? String) ?? (args["role"] as? String) ?? "a page control"
+            if let path = args["path"] as? String { return "Download a web file from \(target) to \(path)" }
+            return "Download a web file from \(target)"
+        }
         if name == "browse_fill_form" {
             let count = (args["fields"] as? [[String: Any]])?.count ?? 0
             return "Fill \(count) web \(count == 1 ? "field" : "fields")"

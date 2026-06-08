@@ -94,6 +94,7 @@ describe("rpc/health", () => {
     expect(r.toolNames).toContain("files_read");
     expect(r.toolNames).toContain("browse_hover");
     expect(r.toolNames).toContain("browse_upload_file");
+    expect(r.toolNames).toContain("browse_download_file");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_double_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_right_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_drag_point");

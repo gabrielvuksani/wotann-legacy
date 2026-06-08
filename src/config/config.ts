@@ -104,6 +104,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
   "for a native dropdown/select control, use browse_select with the visible option label or exact value; " +
   "for a file picker input on a page, use browse_upload_file with files from the working folder; " +
+  "when a page control downloads a file, use browse_download_file to wait for it and save it into the working folder; " +
   "when a menu, tooltip, preview, or control only appears on pointer hover, use browse_hover first, then read/wait/extract again before clicking; " +
   "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies, returns per-step before/after receipts, and rolls back if verification fails; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
