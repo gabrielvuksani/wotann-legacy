@@ -38,6 +38,7 @@ import { method as memoryForgetSource } from "./methods/memory-forget-source";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
 import { method as memoryPrivacy } from "./methods/memory-privacy";
+import { method as memoryScanSession } from "./methods/memory-scan-session";
 import { method as memorySearch } from "./methods/memory-search";
 import { method as memorySuggestions } from "./methods/memory-suggestions";
 import { method as memoryUpdatePrivacy } from "./methods/memory-update-privacy";
@@ -105,6 +106,7 @@ export const methods: readonly RegisteredMethod[] = [
   memoryForget,
   memoryList,
   memoryPrivacy,
+  memoryScanSession,
   memorySearch,
   memorySuggestions,
   memoryUpdatePrivacy,

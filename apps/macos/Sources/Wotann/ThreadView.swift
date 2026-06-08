@@ -132,7 +132,29 @@ struct ThreadView: View {
             Text(model.title)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.ink)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Spacer()
+            if !model.entries.isEmpty {
+                Button(action: { model.scanMemory() }) {
+                    Image(systemName: model.memoryScanning ? "hourglass" : "brain")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.ink3)
+                        .frame(width: 28, height: 26)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.hair, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .disabled(model.memoryScanning)
+                .help("Scan conversation for memories")
+            }
+            if let status = model.memoryScanStatus {
+                Text(status)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.top, 14)

@@ -117,6 +117,8 @@ final class ThreadViewModel: Identifiable {
     /// A question the agent asked and is waiting on. While present, the composer becomes an answer card;
     /// answering calls chat.answer and resumes the parked turn instead of sending a new chat message.
     var question: PendingQuestion?
+    var memoryScanning = false
+    var memoryScanStatus: String?
 
     private let client: DaemonClient
     /// Set while a turn is revising the open artifact (it called update_artifact), so the done handler
@@ -196,6 +198,21 @@ final class ThreadViewModel: Identifiable {
         Task { [weak self] in
             guard let self else { return }
             try? await self.client.assignSession(sessionId: self.sessionId, projectId: id)
+        }
+    }
+
+    func scanMemory() {
+        guard !entries.isEmpty, !memoryScanning else { return }
+        memoryScanning = true
+        memoryScanStatus = nil
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryScanning = false }
+            guard let result = try? await self.client.scanSessionMemories(sessionId: self.sessionId) else {
+                self.memoryScanStatus = "Memory scan failed"
+                return
+            }
+            self.memoryScanStatus = result.label
         }
     }
 

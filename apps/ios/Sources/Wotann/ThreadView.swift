@@ -156,6 +156,25 @@ private struct ThreadHeader: View {
                         }
                     }
                 )
+                if !model.turns.isEmpty {
+                    Button { model.scanMemory() } label: {
+                        Image(systemName: model.memoryScanning ? "hourglass" : "brain")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                            .frame(width: 30, height: 28)
+                            .background(Ink.card, in: Capsule())
+                            .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.memoryScanning)
+                    .accessibilityLabel("Scan conversation for memories")
+                }
+                if let status = model.memoryScanStatus {
+                    Text(status)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 8)
                 ConnPill()
             }

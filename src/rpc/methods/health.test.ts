@@ -87,6 +87,7 @@ describe("rpc/health", () => {
     expect(r.rpcMethods).toContain("tools.list");
     expect(r.rpcMethods).toContain("journal.latest");
     expect(r.rpcMethods).toContain("improvements.latest");
+    expect(r.rpcMethods).toContain("memory.scanSession");
   });
 
   test("reports tool names exposed by this daemon build", async () => {

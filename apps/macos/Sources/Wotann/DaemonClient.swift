@@ -71,6 +71,25 @@ struct AutomationPermissionResult: Sendable {
     let items: [AutomationPermissionItem]
 }
 
+struct MemoryScanResult: Sendable {
+    let capturedCount: Int
+    let suggestedCount: Int
+    let skippedReason: String?
+
+    init(json: [String: Any]) {
+        capturedCount = json["capturedCount"] as? Int ?? 0
+        suggestedCount = json["suggestedCount"] as? Int ?? 0
+        skippedReason = json["skippedReason"] as? String
+    }
+
+    var label: String {
+        if skippedReason == "learning_paused" { return "Memory paused" }
+        if capturedCount > 0 { return "Saved \(capturedCount) \(capturedCount == 1 ? "memory" : "memories")" }
+        if suggestedCount > 0 { return "\(suggestedCount) for review" }
+        return "Nothing new"
+    }
+}
+
 // One past event from a session's log. Sendable so it can cross from the client actor to the main
 // actor: a raw decoded data dictionary cannot, so the data is carried as JSON text and decoded lazily
 // on the main actor (the same idiom as SSEFrame). This lets a reopened thread rebuild its full
@@ -271,6 +290,10 @@ actor DaemonClient {
         let r = try await rpc("memory.suggestions", ["limit": limit])
         let raw = r["suggestions"] as? [[String: Any]] ?? []
         return raw.compactMap { Memory(json: $0) }
+    }
+
+    func scanSessionMemories(sessionId: String) async throws -> MemoryScanResult {
+        MemoryScanResult(json: try await rpc("memory.scanSession", ["sessionId": sessionId]))
     }
 
     func approveMemorySuggestion(id: String) async throws -> Memory? {

@@ -149,6 +149,8 @@ final class ThreadModel: Identifiable {
     var effort: String?
     var projectId: String?
     var models: [ModelChoice] = ThreadModel.fallbackModels
+    var memoryScanning = false
+    var memoryScanStatus: String?
 
     private var streamTask: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
@@ -256,6 +258,21 @@ final class ThreadModel: Identifiable {
         Task { [weak self] in
             guard let self else { return }
             _ = try? await self.link.rpc("chat.cancel", ["sessionId": self.sessionId])
+        }
+    }
+
+    func scanMemory() {
+        guard !turns.isEmpty, !memoryScanning else { return }
+        memoryScanning = true
+        memoryScanStatus = nil
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryScanning = false }
+            guard let result = try? await self.link.rpc("memory.scanSession", ["sessionId": self.sessionId]) else {
+                self.memoryScanStatus = "Memory scan failed"
+                return
+            }
+            self.memoryScanStatus = memoryScanLabel(result)
         }
     }
 
@@ -836,6 +853,15 @@ func symbolFor(_ tool: String) -> String {
     case "remember", "recall", "forget": return "brain"
     default: return "circle.dotted"
     }
+}
+
+func memoryScanLabel(_ result: [String: Any]) -> String {
+    let captured = result["capturedCount"] as? Int ?? 0
+    let suggested = result["suggestedCount"] as? Int ?? 0
+    if let reason = result["skippedReason"] as? String, reason == "learning_paused" { return "Memory paused" }
+    if captured > 0 { return "Saved \(captured) \(captured == 1 ? "memory" : "memories")" }
+    if suggested > 0 { return "\(suggested) for review" }
+    return "Nothing new"
 }
 
 // The current-step caption in plain language WITH the real target (from the call's own arguments), so the
