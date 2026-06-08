@@ -527,11 +527,12 @@ final class AppModel {
         return ["kind": "schedule"]
     }
 
-    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async {
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil, autopilotDailyLimit: Int? = nil) async {
         var params: [String: Any] = [:]
         if let mode { params["mode"] = mode }
         if let hourLocal { params["hourLocal"] = hourLocal }
         if let nightBudget { params["nightBudget"] = nightBudget }
+        if let autopilotDailyLimit { params["autopilotDailyLimit"] = autopilotDailyLimit }
         guard !params.isEmpty else { return }
         if let result = try? await link.rpc("autonomy.updateSettings", params),
            let json = result["settings"] as? [String: Any],

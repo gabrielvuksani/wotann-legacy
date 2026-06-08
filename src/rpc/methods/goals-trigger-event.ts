@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { goalCanRunWithSettings, runGoalDirect } from "../../autonomy/goals/run";
+import { autopilotRunsRemaining } from "../../autonomy/scheduler";
 import { readAutonomyState } from "../../autonomy/store";
 import type { Json } from "../../shared/json";
 import { requireAutonomyPath } from "../goal-methods";
@@ -20,12 +21,14 @@ export const method = defineMethod({
     const statePath = requireAutonomyPath(ctx);
     const state = await readAutonomyState(statePath);
     const event = params.event;
+    const now = new Date();
+    const remaining = autopilotRunsRemaining(state, now);
+    const limit = Math.max(0, Math.min(params.limit ?? 3, Number.isFinite(remaining) ? remaining : 3));
     const goals = state.goals.filter((goal) =>
       goal.trigger.kind === "app_event" &&
       goal.trigger.event === event &&
       goalCanRunWithSettings(goal, state.settings)
-    ).slice(0, params.limit ?? 3);
-    const now = new Date();
+    ).slice(0, limit);
     const runs: Json[] = [];
     for (const goal of goals) {
       const result = await runGoalDirect({
@@ -36,6 +39,7 @@ export const method = defineMethod({
         nightBudget: state.settings.nightBudget,
         source: "trigger",
         triggerReason: `App event: ${event}`,
+        autopilot: state.settings.mode === "autopilot",
       });
       runs.push({ goalId: result.goalId, sessionId: result.sessionId, ok: result.ok });
     }

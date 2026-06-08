@@ -244,7 +244,7 @@ describe("rpc goals", () => {
     });
   });
 
-  test("goals.run refuses world-acting goals unless autonomy mode is on", async () => {
+  test("goals.run refuses world-acting goals unless autonomy mode is on or autopilot", async () => {
     const c = ctx();
     const created = await dispatch({
       id: 9,
@@ -260,6 +260,44 @@ describe("rpc goals", () => {
     expect(run.ok).toBe(false);
     if (run.ok) throw new Error("unreachable");
     expect(run.error.code).toBe("invalid_params");
+  });
+
+  test("goals.run allows world-acting goals in autopilot mode as a manual full-access run", async () => {
+    const c = ctx();
+    const mode = await dispatch({ id: 1001, method: "autonomy.updateSettings", params: { mode: "autopilot" } }, c);
+    expect(mode.ok).toBe(true);
+    const created = await dispatch({
+      id: 1002,
+      method: "goals.create",
+      params: { title: "Act now", prompt: "Do the thing.", mode: "act" },
+    }, c);
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("unreachable");
+    const id = (created.result as { goal: { id: string } }).goal.id;
+
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("manual-act-run", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+
+    const run = await dispatch({ id: 1003, method: "goals.run", params: { id, sessionId: "manual-act-run" } }, c);
+    expect(run.ok).toBe(true);
+    await done;
+
+    const events = await readEvents(dir, "manual-act-run");
+    expect(events.find((e) => e.kind === "access_set")?.data).toEqual({ level: "full" });
+    const runs = await dispatch({ id: 1004, method: "goals.runs", params: { goalId: id } }, c);
+    expect(runs.ok).toBe(true);
+    if (!runs.ok) throw new Error("unreachable");
+    expect((runs.result as { runs: Array<Record<string, unknown>> }).runs[0]).toMatchObject({
+      source: "rpc",
+      accessLevel: "full",
+    });
   });
 
   test("goals.triggerEvent runs matching app-event goals through the trigger path", async () => {

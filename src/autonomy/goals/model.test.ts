@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { finishGoalRunRecord, makeGoal, makeGoalRunRecord, markGoalRun, patchGoal } from "./model";
-import { goalCanRunWithSettings, goalPrompt } from "./run";
+import { accessLevelForGoalRun, goalCanRunWithSettings, goalPrompt } from "./run";
 
 const now = "2026-06-07T10:00:00.000Z";
 
@@ -90,10 +90,12 @@ describe("autonomy goals model", () => {
     const prepare = makeGoal({ id: "g1", title: "Prepare", prompt: "Prompt", mode: "prepare" }, now);
     const act = makeGoal({ id: "g2", title: "Act", prompt: "Prompt", mode: "act" }, now);
 
-    expect(goalCanRunWithSettings(prepare, { mode: "journal", hourLocal: 6, nightBudget: 6 })).toBe(true);
-    expect(goalCanRunWithSettings(prepare, { mode: "off", hourLocal: 6, nightBudget: 6 })).toBe(false);
-    expect(goalCanRunWithSettings(act, { mode: "journal", hourLocal: 6, nightBudget: 6 })).toBe(false);
-    expect(goalCanRunWithSettings(act, { mode: "on", hourLocal: 6, nightBudget: 6 })).toBe(true);
+    expect(goalCanRunWithSettings(prepare, { mode: "journal", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 })).toBe(true);
+    expect(goalCanRunWithSettings(prepare, { mode: "off", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 })).toBe(false);
+    expect(goalCanRunWithSettings(act, { mode: "journal", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 })).toBe(false);
+    expect(goalCanRunWithSettings(act, { mode: "on", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 })).toBe(true);
+    expect(goalCanRunWithSettings(act, { mode: "autopilot", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 })).toBe(true);
+    expect(accessLevelForGoalRun(act, true)).toBe("autopilot");
   });
 
   test("renders a continuation prompt with the goal title", () => {

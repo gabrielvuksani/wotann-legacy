@@ -66,6 +66,7 @@ describe("rpc journal", () => {
         mode: "journal",
         hourLocal: 6,
         nightBudget: 20,
+        autopilotDailyLimit: 6,
       },
       goals: [],
       goalRuns: [],

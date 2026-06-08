@@ -21,8 +21,8 @@ export const method = defineMethod({
     const goal = await findGoal(path, params.id);
     if (goal === null) throw new RpcInvalidParams(`unknown goal: ${params.id}`);
     if (goal.status !== "active") throw new RpcInvalidParams(`goal is not active: ${params.id}`);
-    if (goal.mode === "act" && state.settings.mode !== "on") {
-      throw new RpcInvalidParams("world-acting goals require autonomy mode on");
+    if (goal.mode === "act" && state.settings.mode !== "on" && state.settings.mode !== "autopilot") {
+      throw new RpcInvalidParams("world-acting goals require autonomy mode on or autopilot");
     }
 
     const sessionId = params.sessionId ?? `goal-${randomUUID()}`;

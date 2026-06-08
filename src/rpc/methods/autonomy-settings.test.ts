@@ -43,7 +43,7 @@ describe("rpc autonomy settings", () => {
 
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("unreachable");
-    expect(res.result).toEqual({ settings: { mode: "off", hourLocal: 6, nightBudget: 40 } });
+    expect(res.result).toEqual({ settings: { mode: "off", hourLocal: 6, nightBudget: 40, autopilotDailyLimit: 6 } });
   });
 
   test("updates only the provided settings fields", async () => {
@@ -56,17 +56,17 @@ describe("rpc autonomy settings", () => {
 
     expect(updated.ok).toBe(true);
     if (!updated.ok) throw new Error("unreachable");
-    expect(updated.result).toEqual({ settings: { mode: "on", hourLocal: 22, nightBudget: 40 } });
+    expect(updated.result).toEqual({ settings: { mode: "on", hourLocal: 22, nightBudget: 40, autopilotDailyLimit: 6 } });
 
     const budget = await dispatch({
       id: 3,
       method: "autonomy.updateSettings",
-      params: { nightBudget: 17 },
+      params: { nightBudget: 17, autopilotDailyLimit: 9 },
     }, c);
 
     expect(budget.ok).toBe(true);
     if (!budget.ok) throw new Error("unreachable");
-    expect(budget.result).toEqual({ settings: { mode: "on", hourLocal: 22, nightBudget: 17 } });
+    expect(budget.result).toEqual({ settings: { mode: "on", hourLocal: 22, nightBudget: 17, autopilotDailyLimit: 9 } });
   });
 
   test("rejects settings when the autonomy store is unavailable", async () => {

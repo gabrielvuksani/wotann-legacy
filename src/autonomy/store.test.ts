@@ -41,6 +41,7 @@ describe("autonomy store", () => {
         mode: "journal",
         hourLocal: 7,
         nightBudget: 12,
+        autopilotDailyLimit: 4,
       },
       goals: [],
       goalRuns: [],
@@ -68,6 +69,7 @@ describe("autonomy store", () => {
     }), "utf8");
 
     expect((await readAutonomyState(path)).goalRuns).toEqual([]);
+    expect((await readAutonomyState(path)).settings.autopilotDailyLimit).toBe(6);
   });
 
   test("older goal run records gain outcome defaults", async () => {

@@ -57,12 +57,16 @@ export interface AppConfig {
   readonly maxModelCalls?: number;
   /** Off by default. When enabled, the daemon may run prepare-only local autonomy jobs. */
   readonly autonomyEnabled: boolean;
-  /** Runs safe local self-improvement after the nightly journal. Enabled only by `AGENT_AUTONOMY=on`. */
+  /** Persisted autonomy mode requested by env, normalized for the daemon store. */
+  readonly autonomyMode: "off" | "journal" | "on" | "autopilot";
+  /** Runs safe local self-improvement after the nightly journal. Enabled by `AGENT_AUTONOMY=on|autopilot`. */
   readonly selfImproveEnabled: boolean;
   /** Local hour when the nightly journal is due. */
   readonly journalHourLocal: number;
   /** Bound how much recent activity the nightly journal reads. */
   readonly nightBudget: number;
+  /** Max proactive standing-goal runs per local day while Autopilot is enabled. */
+  readonly autopilotDailyLimit: number;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -177,6 +181,11 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
   const journalHour = Number(env["AGENT_JOURNAL_HOUR"] ?? "6");
   const nightBudget = Number(env["AGENT_NIGHT_BUDGET"] ?? "40");
   const autonomyMode = (env["AGENT_AUTONOMY"] ?? "off").toLowerCase();
+  const normalizedAutonomyMode =
+    autonomyMode === "prepare" ? "journal" :
+    autonomyMode === "journal" || autonomyMode === "on" || autonomyMode === "autopilot" ? autonomyMode :
+    "off";
+  const autopilotDailyLimit = Number(env["AGENT_AUTOPILOT_DAILY_LIMIT"] ?? "6");
   const allowlistEnv = env["AGENT_BROWSER_ALLOWLIST"];
   const browserAllowlist = allowlistEnv
     ? allowlistEnv.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
@@ -202,10 +211,12 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     browserProfileDir: join(home, "browser-profile"),
     browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",
     verifyEnabled: env["AGENT_VERIFY"] !== "off",
-    autonomyEnabled: autonomyMode === "journal" || autonomyMode === "prepare" || autonomyMode === "on",
-    selfImproveEnabled: autonomyMode === "on",
+    autonomyEnabled: normalizedAutonomyMode !== "off",
+    autonomyMode: normalizedAutonomyMode,
+    selfImproveEnabled: normalizedAutonomyMode === "on" || normalizedAutonomyMode === "autopilot",
     journalHourLocal: Number.isFinite(journalHour) ? Math.max(0, Math.min(23, Math.floor(journalHour))) : 6,
     nightBudget: Number.isFinite(nightBudget) ? Math.max(1, Math.min(200, Math.floor(nightBudget))) : 40,
+    autopilotDailyLimit: Number.isFinite(autopilotDailyLimit) ? Math.max(1, Math.min(50, Math.floor(autopilotDailyLimit))) : 6,
     port: port ? Number(port) : 7777,
     allowedOrigins: origins ? origins.split(",") : [],
     ...(maxModelCalls ? { maxModelCalls: Number(maxModelCalls) } : {}),

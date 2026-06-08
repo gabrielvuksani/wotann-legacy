@@ -48,6 +48,16 @@ struct SettingsView: View {
                             set: { value in Task { await app.updateAutonomySettings(nightBudget: value) } }
                         )
                     )
+                    StepperRow(
+                        symbol: "bolt.circle",
+                        title: "Autopilot daily runs",
+                        value: "\(app.autonomySettings.autopilotDailyLimit)",
+                        range: 1...50,
+                        binding: Binding(
+                            get: { app.autonomySettings.autopilotDailyLimit },
+                            set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
+                        )
+                    )
                     goalsSection
                     goalRunsSection
                     latestJournal
@@ -360,7 +370,7 @@ struct SettingsView: View {
     private var autonomyMode: some View {
         VStack(alignment: .leading, spacing: 10) {
             SettingTitle(symbol: "sparkles", title: "Autonomy", value: app.autonomySettings.modeTitle)
-            HStack(spacing: 6) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                 ModeButton(title: "Off", active: app.autonomySettings.mode == "off") {
                     Task { await app.updateAutonomySettings(mode: "off") }
                 }
@@ -369,6 +379,9 @@ struct SettingsView: View {
                 }
                 ModeButton(title: "On", active: app.autonomySettings.mode == "on") {
                     Task { await app.updateAutonomySettings(mode: "on") }
+                }
+                ModeButton(title: "Autopilot", active: app.autonomySettings.mode == "autopilot") {
+                    Task { await app.updateAutonomySettings(mode: "autopilot") }
                 }
             }
         }

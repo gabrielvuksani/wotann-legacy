@@ -4,7 +4,7 @@ export const goalStatusSchema = z.enum(["active", "paused"]);
 export const goalCadenceSchema = z.enum(["manual", "daily", "weekdays", "weekends", "weekly"]);
 export const goalRunModeSchema = z.enum(["prepare", "act"]);
 export const goalRunSourceSchema = z.enum(["scheduler", "trigger", "rpc"]);
-export const goalRunAccessLevelSchema = z.enum(["read", "full"]);
+export const goalRunAccessLevelSchema = z.enum(["read", "full", "autopilot"]);
 export const goalRunOutcomeSchema = z.enum(["running", "completed", "blocked", "failed"]);
 export const goalTriggerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("schedule") }).strict(),

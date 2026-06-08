@@ -29,14 +29,16 @@ export async function runDaemon(): Promise<void> {
   if (
     process.env["AGENT_AUTONOMY"] !== undefined ||
     process.env["AGENT_JOURNAL_HOUR"] !== undefined ||
-    process.env["AGENT_NIGHT_BUDGET"] !== undefined
+    process.env["AGENT_NIGHT_BUDGET"] !== undefined ||
+    process.env["AGENT_AUTOPILOT_DAILY_LIMIT"] !== undefined
   ) {
     await mutateAutonomyState(config.autonomyPath, (state) => ({
       ...state,
       settings: {
-        mode: config.selfImproveEnabled ? "on" : config.autonomyEnabled ? "journal" : "off",
+        mode: config.autonomyMode,
         hourLocal: config.journalHourLocal,
         nightBudget: config.nightBudget,
+        autopilotDailyLimit: config.autopilotDailyLimit,
       },
     }));
   }

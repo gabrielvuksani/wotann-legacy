@@ -66,6 +66,9 @@ struct SettingsView: View {
                     ModeButton(title: "On", active: app.autonomySettings.mode == "on") {
                         app.updateAutonomySettings(mode: "on")
                     }
+                    ModeButton(title: "Autopilot", active: app.autonomySettings.mode == "autopilot") {
+                        app.updateAutonomySettings(mode: "autopilot")
+                    }
                 }
                 Divider().overlay(Theme.hair)
                 Stepper(value: Binding(
@@ -79,6 +82,12 @@ struct SettingsView: View {
                     set: { app.updateAutonomySettings(nightBudget: $0) }
                 ), in: 1...200) {
                     SettingTitle(symbol: "moon", title: "Scheduled effort", value: "\(app.autonomySettings.nightBudget) steps")
+                }
+                Stepper(value: Binding(
+                    get: { app.autonomySettings.autopilotDailyLimit },
+                    set: { app.updateAutonomySettings(autopilotDailyLimit: $0) }
+                ), in: 1...50) {
+                    SettingTitle(symbol: "bolt.circle", title: "Autopilot daily runs", value: "\(app.autonomySettings.autopilotDailyLimit)")
                 }
             }
             .settingsCard()

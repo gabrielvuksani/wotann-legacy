@@ -464,23 +464,27 @@ struct AutonomySettings: Sendable, Equatable {
     var mode: String
     var hourLocal: Int
     var nightBudget: Int
+    var autopilotDailyLimit: Int
 
-    init(mode: String = "off", hourLocal: Int = 6, nightBudget: Int = 40) {
+    init(mode: String = "off", hourLocal: Int = 6, nightBudget: Int = 40, autopilotDailyLimit: Int = 6) {
         self.mode = mode
         self.hourLocal = hourLocal
         self.nightBudget = nightBudget
+        self.autopilotDailyLimit = autopilotDailyLimit
     }
 
     init?(json: [String: Any]) {
         self.mode = json["mode"] as? String ?? "off"
         self.hourLocal = json["hourLocal"] as? Int ?? 6
         self.nightBudget = json["nightBudget"] as? Int ?? 40
+        self.autopilotDailyLimit = json["autopilotDailyLimit"] as? Int ?? 6
     }
 
     var modeTitle: String {
         switch mode {
         case "journal": return "Journal"
         case "on": return "On"
+        case "autopilot": return "Autopilot"
         default: return "Off"
         }
     }
@@ -662,7 +666,13 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         default: return "Run now"
         }
     }
-    var accessTitle: String { accessLevel == "full" ? "Full access" : "Read only" }
+    var accessTitle: String {
+        switch accessLevel {
+        case "autopilot": return "Autopilot"
+        case "full": return "Full access"
+        default: return "Read only"
+        }
+    }
     var cadenceTitle: String { AutonomyGoal.cadenceTitle(cadence) }
     var outcomeTitle: String {
         switch outcome {

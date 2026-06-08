@@ -465,11 +465,12 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async throws -> AutonomySettings {
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil, autopilotDailyLimit: Int? = nil) async throws -> AutonomySettings {
         var params: [String: Any] = [:]
         if let mode { params["mode"] = mode }
         if let hourLocal { params["hourLocal"] = hourLocal }
         if let nightBudget { params["nightBudget"] = nightBudget }
+        if let autopilotDailyLimit { params["autopilotDailyLimit"] = autopilotDailyLimit }
         let r = try await rpc("autonomy.updateSettings", params)
         guard let settings = r["settings"] as? [String: Any],
               let parsed = AutonomySettings(json: settings)

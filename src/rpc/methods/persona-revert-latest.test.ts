@@ -68,6 +68,7 @@ describe("rpc persona revert latest", () => {
         mode: "on",
         hourLocal: 6,
         nightBudget: 20,
+        autopilotDailyLimit: 6,
       },
       goals: [],
       goalRuns: [],

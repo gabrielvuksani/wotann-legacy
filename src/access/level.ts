@@ -8,8 +8,9 @@ import { FULL_ACCESS_HUMAN_LOOP_NOTE, highStakesHumanLoopReason } from "./human-
  * - `ask`  (default): the consent gate, every non-safe action asks first.
  * - `read`: only safe tools, for research and planning, no changing files or acting on the web.
  * - `full`: in-sandbox actions run without asking each time (the structural containment still holds).
+ * - `autopilot`: proactive work started by the daemon from a standing goal or trigger.
  */
-export type AccessLevel = "ask" | "read" | "full";
+export type AccessLevel = "ask" | "read" | "full" | "autopilot";
 
 /** The event kind that sets a session's access level. Latest one wins. */
 export const ACCESS_SET = "access_set";
@@ -39,7 +40,7 @@ function alwaysPrompts(name: string): boolean {
   return ALWAYS_PROMPT.has(name);
 }
 
-const LEVELS: readonly AccessLevel[] = ["ask", "read", "full"];
+const LEVELS: readonly AccessLevel[] = ["ask", "read", "full", "autopilot"];
 
 export function isAccessLevel(value: unknown): value is AccessLevel {
   return typeof value === "string" && (LEVELS as readonly string[]).includes(value);
@@ -72,18 +73,21 @@ export function toolAllowed(level: AccessLevel, risk: Risk): boolean {
 }
 
 /**
- * Wrap the base consent function with the level's policy. `full` auto-approves routine actions: the user
- * has granted this conversation full autonomy, so ordinary work does not prompt (the structural sandbox
- * still applies - a dedicated browser profile, path confinement, the loopback-only daemon, the AGENT_SHELL
- * kill switch). High-stakes calls still route to the real consent gate. `read` allows only safe tools and
- * denies in-sandbox writes, but still defers opening a website to the base approver so a read conversation
- * can be widened with a prompt. `ask` (the default) defers every decision to the base approver.
+ * Wrap the base consent function with the level's policy. `full` and `autopilot` auto-approve routine
+ * actions: the user has granted the conversation enough autonomy for ordinary work, so those calls do not
+ * prompt (the structural sandbox still applies - a dedicated browser profile, path confinement, the
+ * loopback-only daemon, the AGENT_SHELL kill switch). High-stakes calls still route to the real consent
+ * gate. `read` allows only safe tools and denies in-sandbox writes, but still defers opening a website to
+ * the base approver so a read conversation can be widened with a prompt. `ask` (the default) defers every
+ * decision to the base approver.
  */
 export function approverFor(
   level: AccessLevel,
   base: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>,
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
-  if (level === "full") return (call, risk) => (highStakesHumanLoopReason(call) === null ? true : base(call, risk));
+  if (level === "full" || level === "autopilot") {
+    return (call, risk) => (highStakesHumanLoopReason(call) === null ? true : base(call, risk));
+  }
   if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
   return base;
 }
@@ -103,6 +107,14 @@ export function renderAccessNote(level: AccessLevel): string | null {
       "websites and running commands. The structural sandbox still applies (a dedicated browser profile, " +
       "path confinement, the local-only daemon). The user chose this, so move efficiently; still confirm " +
       `in plain language before anything genuinely high-stakes or hard to undo. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
+    );
+  }
+  if (level === "autopilot") {
+    return (
+      "This conversation was started by Autopilot from a standing goal or trigger. Work proactively " +
+      "within the standing goal, keep receipts, and stop cleanly when blocked. Routine actions may proceed " +
+      "under the configured autonomy policy, but anything high-stakes, private, irreversible, or outside " +
+      `the approved scope must wait for review. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   return null;

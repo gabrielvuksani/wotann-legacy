@@ -5,8 +5,16 @@ import { join } from "node:path";
 
 import { scriptedProvider } from "../providers/scripted";
 import type { RuntimeServices } from "../runtime/services";
+import { readEvents } from "../sessions/store";
 import { defaultRegistry } from "../tools/index";
-import { dueToRun, fileChangeDueToRun, goalDueToRun, startJournalScheduler } from "./scheduler";
+import {
+  autopilotRunsRemaining,
+  dueToRun,
+  fileChangeDueToRun,
+  goalDueToRun,
+  proactiveRunsOnDay,
+  startJournalScheduler,
+} from "./scheduler";
 import { readAutonomyState, writeAutonomyState } from "./store";
 import type { AutonomyGoal } from "./goals/types";
 
@@ -135,6 +143,7 @@ describe("journal scheduler", () => {
         mode: "off",
         hourLocal: 6,
         nightBudget: 6,
+        autopilotDailyLimit: 6,
       },
       goals: [{
         id: "g-interrupted",
@@ -218,6 +227,7 @@ describe("journal scheduler", () => {
         mode: "off",
         hourLocal: 6,
         nightBudget: 6,
+        autopilotDailyLimit: 6,
       },
       goals: [],
       goalRuns: [],
@@ -270,6 +280,7 @@ describe("journal scheduler", () => {
         mode: "on",
         hourLocal: 6,
         nightBudget: 6,
+        autopilotDailyLimit: 6,
       },
       goals: [],
       goalRuns: [],
@@ -317,6 +328,7 @@ describe("journal scheduler", () => {
         mode: "journal",
         hourLocal: 6,
         nightBudget: 6,
+        autopilotDailyLimit: 6,
       },
       goals: [{
         id: "g1",
@@ -372,6 +384,145 @@ describe("journal scheduler", () => {
     }
   });
 
+  test("autopilot runs due act-mode scheduled goals with autopilot access", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-autopilot-act-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-autopilot-act-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{ content: "autopilot progress", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      latestJournal: null,
+      lastSelfImprovementRunAt: "2026-06-07T06:01:00.000Z",
+      latestSelfImprovement: null,
+      settings: {
+        mode: "autopilot",
+        hourLocal: 6,
+        nightBudget: 6,
+        autopilotDailyLimit: 6,
+      },
+      goals: [{
+        id: "g-auto",
+        title: "Autopilot chore",
+        prompt: "Carry out the safe standing goal.",
+        status: "active",
+        cadence: "weekends",
+        trigger: { kind: "schedule" },
+        mode: "act",
+        projectId: null,
+        createdAt: "2026-06-07T00:00:00.000Z",
+        updatedAt: "2026-06-07T00:00:00.000Z",
+        lastRunAt: null,
+        lastSessionId: null,
+        runCount: 0,
+      }],
+      goalRuns: [],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(provider.calls).toHaveLength(1);
+      expect(state.goalRuns[0]).toMatchObject({
+        goalId: "g-auto",
+        source: "scheduler",
+        accessLevel: "autopilot",
+        outcome: "completed",
+      });
+      const events = await readEvents(dir, state.goalRuns[0]!.sessionId);
+      expect(events.find((e) => e.kind === "access_set")?.data).toEqual({ level: "autopilot" });
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test("autopilot daily limit caps proactive scheduled goal runs", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-autopilot-limit-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-autopilot-limit-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([
+      { content: "first autopilot run", toolCalls: [] },
+      { content: "second autopilot run", toolCalls: [] },
+    ]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    const goalBase = {
+      title: "Autopilot research",
+      prompt: "Prepare one useful update.",
+      status: "active" as const,
+      cadence: "weekends" as const,
+      trigger: { kind: "schedule" as const },
+      mode: "prepare" as const,
+      projectId: null,
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      lastRunAt: null,
+      lastSessionId: null,
+      runCount: 0,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      latestJournal: null,
+      lastSelfImprovementRunAt: "2026-06-07T06:01:00.000Z",
+      latestSelfImprovement: null,
+      settings: {
+        mode: "autopilot",
+        hourLocal: 6,
+        nightBudget: 6,
+        autopilotDailyLimit: 1,
+      },
+      goals: [
+        { ...goalBase, id: "g-limit-1" },
+        { ...goalBase, id: "g-limit-2" },
+      ],
+      goalRuns: [],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(provider.calls).toHaveLength(1);
+      expect(state.goalRuns).toHaveLength(1);
+      expect(proactiveRunsOnDay(state, new Date("2026-06-07T12:00:00"))).toBe(1);
+      expect(autopilotRunsRemaining(state, new Date("2026-06-07T12:00:00"))).toBe(0);
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   test("runs file-change triggered goals as read-only continuations with trigger context", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-file-trigger-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-file-trigger-ws-"));
@@ -398,6 +549,7 @@ describe("journal scheduler", () => {
         mode: "journal",
         hourLocal: 6,
         nightBudget: 6,
+        autopilotDailyLimit: 6,
       },
       goals: [{
         id: "g-file",
@@ -467,7 +619,7 @@ describe("journal scheduler", () => {
       latestJournal: null,
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
-      settings: { mode: "journal", hourLocal: 6, nightBudget: 6 },
+      settings: { mode: "journal", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 },
       goals: [{
         id: "g-event",
         title: "Prep for meetings",
@@ -536,7 +688,7 @@ describe("journal scheduler", () => {
       latestJournal: null,
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
-      settings: { mode: "journal", hourLocal: 6, nightBudget: 1 },
+      settings: { mode: "journal", hourLocal: 6, nightBudget: 1, autopilotDailyLimit: 6 },
       goals: [{
         id: "g-blocked",
         title: "Blocked goal",

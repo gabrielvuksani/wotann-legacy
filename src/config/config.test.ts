@@ -66,11 +66,13 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     const cfg = loadConfig({ AGENT_CODEX_AUTH: "/nope" }, "/workspace");
 
     expect(cfg.autonomyEnabled).toBe(false);
+    expect(cfg.autonomyMode).toBe("off");
     expect(cfg.selfImproveEnabled).toBe(false);
     expect(cfg.autonomyPath).toBe("/workspace/.agent/autonomy.json");
     expect(cfg.memoryPrivacyPath).toBe("/workspace/.agent/memory-privacy.json");
     expect(cfg.journalHourLocal).toBe(6);
     expect(cfg.nightBudget).toBe(40);
+    expect(cfg.autopilotDailyLimit).toBe(6);
   });
 
   test("autonomy can be enabled for prepare-only journal work with bounded settings", () => {
@@ -82,6 +84,7 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     }, "/workspace");
 
     expect(cfg.autonomyEnabled).toBe(true);
+    expect(cfg.autonomyMode).toBe("journal");
     expect(cfg.selfImproveEnabled).toBe(false);
     expect(cfg.journalHourLocal).toBe(23);
     expect(cfg.nightBudget).toBe(1);
@@ -91,6 +94,20 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     const cfg = loadConfig({ AGENT_CODEX_AUTH: "/nope", AGENT_AUTONOMY: "on" }, "/workspace");
 
     expect(cfg.autonomyEnabled).toBe(true);
+    expect(cfg.autonomyMode).toBe("on");
     expect(cfg.selfImproveEnabled).toBe(true);
+  });
+
+  test("AGENT_AUTONOMY=autopilot enables proactive mode with a bounded daily limit", () => {
+    const cfg = loadConfig({
+      AGENT_CODEX_AUTH: "/nope",
+      AGENT_AUTONOMY: "autopilot",
+      AGENT_AUTOPILOT_DAILY_LIMIT: "99",
+    }, "/workspace");
+
+    expect(cfg.autonomyEnabled).toBe(true);
+    expect(cfg.autonomyMode).toBe("autopilot");
+    expect(cfg.selfImproveEnabled).toBe(true);
+    expect(cfg.autopilotDailyLimit).toBe(50);
   });
 });

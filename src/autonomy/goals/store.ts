@@ -12,6 +12,7 @@ import type {
   AutonomyGoal,
   AutonomyGoalRun,
   GoalCadence,
+  GoalRunAccessLevel,
   GoalRunMode,
   GoalRunOutcome,
   GoalRunSource,
@@ -92,13 +93,14 @@ export async function markGoalStarted(
   now: string,
   sessionId: string,
   source: GoalRunSource,
+  accessLevel?: GoalRunAccessLevel,
 ): Promise<AutonomyGoal | null> {
   let updated: AutonomyGoal | undefined;
   await mutateAutonomyState(path, (state) => {
     let record: AutonomyGoalRun | undefined;
     const goals = state.goals.map((goal) => {
       if (goal.id !== id) return goal;
-      record = makeGoalRunRecord(goal, now, sessionId, source);
+      record = makeGoalRunRecord(goal, now, sessionId, source, accessLevel);
       updated = markGoalRun(goal, now, sessionId);
       return updated;
     });

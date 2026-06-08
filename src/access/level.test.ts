@@ -22,8 +22,8 @@ describe("access/level", () => {
     });
 
     test("the latest access_set wins", () => {
-      const events = [ev(ACCESS_SET, { level: "read" }), ev(ACCESS_SET, { level: "full" })];
-      expect(accessOfSession(events)).toBe("full");
+      const events = [ev(ACCESS_SET, { level: "read" }), ev(ACCESS_SET, { level: "autopilot" })];
+      expect(accessOfSession(events)).toBe("autopilot");
     });
 
     test("a malformed or unknown level is ignored, keeping the prior valid one", () => {
@@ -39,10 +39,11 @@ describe("access/level", () => {
       expect(toolAllowed("read", "destructive")).toBe(false);
     });
 
-    test("ask and full expose every tool (consent governs use)", () => {
+    test("ask, full, and autopilot expose every tool (consent governs use)", () => {
       for (const risk of ["safe", "caution", "destructive"] as const) {
         expect(toolAllowed("ask", risk)).toBe(true);
         expect(toolAllowed("full", risk)).toBe(true);
+        expect(toolAllowed("autopilot", risk)).toBe(true);
       }
     });
   });
@@ -86,6 +87,24 @@ describe("access/level", () => {
       ).toBe(false);
       expect(seen).toEqual(["browse_type"]);
     });
+
+    test("autopilot auto-approves routine work but keeps high-stakes writes gated", async () => {
+      const seen: string[] = [];
+      const approve = approverFor("autopilot", (c) => {
+        seen.push(c.name);
+        return false;
+      });
+
+      expect(await approve(call("files_write", { path: "notes.txt", content: "draft" }), "caution")).toBe(true);
+      expect(
+        await approve(
+          call("browse_type", { role: "textbox", name: "Password", text: "secret", pageState: "p1", sensitive: true }),
+          "caution",
+        ),
+      ).toBe(false);
+      expect(seen).toEqual(["browse_type"]);
+    });
+
 
     test("full still prompts for hard-to-undo shell commands", async () => {
       let consulted = false;
@@ -135,6 +154,8 @@ describe("access/level", () => {
       expect(renderAccessNote("read")).toContain("read-only");
       expect(renderAccessNote("full")).toContain("full access");
       expect(renderAccessNote("full")).toContain("session-level approval");
+      expect(renderAccessNote("autopilot")).toContain("started by Autopilot");
+      expect(renderAccessNote("autopilot")).toContain("session-level approval");
     });
   });
 });

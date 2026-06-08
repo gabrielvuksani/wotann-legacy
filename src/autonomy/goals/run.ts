@@ -7,7 +7,7 @@ import type { RuntimeServices } from "../../runtime/services";
 import { appendEvent } from "../../sessions/store";
 import type { AutonomySettings } from "../store";
 import { finishGoalRun, markGoalStarted } from "./store";
-import type { AutonomyGoal, GoalRunOutcome, GoalRunSource } from "./types";
+import type { AutonomyGoal, GoalRunAccessLevel, GoalRunOutcome, GoalRunSource } from "./types";
 
 export interface PreparedGoalRun {
   readonly sessionId: string;
@@ -38,8 +38,13 @@ export function goalPrompt(goal: AutonomyGoal, triggerReason?: string): string {
 
 export function goalCanRunWithSettings(goal: AutonomyGoal, settings: AutonomySettings): boolean {
   if (goal.status !== "active") return false;
-  if (goal.mode === "act") return settings.mode === "on";
+  if (goal.mode === "act") return settings.mode === "on" || settings.mode === "autopilot";
   return settings.mode !== "off";
+}
+
+export function accessLevelForGoalRun(goal: AutonomyGoal, autopilot = false): GoalRunAccessLevel {
+  if (goal.mode !== "act") return "read";
+  return autopilot ? "autopilot" : "full";
 }
 
 function outcomeForTurn(result: { readonly ok: boolean; readonly stopped?: boolean; readonly errorKind?: string }): GoalRunOutcome {
@@ -53,6 +58,7 @@ export async function prepareGoalRun(
   goal: AutonomyGoal,
   sessionId: string,
   source: GoalRunSource,
+  accessLevel: GoalRunAccessLevel = accessLevelForGoalRun(goal),
 ): Promise<PreparedGoalRun> {
   if (goal.projectId !== null) {
     await appendEvent(services.sessionsDir, sessionId, {
@@ -62,7 +68,7 @@ export async function prepareGoalRun(
   }
   await appendEvent(services.sessionsDir, sessionId, {
     kind: ACCESS_SET,
-    data: { level: goal.mode === "act" ? "full" : "read" },
+    data: { level: accessLevel },
   });
   await appendEvent(services.sessionsDir, sessionId, {
     kind: "goal_run",
@@ -86,10 +92,12 @@ export async function runGoalDirect(input: {
   readonly nightBudget: number;
   readonly source: Exclude<GoalRunSource, "rpc">;
   readonly triggerReason?: string;
+  readonly autopilot?: boolean;
 }): Promise<DirectGoalRunResult> {
   const sessionId = `goal-${input.now.toISOString().slice(0, 10)}-${safeSegment(input.goal.id)}-${randomUUID()}`;
-  const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source);
-  await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId, input.source);
+  const accessLevel = accessLevelForGoalRun(input.goal, input.autopilot === true);
+  const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source, accessLevel);
+  await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId, input.source, accessLevel);
   const result = await runTurn(
     {
       ...input.services,

@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import type { RuntimeServices } from "../runtime/services";
 import { confinePath } from "../tools/guards/path-confinement";
 import { readAutonomyState } from "./store";
+import type { AutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
 import { goalCanRunWithSettings, runGoalDirect } from "./goals/run";
@@ -54,6 +55,32 @@ function dateMs(iso: string | null): number {
   if (iso === null) return Number.NaN;
   const date = new Date(iso);
   return date.getTime();
+}
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function proactiveRunsOnDay(state: AutonomyState, now: Date): number {
+  const today = localDateKey(now);
+  return state.goalRuns.filter((run) => {
+    if (run.source === "rpc") return false;
+    const ranAt = new Date(run.ranAt);
+    return !Number.isNaN(ranAt.getTime()) && localDateKey(ranAt) === today;
+  }).length;
+}
+
+export function autopilotRunsRemaining(state: AutonomyState, now: Date): number {
+  if (state.settings.mode !== "autopilot") return Number.POSITIVE_INFINITY;
+  return Math.max(0, state.settings.autopilotDailyLimit - proactiveRunsOnDay(state, now));
+}
+
+function capByRemaining<T>(items: readonly T[], remaining: number): readonly T[] {
+  if (!Number.isFinite(remaining)) return items.slice(0, MAX_GOALS_PER_TICK);
+  return items.slice(0, Math.max(0, Math.min(MAX_GOALS_PER_TICK, remaining)));
 }
 
 export function fileChangeDueToRun(now: Date, goal: AutonomyGoal, workspaceRoot: string): boolean {
@@ -179,10 +206,11 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
         });
       }
       const latest = await readAutonomyState(options.statePath);
-      const dueGoals = latest.goals.filter((goal) =>
+      let remainingAutopilotRuns = autopilotRunsRemaining(latest, startedAt);
+      const dueGoals = capByRemaining(latest.goals.filter((goal) =>
         goalCanRunWithSettings(goal, latest.settings) &&
         goalDueToRun(startedAt, goal, latest.settings.hourLocal, options.services.workspaceRoot)
-      ).slice(0, MAX_GOALS_PER_TICK);
+      ), remainingAutopilotRuns);
       for (const goal of dueGoals) {
         await runGoalDirect({
           services: options.services,
@@ -192,11 +220,15 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
           nightBudget: latest.settings.nightBudget,
           source: goalRunSource(goal),
           triggerReason: triggerReason(goal),
+          autopilot: latest.settings.mode === "autopilot",
         });
+        if (Number.isFinite(remainingAutopilotRuns)) remainingAutopilotRuns -= 1;
       }
       if (appEventProducers.length > 0) {
         const events = await collectAppEvents(appEventProducers, startedAt);
-        let remainingRuns = MAX_GOALS_PER_TICK;
+        let remainingRuns = Number.isFinite(remainingAutopilotRuns)
+          ? Math.max(0, Math.min(MAX_GOALS_PER_TICK, remainingAutopilotRuns))
+          : MAX_GOALS_PER_TICK;
         for (const event of events) {
           const eventKey = appEventKey(event);
           if (seenAppEvents.has(eventKey)) continue;
@@ -218,6 +250,7 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
               nightBudget: current.settings.nightBudget,
               source: "trigger",
               triggerReason: `App event: ${event.event}`,
+              autopilot: current.settings.mode === "autopilot",
             });
           }
         }

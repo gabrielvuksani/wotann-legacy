@@ -5,6 +5,7 @@ import type {
   AutonomyGoal,
   AutonomyGoalRun,
   GoalCadence,
+  GoalRunAccessLevel,
   GoalRunMode,
   GoalRunOutcome,
   GoalRunSource,
@@ -99,6 +100,7 @@ export function makeGoalRunRecord(
   now: string,
   sessionId: string,
   source: GoalRunSource,
+  accessLevel: GoalRunAccessLevel = goal.mode === "act" ? "full" : "read",
 ): AutonomyGoalRun {
   return {
     id: `goalrun_${randomUUID()}`,
@@ -109,7 +111,7 @@ export function makeGoalRunRecord(
     cadence: goal.cadence,
     trigger: goal.trigger,
     source,
-    accessLevel: goal.mode === "act" ? "full" : "read",
+    accessLevel,
     outcome: "running",
     finishedAt: null,
     note: "",

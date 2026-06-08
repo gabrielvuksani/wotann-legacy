@@ -4,12 +4,13 @@ import { z } from "zod";
 import { personaPatchSchema } from "../persona/load";
 import { autonomyGoalRunSchema, autonomyGoalSchema } from "./goals/types";
 
-export const autonomyModeSchema = z.enum(["off", "journal", "on"]);
+export const autonomyModeSchema = z.enum(["off", "journal", "on", "autopilot"]);
 
 export const autonomySettingsSchema = z.object({
   mode: autonomyModeSchema.default("off"),
   hourLocal: z.number().int().min(0).max(23).default(6),
   nightBudget: z.number().int().min(1).max(200).default(40),
+  autopilotDailyLimit: z.number().int().min(1).max(50).default(6),
 }).strict();
 
 const journalRecordSchema = z.object({
@@ -43,6 +44,7 @@ const autonomyStateSchema = z.object({
     mode: "off",
     hourLocal: 6,
     nightBudget: 40,
+    autopilotDailyLimit: 6,
   }),
   goals: z.array(autonomyGoalSchema).default([]),
   goalRuns: z.array(autonomyGoalRunSchema).default([]),
@@ -58,6 +60,7 @@ export const defaultAutonomySettings: AutonomySettings = {
   mode: "off",
   hourLocal: 6,
   nightBudget: 40,
+  autopilotDailyLimit: 6,
 };
 
 export const emptyAutonomyState: AutonomyState = {

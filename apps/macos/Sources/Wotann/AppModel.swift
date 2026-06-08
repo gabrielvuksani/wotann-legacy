@@ -698,11 +698,16 @@ final class AppModel {
         }
     }
 
-    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) {
+    func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil, autopilotDailyLimit: Int? = nil) {
         guard let client else { return }
         Task { [weak self] in
             guard let self else { return }
-            if let settings = try? await client.updateAutonomySettings(mode: mode, hourLocal: hourLocal, nightBudget: nightBudget) {
+            if let settings = try? await client.updateAutonomySettings(
+                mode: mode,
+                hourLocal: hourLocal,
+                nightBudget: nightBudget,
+                autopilotDailyLimit: autopilotDailyLimit
+            ) {
                 self.autonomySettings = settings
             }
         }
