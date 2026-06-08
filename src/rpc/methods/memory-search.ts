@@ -5,8 +5,8 @@ import { filterMemoryReview, memoryFiltersActive, memoryKindFilterSchema, memory
 import { sessionSummaryMap, wireMemory } from "../memory-review";
 
 /**
- * Search durable local memory with the same FTS-backed recall path the model uses, while preserving the
- * reviewable provenance fields native clients show in the Memory surface.
+ * Search durable local memory with the same FTS + local-vector recall path the model uses, while preserving
+ * the reviewable provenance fields native clients show in the Memory surface.
  */
 export const method = defineMethod({
   name: "memory.search",

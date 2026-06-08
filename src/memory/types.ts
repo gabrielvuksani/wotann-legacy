@@ -44,14 +44,14 @@ export interface MemoryUpdateInput {
 }
 
 /**
- * The minimal durable-memory surface the shell depends on. Full-text (FTS5) today;
- * a vector/embedding backend can slot in behind `search()` later without changing
- * a single caller. Methods are synchronous - the underlying store (bun:sqlite) is.
+ * The minimal durable-memory surface the shell depends on. Search combines FTS5
+ * with a zero-cost local vector fallback without changing callers. Methods are
+ * synchronous - the underlying store (bun:sqlite) is.
  */
 export interface MemoryStore {
   /** Save a memory (deduped on normalized kind+text); returns the stored record. */
   remember(input: MemoryInput): MemoryRecord;
-  /** Relevance-ranked recall for a free-text query (BM25). Safe against any input. */
+  /** Relevance-ranked recall for a free-text query (BM25 + local vector fallback). Safe against any input. */
   search(query: string, limit?: number): readonly MemoryRecord[];
   /** The always-loaded profile block (the `PROFILE_KINDS`), most recent first. */
   profile(limit?: number): readonly MemoryRecord[];

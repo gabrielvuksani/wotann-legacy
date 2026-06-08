@@ -35,6 +35,16 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(hits[0]?.text).toContain("espresso");
   });
 
+  test("search falls back to local vector recall when FTS has no exact token match", () => {
+    store.remember({ kind: "preference", text: "Gabriel prefers espresso before deep work.", source: "s" });
+    store.remember({ kind: "fact", text: "The car is due for service.", source: "s" });
+
+    expect(store.search("coffee focus").map((m) => m.text)).toEqual([
+      "Gabriel prefers espresso before deep work.",
+    ]);
+    expect(store.search("expresso")[0]?.text).toBe("Gabriel prefers espresso before deep work.");
+  });
+
   test("profile() returns only the always-loaded kinds", () => {
     store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
     store.remember({ kind: "preference", text: "You prefer immutable data", source: "s" });

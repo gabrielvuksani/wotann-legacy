@@ -5,9 +5,13 @@ import { randomUUID } from "node:crypto";
 
 import { PROFILE_KINDS } from "./types";
 import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore, MemorySuggestion } from "./types";
+import { buildRecallVector, cosineRecallScore } from "./vector";
 
 const DEFAULT_SEARCH_LIMIT = 6;
 const DEFAULT_PROFILE_LIMIT = 24;
+const VECTOR_CANDIDATE_LIMIT = 1000;
+const VECTOR_MIN_SCORE = 0.20;
+const VECTOR_SCORE_WEIGHT = 0.65;
 
 /**
  * Schema: a normal `memories` table (the source of truth, with a real primary key
@@ -53,6 +57,10 @@ interface Row {
   readonly text: string;
   readonly source: string;
   readonly created_at: string;
+}
+
+interface FtsRow extends Row {
+  readonly rank: number;
 }
 
 interface SuggestionRow {
@@ -185,11 +193,15 @@ export function openMemoryStore(path: string): MemoryStore {
   const removeSource = db.query<Row, [string]>("DELETE FROM memories WHERE source = ?");
   const countPrunable = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE created_at < ?");
   const pruneOlder = db.query<Row, [string]>("DELETE FROM memories WHERE created_at < ?");
-  const searchStmt = db.query<Row, [string, number]>(
-    `SELECT m.id, m.kind, m.text, m.source, m.created_at
+  const searchStmt = db.query<FtsRow, [string, number]>(
+    `SELECT m.id, m.kind, m.text, m.source, m.created_at, bm25(memories_fts) AS rank
        FROM memories_fts f JOIN memories m ON m.rowid = f.rowid
       WHERE memories_fts MATCH ?
-      ORDER BY bm25(memories_fts) LIMIT ?`,
+      ORDER BY rank LIMIT ?`,
+  );
+  const vectorCandidateStmt = db.query<Row, [number]>(
+    `SELECT id, kind, text, source, created_at FROM memories
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`,
   );
   const profileStmt = db.query<Row, (string | number)[]>(
     `SELECT id, kind, text, source, created_at FROM memories
@@ -260,7 +272,31 @@ export function openMemoryStore(path: string): MemoryStore {
     search(query: string, limit = DEFAULT_SEARCH_LIMIT): readonly MemoryRecord[] {
       const match = toMatchQuery(query);
       if (match === null) return [];
-      return searchStmt.all(match, limit).map(toRecord);
+
+      const ranked = new Map<string, { row: Row; score: number }>();
+      const ftsRows = searchStmt.all(match, Math.max(limit * 4, limit));
+      for (let i = 0; i < ftsRows.length; i += 1) {
+        const row = ftsRows[i];
+        if (row === undefined) continue;
+        const score = 1 - i / (ftsRows.length + 1);
+        ranked.set(row.id, { row, score });
+      }
+
+      const queryVector = buildRecallVector(query);
+      for (const row of vectorCandidateStmt.all(VECTOR_CANDIDATE_LIMIT)) {
+        const vectorScore = cosineRecallScore(queryVector, buildRecallVector(row.text));
+        if (vectorScore < VECTOR_MIN_SCORE) continue;
+        const existing = ranked.get(row.id);
+        ranked.set(row.id, {
+          row,
+          score: (existing?.score ?? 0) + vectorScore * VECTOR_SCORE_WEIGHT,
+        });
+      }
+
+      return [...ranked.values()]
+        .sort((a, b) => b.score - a.score || b.row.created_at.localeCompare(a.row.created_at))
+        .slice(0, limit)
+        .map(({ row }) => toRecord(row));
     },
 
     profile(limit = DEFAULT_PROFILE_LIMIT): readonly MemoryRecord[] {

@@ -175,6 +175,27 @@ describe("rpc/memory methods", () => {
     });
   });
 
+  test("memory.search includes local vector fallback results with provenance", async () => {
+    await appendEvent(join(home, "sessions"), "coffee-chat", {
+      kind: "user_message",
+      data: { text: "Remember my deep-work drink" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+
+    const { memories } = (await call("memory.search", { query: "coffee focus", limit: 5 })) as {
+      memories: WireMemory[];
+    };
+
+    expect(memories.map((m) => m.text)).toEqual(["Gabriel prefers espresso before deep work."]);
+    expect(memories[0]?.sourceTitle).toBe("Remember my deep-work drink");
+  });
+
   test("memory.search applies the same kind and source-kind filters", async () => {
     await appendEvent(join(home, "sessions"), "coffee-chat", {
       kind: "user_message",
