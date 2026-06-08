@@ -88,7 +88,7 @@ struct OnboardingView: View {
                 )
                 PermissionLine(
                     title: "App actions & triggers",
-                    note: appAutomationNote,
+                    note: app.appAutomationPermissionNote,
                     ready: app.appAutomationReady == true,
                     requesting: app.requestingAppAutomation
                 )
@@ -151,17 +151,6 @@ struct OnboardingView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
         }
-    }
-
-    private var appAutomationNote: String {
-        let items = app.appAutomationItems
-        guard !items.isEmpty else { return "Calendar triggers, Reminders, Notes, Mail, Music" }
-        let denied = items.filter { $0.status == "denied" }.map(\.name)
-        if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
-        let allowedCount = items.filter(\.ready).count
-        if allowedCount == items.count { return "Calendar triggers, Reminders, Notes, Mail, Music" }
-        if allowedCount > 0 { return "\(allowedCount) of \(items.count) Apple apps allowed" }
-        return "Calendar triggers, Reminders, Notes, Mail, Music"
     }
 
     private var phoneLinkWaiting: Bool {

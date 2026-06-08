@@ -11,6 +11,50 @@ enum ProjectSheet: Identifiable {
     var id: String { if case .edit(let p) = self { return p.id } else { return "new" } }
 }
 
+enum MacPermissionSettingsPane {
+    case accessibility
+    case screenRecording
+    case automation
+    case notifications
+    case voiceInput
+
+    var urls: [URL] {
+        urlStrings.compactMap(URL.init(string:))
+    }
+
+    private var urlStrings: [String] {
+        switch self {
+        case .accessibility:
+            return [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                "x-apple.systempreferences:com.apple.preference.security"
+            ]
+        case .screenRecording:
+            return [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenRecording",
+                "x-apple.systempreferences:com.apple.preference.security"
+            ]
+        case .automation:
+            return [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+                "x-apple.systempreferences:com.apple.preference.security"
+            ]
+        case .notifications:
+            return [
+                "x-apple.systempreferences:com.apple.preference.notifications?Wotann",
+                "x-apple.systempreferences:com.apple.preference.notifications"
+            ]
+        case .voiceInput:
+            return [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
+                "x-apple.systempreferences:com.apple.preference.security"
+            ]
+        }
+    }
+}
+
 // App-wide state: the daemon connection and which conversation (if any) is open. The detail
 // pane shows Today when no thread is open, and the open Thread otherwise.
 @MainActor
@@ -92,6 +136,34 @@ final class AppModel {
             appAutomationReady != true ||
             notificationsReady != true ||
             voiceInputReady != true
+    }
+
+    var macPermissionReadyCount: Int {
+        [
+            computerControlReady,
+            screenRecordingReady,
+            appAutomationReady,
+            notificationsReady,
+            voiceInputReady
+        ].filter { $0 == true }.count
+    }
+
+    var macPermissionTotalCount: Int { 5 }
+
+    var macPermissionSummaryTitle: String {
+        if macPermissionReadyCount == macPermissionTotalCount { return "Ready" }
+        if macPermissionReadyCount == 0 { return "Needs setup" }
+        return "\(macPermissionReadyCount) of \(macPermissionTotalCount) allowed"
+    }
+
+    var appAutomationPermissionNote: String {
+        guard !appAutomationItems.isEmpty else { return "Calendar triggers, Reminders, Notes, Mail, Music" }
+        let denied = appAutomationItems.filter { $0.status == "denied" }.map(\.name)
+        if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
+        let allowedCount = appAutomationItems.filter(\.ready).count
+        if allowedCount == appAutomationItems.count { return "Calendar triggers, Reminders, Notes, Mail, Music" }
+        if allowedCount > 0 { return "\(allowedCount) of \(appAutomationItems.count) Apple apps allowed" }
+        return "Calendar triggers, Reminders, Notes, Mail, Music"
     }
 
     // Connect to a locally running daemon. For now the token is read from a path (set
@@ -341,6 +413,15 @@ final class AppModel {
         requestAppAutomation()
         requestNotifications()
         requestVoiceInput()
+    }
+
+    func openMacPermissionSettings(_ pane: MacPermissionSettingsPane) {
+        for url in pane.urls {
+            if NSWorkspace.shared.open(url) { return }
+        }
+        if let fallback = URL(string: "x-apple.systempreferences:") {
+            NSWorkspace.shared.open(fallback)
+        }
     }
 
     func finishPermissionsOnboarding() {

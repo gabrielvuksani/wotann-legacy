@@ -23,6 +23,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 appearanceControls
+                permissionsSection
                 memoryPrivacyControls
                 autonomyControls
                 goalsSection
@@ -37,8 +38,14 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear { app.refreshAutonomyReview() }
-        .refreshable { app.refreshAutonomyReview() }
+        .onAppear {
+            app.refreshAutonomyReview()
+            app.checkMacPermissions()
+        }
+        .refreshable {
+            app.refreshAutonomyReview()
+            app.checkMacPermissions()
+        }
     }
 
     private var header: some View {
@@ -144,6 +151,78 @@ struct SettingsView: View {
 
     private var selectedAppearance: MacAppearance {
         MacAppearance(rawValue: appearanceRaw) ?? .dark
+    }
+
+    private var permissionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Permissions")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "hand.raised", title: "Mac access", value: app.macPermissionSummaryTitle)
+                Text("Grant these once during setup. If macOS denies or forgets one, repair it here before asking Wotann to act on screen.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button(action: { app.requestAllMacPermissionsFromOnboarding() }) {
+                        Label("Ask all", systemImage: "checklist")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    Button(action: { app.checkMacPermissions() }) {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                }
+                Divider().overlay(Theme.hair)
+                MacPermissionRepairRow(
+                    symbol: "cursorarrow.click",
+                    title: "Computer control",
+                    note: "Accessibility",
+                    ready: app.computerControlReady == true,
+                    requesting: app.requestingComputerControl,
+                    ask: { app.requestComputerControl() },
+                    openSettings: { app.openMacPermissionSettings(.accessibility) }
+                )
+                MacPermissionRepairRow(
+                    symbol: "eye",
+                    title: "Screen vision",
+                    note: "Screen Recording",
+                    ready: app.screenRecordingReady == true,
+                    requesting: app.requestingScreenRecording,
+                    ask: { app.requestScreenRecording() },
+                    openSettings: { app.openMacPermissionSettings(.screenRecording) }
+                )
+                MacPermissionRepairRow(
+                    symbol: "app.badge",
+                    title: "App actions & triggers",
+                    note: app.appAutomationPermissionNote,
+                    ready: app.appAutomationReady == true,
+                    requesting: app.requestingAppAutomation,
+                    ask: { app.requestAppAutomation() },
+                    openSettings: { app.openMacPermissionSettings(.automation) }
+                )
+                MacPermissionRepairRow(
+                    symbol: "bell",
+                    title: "Notifications",
+                    note: "Alerts when work is ready",
+                    ready: app.notificationsReady == true,
+                    requesting: app.requestingNotifications,
+                    ask: { app.requestNotifications() },
+                    openSettings: { app.openMacPermissionSettings(.notifications) }
+                )
+                MacPermissionRepairRow(
+                    symbol: "waveform",
+                    title: "Voice input",
+                    note: "Microphone and Speech Recognition",
+                    ready: app.voiceInputReady == true,
+                    requesting: app.requestingVoiceInput,
+                    ask: { app.requestVoiceInput() },
+                    openSettings: { app.openMacPermissionSettings(.voiceInput) }
+                )
+            }
+            .settingsCard()
+        }
     }
 
     private var memoryPrivacyControls: some View {
@@ -435,6 +514,70 @@ struct SettingsView: View {
         let when = shortRelative(improvement.ranAt)
         if !when.isEmpty { parts.append(when) }
         return parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+private struct MacPermissionRepairRow: View {
+    let symbol: String
+    let title: String
+    let note: String
+    let ready: Bool
+    let requesting: Bool
+    let ask: () -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(ready ? Theme.accentSoft : Theme.surface2)
+                Image(systemName: ready ? "checkmark" : symbol)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(ready ? Theme.ok : Theme.ink2)
+            }
+            .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(statusTitle.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(ready ? Theme.ok : Theme.ink3)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(ready ? Theme.accentSoft : Theme.surface2, in: Capsule())
+                }
+                Text(note)
+                    .font(.system(size: 12.2))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if !ready {
+                Button(action: ask) {
+                    Label(requesting ? "Waiting" : "Ask", systemImage: requesting ? "clock" : "arrow.up.right")
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .disabled(requesting)
+            }
+            Button(action: openSettings) {
+                Image(systemName: "gearshape")
+                    .frame(width: 30)
+            }
+            .buttonStyle(OutlineButtonStyle())
+            .help("Open System Settings")
+        }
+        .padding(10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private var statusTitle: String {
+        if ready { return "Allowed" }
+        if requesting { return "Waiting" }
+        return "Needed"
     }
 }
 
