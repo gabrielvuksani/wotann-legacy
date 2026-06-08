@@ -26,6 +26,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   browse_extract: "read",
   browse_fill_form: "browser_action",
   browse_get_text: "read",
+  browse_hover: "browser_action",
   browse_press: "browser_action",
   browse_read: "read",
   browse_screenshot: "read",

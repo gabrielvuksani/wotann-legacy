@@ -201,7 +201,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "files_restore": return "Undo a file change"
         case "open_website": return "Open a website"
         case "open_item": return "Open something on your Mac"
-        case "browse_click", "browse_type", "browse_select", "browse_fill_form", "browse_execute", "browse_press": return "Act on a web page"
+        case "browse_hover", "browse_click", "browse_type", "browse_select", "browse_fill_form", "browse_execute", "browse_press": return "Act on a web page"
         case "add_reminder": return "Add a reminder"
         case "add_calendar_event": return "Add a calendar event"
         case "create_note": return "Make a note"

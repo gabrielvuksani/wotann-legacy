@@ -7,6 +7,7 @@ function describeCall(call: ToolCall): string {
   if (call.name === "files_write") return `write to "${String(a["path"])}"`;
   if (call.name === "files_restore") return `restore the previous version of "${String(a["path"])}"`;
   if (call.name === "files_move") return `move "${String(a["from"])}" to "${String(a["to"])}"`;
+  if (call.name === "browse_hover") return `hover over the ${String(a["role"])} "${String(a["name"])}" on the page`;
   if (call.name === "browse_click") return `click the ${String(a["role"])} "${String(a["name"])}" on the page`;
   if (call.name === "browse_type") {
     return `${a["replace"] === true ? "replace text in" : "type into"} the ${String(a["role"])} "${String(a["name"])}" on the page`;

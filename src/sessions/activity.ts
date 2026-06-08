@@ -6,6 +6,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "files_restore",
   "files_move",
   "browse_click",
+  "browse_hover",
   "browse_type",
   "browse_select",
   "browse_fill_form",
@@ -52,6 +53,7 @@ const NATIVE_APP_ACTIONS: ReadonlySet<string> = new Set([
 /** Browser verbs that act on a page (vs. just reading it). */
 const WEB_ACTIONS: ReadonlySet<string> = new Set([
   "browse_click",
+  "browse_hover",
   "browse_type",
   "browse_select",
   "browse_fill_form",
@@ -126,6 +128,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "captured the browser page image";
     case "browse_click":
       return `clicked ${s("role")} "${s("name")}"`;
+    case "browse_hover":
+      return `hovered ${s("role")} "${s("name")}"`;
     case "browse_type":
       return `${args["replace"] === true ? "replaced text in" : "typed into"} ${s("role")} "${s("name")}"`;
     case "browse_select":

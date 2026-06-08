@@ -16,6 +16,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     switchToTab: async () => view,
     blockedRequests: () => [],
     click: async () => view,
+    hover: async () => view,
     type: async () => view,
     select: async () => view,
     press: async () => view,

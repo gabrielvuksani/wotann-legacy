@@ -58,6 +58,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_switch_tab: { label: "Switch browser tabs", description: "Move the agent's browser back to another open tab." },
   browse_blocked_requests: { label: "Show blocked web requests", description: "Explain which off-list sites the browser blocked." },
   browse_screenshot: { label: "See page image", description: "Capture the browser viewport or a zoomed page region as an image with review metadata." },
+  browse_hover: { label: "Hover on a page", description: "Move over a page control to reveal menus, tooltips, previews, or hover-only actions from the current page state." },
   browse_click: { label: "Click on a page", description: "Click a button or link on the current page state." },
   browse_type: { label: "Type on a page", description: "Type into or replace text in a field; private fields need explicit sensitive approval." },
   browse_select: { label: "Choose a page option", description: "Select an option in a native web dropdown from the current page state." },

@@ -22,36 +22,19 @@ import {
 } from "./sensitive";
 import { parseOutline } from "./stage";
 import { emitStage, formatPage } from "./tool-format";
+import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { browseSelect } from "./select-tool";
+import { browseHover } from "./hover-tool";
 
 export { browseSelect } from "./select-tool";
+export { browseHover } from "./hover-tool";
 
-const pageStateField = z
-  .string()
-  .min(1)
-  .describe("Exact Page state token from the latest browse_read/browse_get_text/browse_wait_for/browse_extract output.");
 const sensitiveField = z
   .boolean()
   .optional()
   .describe(
     "Set true only after the user explicitly approved entering a password, code, payment, identity, API key, or other private secret.",
   );
-
-async function requireFreshPageState(ctx: { browser?: { currentPage(): Promise<PageView> } }, pageState: string) {
-  if (ctx.browser === undefined) return { ok: false as const, content: "The browser isn't available right now." };
-  const current = await ctx.browser.currentPage();
-  if (current.state !== pageState) {
-    return {
-      ok: false as const,
-      content:
-        `The page changed after it was read, so I did not act on the stale target.\n\n` +
-        `Expected page state: ${pageState}\nCurrent page state: ${current.state}\n\n` +
-        `${formatPage(current)}`,
-      data: { url: current.url, title: current.title, pageState: current.state },
-    };
-  }
-  return { ok: true as const, view: current };
-}
 
 const browserExpectationSchema = z
   .object({
@@ -194,6 +177,7 @@ const formFieldSchema = z.object({
 });
 
 const clickStepSchema = z.object({ action: z.literal("click"), role: z.string().min(1), name: z.string().min(1) }).strict();
+const hoverStepSchema = z.object({ action: z.literal("hover"), role: z.string().min(1), name: z.string().min(1) }).strict();
 const typeStepSchema = z
   .object({
     action: z.literal("type"),
@@ -219,6 +203,7 @@ const waitForStepSchema = z
   .strict();
 const executeStepSchema = z.discriminatedUnion("action", [
   clickStepSchema,
+  hoverStepSchema,
   typeStepSchema,
   selectStepSchema,
   fillFormStepSchema,
@@ -251,6 +236,8 @@ function stepIntent(step: ExecuteStep): string {
   switch (step.action) {
     case "click":
       return `Clicking "${step.name}"`;
+    case "hover":
+      return `Hovering "${step.name}"`;
     case "type":
       return `${step.replace === true ? "Replacing text in" : "Typing into"} "${step.name}"`;
     case "select":
@@ -414,6 +401,8 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
       onMutation();
       return view;
     }
+    case "hover":
+      return browser.hover({ role: step.role, name: step.name });
     case "type": {
       const view = await browser.type({ role: step.role, name: step.name }, step.text, { replace: step.replace === true });
       onMutation();
@@ -456,7 +445,7 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
 }
 
 function stepTarget(step: ExecuteStep): { readonly role: string; readonly name: string } | undefined {
-  if (step.action === "click" || step.action === "type" || step.action === "select") return { role: step.role, name: step.name };
+  if (step.action === "click" || step.action === "hover" || step.action === "type" || step.action === "select") return { role: step.role, name: step.name };
   if (step.action === "wait_for" && step.role !== undefined && step.name !== undefined) return { role: step.role, name: step.name };
   return undefined;
 }
@@ -779,6 +768,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseSwitchTab,
     browseBlockedRequests,
     browseScreenshot,
+    browseHover,
     browseClick,
     browseType,
     browseSelect,

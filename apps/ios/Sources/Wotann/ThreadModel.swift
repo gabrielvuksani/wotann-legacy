@@ -810,6 +810,7 @@ func symbolFor(_ tool: String) -> String {
     case "files_write": return "square.and.pencil"
     case "files_list": return "folder"
     case "browse_read", "open_website": return "globe"
+    case "browse_hover": return "cursorarrow.rays"
     case "browse_click", "desktop_click", "desktop_click_point": return "hand.tap"
     case "browse_type", "browse_fill_form", "browse_press", "desktop_type": return "keyboard"
     case "browse_select": return "checkmark.circle"
@@ -846,6 +847,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "files_write": return "Writing \(s("path").map(baseName) ?? "a file")"
     case "files_list": return "Listing the folder"
     case "browse_read": return "Reading \(s("url").map(hostOf) ?? "the page")"
+    case "browse_hover": return "Hovering over \(s("name") ?? s("role") ?? "an element")"
     case "browse_click": return "Clicking \(s("name") ?? s("role") ?? "an element")"
     case "browse_type", "browse_press": return "Filling in a field"
     case "browse_select": return "Selecting \(s("option") ?? s("name") ?? "an option")"
@@ -919,6 +921,7 @@ private func hostOf(_ url: String) -> String {
 func ledgerVerb(_ tool: String) -> String {
     switch tool {
     case "browse_read", "files_read", "files_read_many", "files_search": return "Read"
+    case "browse_hover": return "Hovered"
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
     case "browse_select": return "Selected"
@@ -949,6 +952,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     switch tool {
     case "browse_read": return s("url").map(hostOf) ?? frame?.host ?? "the page"
     case "open_website": return s("host") ?? frame?.host ?? "a site"
+    case "browse_hover": return s("name") ?? s("role") ?? ""
     case "browse_click": return s("name") ?? s("role") ?? ""
     case "browse_type": return browserTypedLedgerTarget(args)
     case "browse_select": return s("option") ?? s("name") ?? ""

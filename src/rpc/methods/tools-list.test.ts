@@ -8,7 +8,8 @@ import type { RpcContext } from "../method";
 import type { ToolInfo } from "./tools-list";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
-import { defaultRegistry } from "../../tools/index";
+import { createRegistry, defaultTools } from "../../tools/index";
+import { browserTools } from "../../browser";
 
 // tools.list enumerates the agent's abilities for a paired client (the "what can Wotann do" surface).
 // It reads the same registry the model uses, so the catalog is exactly what the agent can actually run.
@@ -29,7 +30,7 @@ describe("rpc/tools.list", () => {
     return {
       services: {
         provider: scriptedProvider([]),
-        registry: defaultRegistry(),
+        registry: createRegistry([...defaultTools(), ...browserTools()]),
         sessionsDir: join(tmpdir(), "agentic-tools-list-sessions"),
         workspaceRoot: tmpdir(),
       },
@@ -88,9 +89,21 @@ describe("rpc/tools.list", () => {
   test("the catalog matches the registry one-for-one (no tool left undescribed)", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();
-    const registryNames = [...defaultRegistry().list().map((t) => t.name)].sort();
+    const registryNames = [...createRegistry([...defaultTools(), ...browserTools()]).list().map((t) => t.name)].sort();
     const catalogNames = [...tools.map((t) => t.name)].sort();
     expect(catalogNames).toEqual(registryNames);
+  });
+
+  test("describes browser hover as a plain-language page action", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const hover = (await list()).find((t) => t.name === "browse_hover");
+    expect(hover).toMatchObject({
+      label: "Hover on a page",
+      category: "browser",
+      risk: "caution",
+      available: true,
+    });
+    expect(hover?.description).toContain("reveal menus");
   });
 
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {

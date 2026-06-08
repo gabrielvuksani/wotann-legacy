@@ -2,7 +2,7 @@ import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseClick, browseType, browseSelect, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseHover, browseClick, browseType, browseSelect, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
@@ -14,6 +14,7 @@ let lastType: { target: { role: string; name: string }; text: string; options?: 
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
 let lastSelect: { target: { role: string; name: string }; option: string } | undefined;
 let selectCalls: { target: { role: string; name: string }; option: string }[] = [];
+let hoverCalls: { role: string; name: string }[] = [];
 let clickCalls: { role: string; name: string }[] = [];
 let undoCalls = 0;
 let typeFailureName: string | undefined;
@@ -85,6 +86,10 @@ const fakeBrowser: BrowserSession = {
     clickCalls.push(target);
     return { url: "https://example.com/clicked", title: "Clicked", state: "page-clicked", snapshot: `did ${target.role} ${target.name}`, text: "after click" };
   },
+  async hover(target) {
+    hoverCalls.push(target);
+    return { url: "https://example.com/hovered", title: "Hovered", state: "page-hovered", snapshot: `hovered ${target.role} ${target.name}`, text: "after hover" };
+  },
   async type(target, text, options) {
     if (target.name === typeFailureName) throw new Error(`field ${target.name} was not editable`);
     lastType = { target, text, options };
@@ -128,6 +133,7 @@ describe("browser/tools", () => {
     typeCalls = [];
     lastSelect = undefined;
     selectCalls = [];
+    hoverCalls = [];
     clickCalls = [];
     undoCalls = 0;
     typeFailureName = undefined;
@@ -145,6 +151,7 @@ describe("browser/tools", () => {
     expect(browseSwitchTab.risk).toBe("safe");
     expect(browseBlockedRequests.risk).toBe("safe");
     expect(browseScreenshot.risk).toBe("safe");
+    expect(browseHover.risk).toBe("caution");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browseSelect.risk).toBe("caution");
@@ -160,6 +167,7 @@ describe("browser/tools", () => {
       "browse_switch_tab",
       "browse_blocked_requests",
       "browse_screenshot",
+      "browse_hover",
       "browse_click",
       "browse_type",
       "browse_select",
@@ -170,6 +178,22 @@ describe("browser/tools", () => {
       "browse_back",
       "browse_undo",
     ]);
+  });
+
+  test("browse_hover moves over an element and returns the resulting page", async () => {
+    const res = await browseHover.invoke({ role: "button", name: "Account", pageState: currentState }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain('Hovered over button "Account"');
+    expect(res.content).toContain("after hover");
+    expect(res.data).toMatchObject({ pageState: "page-hovered", role: "button", name: "Account" });
+    expect(hoverCalls).toEqual([{ role: "button", name: "Account" }]);
+  });
+
+  test("browse_hover refuses to act on a stale page state", async () => {
+    const res = await browseHover.invoke({ role: "button", name: "Account", pageState: "page-old" }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("page changed");
+    expect(hoverCalls).toEqual([]);
   });
 
   test("browse_click calls the session and returns the resulting page", async () => {
@@ -457,6 +481,26 @@ describe("browser/tools", () => {
     expect(selectCalls).toEqual([{ target: { role: "combobox", name: "Plan" }, option: "Pro" }]);
   });
 
+  test("browse_execute can hover to reveal page state without adding an undo step", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Reveal account menu",
+        pageState: currentState,
+        steps: [{ action: "hover", role: "button", name: "Account" }],
+        expect: { text: "after hover" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.data).toMatchObject({
+      verified: true,
+      pageState: "page-hovered",
+      completedActions: 0,
+      steps: [{ index: 0, action: "hover", beforePageState: currentState, afterPageState: "page-hovered", ok: true }],
+    });
+    expect(hoverCalls).toEqual([{ role: "button", name: "Account" }]);
+  });
+
   test("browse_execute refuses stale page state before any plan step runs", async () => {
     const res = await browseExecute.invoke(
       {
@@ -582,6 +626,7 @@ describe("browser/tools", () => {
 
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
+    expect((await browseHover.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseSelect.invoke({ role: "combobox", name: "x", option: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseFillForm.invoke({ fields: [{ role: "textbox", name: "x", text: "y" }], pageState: "page-x" }, { root: "/" })).ok).toBe(false);

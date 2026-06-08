@@ -14,6 +14,7 @@ import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screensh
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
 import { selectNativeOption } from "./select";
+import { hoverElement } from "./hover";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
 export interface PageView {
@@ -87,9 +88,8 @@ export interface BrowserSession {
   switchToTab(index: number): Promise<PageView>;
   /** Return the recent off-allowlist requests blocked by the browser egress guard. */
   blockedRequests(): readonly BlockedRequest[];
-  /** Click an element; returns the resulting page state. */
   click(target: ElementTarget): Promise<PageView>;
-  /** Type text into an element; returns the resulting page state. */
+  hover(target: ElementTarget): Promise<PageView>;
   type(target: ElementTarget, text: string, options?: BrowserTypeOptions): Promise<PageView>;
   /** Select an option in a native dropdown/select control; returns the resulting page state. */
   select(target: ElementTarget, option: string): Promise<PageView>;
@@ -675,6 +675,14 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       return snapshot(c); // reads the current page - the new tab, if the click opened one
     },
 
+    async hover(target: ElementTarget): Promise<PageView> {
+      const { c } = await ensure();
+      const { sess, backendNodeId } = await locate(c, target);
+      await hoverElement({ c, sess, backendNodeId });
+      lastActed = sess;
+      await sleep(250);
+      return snapshot(c);
+    },
     async type(target: ElementTarget, text: string, options: BrowserTypeOptions = {}): Promise<PageView> {
       const { c } = await ensure();
       await recordUndoPoint(c); // remember where we were, so this action can be undone

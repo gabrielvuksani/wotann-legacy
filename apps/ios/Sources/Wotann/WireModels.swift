@@ -705,6 +705,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "browse_click" {
             return "Click \((args["name"] as? String) ?? (args["role"] as? String) ?? "an element") on the page"
         }
+        if name == "browse_hover" {
+            return "Hover over \((args["name"] as? String) ?? (args["role"] as? String) ?? "an element") on the page"
+        }
         if name == "browse_type" {
             return "Type into \((args["name"] as? String) ?? (args["role"] as? String) ?? "a field") on the page"
         }

@@ -7,7 +7,8 @@ import { dispatch, methodNames } from "../dispatch";
 import type { RpcContext } from "../method";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
-import { defaultRegistry } from "../../tools/index";
+import { createRegistry, defaultTools } from "../../tools/index";
+import { browserTools } from "../../browser";
 import { ENGINE_PROTOCOL_VERSION } from "./health";
 
 // health is the first call every paired client makes. Besides liveness + the host name, it now reports
@@ -25,7 +26,7 @@ describe("rpc/health", () => {
     return {
       services: {
         provider: scriptedProvider([]),
-        registry: defaultRegistry(),
+        registry: createRegistry([...defaultTools(), ...browserTools()]),
         rpcMethodNames: methodNames(),
         sessionsDir: join(tmpdir(), "agentic-health-sessions"),
         workspaceRoot: tmpdir(),
@@ -91,6 +92,7 @@ describe("rpc/health", () => {
   test("reports tool names exposed by this daemon build", async () => {
     const r = await health();
     expect(r.toolNames).toContain("files_read");
+    expect(r.toolNames).toContain("browse_hover");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_wait_for");
   });
 });

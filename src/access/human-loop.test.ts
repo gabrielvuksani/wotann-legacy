@@ -22,6 +22,7 @@ describe("access/human-loop policy", () => {
   test("classifies the high-risk write surfaces distinctly", () => {
     expect(humanLoopClass("files_write")).toBe("workspace_write");
     expect(humanLoopClass("browse_execute")).toBe("browser_action");
+    expect(humanLoopClass("browse_hover")).toBe("browser_action");
     expect(humanLoopClass("browse_select")).toBe("browser_action");
     expect(humanLoopClass("desktop_click")).toBe("desktop_control");
     expect(humanLoopClass("add_calendar_event")).toBe("personal_app_write");
