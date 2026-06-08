@@ -107,6 +107,89 @@ describe("journal scheduler", () => {
     }
   });
 
+  test("parks interrupted running goal runs on scheduler startup", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-recover-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-recover-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{ content: "should not run", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: null,
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: {
+        mode: "off",
+        hourLocal: 6,
+        nightBudget: 6,
+      },
+      goals: [{
+        id: "g-interrupted",
+        title: "Interrupted goal",
+        prompt: "Keep going later.",
+        status: "active",
+        cadence: "daily",
+        trigger: { kind: "schedule" },
+        mode: "prepare",
+        projectId: null,
+        createdAt: "2026-06-07T00:00:00.000Z",
+        updatedAt: "2026-06-07T00:00:00.000Z",
+        lastRunAt: "2026-06-07T08:00:00.000Z",
+        lastSessionId: "goal-interrupted",
+        runCount: 1,
+      }],
+      goalRuns: [{
+        id: "gr-interrupted",
+        goalId: "g-interrupted",
+        goalTitle: "Interrupted goal",
+        sessionId: "goal-interrupted",
+        mode: "prepare",
+        cadence: "daily",
+        trigger: { kind: "schedule" },
+        source: "scheduler",
+        accessLevel: "read",
+        outcome: "running",
+        finishedAt: null,
+        note: "",
+        ranAt: "2026-06-07T08:00:00.000Z",
+      }],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00.000Z"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns[0]?.outcome !== "blocked" && i < 20; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(provider.calls).toHaveLength(0);
+      expect(state.goals[0]).toMatchObject({
+        status: "paused",
+        updatedAt: "2026-06-07T10:00:00.000Z",
+      });
+      expect(state.goalRuns[0]).toMatchObject({
+        outcome: "blocked",
+        finishedAt: "2026-06-07T10:00:00.000Z",
+      });
+      expect(state.goalRuns[0]?.note).toContain("Interrupted before completion");
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   test("does not run when persisted autonomy mode is off", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-ws-"));

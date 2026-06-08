@@ -135,6 +135,30 @@ export async function finishGoalRun(
   }));
 }
 
+export async function recoverInterruptedGoalRuns(
+  path: string,
+  now: string,
+  note = "Interrupted before completion. Review the conversation, then resume the goal if it is still useful.",
+): Promise<number> {
+  let recovered = 0;
+  await mutateAutonomyState(path, (state) => {
+    const interruptedGoalIds = new Set<string>();
+    const goalRuns = state.goalRuns.map((run) => {
+      if (run.outcome !== "running") return run;
+      recovered += 1;
+      interruptedGoalIds.add(run.goalId);
+      return finishGoalRunRecord(run, "blocked", now, note);
+    });
+    if (recovered === 0) return state;
+    const goals = state.goals.map((goal) => {
+      if (!interruptedGoalIds.has(goal.id)) return goal;
+      return { ...goal, status: "paused" as const, updatedAt: now };
+    });
+    return { ...state, goals, goalRuns };
+  });
+  return recovered;
+}
+
 export async function findGoal(path: string, id: string): Promise<AutonomyGoal | null> {
   return goalById(await listGoals(path), id) ?? null;
 }

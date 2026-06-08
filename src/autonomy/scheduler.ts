@@ -6,6 +6,7 @@ import { readAutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
 import { goalCanRunWithSettings, runGoalDirect } from "./goals/run";
+import { recoverInterruptedGoalRuns } from "./goals/store";
 import type { AutonomyGoal, GoalRunSource } from "./goals/types";
 
 const MAX_GOALS_PER_TICK = 3;
@@ -107,11 +108,16 @@ function triggerReason(goal: AutonomyGoal): string | undefined {
 export function startJournalScheduler(options: JournalSchedulerOptions): RunningJournalScheduler {
   const now = options.now ?? (() => new Date());
   let running = false;
+  let recoveredInterruptedRuns = false;
   const run = async (): Promise<void> => {
     if (running) return;
     running = true;
     try {
       const startedAt = now();
+      if (!recoveredInterruptedRuns) {
+        recoveredInterruptedRuns = true;
+        await recoverInterruptedGoalRuns(options.statePath, startedAt.toISOString());
+      }
       const state = await readAutonomyState(options.statePath);
       if (state.settings.mode === "off") return;
       const journalDue = dueToRun(startedAt, state.lastJournalRunAt, state.settings.hourLocal);
