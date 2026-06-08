@@ -3,7 +3,7 @@ import { reduce } from "../core/loop";
 import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
-import type { ImageInput, ModelResponse, Risk } from "../core/types";
+import type { ImageInput, ModelResponse, Risk, ToolCall } from "../core/types";
 import type { AgentState } from "../core/state";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
@@ -37,9 +37,23 @@ export interface TurnResult {
 // High backstop against a genuine infinite loop (a bug, not a real task). Tool
 // calls are NOT limited; only model round-trips count. Override with AGENT_MAX_MODEL_CALLS.
 const DEFAULT_MAX_MODEL_CALLS = 100;
+const MAX_REPEATED_TOOL_CALLS = 3;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function stableJson(value: Json): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const object = value as { readonly [key: string]: Json };
+    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key]!)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function toolCallSignature(call: ToolCall): string {
+  return `${call.name}:${stableJson(call.arguments)}`;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -219,6 +233,7 @@ export async function runTurn(
 
   // What the agent actually did this turn - the evidence the optional verifier checks against.
   const actions: VerifyAction[] = [];
+  const repeatedToolCalls = new Map<string, number>();
 
   // Anti-silent-failure: a second model checks the final answer against the actions taken,
   // surfacing a confidence verdict. Runs only when verify is enabled and tools were used. A
@@ -338,6 +353,22 @@ export async function runTurn(
       }
 
       case "call_tool": {
+        const signature = toolCallSignature(step.call);
+        const repeats = (repeatedToolCalls.get(signature) ?? 0) + 1;
+        repeatedToolCalls.set(signature, repeats);
+        if (repeats > MAX_REPEATED_TOOL_CALLS) {
+          await log("error", {
+            message: "repeated tool call loop detected",
+            tool: step.call.name,
+            repeats,
+            maxRepeatedToolCalls: MAX_REPEATED_TOOL_CALLS,
+          });
+          const reply =
+            `I stopped because I was about to repeat ${step.call.name} with the same arguments ` +
+            `more than ${MAX_REPEATED_TOOL_CALLS} times. Re-read the state, change the approach, or narrow the task.`;
+          services.onDelta?.(reply);
+          return { ok: false, reply, steps };
+        }
         await log("tool_call", {
           id: step.call.id,
           name: step.call.name,

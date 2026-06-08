@@ -381,6 +381,7 @@ describe("journal scheduler", () => {
     const createdAt = new Date().toISOString();
     await new Promise((resolve) => setTimeout(resolve, 5));
     await writeFile(watched, "after", "utf8");
+    const schedulerNow = new Date(Date.now() + 10_000);
     const provider = scriptedProvider([{ content: "file-trigger progress", toolCalls: [] }]);
     const services: RuntimeServices = {
       provider,
@@ -389,7 +390,7 @@ describe("journal scheduler", () => {
       workspaceRoot: workspace,
     };
     await writeAutonomyState(statePath, {
-      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      lastJournalRunAt: schedulerNow.toISOString(),
       latestJournal: null,
       lastSelfImprovementRunAt: null,
       latestSelfImprovement: null,
@@ -420,7 +421,7 @@ describe("journal scheduler", () => {
       services,
       statePath,
       intervalMs: 60_000,
-      now: () => new Date(Date.now() + 10_000),
+      now: () => schedulerNow,
     });
     try {
       let state = await readAutonomyState(statePath);
