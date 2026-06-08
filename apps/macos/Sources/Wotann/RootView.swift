@@ -99,6 +99,8 @@ struct RootView: View {
                         app.refreshBrowserHistory(kind: kind, query: query, ok: ok, verified: verified, rollback: rollback)
                     }
                 )
+            case .devices:
+                DevicesView()
             case .settings:
                 SettingsView(app: app)
             }

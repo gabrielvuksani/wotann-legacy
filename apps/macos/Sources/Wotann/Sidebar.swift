@@ -9,6 +9,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case artifacts = "Artifacts"
     case recipes = "Recipes"
     case activity = "Activity"
+    case devices = "Devices"
     case settings = "Settings"
 
     var id: String { rawValue }
@@ -20,6 +21,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         case .artifacts: return "doc.on.doc"
         case .recipes: return "arrow.triangle.2.circlepath"
         case .activity: return "list.bullet"
+        case .devices: return "iphone"
         case .settings: return "gearshape"
         }
     }
@@ -32,7 +34,6 @@ struct Sidebar: View {
     @Bindable var app: AppModel
     let section: SidebarSection
     let onPick: (SidebarSection) -> Void
-    @State private var showPairing = false
 
     private var openSessionId: String? { app.openThread?.sessionId }
 
@@ -40,7 +41,7 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             // New conversation now lives in the window's top-right toolbar (see RootView), not here.
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(SidebarSection.allCases.filter { $0 != .settings }) { item in
+                ForEach(SidebarSection.allCases.filter { $0 != .settings && $0 != .devices }) { item in
                     NavRow(item: item, isSelected: app.openThread == nil && section == item) {
                         onPick(item)
                     }
@@ -80,17 +81,20 @@ struct Sidebar: View {
             }
 
             SidebarFooter(
+                pairSelected: app.openThread == nil && section == .devices,
                 settingsSelected: app.openThread == nil && section == .settings,
                 onSettings: {
                     onPick(.settings)
                     app.closeThread()
                 },
-                onPair: { showPairing = true }
+                onPair: {
+                    onPick(.devices)
+                    app.closeThread()
+                }
             )
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .onAppear { app.refreshShell() }
-        .sheet(isPresented: $showPairing) { PairPhoneView() }
         .sheet(item: $app.projectSheet) { sheet in
             // One editor for both: a new project (create on save) or an existing one (update on save).
             ProjectEditor(
@@ -167,6 +171,7 @@ private struct NavRow: View {
 }
 
 private struct SidebarFooter: View {
+    let pairSelected: Bool
     let settingsSelected: Bool
     let onSettings: () -> Void
     let onPair: () -> Void
@@ -178,7 +183,7 @@ private struct SidebarFooter: View {
             Button(action: onPair) {
                 HStack(spacing: 9) {
                     ZStack {
-                        Circle().fill(pairHover ? Theme.accent : Theme.ink)
+                        Circle().fill(pairSelected || pairHover ? Theme.accent : Theme.ink)
                         Image(systemName: "iphone")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
@@ -186,11 +191,11 @@ private struct SidebarFooter: View {
                     .frame(width: 22, height: 22)
                     Text("Pair").font(.system(size: 12.5, weight: .medium))
                 }
-                .foregroundStyle(Theme.ink2)
+                .foregroundStyle(pairSelected ? Theme.accent : Theme.ink2)
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(pairHover ? Theme.ink.opacity(0.05) : .clear)
+                        .fill(pairSelected ? Theme.accentSoft : (pairHover ? Theme.ink.opacity(0.05) : .clear))
                 )
                 .contentShape(Rectangle())
             }
