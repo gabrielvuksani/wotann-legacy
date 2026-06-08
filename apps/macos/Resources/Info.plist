@@ -32,5 +32,9 @@
 	<string>Wotann uses your local network to connect directly and securely to your paired phone, so you can watch and direct it from another device on the same network.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Wotann uses Apple Events only when you approve app actions such as reminders, calendar events, notes, mail drafts, and Music controls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.</string>
 </dict>
 </plist>

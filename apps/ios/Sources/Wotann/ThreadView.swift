@@ -777,7 +777,7 @@ struct FailureNote: View {
 // a single control row: add, the access shield, then on the right the model+effort in a PILL, a mic, and a
 // clay send. Access and the model set the conversation on the daemon (mid-thread or before the first
 // message), so the phone is never stuck on the Mac's defaults. Attach (+) carries files/photos; the mic
-// remains quiet until voice lands (#52).
+// writes live dictation into the same draft so voice is just another way to steer.
 struct ConsoleComposer: View {
     let running: Bool
     let accessLevel: String
@@ -801,6 +801,8 @@ struct ConsoleComposer: View {
     @State private var showCamera = false
     @State private var showFileImporter = false
     @State private var seeded = false
+    @State private var voice = VoiceDictation()
+    @State private var voiceBaseText = ""
     @FocusState private var focused: Bool
 
     private var canSend: Bool {
@@ -821,7 +823,7 @@ struct ConsoleComposer: View {
                 .focused($focused)
                 .padding(.horizontal, 4).padding(.top, 2)
 
-            if !images.isEmpty || !files.isEmpty || attachmentError != nil {
+            if !images.isEmpty || !files.isEmpty || attachmentError != nil || voice.error != nil {
                 attachmentStrip
             }
 
@@ -903,7 +905,7 @@ struct ConsoleComposer: View {
                     .background(Ink.sunk, in: Capsule())
                     .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
                 }
-                Image(systemName: "mic").font(.system(size: 16)).foregroundStyle(Ink.ink3)
+                voiceButton
                 ComposerRunButton(running: running, canSend: canSend, send: send, stop: onStop)
             }
         }
@@ -915,6 +917,7 @@ struct ConsoleComposer: View {
         .background(Ink.paper)
         .onAppear(perform: seedIfNeeded)
         .onDisappear {
+            voice.stop()
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty { draft = text }
         }
@@ -1020,9 +1023,51 @@ struct ConsoleComposer: View {
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Ink.clayTint, in: Capsule())
                 }
+                if let voiceError = voice.error {
+                    Text(voiceError)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(Ink.clayTint, in: Capsule())
+                }
             }
             .padding(.horizontal, 2)
         }
+    }
+
+    private var voiceButton: some View {
+        Button(action: toggleVoice) {
+            Image(systemName: voice.isRecording ? "stop.circle.fill" : "mic")
+                .font(.system(size: voice.isRecording ? 18 : 16, weight: voice.isRecording ? .semibold : .regular))
+                .foregroundStyle(voice.isRecording ? Ink.clay : Ink.ink3)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(voice.isRecording ? "Stop dictation" : "Dictate")
+    }
+
+    private func toggleVoice() {
+        if voice.isRecording {
+            voice.stop()
+            focused = true
+            return
+        }
+        voiceBaseText = text
+        Task {
+            await voice.start { transcript in
+                text = mergedVoiceText(transcript)
+                draft = text
+            }
+            if voice.isRecording { focused = true }
+        }
+    }
+
+    private func mergedVoiceText(_ transcript: String) -> String {
+        let cleanBase = voiceBaseText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanBase.isEmpty else { return transcript }
+        return "\(cleanBase) \(transcript)"
     }
 
     private func addFiles(_ result: Result<[URL], Error>) {

@@ -106,6 +106,8 @@ struct PairingView: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(Ink.ink3)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 40)
 
             // The fallback: paste or type the id by hand.
@@ -187,24 +189,28 @@ private struct IPhonePermissionSummary {
     let camera: AVAuthorizationStatus
     let photos: PHAuthorizationStatus
     let location: CLAuthorizationStatus
+    let voice: VoicePermissionSummary
 
     static var current: IPhonePermissionSummary {
         IPhonePermissionSummary(
             camera: AVCaptureDevice.authorizationStatus(for: .video),
             photos: PHPhotoLibrary.authorizationStatus(for: .readWrite),
-            location: CLLocationManager().authorizationStatus
+            location: CLLocationManager().authorizationStatus,
+            voice: .current
         )
     }
 
     var cameraReady: Bool { camera == .authorized }
     var photosReady: Bool { photos == .authorized || photos == .limited }
     var locationReady: Bool { location == .authorizedAlways }
-    var allReady: Bool { cameraReady && photosReady && locationReady }
+    var voiceReady: Bool { voice.ready }
+    var allReady: Bool { cameraReady && photosReady && locationReady && voiceReady }
     var needsPrompt: Bool {
         camera == .notDetermined ||
         photos == .notDetermined ||
         location == .notDetermined ||
-        location == .authorizedWhenInUse
+        location == .authorizedWhenInUse ||
+        voice.needsPrompt
     }
 
     static func requestAll(location: LocationTriggerCoordinator) async {
@@ -225,6 +231,7 @@ private struct IPhonePermissionSummary {
         await MainActor.run {
             location.requestOnboardingAuthorization()
         }
+        await VoicePermissionSummary.requestAll()
     }
 }
 
@@ -253,6 +260,7 @@ private struct IPhonePermissionCard: View {
                 IPhonePermissionLine(title: "Camera", ready: summary.cameraReady, status: status(summary.camera))
                 IPhonePermissionLine(title: "Photos", ready: summary.photosReady, status: status(summary.photos))
                 IPhonePermissionLine(title: "Location", ready: summary.locationReady, status: status(summary.location))
+                IPhonePermissionLine(title: "Voice", ready: summary.voiceReady, status: summary.voice.status)
             }
 
             if !summary.allReady {

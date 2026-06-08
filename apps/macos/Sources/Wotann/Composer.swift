@@ -30,6 +30,8 @@ struct Composer: View {
     @State private var hover = false
     @State private var focused = false
     @State private var fieldHeight: CGFloat = 21
+    @State private var voice = VoiceDictation()
+    @State private var voiceBaseText = ""
 
     private var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -52,6 +54,15 @@ struct Composer: View {
             .padding(.top, 12)
             .padding(.bottom, 6)
 
+            if let voiceError = voice.error {
+                Text(voiceError)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 15)
+                    .padding(.bottom, 6)
+            }
+
             bottomRow
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
@@ -65,6 +76,7 @@ struct Composer: View {
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
         }
+        .onDisappear { voice.stop() }
     }
 
     // The model the pill currently reflects: the explicit selection, else the default.
@@ -141,6 +153,7 @@ struct Composer: View {
                 .fixedSize()
             }
 
+            voiceButton
             actionButton
         }
         .padding(.leading, 12)
@@ -168,6 +181,38 @@ struct Composer: View {
             .disabled(!canSend)
             .help("Send")
         }
+    }
+
+    private var voiceButton: some View {
+        Button(action: toggleVoice) {
+            sendCircle(active: voice.isRecording) {
+                Image(systemName: voice.isRecording ? "stop.circle.fill" : "mic")
+                    .font(.system(size: voice.isRecording ? 12 : 13, weight: .semibold))
+            }
+        }
+        .buttonStyle(.plain)
+        .help(voice.isRecording ? "Stop dictation" : "Dictate")
+    }
+
+    private func toggleVoice() {
+        if voice.isRecording {
+            voice.stop()
+            focused = true
+            return
+        }
+        voiceBaseText = text
+        Task {
+            await voice.start { transcript in
+                text = mergedVoiceText(transcript)
+            }
+            if voice.isRecording { focused = true }
+        }
+    }
+
+    private func mergedVoiceText(_ transcript: String) -> String {
+        let cleanBase = voiceBaseText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanBase.isEmpty else { return transcript }
+        return "\(cleanBase) \(transcript)"
     }
 
     // A round send button that reads as intentional in both states: a clean light circle with a

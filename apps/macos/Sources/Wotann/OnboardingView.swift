@@ -20,7 +20,7 @@ struct OnboardingView: View {
                             .tracking(-0.4)
                             .foregroundStyle(Theme.ink)
                         Text(app.auth?.ready == true
-                             ? "Allow Wotann to control apps, see pixels, send notifications, and prepare app actions up front."
+                             ? "Allow Wotann to control apps, see pixels, take dictation, send notifications, and prepare app actions up front."
                              : "Your AI that lives on your Mac and gets things done. Sign in with the plan you already have.")
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.ink2)
@@ -87,13 +87,20 @@ struct OnboardingView: View {
                     ready: app.notificationsReady == true,
                     requesting: app.requestingNotifications
                 )
+                PermissionLine(
+                    title: "Voice input",
+                    note: "Microphone and dictation",
+                    ready: app.voiceInputReady == true,
+                    requesting: app.requestingVoiceInput
+                )
             }
             .frame(maxWidth: 390)
 
             if app.requestingComputerControl ||
                 app.requestingScreenRecording ||
                 app.requestingAppAutomation ||
-                app.requestingNotifications {
+                app.requestingNotifications ||
+                app.requestingVoiceInput {
                 progressPermissions
                 Button("Continue") { app.finishPermissionsOnboarding() }
                     .buttonStyle(.plain)

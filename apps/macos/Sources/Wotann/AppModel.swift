@@ -68,6 +68,8 @@ final class AppModel {
     var appAutomationItems: [AutomationPermissionItem] = []
     /// Whether Wotann may show local Mac notifications when work is ready.
     var notificationsReady: Bool?
+    /// Whether Wotann may take voice dictation in the composer.
+    var voiceInputReady: Bool?
     /// Whether onboarding already asked for Mac permissions. Missing grants can still be offered later,
     /// but first-run onboarding should not trap someone who chooses to continue.
     var permissionsOnboardingDone = UserDefaults.standard.bool(forKey: AppModel.permissionsOnboardingDoneKey)
@@ -76,6 +78,7 @@ final class AppModel {
     var requestingScreenRecording = false
     var requestingAppAutomation = false
     var requestingNotifications = false
+    var requestingVoiceInput = false
 
     private static let permissionsOnboardingDoneKey = "wotann.permissionsOnboardingDone"
 
@@ -84,7 +87,8 @@ final class AppModel {
         return computerControlReady != true ||
             screenRecordingReady != true ||
             appAutomationReady != true ||
-            notificationsReady != true
+            notificationsReady != true ||
+            voiceInputReady != true
     }
 
     // Connect to a locally running daemon. For now the token is read from a path (set
@@ -237,11 +241,17 @@ final class AppModel {
         }
     }
 
+    func checkVoiceInput() {
+        let summary = VoicePermissionSummary.current
+        voiceInputReady = summary.ready
+    }
+
     func checkMacPermissions() {
         checkComputerControl()
         checkScreenRecording()
         checkAppAutomation()
         checkNotifications()
+        checkVoiceInput()
     }
 
     // Ask macOS for the grant: this shows the system dialog (with its own "Open System Settings" button),
@@ -308,11 +318,24 @@ final class AppModel {
         }
     }
 
+    func requestVoiceInput() {
+        guard !requestingVoiceInput else { return }
+        requestingVoiceInput = true
+        Task { [weak self] in
+            let summary = await VoicePermissionSummary.requestAll()
+            await MainActor.run {
+                self?.voiceInputReady = summary.ready
+                self?.requestingVoiceInput = false
+            }
+        }
+    }
+
     func requestAllMacPermissionsFromOnboarding() {
         requestComputerControl()
         requestScreenRecording()
         requestAppAutomation()
         requestNotifications()
+        requestVoiceInput()
     }
 
     func finishPermissionsOnboarding() {
