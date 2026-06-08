@@ -155,12 +155,14 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(5, "tool_result", { id: "w", ok: true, content: "Found Body", data: null }),
     ev(6, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
     ev(7, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
-    ev(8, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
-    ev(9, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
-    ev(10, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
-    ev(11, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
-    ev(12, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
-    ev(13, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(8, "tool_call", { id: "rc", name: "desktop_right_click_point", arguments: { x: 25, y: 40 } }),
+    ev(9, "tool_result", { id: "rc", ok: true, content: "Right-clicked the visual point.", data: null }),
+    ev(10, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
+    ev(11, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
+    ev(12, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
+    ev(13, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
+    ev(14, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(15, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
@@ -168,6 +170,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(out).toContain("read the screen in Notes");
     expect(out).toContain('waited for "Body" on screen');
     expect(out).toContain('clicked Body on screen');
+    expect(out).toContain("right-clicked point (25, 40) on screen");
     expect(out).toContain("typed on the screen");
     expect(out).toContain("scrolled down on screen");
     expect(out).toContain("read the clipboard");
@@ -176,19 +179,21 @@ describe("sessions/activity deep computer-use is audited", () => {
   test("marks the invasive screen + clipboard verbs consequential; a screen read is not", () => {
     const out = formatActivity(CU_SESSION);
     const click = out.split("\n").find((l) => l.includes("clicked Body on screen")) ?? "";
+    const rightClick = out.split("\n").find((l) => l.includes("right-clicked point")) ?? "";
     const scroll = out.split("\n").find((l) => l.includes("scrolled down on screen")) ?? "";
     const read = out.split("\n").find((l) => l.includes("read the screen")) ?? "";
     const clip = out.split("\n").find((l) => l.includes("read the clipboard")) ?? "";
     expect(click.trimStart().startsWith("*")).toBe(true);
+    expect(rightClick.trimStart().startsWith("*")).toBe(true);
     expect(scroll.trimStart().startsWith("*")).toBe(true);
     expect(clip.trimStart().startsWith("*")).toBe(true); // reading the clipboard exposes private data
     expect(read.trimStart().startsWith("*")).toBe(false); // a screen read is perception, not an action
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_click + desktop_type + desktop_scroll are screen actions; desktop_read + desktop_wait_for count as perception.
+    // desktop_click + desktop_right_click_point + desktop_type + desktop_scroll are screen actions; desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
-    expect(s.appActions).toBe(3);
+    expect(s.appActions).toBe(4);
     expect(s.pagesRead).toBe(2);
   });
 });

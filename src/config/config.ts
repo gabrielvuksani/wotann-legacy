@@ -116,7 +116,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "types into the focused field, desktop_key presses one key (return, tab, escape, arrows), and desktop_scroll reveals more of the frontmost app. If the " +
   "accessibility tree is missing visual content or you need coordinates, call desktop_screenshot; pass app " +
   "to crop to one app window when possible. The image will be shown to you in the next model call, and you " +
-  "can then call desktop_click_point with the x/y from that screenshot, or desktop_drag_point with fromX/fromY " +
+  "can then call desktop_click_point with the x/y from that screenshot, desktop_right_click_point to open a context menu, or desktop_drag_point with fromX/fromY " +
   "and toX/toY for sliders, canvas handles, splitters, text selection, or drag/drop, plus the imageWidth/imageHeight and " +
   "screenX/screenY/screenWidth/screenHeight geometry when desktop_screenshot returned it. Always " +
   "desktop_read first and act on what you actually see; after a click/type/key that changes the app, wait " +

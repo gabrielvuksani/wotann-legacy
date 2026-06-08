@@ -14,7 +14,7 @@ func actionKind(for symbol: String) -> ActionKind {
     case "magnifyingglass": return .search
     case "doc.text", "doc.on.clipboard", "macwindow": return .read
     case "square.and.pencil", "note.text", "keyboard", "envelope", "checklist", "calendar": return .type
-    case "hand.tap": return .click
+    case "hand.tap", "contextualmenu.and.cursorarrow": return .click
     case "globe", "arrow.up.forward.app": return .browse
     case "terminal", "command": return .command
     default: return .think

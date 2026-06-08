@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   desktopClick,
   desktopClickPoint,
+  desktopRightClickPoint,
   desktopDragPoint,
   desktopElementMatches,
   desktopScroll,
@@ -120,10 +121,18 @@ describe("vision fallback tools", () => {
         imageWidth: 100,
         imageHeight: 200,
       }, { root: "/tmp" });
+      const rightClick = await desktopRightClickPoint.invoke({
+        x: 10,
+        y: 20,
+        imageWidth: 100,
+        imageHeight: 200,
+      }, { root: "/tmp" });
       expect(shot.ok).toBe(false);
       expect(click.ok).toBe(false);
+      expect(rightClick.ok).toBe(false);
       expect(shot.content).toContain("helper is not installed");
       expect(click.content).toContain("helper is not installed");
+      expect(rightClick.content).toContain("helper is not installed");
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
@@ -231,6 +240,76 @@ esac
       }, { root: "/tmp" });
       expect(click.ok).toBe(true);
       expect(click.content).toBe("Clicked the visual point.");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("desktop_right_click_point emits a Stage cursor before attempting the visual right-click", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    let captured: StageFrame | undefined;
+    try {
+      const rightClick = await desktopRightClickPoint.invoke({
+        x: 10,
+        y: 20,
+        imageWidth: 100,
+        imageHeight: 200,
+      }, {
+        root: "/tmp",
+        onStage: (frame) => {
+          captured = frame;
+        },
+      });
+
+      expect(rightClick.ok).toBe(false);
+      expect(captured?.verb).toBe("right_click");
+      expect(captured?.intent).toBe("Right-clicking visual point (10, 20)");
+      expect(captured?.cursor).toEqual({
+        x: 10,
+        y: 20,
+        width: 100,
+        height: 200,
+        space: "screenshot",
+        label: "context menu point",
+      });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_right_click_point forwards cropped screenshot geometry to the sidecar", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-right-click-point-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"right_click_point"'*'"x":50'*'"y":50'*'"screenX":100'*'"screenY":200'*'"screenWidth":250'*'"screenHeight":200'*)
+    printf '%s\\n' '{"ok":true,"acted":"right-clicked","x":125,"y":225}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"missing right-click geometry"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const rightClick = await desktopRightClickPoint.invoke({
+        x: 50,
+        y: 50,
+        imageWidth: 500,
+        imageHeight: 400,
+        screenX: 100,
+        screenY: 200,
+        screenWidth: 250,
+        screenHeight: 200,
+      }, { root: "/tmp" });
+      expect(rightClick.ok).toBe(true);
+      expect(rightClick.content).toBe("Right-clicked the visual point.");
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;

@@ -250,6 +250,7 @@ export const desktopScreenshot = defineTool({
       content:
         `Captured a ${target} image (${result.width}x${result.height}). ` +
         `If you need to click a visual target, call desktop_click_point with x/y measured in this image ` +
+        `or desktop_right_click_point when you need a context menu, ` +
         `and imageWidth=${result.width}, imageHeight=${result.height}, screenX=${screenX}, ` +
         `screenY=${screenY}, screenWidth=${screenWidth}, screenHeight=${screenHeight}.`,
       images: [{ imageUrl: result.imageUrl, detail: "high" }],
@@ -419,6 +420,56 @@ export const desktopClickPoint = defineTool({
     if (!result.ok) return failure(result, "Could not click that point");
     const what = result.acted ?? "clicked";
     return { ok: true, content: `${what[0]?.toUpperCase() ?? "C"}${what.slice(1)} the visual point.` };
+  },
+});
+
+export const desktopRightClickPoint = defineTool({
+  name: "desktop_right_click_point",
+  description:
+    "Right-click a point selected from the latest desktop_screenshot image to open a context menu. Pass x/y " +
+    "in screenshot pixels, imageWidth/imageHeight, and the screenX/screenY/screenWidth/screenHeight geometry " +
+    "returned by desktop_screenshot when present; the helper scales to the real screen before right-clicking. " +
+    "Use only when desktop_click cannot open the needed menu by role/title. Asks first; say what visual target " +
+    "you are right-clicking.",
+  risk: "caution",
+  schema: z.object({
+    x: z.number().min(0),
+    y: z.number().min(0),
+    imageWidth: z.number().positive(),
+    imageHeight: z.number().positive(),
+    screenX: z.number().optional(),
+    screenY: z.number().optional(),
+    screenWidth: z.number().positive().optional(),
+    screenHeight: z.number().positive().optional(),
+  }),
+  async run(args, ctx: ToolContext) {
+    ctx.onStage?.(
+      desktopStageFrame("Screen", [], {
+        verb: "right_click",
+        intent: `Right-clicking visual point (${Math.round(args.x)}, ${Math.round(args.y)})`,
+        cursor: {
+          x: args.x,
+          y: args.y,
+          width: args.imageWidth,
+          height: args.imageHeight,
+          space: "screenshot",
+          label: "context menu point",
+        },
+      }),
+    );
+    const result = await runCu({
+      cmd: "right_click_point",
+      x: args.x,
+      y: args.y,
+      imageWidth: args.imageWidth,
+      imageHeight: args.imageHeight,
+      screenX: args.screenX,
+      screenY: args.screenY,
+      screenWidth: args.screenWidth,
+      screenHeight: args.screenHeight,
+    });
+    if (!result.ok) return failure(result, "Could not right-click that point");
+    return { ok: true, content: `Right-clicked the visual point.` };
   },
 });
 
