@@ -15,6 +15,7 @@ struct BrowserHistoryEntry: Identifiable, Sendable {
     let okStepCount: Int
     let rollbackAttempted: Bool
     let rollbackOk: Bool?
+    let receipt: BrowserPlanReceipt?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let summary = json["summary"] as? String else { return nil }
@@ -32,6 +33,7 @@ struct BrowserHistoryEntry: Identifiable, Sendable {
         self.okStepCount = json["okStepCount"] as? Int ?? 0
         self.rollbackAttempted = json["rollbackAttempted"] as? Bool ?? false
         self.rollbackOk = json["rollbackOk"] as? Bool
+        self.receipt = (json["receipt"] as? [String: Any]).flatMap(browserPlanReceipt)
     }
 
     var status: String {
@@ -84,6 +86,10 @@ struct BrowserHistoryRow: View {
                             .foregroundStyle(Theme.ink3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let receipt = entry.receipt {
+                        BrowserHistoryReceiptPreview(receipt: receipt)
+                            .padding(.top, 3)
+                    }
                 }
                 Spacer(minLength: 10)
                 VStack(alignment: .trailing, spacing: 3) {
@@ -117,9 +123,103 @@ struct BrowserHistoryRow: View {
     }
 }
 
+private struct BrowserHistoryReceiptPreview: View {
+    let receipt: BrowserPlanReceipt
+
+    private var failedStep: BrowserPlanStepReceipt? {
+        receipt.steps.first { !$0.ok }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                BrowserHistoryReceiptChip(
+                    symbol: receipt.verified ? "checkmark.seal.fill" : "doc.text.magnifyingglass",
+                    text: receipt.verified ? "Verified" : "Checked",
+                    color: receipt.verified ? Theme.ok : Theme.working
+                )
+                BrowserHistoryReceiptChip(
+                    symbol: "list.bullet",
+                    text: "\(receipt.okCount)/\(receipt.steps.count)",
+                    color: failedStep == nil ? Theme.ok : Theme.danger
+                )
+                if let rollback = receipt.rollback, rollback.attempted {
+                    BrowserHistoryReceiptChip(
+                        symbol: rollback.ok ? "arrow.uturn.backward.circle" : "exclamationmark.triangle",
+                        text: rollback.ok ? "Rollback" : "Rollback failed",
+                        color: rollback.ok ? Theme.ink2 : Theme.danger
+                    )
+                }
+            }
+            if let route = receipt.routeSummary {
+                Text(route)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(2)
+            }
+            if let state = browserHistoryStateTransition(receipt) {
+                Text(state)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+            }
+            if let failedStep {
+                Text("Step \(failedStep.displayIndex): \(browserHistoryClip(failedStep.error ?? failedStep.title))")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.danger)
+                    .lineLimit(2)
+            }
+        }
+        .padding(9)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserHistoryReceiptChip: View {
+    let symbol: String
+    let text: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 9.5, weight: .semibold))
+            Text(text)
+                .font(.system(size: 10.5, weight: .semibold))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(color.opacity(0.10), in: Capsule())
+    }
+}
+
 private func browserHistoryHostPath(_ raw: String) -> String {
     var text = raw
     for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
     if text.hasSuffix("/") { text = String(text.dropLast()) }
     return text
+}
+
+private func browserHistoryStateTransition(_ receipt: BrowserPlanReceipt) -> String? {
+    let start = receipt.startPageState ?? receipt.steps.first?.beforePageState
+    let final = receipt.pageState ?? receipt.steps.last?.afterPageState
+    guard let final else { return nil }
+    let finalLabel = browserHistoryShortState(final)
+    guard let start else { return "state \(finalLabel)" }
+    let startLabel = browserHistoryShortState(start)
+    return startLabel == finalLabel ? "state \(finalLabel)" : "state \(startLabel) -> \(finalLabel)"
+}
+
+private func browserHistoryShortState(_ raw: String) -> String {
+    let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if clean.count <= 12 { return clean }
+    return String(clean.suffix(12))
+}
+
+private func browserHistoryClip(_ raw: String) -> String {
+    let line = String(raw.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? Substring(raw))
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    return line.count > 78 ? String(line.prefix(78)) + "\u{2026}" : line
 }

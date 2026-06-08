@@ -19,6 +19,8 @@ private enum BrowserReviewScope: String, CaseIterable, Identifiable {
     case all = "All"
     case actions = "Actions"
     case reads = "Reads"
+    case verified = "Verified"
+    case rollback = "Rollback"
     case failed = "Failed"
 
     var id: String { rawValue }
@@ -27,12 +29,20 @@ private enum BrowserReviewScope: String, CaseIterable, Identifiable {
         switch self {
         case .actions: return "action"
         case .reads: return "read"
-        case .all, .failed: return nil
+        case .all, .verified, .rollback, .failed: return nil
         }
     }
 
     var okParam: Bool? {
         self == .failed ? false : nil
+    }
+
+    var verifiedParam: Bool? {
+        self == .verified ? true : nil
+    }
+
+    var rollbackParam: String? {
+        self == .rollback ? "attempted" : nil
     }
 }
 
@@ -158,12 +168,22 @@ struct ActivityView: View {
                     .foregroundStyle(Ink.ink3)
                 Spacer(minLength: 8)
             }
-            Picker("Browser", selection: $browserScope) {
-                ForEach(BrowserReviewScope.allCases) { scope in
-                    Text(scope.rawValue).tag(scope)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(BrowserReviewScope.allCases) { scope in
+                        Button { browserScope = scope } label: {
+                            Text(scope.rawValue)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(browserScope == scope ? Ink.onInk : Ink.ink2)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(browserScope == scope ? Ink.ink : Ink.card, in: Capsule())
+                                .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
-            .pickerStyle(.segmented)
         }
         .padding(.horizontal, 18)
         .padding(.top, 4)
@@ -209,6 +229,8 @@ struct ActivityView: View {
         if let kind = browserScope.kindParam { params["kind"] = kind }
         if !browserSearchQuery.isEmpty { params["query"] = browserSearchQuery }
         if let ok = browserScope.okParam { params["ok"] = ok }
+        if let verified = browserScope.verifiedParam { params["verified"] = verified }
+        if let rollback = browserScope.rollbackParam { params["rollback"] = rollback }
         guard let result = try? await app.link.rpc("browser.history", params) else { return }
         browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
     }

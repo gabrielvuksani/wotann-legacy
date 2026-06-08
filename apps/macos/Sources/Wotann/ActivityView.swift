@@ -4,6 +4,8 @@ private enum BrowserReviewScope: String, CaseIterable, Identifiable {
     case all = "All"
     case actions = "Actions"
     case reads = "Reads"
+    case verified = "Verified"
+    case rollback = "Rollback"
     case failed = "Failed"
 
     var id: String { rawValue }
@@ -12,12 +14,20 @@ private enum BrowserReviewScope: String, CaseIterable, Identifiable {
         switch self {
         case .actions: return "action"
         case .reads: return "read"
-        case .all, .failed: return nil
+        case .all, .verified, .rollback, .failed: return nil
         }
     }
 
     var okParam: Bool? {
         self == .failed ? false : nil
+    }
+
+    var verifiedParam: Bool? {
+        self == .verified ? true : nil
+    }
+
+    var rollbackParam: String? {
+        self == .rollback ? "attempted" : nil
     }
 }
 
@@ -28,7 +38,7 @@ struct ActivityView: View {
     let browserHistory: [BrowserHistoryEntry]
     let onOpen: (String) -> Void
     let onRefreshActivity: () -> Void
-    let onRefreshBrowser: (_ kind: String?, _ query: String?, _ ok: Bool?) -> Void
+    let onRefreshBrowser: (_ kind: String?, _ query: String?, _ ok: Bool?, _ verified: Bool?, _ rollback: String?) -> Void
     @State private var browserScope: BrowserReviewScope = .all
     @State private var browserQuery = ""
 
@@ -95,7 +105,7 @@ struct ActivityView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 300)
+                .frame(width: 430)
             }
             browserSearchField
             if browserHistory.isEmpty {
@@ -141,7 +151,9 @@ struct ActivityView: View {
         onRefreshBrowser(
             browserScope.kindParam,
             browserSearchQuery.isEmpty ? nil : browserSearchQuery,
-            browserScope.okParam
+            browserScope.okParam,
+            browserScope.verifiedParam,
+            browserScope.rollbackParam
         )
     }
 }

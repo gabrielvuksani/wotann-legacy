@@ -95,7 +95,9 @@ struct RootView: View {
                     browserHistory: app.browserHistory,
                     onOpen: { app.openSession(id: $0) },
                     onRefreshActivity: { app.refreshActivity() },
-                    onRefreshBrowser: { kind, query, ok in app.refreshBrowserHistory(kind: kind, query: query, ok: ok) }
+                    onRefreshBrowser: { kind, query, ok, verified, rollback in
+                        app.refreshBrowserHistory(kind: kind, query: query, ok: ok, verified: verified, rollback: rollback)
+                    }
                 )
             case .settings:
                 SettingsView(app: app)

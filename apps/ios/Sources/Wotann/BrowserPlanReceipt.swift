@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct BrowserPlanReceipt: Equatable {
+struct BrowserPlanReceipt: Equatable, Sendable {
     let verified: Bool
     let finalUrl: String?
     let pageState: String?
@@ -33,7 +33,7 @@ struct BrowserPlanReceipt: Equatable {
     }
 }
 
-struct BrowserPlanStepReceipt: Identifiable, Equatable {
+struct BrowserPlanStepReceipt: Identifiable, Equatable, Sendable {
     var id: Int { index }
     let index: Int
     let action: String
@@ -61,7 +61,7 @@ struct BrowserPlanStepReceipt: Identifiable, Equatable {
     }
 }
 
-struct BrowserPlanRollbackReceipt: Equatable {
+struct BrowserPlanRollbackReceipt: Equatable, Sendable {
     let attempted: Bool
     let actionCount: Int
     let undoneCount: Int

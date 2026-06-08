@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct BrowserPlanReceipt: Hashable {
+struct BrowserPlanReceipt: Hashable, Sendable {
     let verified: Bool
     let finalUrl: String?
     let pageState: String?
@@ -33,7 +33,7 @@ struct BrowserPlanReceipt: Hashable {
     }
 }
 
-struct BrowserPlanStepReceipt: Identifiable, Hashable {
+struct BrowserPlanStepReceipt: Identifiable, Hashable, Sendable {
     var id: Int { index }
     let index: Int
     let action: String
@@ -61,7 +61,7 @@ struct BrowserPlanStepReceipt: Identifiable, Hashable {
     }
 }
 
-struct BrowserPlanRollbackReceipt: Hashable {
+struct BrowserPlanRollbackReceipt: Hashable, Sendable {
     let attempted: Bool
     let actionCount: Int
     let undoneCount: Int
