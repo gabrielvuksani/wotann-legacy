@@ -119,10 +119,14 @@ struct MissionControlView: View {
         // Keep the home live: refresh running/recent on a gentle cadence while on screen and no thread is
         // open, so the live hero appears and clears on its own.
         .task {
+            openPendingShareIfNeeded()
             while !Task.isCancelled {
                 if activeThread == nil { await app.refresh() }
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
             }
+        }
+        .onChange(of: app.nextSharedIntake?.id) { _, _ in
+            openPendingShareIfNeeded()
         }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.refresh() } }) { model in
             ThreadView(model: model) { sessionId, title in
@@ -140,6 +144,21 @@ struct MissionControlView: View {
             seedText: seed,
             modelId: "gpt-5.5",
             effort: "low", // the default the daemon also runs; the pill shows GPT-5.5 / Low out of the box
+            projectId: app.selectedProjectId,
+            isNew: true
+        )
+    }
+
+    private func openPendingShareIfNeeded() {
+        guard activeThread == nil, let item = app.nextSharedIntake else { return }
+        guard let shared = app.consumeSharedIntake(id: item.id) else { return }
+        activeThread = ThreadModel(
+            sessionId: app.newSessionID(),
+            title: "New",
+            link: app.link,
+            initialText: shared.prompt,
+            modelId: "gpt-5.5",
+            effort: "low",
             projectId: app.selectedProjectId,
             isNew: true
         )

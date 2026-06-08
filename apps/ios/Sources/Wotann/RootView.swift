@@ -28,6 +28,7 @@ struct RootView: View {
 // maintain. The thread is a full-screen cover from the workspace, so it sits above the tabs.
 struct WorkspaceShell: View {
     enum Root: Hashable { case workspace, artifacts, memory, you }
+    @Environment(AppModel.self) private var app
     @State private var root: Root = .workspace
 
     var body: some View {
@@ -50,5 +51,9 @@ struct WorkspaceShell: View {
             }
         }
         .tint(Ink.clay)
+        .task { app.loadSharedIntake() }
+        .onChange(of: app.nextSharedIntake?.id) { _, id in
+            if id != nil { root = .workspace }
+        }
     }
 }

@@ -20,7 +20,10 @@ struct WotannApp: App {
                 // if the link dropped, so a returning user lands back in their work instead of a stale
                 // "couldn't reach your Mac". The first connect on cold launch is handled by RootView.
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await app.reconnectIfNeeded() } }
+                    if phase == .active {
+                        app.loadSharedIntake()
+                        Task { await app.reconnectIfNeeded() }
+                    }
                 }
         }
     }

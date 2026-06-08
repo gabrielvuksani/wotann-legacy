@@ -38,6 +38,7 @@ final class AppModel {
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
     let locationTriggers = LocationTriggerCoordinator()
+    var sharedIntakeQueue: [SharedIntakeItem] = []
 
     // The app theme. Dark is the default (Gabriel's call, "dark is better design-wise"); both themes ship.
     // The choice persists and drives the whole app's color scheme; the switch lives in You for now (it moves
@@ -73,6 +74,8 @@ final class AppModel {
         guard let pid = selectedProjectId else { return nil }
         return projects.first { $0.id == pid }
     }
+
+    var nextSharedIntake: SharedIntakeItem? { sharedIntakeQueue.first }
 
     private let nodeKey = "wotann.homeNodeID"
     private let themeKey = "wotann.appearance"
@@ -158,6 +161,18 @@ final class AppModel {
         case .connected, .connecting: return
         case .idle, .failed: await connect()
         }
+    }
+
+    func loadSharedIntake() {
+        guard auth?.ready == true else { return }
+        let items = SharedIntakeStore.drain()
+        guard !items.isEmpty else { return }
+        sharedIntakeQueue.append(contentsOf: items)
+    }
+
+    func consumeSharedIntake(id: UUID) -> SharedIntakeItem? {
+        guard let index = sharedIntakeQueue.firstIndex(where: { $0.id == id }) else { return nil }
+        return sharedIntakeQueue.remove(at: index)
     }
 
     // Load the agent's ability catalog once on connect (it is static for a session), for the You screen's
