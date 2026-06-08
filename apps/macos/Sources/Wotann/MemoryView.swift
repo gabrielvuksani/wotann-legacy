@@ -1,11 +1,36 @@
 import SwiftUI
 
+private enum MemoryKindFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case profile = "About you"
+    case preference = "Preferences"
+    case fact = "Facts"
+    case episode = "Moments"
+
+    var id: String { rawValue }
+    var param: String? { self == .all ? nil : String(describing: self) }
+}
+
+private enum MemorySourceFilter: String, CaseIterable, Identifiable {
+    case all = "Any source"
+    case conversation = "Conversations"
+    case manual = "Manual"
+    case agent = "Agent"
+    case scheduled = "Scheduled"
+    case source = "Other"
+
+    var id: String { rawValue }
+    var param: String? { self == .all ? nil : String(describing: self) }
+}
+
 // What Wotann remembers about you - the continuity that makes it yours, made legible. Browse it,
 // search it, and forget anything. Read from the daemon's durable memory (memory.list / memory.forget);
 // honest when there is nothing yet, rather than invented.
 struct MemoryView: View {
     @Bindable var app: AppModel
     @State private var query = ""
+    @State private var kindFilter: MemoryKindFilter = .all
+    @State private var sourceFilter: MemorySourceFilter = .all
     @State private var forgetCandidate: Memory?
     @State private var forgetSourceCandidate: Memory?
 
@@ -13,12 +38,19 @@ struct MemoryView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var filtersActive: Bool {
+        kindFilter != .all || sourceFilter != .all
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                if !app.memories.isEmpty || !searchQuery.isEmpty { searchField }
-                if app.memories.isEmpty && searchQuery.isEmpty {
+                if !app.memories.isEmpty || !searchQuery.isEmpty || filtersActive {
+                    searchField
+                    filterControls
+                }
+                if app.memories.isEmpty && searchQuery.isEmpty && !filtersActive {
                     ComingSoon(
                         title: "Nothing yet",
                         note: "Wotann hasn't learned anything about you yet. As you talk, it remembers what matters - and you can prune it here anytime."
@@ -45,12 +77,14 @@ struct MemoryView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear { app.refreshMemories(query: query) }
-        .onChange(of: query) { _, value in app.refreshMemories(query: value) }
+        .onAppear { refresh() }
+        .onChange(of: query) { _, _ in refresh() }
+        .onChange(of: kindFilter) { _, _ in refresh() }
+        .onChange(of: sourceFilter) { _, _ in refresh() }
         .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
             if let memory = forgetCandidate {
                 Button("Forget memory", role: .destructive) {
-                    app.forgetMemory(memory.id, query: query)
+                    app.forgetMemory(memory.id, query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
                     forgetCandidate = nil
                 }
             }
@@ -63,7 +97,7 @@ struct MemoryView: View {
         .confirmationDialog("Forget this source?", isPresented: forgetSourceDialogOpen, titleVisibility: .visible) {
             if let memory = forgetSourceCandidate {
                 Button("Forget source", role: .destructive) {
-                    app.forgetMemorySource(memory.source, query: query)
+                    app.forgetMemorySource(memory.source, query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
                     forgetSourceCandidate = nil
                 }
             }
@@ -81,6 +115,10 @@ struct MemoryView: View {
 
     private var forgetSourceDialogOpen: Binding<Bool> {
         Binding(get: { forgetSourceCandidate != nil }, set: { if !$0 { forgetSourceCandidate = nil } })
+    }
+
+    private func refresh() {
+        app.refreshMemories(query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
     }
 
     private var header: some View {
@@ -101,6 +139,32 @@ struct MemoryView: View {
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private var filterControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            filterRow(MemoryKindFilter.allCases, selection: $kindFilter)
+            filterRow(MemorySourceFilter.allCases, selection: $sourceFilter)
+        }
+    }
+
+    private func filterRow<T: Identifiable & RawRepresentable & Equatable>(_ values: [T], selection: Binding<T>) -> some View where T.RawValue == String {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(values) { value in
+                    Button { selection.wrappedValue = value } label: {
+                        Text(value.rawValue)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(selection.wrappedValue == value ? .white : Theme.ink2)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(selection.wrappedValue == value ? Theme.accent : Theme.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 

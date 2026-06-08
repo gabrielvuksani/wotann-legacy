@@ -247,15 +247,21 @@ actor DaemonClient {
     }
 
     // What the agent remembers about you, most recent first, for the Memory tab.
-    func listMemories(limit: Int = 300) async throws -> [Memory] {
-        let r = try await rpc("memory.list", ["limit": limit])
+    func listMemories(limit: Int = 300, kind: String? = nil, sourceKind: String? = nil) async throws -> [Memory] {
+        var params: [String: Any] = ["limit": limit]
+        if let kind { params["kind"] = kind }
+        if let sourceKind { params["sourceKind"] = sourceKind }
+        let r = try await rpc("memory.list", params)
         let raw = r["memories"] as? [[String: Any]] ?? []
         return raw.compactMap { Memory(json: $0) }
     }
 
     // Full-text memory search with the same provenance fields as memory.list.
-    func searchMemories(query: String, limit: Int = 100) async throws -> [Memory] {
-        let r = try await rpc("memory.search", ["query": query, "limit": limit])
+    func searchMemories(query: String, limit: Int = 100, kind: String? = nil, sourceKind: String? = nil) async throws -> [Memory] {
+        var params: [String: Any] = ["query": query, "limit": limit]
+        if let kind { params["kind"] = kind }
+        if let sourceKind { params["sourceKind"] = sourceKind }
+        let r = try await rpc("memory.search", params)
         let raw = r["memories"] as? [[String: Any]] ?? []
         return raw.compactMap { Memory(json: $0) }
     }

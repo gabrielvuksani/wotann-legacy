@@ -106,6 +106,43 @@ describe("rpc/memory methods", () => {
     });
   });
 
+  test("memory.list filters review memory by kind and source kind", async () => {
+    await appendEvent(join(home, "sessions"), "pref-chat", {
+      kind: "user_message",
+      data: { text: "Remember my coffee setup" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      source: "pref-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    memory.remember({
+      kind: "fact",
+      text: "Gabriel is planning a Porto trip.",
+      source: "agent",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+    memory.remember({
+      kind: "episode",
+      text: "Morning journal captured yesterday's plan.",
+      source: "scheduler",
+      createdAt: "2026-06-01T10:03:00.000Z",
+    });
+
+    const byKind = (await call("memory.list", { kind: "preference" })) as { memories: WireMemory[] };
+    expect(byKind.memories.map((m) => m.text)).toEqual(["Gabriel prefers espresso before deep work."]);
+
+    const bySource = (await call("memory.list", { sourceKind: "scheduled" })) as { memories: WireMemory[] };
+    expect(bySource.memories.map((m) => m.text)).toEqual(["Morning journal captured yesterday's plan."]);
+
+    const combined = (await call("memory.list", { kind: "preference", sourceKind: "conversation" })) as {
+      memories: WireMemory[];
+    };
+    expect(combined.memories.map((m) => m.sourceSessionId)).toEqual(["pref-chat"]);
+  });
+
   test("memory.search returns ranked memories with the same provenance fields", async () => {
     await appendEvent(join(home, "sessions"), "coffee-chat", {
       kind: "user_message",
@@ -134,6 +171,34 @@ describe("rpc/memory methods", () => {
       sourceSessionId: "coffee-chat",
       sourceTitle: "Remember my coffee setup",
     });
+  });
+
+  test("memory.search applies the same kind and source-kind filters", async () => {
+    await appendEvent(join(home, "sessions"), "coffee-chat", {
+      kind: "user_message",
+      data: { text: "Remember coffee and focus" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      source: "coffee-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    memory.remember({
+      kind: "episode",
+      text: "Espresso machine setup was discussed during the morning journal.",
+      source: "scheduler",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+
+    const byKind = (await call("memory.search", { query: "espresso", kind: "episode" })) as { memories: WireMemory[] };
+    expect(byKind.memories.map((m) => m.kind)).toEqual(["episode"]);
+
+    const bySource = (await call("memory.search", { query: "espresso", sourceKind: "conversation" })) as {
+      memories: WireMemory[];
+    };
+    expect(bySource.memories.map((m) => m.sourceSessionId)).toEqual(["coffee-chat"]);
   });
 
   test("memory.forget removes a memory by id", async () => {

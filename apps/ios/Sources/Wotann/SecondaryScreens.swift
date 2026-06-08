@@ -36,6 +36,29 @@ private enum BrowserReviewScope: String, CaseIterable, Identifiable {
     }
 }
 
+private enum MemoryKindFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case profile = "About you"
+    case preference = "Prefs"
+    case fact = "Facts"
+    case episode = "Moments"
+
+    var id: String { rawValue }
+    var param: String? { self == .all ? nil : String(describing: self) }
+}
+
+private enum MemorySourceFilter: String, CaseIterable, Identifiable {
+    case all = "Any source"
+    case conversation = "Chats"
+    case manual = "Manual"
+    case agent = "Agent"
+    case scheduled = "Scheduled"
+    case source = "Other"
+
+    var id: String { rawValue }
+    var param: String? { self == .all ? nil : String(describing: self) }
+}
+
 struct ActivityView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ActivityItem] = []
@@ -187,6 +210,8 @@ struct MemoryView: View {
     @State private var items: [MemoryItem] = []
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
+    @State private var kindFilter: MemoryKindFilter = .all
+    @State private var sourceFilter: MemorySourceFilter = .all
     @State private var activeThread: ThreadModel?
     @State private var forgetCandidate: MemoryItem?
     @State private var forgetSourceCandidate: MemoryItem?
@@ -201,8 +226,12 @@ struct MemoryView: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var filtersActive: Bool {
+        kindFilter != .all || sourceFilter != .all
+    }
+
     private var loadToken: String {
-        "\(mode.rawValue)|\(searchQuery)"
+        "\(mode.rawValue)|\(searchQuery)|\(kindFilter.rawValue)|\(sourceFilter.rawValue)"
     }
 
     var body: some View {
@@ -214,18 +243,19 @@ struct MemoryView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 18).padding(.bottom, 12)
 
-            if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty) {
+            if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty || filtersActive) {
                 memorySearchField
+                memoryFilterControls
             }
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch mode {
                     case .memory:
-                        if items.isEmpty && searchQuery.isEmpty {
+                        if items.isEmpty && searchQuery.isEmpty && !filtersActive {
                             EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
                         } else if items.isEmpty {
-                            EmptyNote(text: "No memory matches \"\(query)\".")
+                            EmptyNote(text: "No memory matches this view.")
                         }
                         ForEach(items) { item in
                             VStack(alignment: .leading, spacing: 6) {
@@ -348,6 +378,34 @@ struct MemoryView: View {
         .padding(.horizontal, 18).padding(.bottom, 12)
     }
 
+    private var memoryFilterControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            filterRow(MemoryKindFilter.allCases, selection: $kindFilter)
+            filterRow(MemorySourceFilter.allCases, selection: $sourceFilter)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+    }
+
+    private func filterRow<T: Identifiable & RawRepresentable & Equatable>(_ values: [T], selection: Binding<T>) -> some View where T.RawValue == String {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(values) { value in
+                    Button { selection.wrappedValue = value } label: {
+                        Text(value.rawValue)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(selection.wrappedValue == value ? Ink.onInk : Ink.ink2)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(selection.wrappedValue == value ? Ink.ink : Ink.card, in: Capsule())
+                            .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
     private func loadDebounced() async {
         if mode == .memory && !searchQuery.isEmpty {
             try? await Task.sleep(nanoseconds: 220_000_000)
@@ -368,7 +426,9 @@ struct MemoryView: View {
     private func loadMemories() async {
         let trimmed = searchQuery
         let method = trimmed.isEmpty ? "memory.list" : "memory.search"
-        let params: [String: Any] = trimmed.isEmpty ? ["limit": 300] : ["query": trimmed, "limit": 100]
+        var params: [String: Any] = trimmed.isEmpty ? ["limit": 300] : ["query": trimmed, "limit": 100]
+        if let kind = kindFilter.param { params["kind"] = kind }
+        if let sourceKind = sourceFilter.param { params["sourceKind"] = sourceKind }
         guard let result = try? await app.link.rpc(method, params) else { return }
         items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
     }

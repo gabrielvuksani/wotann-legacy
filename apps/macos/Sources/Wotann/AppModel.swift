@@ -427,35 +427,35 @@ final class AppModel {
     }
 
     // Load what the agent remembers about you, for the Memory tab.
-    func refreshMemories(query: String = "") {
+    func refreshMemories(query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         connectIfNeeded()
         guard let client else { return }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { [weak self] in
             guard let self else { return }
             let list = trimmed.isEmpty
-                ? ((try? await client.listMemories()) ?? [])
-                : ((try? await client.searchMemories(query: trimmed)) ?? [])
+                ? ((try? await client.listMemories(kind: kind, sourceKind: sourceKind)) ?? [])
+                : ((try? await client.searchMemories(query: trimmed, kind: kind, sourceKind: sourceKind)) ?? [])
             self.memories = list
         }
     }
 
     // Forget one memory, then refresh the list.
-    func forgetMemory(_ id: String, query: String = "") {
+    func forgetMemory(_ id: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         guard let client else { return }
         Task { [weak self] in
             _ = try? await client.forgetMemory(id: id)
-            self?.refreshMemories(query: query)
+            self?.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
         }
     }
 
     // Forget every memory learned from one source conversation/run, then refresh the current list.
-    func forgetMemorySource(_ source: String, query: String = "") {
+    func forgetMemorySource(_ source: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         let cleanSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSource.isEmpty, let client else { return }
         Task { [weak self] in
             _ = try? await client.forgetMemorySource(cleanSource)
-            self?.refreshMemories(query: query)
+            self?.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
         }
     }
 
