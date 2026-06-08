@@ -62,6 +62,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_click: { label: "Click on a page", description: "Click a button or link on the current page state." },
   browse_type: { label: "Type on a page", description: "Type into or replace text in a field; private fields need explicit sensitive approval." },
   browse_select: { label: "Choose a page option", description: "Select an option in a native web dropdown from the current page state." },
+  browse_upload_file: { label: "Upload a page file", description: "Attach files from the working folder to a web file picker on the current page state." },
   browse_fill_form: { label: "Fill a web form", description: "Fill several fields in one confirmed step; private fields stay hidden and require explicit approval." },
   browse_execute: { label: "Run a web plan", description: "Run confirmed page actions, return step receipts, verify the result, roll back on failure, and require explicit approval for private fields." },
   browse_press: { label: "Press a key on a page", description: "Press a key, like Enter, on the current page state." },

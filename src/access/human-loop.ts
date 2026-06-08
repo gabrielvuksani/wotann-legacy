@@ -36,6 +36,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   browse_tabs: "read",
   browse_type: "browser_action",
   browse_undo: "browser_action",
+  browse_upload_file: "browser_action",
   browse_wait_for: "read",
   clipboard_read: "desktop_observe",
   clipboard_write: "desktop_control",
@@ -185,6 +186,12 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   if (
     (call.name === "files_write" || call.name === "files_restore" || call.name === "files_move") &&
     credentialPathPattern.test(credentialPathText(args))
+  ) {
+    return "credential file operation";
+  }
+  if (
+    call.name === "browse_upload_file" &&
+    asArray(args["paths"]).some((path) => typeof path === "string" && credentialPathPattern.test(path))
   ) {
     return "credential file operation";
   }

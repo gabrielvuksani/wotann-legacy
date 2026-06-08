@@ -19,6 +19,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     hover: async () => view,
     type: async () => view,
     select: async () => view,
+    upload: async () => view,
     press: async () => view,
     scroll: async () => view,
     back: async () => view,

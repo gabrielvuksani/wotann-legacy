@@ -13,7 +13,7 @@ func actionKind(for symbol: String) -> ActionKind {
     switch symbol {
     case "magnifyingglass": return .search
     case "doc.text", "doc.on.clipboard", "macwindow": return .read
-    case "square.and.pencil", "note.text", "keyboard", "envelope", "checklist", "calendar": return .type
+    case "square.and.pencil", "note.text", "keyboard", "envelope", "checklist", "calendar", "paperclip": return .type
     case "hand.tap", "contextualmenu.and.cursorarrow": return .click
     case "globe", "arrow.up.forward.app": return .browse
     case "terminal", "command": return .command

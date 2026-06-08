@@ -106,6 +106,18 @@ describe("rpc/tools.list", () => {
     expect(hover?.description).toContain("reveal menus");
   });
 
+  test("describes browser upload as a plain-language page action", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const upload = (await list()).find((t) => t.name === "browse_upload_file");
+    expect(upload).toMatchObject({
+      label: "Upload a page file",
+      category: "browser",
+      risk: "caution",
+      available: true,
+    });
+    expect(upload?.description).toContain("working folder");
+  });
+
   test("describes desktop drag as a plain-language screen action", async () => {
     if (process.platform !== "darwin") return;
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";

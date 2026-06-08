@@ -92,7 +92,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "environment variable such as GITHUB_TOKEN, request only its name with `secretEnv`; never put the value " +
   "in the command or purpose, and model-provider credentials cannot be brokered. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline and Page state; to act on a page, " +
-  "target elements by the exact role and name from that outline using browse_hover, browse_click, browse_type, browse_select, browse_fill_form, or browse_execute, and pass " +
+  "target elements by the exact role and name from that outline using browse_hover, browse_click, browse_type, browse_select, browse_upload_file, browse_fill_form, or browse_execute, and pass " +
   "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +
   "changed, read it again and re-plan instead of reusing the stale target. Use " +
   "browse_get_text for just the page copy, browse_wait_for for content appearing or disappearing after asynchronous loads, browse_extract for " +
@@ -103,6 +103,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "image will be shown to you in the next model call. To submit a " +
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
   "for a native dropdown/select control, use browse_select with the visible option label or exact value; " +
+  "for a file picker input on a page, use browse_upload_file with files from the working folder; " +
   "when a menu, tooltip, preview, or control only appears on pointer hover, use browse_hover first, then read/wait/extract again before clicking; " +
   "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies, returns per-step before/after receipts, and rolls back if verification fails; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +

@@ -190,6 +190,10 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
         if name == "open_item" { return "Open \(openTarget(args))" }
         if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
+        if name == "browse_upload_file" {
+            let count = (args["paths"] as? [String])?.count ?? 0
+            return "Upload \(count) web \(count == 1 ? "file" : "files")"
+        }
         if let native = nativeActionSummary(name, args) { return native }
         if let path = args["path"] as? String { return "\(verb(name)): \(path)" }
         return verb(name)
@@ -201,7 +205,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "files_restore": return "Undo a file change"
         case "open_website": return "Open a website"
         case "open_item": return "Open something on your Mac"
-        case "browse_hover", "browse_click", "browse_type", "browse_select", "browse_fill_form", "browse_execute", "browse_press": return "Act on a web page"
+        case "browse_hover", "browse_click", "browse_type", "browse_select", "browse_upload_file", "browse_fill_form", "browse_execute", "browse_press": return "Act on a web page"
         case "add_reminder": return "Add a reminder"
         case "add_calendar_event": return "Add a calendar event"
         case "create_note": return "Make a note"

@@ -1,0 +1,104 @@
+/** What `browse_read` returns: the page, perceived structurally + as text. */
+export interface PageView {
+  readonly url: string;
+  readonly title: string;
+  /** Stable token for the page state the model perceived before taking a mutating action. */
+  readonly state: string;
+  readonly snapshot: string;
+  readonly text: string;
+  readonly blockedRequests?: readonly BlockedRequest[];
+}
+
+/** An element to act on, by its accessibility role + name as seen in the snapshot. */
+export interface ElementTarget {
+  readonly role: string;
+  readonly name: string;
+}
+
+/** A browser tab the agent can switch back to. Indexes are 1-based for user/model readability. */
+export interface BrowserTab {
+  readonly index: number;
+  readonly url: string;
+  readonly title: string;
+  readonly active: boolean;
+}
+
+/** A host/url blocked by the default-deny egress guard. */
+export interface BlockedRequest {
+  readonly host: string;
+  readonly url: string;
+  readonly count: number;
+}
+
+export interface BrowserScreenshot {
+  readonly url: string;
+  readonly title: string;
+  readonly pageState: string;
+  readonly imageUrl: string;
+  readonly width: number;
+  readonly height: number;
+  readonly scale?: number;
+  readonly cropped?: boolean;
+}
+
+export interface BrowserWaitTarget {
+  readonly text?: string;
+  readonly role?: string;
+  readonly name?: string;
+  readonly absent?: boolean;
+  readonly timeoutMs?: number;
+}
+
+/** Which way `scroll` moves the page. */
+export type ScrollDirection = "up" | "down";
+
+/** The browser capability the shell hands to tools. Stateful I/O - lives outside core. */
+export interface BrowserSession {
+  /** Navigate to a URL (allowlist is enforced by the caller) and read the page. */
+  read(url: string): Promise<PageView>;
+  /** Read the current page without navigating. */
+  currentPage(): Promise<PageView>;
+  /** Wait until text or an accessible element appears or disappears on the current page. */
+  waitFor(target: BrowserWaitTarget): Promise<PageView>;
+  /** Extract structured, deterministic page data from the current DOM. */
+  extract(kind: import("./extract").BrowserExtractKind, limit: number): Promise<import("./extract").BrowserExtract>;
+  /** Capture the current browser viewport as an image for visual fallback. */
+  screenshot(options?: import("./screenshot").BrowserScreenshotOptions): Promise<BrowserScreenshot>;
+  /** List open browser tabs. */
+  tabs(): Promise<readonly BrowserTab[]>;
+  /** Switch the current working tab, by 1-based index from `tabs()`. */
+  switchToTab(index: number): Promise<PageView>;
+  /** Return the recent off-allowlist requests blocked by the browser egress guard. */
+  blockedRequests(): readonly BlockedRequest[];
+  click(target: ElementTarget): Promise<PageView>;
+  hover(target: ElementTarget): Promise<PageView>;
+  type(target: ElementTarget, text: string, options?: import("./typing").BrowserTypeOptions): Promise<PageView>;
+  /** Select an option in a native dropdown/select control; returns the resulting page state. */
+  select(target: ElementTarget, option: string): Promise<PageView>;
+  /** Set one or more local files on a file input; returns the resulting page state. */
+  upload(target: ElementTarget, files: readonly string[]): Promise<PageView>;
+  /** Press a single key (e.g. Enter to submit a form, Tab to move fields); returns the resulting page. */
+  press(key: string): Promise<PageView>;
+  /** Scroll the current page (loads lazy/infinite content); returns the resulting page. */
+  scroll(direction: ScrollDirection): Promise<PageView>;
+  /** Go back to the previous page (undo a navigation); returns the resulting page. */
+  back(): Promise<PageView>;
+  /** Undo the last click/type/press by returning to the page as it was just before it. */
+  undo(): Promise<PageView>;
+  /** Whether navigating to this URL is currently permitted (default-deny allowlist). */
+  allows(url: string): boolean;
+  /** Grant this host for the rest of the session, after the user has consented to it. */
+  allow(host: string): void;
+  /** Stop the browser (kills the Chrome subprocess). */
+  close(): Promise<void>;
+}
+
+export interface BrowserOptions {
+  /** Dedicated profile dir - its own logins, never the user's real Chrome profile. */
+  readonly userDataDir: string;
+  readonly chromePath?: string;
+  /** Headless hides the window; default is headed (watchable). Tests use headless. */
+  readonly headless?: boolean;
+  /** Default-deny allowlist; navigations to off-allowlist hosts are blocked at the request layer. */
+  readonly allowlist?: readonly string[];
+}

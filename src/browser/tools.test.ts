@@ -1,8 +1,11 @@
 import { test, expect, describe, beforeEach } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseHover, browseClick, browseType, browseSelect, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseHover, browseClick, browseType, browseSelect, browseUploadFile, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
@@ -14,6 +17,7 @@ let lastType: { target: { role: string; name: string }; text: string; options?: 
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
 let lastSelect: { target: { role: string; name: string }; option: string } | undefined;
 let selectCalls: { target: { role: string; name: string }; option: string }[] = [];
+let uploadCalls: { target: { role: string; name: string }; files: readonly string[] }[] = [];
 let hoverCalls: { role: string; name: string }[] = [];
 let clickCalls: { role: string; name: string }[] = [];
 let undoCalls = 0;
@@ -107,6 +111,16 @@ const fakeBrowser: BrowserSession = {
       text: `selected ${option}`,
     };
   },
+  async upload(target, files) {
+    uploadCalls.push({ target, files });
+    return {
+      url: "https://example.com/uploaded",
+      title: "Uploaded",
+      state: "page-uploaded",
+      snapshot: `uploaded to ${target.name}`,
+      text: `uploaded ${files.length} file`,
+    };
+  },
   async press(key) {
     return { url: "https://example.com/pressed", title: "Pressed", state: "page-pressed", snapshot: `pressed ${key}`, text: `after ${key}` };
   },
@@ -133,6 +147,7 @@ describe("browser/tools", () => {
     typeCalls = [];
     lastSelect = undefined;
     selectCalls = [];
+    uploadCalls = [];
     hoverCalls = [];
     clickCalls = [];
     undoCalls = 0;
@@ -155,6 +170,7 @@ describe("browser/tools", () => {
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
     expect(browseSelect.risk).toBe("caution");
+    expect(browseUploadFile.risk).toBe("caution");
     expect(browseFillForm.risk).toBe("caution");
     expect(browseExecute.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
@@ -171,6 +187,7 @@ describe("browser/tools", () => {
       "browse_click",
       "browse_type",
       "browse_select",
+      "browse_upload_file",
       "browse_fill_form",
       "browse_execute",
       "browse_press",
@@ -339,6 +356,49 @@ describe("browser/tools", () => {
     expect(res.content).toContain("selected Pro");
     expect(res.data).toMatchObject({ pageState: "page-selected", role: "combobox", name: "Plan", option: "Pro" });
     expect(lastSelect).toEqual({ target: { role: "combobox", name: "Plan" }, option: "Pro" });
+  });
+
+  test("browse_upload_file confines files to the workspace and attaches them to a file input", async () => {
+    const root = mkdtempSync(join(tmpdir(), "agentic-browser-upload-"));
+    const path = join(root, "resume.txt");
+    writeFileSync(path, "hello", "utf8");
+    try {
+      const res = await browseUploadFile.invoke(
+        { role: "button", name: "Upload resume", paths: ["resume.txt"], pageState: currentState },
+        { root, browser: fakeBrowser },
+      );
+      expect(res.ok).toBe(true);
+      expect(res.content).toContain('Attached 1 file to button "Upload resume"');
+      expect(res.data).toMatchObject({ pageState: "page-uploaded", paths: ["resume.txt"] });
+      expect(uploadCalls).toEqual([{ target: { role: "button", name: "Upload resume" }, files: [path] }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("browse_upload_file refuses stale page state before resolving files", async () => {
+    const res = await browseUploadFile.invoke(
+      { role: "button", name: "Upload", paths: ["missing.txt"], pageState: "page-old" },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("page changed");
+    expect(uploadCalls).toEqual([]);
+  });
+
+  test("browse_upload_file refuses paths outside the workspace", async () => {
+    const root = mkdtempSync(join(tmpdir(), "agentic-browser-upload-"));
+    try {
+      const res = await browseUploadFile.invoke(
+        { role: "button", name: "Upload", paths: ["../secret.txt"], pageState: currentState },
+        { root, browser: fakeBrowser },
+      );
+      expect(res.ok).toBe(false);
+      expect(res.content.toLowerCase()).toContain("escape");
+      expect(uploadCalls).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("browse_fill_form fills multiple fields as one fresh-state action", async () => {
@@ -629,6 +689,7 @@ describe("browser/tools", () => {
     expect((await browseHover.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseSelect.invoke({ role: "combobox", name: "x", option: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
+    expect((await browseUploadFile.invoke({ role: "button", name: "x", paths: ["y.txt"], pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseFillForm.invoke({ fields: [{ role: "textbox", name: "x", text: "y" }], pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseExecute.invoke({ intent: "x", steps: [{ action: "press", key: "Enter" }], pageState: "page-x", expect: { text: "y" } }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter", pageState: "page-x" }, { root: "/" })).ok).toBe(false);

@@ -740,6 +740,11 @@ struct ApprovalRequest: Identifiable, Sendable {
             let target = (args["name"] as? String) ?? (args["role"] as? String) ?? "a dropdown"
             return "Select \(option) in \(target) on the page"
         }
+        if name == "browse_upload_file" {
+            let count = (args["paths"] as? [String])?.count ?? 0
+            let target = (args["name"] as? String) ?? (args["role"] as? String) ?? "a file picker"
+            return "Upload \(count) web \(count == 1 ? "file" : "files") to \(target)"
+        }
         if name == "browse_fill_form" {
             let count = (args["fields"] as? [[String: Any]])?.count ?? 0
             return "Fill \(count) web \(count == 1 ? "field" : "fields")"

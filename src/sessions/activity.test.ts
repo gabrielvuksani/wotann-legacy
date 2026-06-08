@@ -102,6 +102,22 @@ describe("sessions/activity summarizeActivity", () => {
     expect(line.trimStart().startsWith("*")).toBe(true);
     expect(summarizeActivity(evs).webActions).toBe(1);
   });
+
+  test("audits browser file uploads as web actions", () => {
+    const evs = [
+      ev(1, "tool_call", {
+        id: "u",
+        name: "browse_upload_file",
+        arguments: { role: "button", name: "Resume", paths: ["resume.pdf"] },
+      }),
+      ev(2, "tool_result", { id: "u", ok: true, content: "Attached 1 file", data: null }),
+    ];
+    const out = formatActivity(evs);
+    expect(out).toContain("uploaded 1 browser file - ok");
+    const line = out.split("\n").find((l) => l.includes("uploaded 1 browser file")) ?? "";
+    expect(line.trimStart().startsWith("*")).toBe(true);
+    expect(summarizeActivity(evs).webActions).toBe(1);
+  });
 });
 
 describe("sessions/activity native-app actions are audited", () => {

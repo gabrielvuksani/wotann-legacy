@@ -89,6 +89,10 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("keyboard", browserTypedLabel(args) ?? "Filled in a field", nil)
     case "browse_select":
         return ("checkmark.circle", "Selected \(quoted(s("option") ?? s("name") ?? "an option"))", nil)
+    case "browse_upload_file":
+        let paths = args["paths"] as? [String] ?? []
+        let target = s("name") ?? s("role") ?? "file picker"
+        return ("paperclip", "Uploaded \(paths.count) \(paths.count == 1 ? "file" : "files") to \(quoted(target))", nil)
     case "browse_press":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key on the page", nil)
     case "browse_fill_form":
