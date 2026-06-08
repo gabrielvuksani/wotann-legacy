@@ -6,6 +6,7 @@ import SwiftUI
 // mark, a short welcome, and one clear action that adapts to where the sign-in is.
 struct OnboardingView: View {
     let app: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -38,8 +39,17 @@ struct OnboardingView: View {
             .padding(40)
         }
         .task {
-            if app.auth?.ready == true { app.checkMacPermissions() }
+            refreshPermissionsIfReady()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                refreshPermissionsIfReady()
+            }
+        }
+    }
+
+    private func refreshPermissionsIfReady() {
+        if app.auth?.ready == true { app.checkMacPermissions() }
     }
 
     private var mark: some View {

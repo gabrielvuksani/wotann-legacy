@@ -10,6 +10,7 @@ import UserNotifications
 // Mac is unreachable. Warm and plain: no keys, no account, no terminal - the out-of-the-box promise.
 struct PairingView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var entered = ""
     @State private var enteredCode = ""
     @State private var scanning = false
@@ -62,7 +63,12 @@ struct PairingView: View {
                 .padding(.bottom, 28)
             }
         }
-        .task { permissions = await .current() }
+        .task { await refreshPermissions() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await refreshPermissions() }
+            }
+        }
     }
 
     @ViewBuilder private var statusOrForm: some View {
@@ -187,6 +193,11 @@ struct PairingView: View {
         }
     }
 
+    private func refreshPermissions() async {
+        let current = await IPhonePermissionSummary.current()
+        await MainActor.run { permissions = current }
+    }
+
     private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
@@ -269,12 +280,26 @@ private struct IPhonePermissionSummary {
                 }
             }
         }
-        await MainActor.run {
-            location.requestOnboardingAuthorization()
-        }
+        await requestLocationAuthorization(location)
         _ = await IPhoneNotificationPermissionState.request()
         await VoicePermissionSummary.requestAll()
         return await current()
+    }
+
+    private static func requestLocationAuthorization(_ location: LocationTriggerCoordinator) async {
+        await MainActor.run { location.requestOnboardingAuthorization() }
+        for _ in 0..<18 {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let status = await MainActor.run { location.authorizationStatus }
+            switch status {
+            case .authorizedAlways, .denied, .restricted:
+                return
+            case .notDetermined, .authorizedWhenInUse:
+                continue
+            @unknown default:
+                return
+            }
+        }
     }
 }
 
