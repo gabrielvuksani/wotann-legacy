@@ -85,7 +85,7 @@ export const browseScreenshot = defineTool({
   description:
     "Capture the current browser viewport as an image for visual fallback when the accessibility outline " +
     "or visible text is not enough. Optionally pass a CSS-pixel clip rectangle and scale 1-3 to zoom into " +
-    "a region. Read-only. The screenshot is fed into the next model call as an image, not stored in the session log.",
+    "a region. Read-only. The screenshot is fed into the next model call as an image; only review metadata is stored.",
   risk: "safe",
   schema: z.object({
     clip: z

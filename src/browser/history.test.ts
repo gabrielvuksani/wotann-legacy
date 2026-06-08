@@ -65,10 +65,14 @@ describe("browser/history", () => {
     expect(entries[0]?.receipt).toMatchObject({ verified: true, steps: [{ action: "click", ok: true }] });
   });
 
-  test("keeps browser screenshot image bytes out of the history feed", () => {
+  test("exposes screenshot review metadata while keeping image bytes out of the history feed", () => {
     const entries = browserHistoryForSession("s2", [
       ev(1, "user_message", { text: "Look at this page" }),
-      ev(2, "tool_call", { id: "shot", name: "browse_screenshot", arguments: {} }),
+      ev(2, "tool_call", {
+        id: "shot",
+        name: "browse_screenshot",
+        arguments: { clip: { x: 10, y: 20, width: 300, height: 200 }, scale: 2 },
+      }),
       ev(3, "tool_result", {
         id: "shot",
         ok: true,
@@ -90,7 +94,18 @@ describe("browser/history", () => {
       kind: "read",
       url: "https://example.com",
       pageState: "page-shot",
-      receipt: null,
+      receipt: {
+        kind: "browser_screenshot",
+        url: "https://example.com",
+        title: "Example",
+        pageState: "page-shot",
+        width: 1200,
+        height: 800,
+        cropped: true,
+        scale: 2,
+        imageStored: false,
+        clip: { x: 10, y: 20, width: 300, height: 200 },
+      },
     });
     expect(JSON.stringify(entries[0])).not.toContain("PRIVATE");
   });

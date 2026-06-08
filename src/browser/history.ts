@@ -155,6 +155,37 @@ function browserReceipt(data: Record<string, unknown>): Json | null {
   };
 }
 
+function num(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function browserScreenshotReceipt(data: Record<string, unknown>, args: Record<string, unknown>): Json | null {
+  const width = num(data["width"]);
+  const height = num(data["height"]);
+  if (width === null || height === null) return null;
+  const clip = rec(args["clip"]);
+  const hasClip = Object.keys(clip).length > 0;
+  return {
+    kind: "browser_screenshot",
+    url: str(data["url"]),
+    title: str(data["title"]),
+    pageState: str(data["pageState"]),
+    width,
+    height,
+    cropped: bool(data["cropped"]) ?? hasClip,
+    scale: num(data["scale"]) ?? num(args["scale"]) ?? 1,
+    clip: hasClip
+      ? {
+          x: num(clip["x"]),
+          y: num(clip["y"]),
+          width: num(clip["width"]),
+          height: num(clip["height"]),
+        }
+      : null,
+    imageStored: false,
+  };
+}
+
 function browserEntry(
   sessionId: string,
   title: string,
@@ -167,7 +198,9 @@ function browserEntry(
   const args = rec(call["arguments"]);
   const resultData = rec(result?.data);
   const data = rec(resultData["data"]);
-  const receipt = toolName === "browse_execute" ? browserReceipt(data) : null;
+  let receipt: Json | null = null;
+  if (toolName === "browse_execute") receipt = browserReceipt(data);
+  if (toolName === "browse_screenshot") receipt = browserScreenshotReceipt(data, args);
   const steps = arr(data["steps"]).map(rec);
   const rollback = rec(data["rollback"]);
   const url = str(data["url"]) ?? str(args["url"]);

@@ -16,9 +16,11 @@ struct BrowserHistoryEntry: Identifiable, Sendable {
     let rollbackAttempted: Bool
     let rollbackOk: Bool?
     let receipt: BrowserPlanReceipt?
+    let screenshot: BrowserScreenshotReceipt?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let summary = json["summary"] as? String else { return nil }
+        let receiptJSON = json["receipt"] as? [String: Any]
         self.id = id
         self.sessionId = json["sessionId"] as? String ?? ""
         self.title = json["title"] as? String ?? ""
@@ -33,7 +35,8 @@ struct BrowserHistoryEntry: Identifiable, Sendable {
         self.okStepCount = json["okStepCount"] as? Int ?? 0
         self.rollbackAttempted = json["rollbackAttempted"] as? Bool ?? false
         self.rollbackOk = json["rollbackOk"] as? Bool
-        self.receipt = (json["receipt"] as? [String: Any]).flatMap(browserPlanReceipt)
+        self.receipt = receiptJSON.flatMap(browserPlanReceipt)
+        self.screenshot = receiptJSON.flatMap(BrowserScreenshotReceipt.init)
     }
 
     var status: String {
@@ -90,6 +93,10 @@ struct BrowserHistoryRow: View {
                         BrowserHistoryReceiptPreview(receipt: receipt)
                             .padding(.top, 3)
                     }
+                    if let screenshot = entry.screenshot {
+                        BrowserScreenshotReceiptPreview(receipt: screenshot)
+                            .padding(.top, 3)
+                    }
                 }
                 Spacer(minLength: 10)
                 VStack(alignment: .trailing, spacing: 3) {
@@ -120,6 +127,78 @@ struct BrowserHistoryRow: View {
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.14)) { hover = isOn }
         }
+    }
+}
+
+struct BrowserScreenshotReceipt: Hashable, Sendable {
+    let url: String?
+    let title: String?
+    let pageState: String?
+    let width: Int
+    let height: Int
+    let cropped: Bool
+    let scale: Int
+    let imageStored: Bool
+
+    init?(json: [String: Any]) {
+        guard json["kind"] as? String == "browser_screenshot" else { return nil }
+        guard let width = Self.int(json["width"]), let height = Self.int(json["height"]) else { return nil }
+        self.url = json["url"] as? String
+        self.title = json["title"] as? String
+        self.pageState = json["pageState"] as? String
+        self.width = width
+        self.height = height
+        self.cropped = json["cropped"] as? Bool ?? false
+        self.scale = Self.int(json["scale"]) ?? 1
+        self.imageStored = json["imageStored"] as? Bool ?? false
+    }
+
+    var sizeLabel: String { "\(width)x\(height)" }
+    var captureLabel: String { cropped ? "Region x\(scale)" : "Viewport x\(scale)" }
+    var stateLabel: String? {
+        guard let pageState, !pageState.isEmpty else { return nil }
+        let suffix = pageState.count > 12 ? String(pageState.suffix(12)) : pageState
+        return "state \(suffix)"
+    }
+
+    private static func int(_ value: Any?) -> Int? {
+        if let value = value as? Int { return value }
+        if let value = value as? Double { return Int(value.rounded()) }
+        if let value = value as? NSNumber { return value.intValue }
+        return nil
+    }
+}
+
+private struct BrowserScreenshotReceiptPreview: View {
+    let receipt: BrowserScreenshotReceipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                BrowserHistoryReceiptChip(symbol: "camera.viewfinder", text: receipt.captureLabel, color: Theme.working)
+                BrowserHistoryReceiptChip(symbol: "rectangle.dashed", text: receipt.sizeLabel, color: Theme.ink2)
+                BrowserHistoryReceiptChip(
+                    symbol: receipt.imageStored ? "photo" : "eye.slash",
+                    text: receipt.imageStored ? "Image saved" : "Image not saved",
+                    color: receipt.imageStored ? Theme.ok : Theme.ink3
+                )
+            }
+            if let state = receipt.stateLabel {
+                Text(state)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+            }
+            if let title = receipt.title, !title.isEmpty {
+                Text(browserHistoryClip(title))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
+            }
+        }
+        .padding(9)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 
