@@ -5,9 +5,17 @@ import { defineMethod } from "../method";
 /** Browser-only review feed: page reads, screenshots, and web actions across conversations. */
 export const method = defineMethod({
   name: "browser.history",
-  params: z.object({ limit: z.number().int().positive().max(200).optional() }),
+  params: z.object({
+    limit: z.number().int().positive().max(200).optional(),
+    kind: z.enum(["all", "read", "action"]).optional(),
+    host: z.string().trim().min(1).max(160).optional(),
+    query: z.string().trim().min(1).max(240).optional(),
+    ok: z.boolean().optional(),
+    verified: z.boolean().optional(),
+    rollback: z.enum(["attempted", "ok", "failed", "none"]).optional(),
+  }),
   async handle(params, ctx) {
-    const entries = await recentBrowserHistory(ctx.services.sessionsDir, params.limit ?? 80);
+    const entries = await recentBrowserHistory(ctx.services.sessionsDir, params);
     return {
       history: entries.map((entry) => ({
         id: entry.id,

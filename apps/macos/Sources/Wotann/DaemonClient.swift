@@ -225,8 +225,23 @@ actor DaemonClient {
 
     // Browser-only review history, separated from the generic Activity feed so web plans have a
     // dedicated trust surface instead of requiring a full conversation replay.
-    func browserHistory(limit: Int = 50) async throws -> [BrowserHistoryEntry] {
-        let r = try await rpc("browser.history", ["limit": limit])
+    func browserHistory(
+        limit: Int = 50,
+        kind: String? = nil,
+        host: String? = nil,
+        query: String? = nil,
+        ok: Bool? = nil,
+        verified: Bool? = nil,
+        rollback: String? = nil
+    ) async throws -> [BrowserHistoryEntry] {
+        var params: [String: Any] = ["limit": limit]
+        if let kind { params["kind"] = kind }
+        if let host, !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { params["host"] = host }
+        if let query, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { params["query"] = query }
+        if let ok { params["ok"] = ok }
+        if let verified { params["verified"] = verified }
+        if let rollback { params["rollback"] = rollback }
+        let r = try await rpc("browser.history", params)
         let raw = r["history"] as? [[String: Any]] ?? []
         return raw.compactMap { BrowserHistoryEntry(json: $0) }
     }

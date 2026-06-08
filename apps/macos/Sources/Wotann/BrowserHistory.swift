@@ -82,7 +82,7 @@ struct BrowserHistoryRow: View {
                         Text(entry.title)
                             .font(.caption)
                             .foregroundStyle(Theme.ink3)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 10)

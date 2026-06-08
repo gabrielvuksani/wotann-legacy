@@ -15,24 +15,64 @@ struct ScreenHeader: View {
 }
 
 // Activity: the cross-session feed of what the agent has been doing, from activity.recent.
+private enum BrowserReviewScope: String, CaseIterable, Identifiable {
+    case all = "All"
+    case actions = "Actions"
+    case reads = "Reads"
+    case failed = "Failed"
+
+    var id: String { rawValue }
+
+    var kindParam: String? {
+        switch self {
+        case .actions: return "action"
+        case .reads: return "read"
+        case .all, .failed: return nil
+        }
+    }
+
+    var okParam: Bool? {
+        self == .failed ? false : nil
+    }
+}
+
 struct ActivityView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ActivityItem] = []
     @State private var browserItems: [BrowserHistoryItem] = []
+    @State private var browserScope: BrowserReviewScope = .all
+    @State private var browserQuery = ""
+
+    private var browserSearchQuery: String {
+        browserQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var browserFilterActive: Bool {
+        browserScope != .all || !browserSearchQuery.isEmpty
+    }
+
+    private var browserLoadToken: String {
+        "\(browserScope.rawValue)|\(browserSearchQuery)"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Activity")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if items.isEmpty && browserItems.isEmpty {
+                    if items.isEmpty && browserItems.isEmpty && !browserFilterActive {
                         EmptyNote(text: "Nothing yet. What your agent does will show up here.")
                     }
-                    if !browserItems.isEmpty {
-                        sectionTitle("Browser")
-                        ForEach(browserItems.prefix(12)) { item in
-                            BrowserHistoryCard(item: item)
-                                .padding(.horizontal, 18).padding(.bottom, 10)
+                    if !browserItems.isEmpty || browserFilterActive {
+                        browserSectionHeader
+                        browserSearchField
+                        if browserItems.isEmpty {
+                            EmptyNote(text: "No browser work matches this filter.")
+                        } else {
+                            ForEach(browserItems.prefix(16)) { item in
+                                BrowserHistoryCard(item: item)
+                                    .padding(.horizontal, 18).padding(.bottom, 10)
+                            }
                         }
                     }
                     if !items.isEmpty {
@@ -60,18 +100,75 @@ struct ActivityView: View {
             }
         }
         .background(Ink.paper)
-        .task { await load() }
+        .task { await loadActivity() }
+        .task(id: browserLoadToken) { await loadBrowserDebounced() }
+        .refreshable {
+            await loadActivity()
+            await loadBrowser()
+        }
     }
 
-    private func load() async {
-        async let activityResult = try? app.link.rpc("activity.recent", ["limit": 60])
-        async let browserResult = try? app.link.rpc("browser.history", ["limit": 50])
-        if let result = await activityResult {
-            items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+    private var browserSectionHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Browser")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+                Spacer(minLength: 8)
+            }
+            Picker("Browser", selection: $browserScope) {
+                ForEach(BrowserReviewScope.allCases) { scope in
+                    Text(scope.rawValue).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
         }
-        if let result = await browserResult {
-            browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
+        .padding(.horizontal, 18)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    private var browserSearchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+            TextField("Search browser history", text: $browserQuery)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+                .font(.system(size: 14))
+                .foregroundStyle(Ink.ink)
+            if !browserSearchQuery.isEmpty {
+                Button { browserQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
         }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+        .padding(.horizontal, 18).padding(.bottom, 10)
+    }
+
+    private func loadActivity() async {
+        guard let result = try? await app.link.rpc("activity.recent", ["limit": 60]) else { return }
+        items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+    }
+
+    private func loadBrowserDebounced() async {
+        if !browserSearchQuery.isEmpty {
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            if Task.isCancelled { return }
+        }
+        await loadBrowser()
+    }
+
+    private func loadBrowser() async {
+        var params: [String: Any] = ["limit": 80]
+        if let kind = browserScope.kindParam { params["kind"] = kind }
+        if !browserSearchQuery.isEmpty { params["query"] = browserSearchQuery }
+        if let ok = browserScope.okParam { params["ok"] = ok }
+        guard let result = try? await app.link.rpc("browser.history", params) else { return }
+        browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
     }
 
     private func sectionTitle(_ text: String) -> some View {

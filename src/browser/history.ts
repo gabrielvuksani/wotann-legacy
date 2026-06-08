@@ -59,6 +59,22 @@ export interface BrowserHistoryEntry {
   readonly receipt: Json | null;
 }
 
+export type BrowserHistoryKindFilter = "all" | "read" | "action";
+export type BrowserHistoryRollbackFilter = "attempted" | "ok" | "failed" | "none";
+
+export interface BrowserHistoryFilters {
+  readonly kind?: BrowserHistoryKindFilter;
+  readonly host?: string;
+  readonly query?: string;
+  readonly ok?: boolean;
+  readonly verified?: boolean;
+  readonly rollback?: BrowserHistoryRollbackFilter;
+}
+
+export interface RecentBrowserHistoryOptions extends BrowserHistoryFilters {
+  readonly limit?: number;
+}
+
 function rec(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -193,7 +209,89 @@ function missing(err: unknown): boolean {
   return typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT";
 }
 
-export async function recentBrowserHistory(dir: string, limit = 80): Promise<BrowserHistoryEntry[]> {
+function normalizedFilterText(text: string | undefined): string | null {
+  const clean = text?.trim().toLowerCase();
+  return clean === undefined || clean.length === 0 ? null : clean;
+}
+
+function hostOf(url: string | null): string {
+  if (url === null || url.trim().length === 0) return "";
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return url
+      .replace(/^https?:\/\//i, "")
+      .split("/")[0]
+      ?.toLowerCase() ?? "";
+  }
+}
+
+function receiptSearchText(receipt: Json | null): string {
+  if (receipt === null) return "";
+  return JSON.stringify(receipt);
+}
+
+function matchesBrowserHistoryFilter(entry: BrowserHistoryEntry, filters: BrowserHistoryFilters): boolean {
+  if (filters.kind !== undefined && filters.kind !== "all" && entry.kind !== filters.kind) return false;
+
+  const host = normalizedFilterText(filters.host);
+  if (host !== null && !hostOf(entry.url).includes(host)) return false;
+
+  const query = normalizedFilterText(filters.query);
+  if (query !== null) {
+    const haystack = [
+      entry.title,
+      entry.summary,
+      entry.toolName,
+      entry.url ?? "",
+      entry.pageState ?? "",
+      receiptSearchText(entry.receipt),
+    ]
+      .join("\n")
+      .toLowerCase();
+    if (!haystack.includes(query)) return false;
+  }
+
+  if (filters.ok !== undefined && entry.ok !== filters.ok) return false;
+  if (filters.verified !== undefined && entry.verified !== filters.verified) return false;
+
+  switch (filters.rollback) {
+    case "attempted":
+      if (!entry.rollbackAttempted) return false;
+      break;
+    case "ok":
+      if (entry.rollbackOk !== true) return false;
+      break;
+    case "failed":
+      if (!entry.rollbackAttempted || entry.rollbackOk !== false) return false;
+      break;
+    case "none":
+      if (entry.rollbackAttempted) return false;
+      break;
+    case undefined:
+      break;
+  }
+
+  return true;
+}
+
+export function filterBrowserHistory(
+  entries: readonly BrowserHistoryEntry[],
+  filters: BrowserHistoryFilters = {},
+): BrowserHistoryEntry[] {
+  return entries.filter((entry) => matchesBrowserHistoryFilter(entry, filters));
+}
+
+function recentOptions(optionsOrLimit: RecentBrowserHistoryOptions | number | undefined): Required<Pick<RecentBrowserHistoryOptions, "limit">> & BrowserHistoryFilters {
+  if (typeof optionsOrLimit === "number") return { limit: optionsOrLimit };
+  return { ...optionsOrLimit, limit: optionsOrLimit?.limit ?? 80 };
+}
+
+export async function recentBrowserHistory(
+  dir: string,
+  optionsOrLimit: RecentBrowserHistoryOptions | number = 80,
+): Promise<BrowserHistoryEntry[]> {
+  const options = recentOptions(optionsOrLimit);
   let names: string[];
   try {
     names = await readdir(dir);
@@ -212,5 +310,5 @@ export async function recentBrowserHistory(dir: string, limit = 80): Promise<Bro
     }
   }
   all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.seq - a.seq));
-  return all.slice(0, limit);
+  return filterBrowserHistory(all, options).slice(0, options.limit);
 }

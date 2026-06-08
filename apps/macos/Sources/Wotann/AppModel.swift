@@ -864,12 +864,27 @@ final class AppModel {
         }
     }
 
-    func refreshBrowserHistory() {
+    func refreshBrowserHistory(
+        kind: String? = nil,
+        host: String? = nil,
+        query: String? = nil,
+        ok: Bool? = nil,
+        verified: Bool? = nil,
+        rollback: String? = nil
+    ) {
         connectIfNeeded()
         guard let client else { return }
         Task { [weak self] in
             guard let self else { return }
-            self.browserHistory = (try? await client.browserHistory()) ?? []
+            self.browserHistory = (try? await client.browserHistory(
+                limit: 80,
+                kind: kind,
+                host: host,
+                query: query,
+                ok: ok,
+                verified: verified,
+                rollback: rollback
+            )) ?? []
         }
     }
 

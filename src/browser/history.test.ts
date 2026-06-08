@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { browserHistoryForSession } from "./history";
+import { browserHistoryForSession, filterBrowserHistory } from "./history";
 import type { SessionEvent } from "../sessions/types";
 
 const ev = (seq: number, kind: string, data: SessionEvent["data"], at = `2026-06-08T00:00:0${seq}.000Z`): SessionEvent => ({
@@ -93,5 +93,56 @@ describe("browser/history", () => {
       receipt: null,
     });
     expect(JSON.stringify(entries[0])).not.toContain("PRIVATE");
+  });
+
+  test("filters by kind, host, query, status, verification, and rollback", () => {
+    const entries = browserHistoryForSession("s3", [
+      ev(1, "user_message", { text: "Check the docs and fix checkout" }),
+      ev(2, "tool_call", { id: "read", name: "browse_read", arguments: { url: "https://docs.example.com/guide" } }),
+      ev(3, "tool_result", {
+        id: "read",
+        ok: true,
+        content: "Docs",
+        data: { url: "https://docs.example.com/guide", pageState: "docs-page" },
+      }),
+      ev(4, "tool_call", { id: "failed", name: "browse_execute", arguments: { intent: "Refund order" } }),
+      ev(5, "tool_result", {
+        id: "failed",
+        ok: false,
+        content: "Could not verify refund",
+        data: {
+          verified: false,
+          url: "https://shop.example.com/orders",
+          pageState: "shop-order",
+          steps: [{ action: "click", intent: "Click refund order", ok: false }],
+          rollback: { attempted: true, actionCount: 1, undoneCount: 0, ok: false, error: "Button stayed active" },
+        },
+      }),
+      ev(6, "tool_call", { id: "verified", name: "browse_execute", arguments: { intent: "Check billing status" } }),
+      ev(7, "tool_result", {
+        id: "verified",
+        ok: true,
+        content: "Verified billing status",
+        data: {
+          verified: true,
+          url: "https://billing.example.com/status",
+          pageState: "billing-status",
+          steps: [{ action: "read", intent: "Read billing status", ok: true }],
+          rollback: { attempted: false, actionCount: 0, undoneCount: 0, ok: true },
+        },
+      }),
+    ]);
+
+    expect(filterBrowserHistory(entries, { kind: "read" }).map((entry) => entry.toolName)).toEqual(["browse_read"]);
+    expect(filterBrowserHistory(entries, { kind: "action" }).map((entry) => entry.url)).toEqual([
+      "https://shop.example.com/orders",
+      "https://billing.example.com/status",
+    ]);
+    expect(filterBrowserHistory(entries, { host: "shop.example.com" }).map((entry) => entry.id)).toEqual(["s3:4"]);
+    expect(filterBrowserHistory(entries, { query: "refund order" }).map((entry) => entry.id)).toEqual(["s3:4"]);
+    expect(filterBrowserHistory(entries, { ok: false }).map((entry) => entry.id)).toEqual(["s3:4"]);
+    expect(filterBrowserHistory(entries, { verified: true }).map((entry) => entry.id)).toEqual(["s3:6"]);
+    expect(filterBrowserHistory(entries, { rollback: "failed" }).map((entry) => entry.id)).toEqual(["s3:4"]);
+    expect(filterBrowserHistory(entries, { rollback: "none" }).map((entry) => entry.id)).toEqual(["s3:2", "s3:6"]);
   });
 });

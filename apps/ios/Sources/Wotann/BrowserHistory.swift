@@ -86,7 +86,7 @@ struct BrowserHistoryCard: View {
                     Text(item.title)
                         .font(.system(size: 10.5))
                         .foregroundStyle(Ink.ink3)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)

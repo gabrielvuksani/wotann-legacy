@@ -1,12 +1,48 @@
 import SwiftUI
 
+private enum BrowserReviewScope: String, CaseIterable, Identifiable {
+    case all = "All"
+    case actions = "Actions"
+    case reads = "Reads"
+    case failed = "Failed"
+
+    var id: String { rawValue }
+
+    var kindParam: String? {
+        switch self {
+        case .actions: return "action"
+        case .reads: return "read"
+        case .all, .failed: return nil
+        }
+    }
+
+    var okParam: Bool? {
+        self == .failed ? false : nil
+    }
+}
+
 // The Activity surface: what Wotann did across all your conversations, newest first, from the
 // daemon's activity.recent. Each row opens the conversation it happened in.
 struct ActivityView: View {
     let entries: [ActivityEntry]
     let browserHistory: [BrowserHistoryEntry]
     let onOpen: (String) -> Void
-    let onRefresh: () -> Void
+    let onRefreshActivity: () -> Void
+    let onRefreshBrowser: (_ kind: String?, _ query: String?, _ ok: Bool?) -> Void
+    @State private var browserScope: BrowserReviewScope = .all
+    @State private var browserQuery = ""
+
+    private var browserSearchQuery: String {
+        browserQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var browserFilterActive: Bool {
+        browserScope != .all || !browserSearchQuery.isEmpty
+    }
+
+    private var browserLoadToken: String {
+        "\(browserScope.rawValue)|\(browserSearchQuery)"
+    }
 
     var body: some View {
         ScrollView {
@@ -15,25 +51,12 @@ struct ActivityView: View {
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(Theme.ink)
 
-                if entries.isEmpty && browserHistory.isEmpty {
+                if entries.isEmpty && browserHistory.isEmpty && !browserFilterActive {
                     ComingSoon(title: "Nothing yet",
                                note: "What Wotann does across your conversations will show up here.")
                 } else {
-                    if !browserHistory.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Browser history")
-                                .font(.headline)
-                                .foregroundStyle(Theme.ink)
-                            VStack(spacing: 0) {
-                                ForEach(Array(browserHistory.prefix(12).enumerated()), id: \.element.id) { index, entry in
-                                    BrowserHistoryRow(entry: entry, showDivider: index < min(browserHistory.count, 12) - 1) {
-                                        onOpen(entry.sessionId)
-                                    }
-                                }
-                            }
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
-                        }
+                    if !browserHistory.isEmpty || browserFilterActive {
+                        browserHistorySection
                     }
                     if !entries.isEmpty {
                         VStack(spacing: 0) {
@@ -55,7 +78,71 @@ struct ActivityView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear(perform: onRefresh)
+        .onAppear(perform: onRefreshActivity)
+        .task(id: browserLoadToken) { await refreshBrowserHistory() }
+    }
+
+    private var browserHistorySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Text("Browser history")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                Spacer(minLength: 12)
+                Picker("Browser history", selection: $browserScope) {
+                    ForEach(BrowserReviewScope.allCases) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 300)
+            }
+            browserSearchField
+            if browserHistory.isEmpty {
+                ComingSoon(title: "No matching browser work",
+                           note: "Try another scope or search term.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(browserHistory.prefix(16).enumerated()), id: \.element.id) { index, entry in
+                        BrowserHistoryRow(entry: entry, showDivider: index < min(browserHistory.count, 16) - 1) {
+                            onOpen(entry.sessionId)
+                        }
+                    }
+                }
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+            }
+        }
+    }
+
+    private var browserSearchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.ink3)
+            TextField("Search browser history", text: $browserQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+            if !browserSearchQuery.isEmpty {
+                Button { browserQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private func refreshBrowserHistory() async {
+        if !browserSearchQuery.isEmpty {
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            if Task.isCancelled { return }
+        }
+        onRefreshBrowser(
+            browserScope.kindParam,
+            browserSearchQuery.isEmpty ? nil : browserSearchQuery,
+            browserScope.okParam
+        )
     }
 }
 
