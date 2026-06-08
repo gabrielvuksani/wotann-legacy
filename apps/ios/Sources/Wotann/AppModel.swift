@@ -215,6 +215,19 @@ final class AppModel {
         await loadAutonomyReview()
     }
 
+    func scheduleRecipeOnFile(_ recipe: RecipeSummary, path: String, actionMode: Bool = false) async {
+        let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPath.isEmpty else { return }
+        guard recipe.isActive, !actionMode || recipe.isPreapproved else { return }
+        _ = try? await link.rpc("recipes.schedule", [
+            "id": recipe.id,
+            "cadence": "manual",
+            "mode": actionMode ? "act" : "prepare",
+            "trigger": ["kind": "file_change", "path": cleanPath],
+        ])
+        await loadAutonomyReview()
+    }
+
     func preapproveRecipe(_ recipe: RecipeSummary) async {
         guard recipe.isActive else { return }
         _ = try? await link.rpc("recipes.preapprove", ["id": recipe.id, "enabled": !recipe.isPreapproved])

@@ -145,6 +145,7 @@ struct MemoryView: View {
                                     activate: { Task { await app.activateRecipe(recipe.id) } },
                                     schedule: { Task { await app.scheduleRecipe(recipe) } },
                                     scheduleAction: { Task { await app.scheduleActionRecipe(recipe) } },
+                                    scheduleFile: { path, actionMode in Task { await app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) } },
                                     preapprove: { Task { await app.preapproveRecipe(recipe) } },
                                     share: { shareRecipe(recipe) },
                                     openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
@@ -361,25 +362,62 @@ private struct RecipeLibraryRow: View {
     let activate: () -> Void
     let schedule: () -> Void
     let scheduleAction: () -> Void
+    let scheduleFile: (String, Bool) -> Void
     let preapprove: () -> Void
     let share: () -> Void
     let openSource: (() -> Void)?
     let delete: () -> Void
+    @State private var watchPath = ""
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Button(action: run) {
-                LibraryRowBody(
-                    symbol: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars",
-                    title: recipe.name,
-                    detail: recipeDetail,
-                    foot: recipeFoot,
-                    steps: Array(recipe.stepsPreview.prefix(2))
-                )
+            VStack(alignment: .leading, spacing: 8) {
+                Button(action: run) {
+                    LibraryRowBody(
+                        symbol: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars",
+                        title: recipe.name,
+                        detail: recipeDetail,
+                        foot: recipeFoot,
+                        steps: Array(recipe.stepsPreview.prefix(2))
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(!recipe.isActive)
+                .opacity(recipe.isActive ? 1 : 0.72)
+                if recipe.isActive {
+                    HStack(spacing: 8) {
+                        TextField("Workspace path to watch", text: $watchPath)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Ink.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                        Button { scheduleFile(cleanWatchPath, false) } label: {
+                            Image(systemName: "folder.badge.gearshape")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.clayInk)
+                                .frame(width: 34, height: 34)
+                                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cleanWatchPath.isEmpty)
+                        if recipe.isPreapproved {
+                            Button { scheduleFile(cleanWatchPath, true) } label: {
+                                Image(systemName: "bolt.badge.clock")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.ok)
+                                    .frame(width: 34, height: 34)
+                                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(cleanWatchPath.isEmpty)
+                        }
+                    }
+                    .padding(.leading, 4)
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(!recipe.isActive)
-            .opacity(recipe.isActive ? 1 : 0.72)
 
             VStack(spacing: 10) {
                 if !recipe.isActive {
@@ -436,6 +474,10 @@ private struct RecipeLibraryRow: View {
         let status = recipe.isActive ? "" : "Draft \u{00B7} "
         let approval = recipe.isPreapproved ? "Pre-approved \u{00B7} " : ""
         return "\(status)\(approval)\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s") \u{00B7} Run \(recipe.runCount)x\(when.isEmpty ? "" : " \u{00B7} \(when)")"
+    }
+
+    private var cleanWatchPath: String {
+        watchPath.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

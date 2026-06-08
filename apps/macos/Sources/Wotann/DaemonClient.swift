@@ -315,8 +315,12 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func scheduleRecipe(id: String, cadence: String = "daily", mode: String = "prepare") async throws -> AutonomyGoal? {
-        let r = try await rpc("recipes.schedule", ["id": id, "cadence": cadence, "mode": mode])
+    func scheduleRecipe(id: String, cadence: String = "daily", mode: String = "prepare", triggerKind: String? = nil, triggerPath: String? = nil) async throws -> AutonomyGoal? {
+        var params: [String: Any] = ["id": id, "cadence": cadence, "mode": mode]
+        if let triggerKind {
+            params["trigger"] = goalTriggerPayload(kind: triggerKind, path: triggerPath)
+        }
+        let r = try await rpc("recipes.schedule", params)
         guard let goal = r["goal"] as? [String: Any] else { return nil }
         return AutonomyGoal(json: goal)
     }

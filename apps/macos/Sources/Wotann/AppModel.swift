@@ -518,6 +518,22 @@ final class AppModel {
         }
     }
 
+    func scheduleRecipeOnFile(_ recipe: RecipeSummary, path: String, actionMode: Bool = false) {
+        let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPath.isEmpty else { return }
+        guard recipe.isActive, !actionMode || recipe.isPreapproved, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.scheduleRecipe(
+                id: recipe.id,
+                cadence: "manual",
+                mode: actionMode ? "act" : "prepare",
+                triggerKind: "file_change",
+                triggerPath: cleanPath
+            )
+            self?.refreshAutonomyReview()
+        }
+    }
+
     func preapproveRecipe(_ recipe: RecipeSummary) {
         guard recipe.isActive, let client else { return }
         Task { [weak self] in

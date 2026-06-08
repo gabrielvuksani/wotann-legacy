@@ -154,6 +154,25 @@ describe("rpc recipes", () => {
     });
   });
 
+  test("recipes.schedule can create a file-change triggered standing goal", async () => {
+    const c = ctx();
+    const id = await createRecipe(c);
+
+    const scheduled = await dispatch({
+      id: 121,
+      method: "recipes.schedule",
+      params: { id, cadence: "daily", trigger: { kind: "file_change", path: "inbox.md" } },
+    }, c);
+
+    expect(scheduled.ok).toBe(true);
+    if (!scheduled.ok) throw new Error("unreachable");
+    expect((scheduled.result as { goal: { cadence: string; trigger: unknown; mode: string } }).goal).toMatchObject({
+      cadence: "manual",
+      trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 5 },
+      mode: "prepare",
+    });
+  });
+
   test("recipes.schedule refuses draft recipes", async () => {
     const c = ctx();
     await writeRecipes(recipesPath, [{
@@ -202,6 +221,19 @@ describe("rpc recipes", () => {
       cadence: "weekly",
     });
     expect(typeof (scheduled.result as { preapprovedAt: string | null }).preapprovedAt).toBe("string");
+
+    const triggered = await dispatch({
+      id: 161,
+      method: "recipes.schedule",
+      params: { id, mode: "act", trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 1 } },
+    }, c);
+    expect(triggered.ok).toBe(true);
+    if (!triggered.ok) throw new Error("unreachable");
+    expect((triggered.result as { goal: { mode: string; cadence: string; trigger: unknown } }).goal).toMatchObject({
+      mode: "act",
+      cadence: "manual",
+      trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 1 },
+    });
 
     const cleared = await dispatch({ id: 17, method: "recipes.preapprove", params: { id, enabled: false } }, c);
     expect(cleared.ok).toBe(true);

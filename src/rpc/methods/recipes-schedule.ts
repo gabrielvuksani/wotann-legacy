@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createGoal } from "../../autonomy/goals/store";
-import { goalCadenceSchema, goalRunModeSchema } from "../../autonomy/goals/types";
+import { goalCadenceSchema, goalRunModeSchema, goalTriggerSchema } from "../../autonomy/goals/types";
 import { recipeById, scheduledRecipePrompt } from "../../recipes/model";
 import { readRecipes } from "../../recipes/store";
 import { RpcInvalidParams } from "../errors";
@@ -11,6 +11,7 @@ const paramsSchema = z.object({
   id: z.string().min(1),
   title: goalTitleSchema.optional(),
   cadence: goalCadenceSchema.optional(),
+  trigger: goalTriggerSchema.optional(),
   mode: goalRunModeSchema.optional(),
   projectId: goalProjectIdSchema.optional(),
 }).strict();
@@ -32,10 +33,13 @@ export const method = defineMethod({
     if (mode === "act" && recipe.preapprovedAt === null) {
       throw new RpcInvalidParams(`recipe is not pre-approved for scheduled action: ${params.id}`);
     }
+    const trigger = params.trigger ?? { kind: "schedule" as const };
+    const cadence = trigger.kind === "file_change" ? "manual" : params.cadence ?? "daily";
     const goal = await createGoal(requireAutonomyPath(ctx), {
       title: params.title ?? recipe.name,
       prompt: scheduledRecipePrompt(recipe),
-      cadence: params.cadence ?? "daily",
+      cadence,
+      trigger,
       mode,
       projectId: params.projectId,
     }, new Date().toISOString());

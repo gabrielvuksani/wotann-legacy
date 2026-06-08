@@ -35,6 +35,7 @@ struct RecipesView: View {
                                 onActivate: { app.activateRecipe(recipe.id) },
                                 onSchedule: { app.scheduleRecipe(recipe) },
                                 onScheduleAction: { app.scheduleActionRecipe(recipe) },
+                                onScheduleFile: { path, actionMode in app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) },
                                 onPreapprove: { app.preapproveRecipe(recipe) },
                                 onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
@@ -81,11 +82,13 @@ private struct RecipeRow: View {
     let onActivate: () -> Void
     let onSchedule: () -> Void
     let onScheduleAction: () -> Void
+    let onScheduleFile: (String, Bool) -> Void
     let onPreapprove: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
     let onOpenSource: (() -> Void)?
     @State private var hover = false
+    @State private var watchPath = ""
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -127,6 +130,32 @@ private struct RecipeRow: View {
                         .font(.caption).foregroundStyle(Theme.ink3)
                     Text(shortRelative(recipe.lastRunAt ?? recipe.updatedAt))
                         .font(.caption).foregroundStyle(Theme.ink3)
+                }
+                if recipe.isActive {
+                    HStack(spacing: 7) {
+                        TextField("Workspace path to watch", text: $watchPath)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12))
+                            .frame(maxWidth: 260)
+                        Button(action: { onScheduleFile(cleanWatchPath, false) }) {
+                            Image(systemName: "folder.badge.gearshape")
+                                .font(.system(size: 12))
+                                .foregroundStyle(cleanWatchPath.isEmpty ? Theme.ink3 : Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cleanWatchPath.isEmpty)
+                        .help("Run when the file changes")
+                        if recipe.isPreapproved {
+                            Button(action: { onScheduleFile(cleanWatchPath, true) }) {
+                                Image(systemName: "bolt.badge.clock")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(cleanWatchPath.isEmpty ? Theme.ink3 : Theme.ok)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(cleanWatchPath.isEmpty)
+                            .help("Run action mode when the file changes")
+                        }
+                    }
                 }
             }
 
@@ -212,5 +241,9 @@ private struct RecipeRow: View {
         if recipe.isPreapproved && recipe.note.isEmpty { return "Pre-approved for scheduled action mode." }
         if recipe.note.isEmpty { return "Runs as a normal guarded chat." }
         return recipe.note
+    }
+
+    private var cleanWatchPath: String {
+        watchPath.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
