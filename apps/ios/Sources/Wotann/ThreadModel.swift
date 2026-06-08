@@ -549,6 +549,14 @@ final class ThreadModel: Identifiable {
             guard !text.isEmpty else { return }
             turn.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
                                        text: "Remembered: \(shortArg(text))", running: false, kind: .note))
+        case "history_compacted":
+            let dropped = payload["droppedSteps"] as? Int ?? 0
+            guard dropped > 0 else { return }
+            turn.steps.append(TurnStep(id: "compact-\(UUID().uuidString)",
+                                       symbol: "rectangle.compress.vertical",
+                                       text: "Compacted \(dropped) repetitive perception \(dropped == 1 ? "step" : "steps")",
+                                       running: false,
+                                       kind: .note))
         default:
             break
         }
@@ -557,12 +565,13 @@ final class ThreadModel: Identifiable {
     // Replay an existing conversation as past turns, rebuilding not just the user/assistant text but the
     // WORK each turn did - the steps it took and the typeset ledger - so reopening a finished thread shows
     // what it did, not only the answer (the trust receipt persists across a reopen). session.history returns
-    // the full append-only event log; each work event is folded into its turn through the SAME handleStep
-    // the live stream uses, so a replayed turn matches a watched one. (the #142/#135 follow-up: reopened
-    // threads used to rebuild text only.) Live perception frames are not persisted (regenerable), so a
-    // replayed turn has no Work Stage window - which is right, since the window only shows while running.
+    // a compact replay projection; each kept work event is folded into its turn through the SAME handleStep
+    // the live stream uses, so a replayed turn matches a watched one without replaying every repetitive
+    // perception/read frame from long CU/browser turns. (#142/#135/#119) Live perception frames are not
+    // persisted (regenerable), so a replayed turn has no Work Stage window - which is right, since the
+    // window only shows while running.
     private func loadHistory() async {
-        guard let result = try? await link.rpc("session.history", ["sessionId": sessionId]) else { return }
+        guard let result = try? await link.rpc("session.history", ["sessionId": sessionId, "compact": true]) else { return }
         let events = result["events"] as? [[String: Any]] ?? []
         var built: [Turn] = []
         var current: Turn?
@@ -589,7 +598,7 @@ final class ThreadModel: Identifiable {
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 let turn = turnForWork()
                 turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-            case "model_response", "tool_call", "tool_result", "memory_captured":
+            case "model_response", "tool_call", "tool_result", "memory_captured", "history_compacted":
                 // Fold the work exactly as the live stream does (handleStep reads {kind, data}), so the
                 // rebuilt feed and ledger match a turn watched live.
                 handleStep(turnForWork(), ["kind": kind, "data": data])

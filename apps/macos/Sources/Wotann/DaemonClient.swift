@@ -582,11 +582,12 @@ actor DaemonClient {
         _ = try await rpc("session.model", params)
     }
 
-    // A past session's FULL event log, so the thread can rebuild the work-step feed (not just the
-    // answer text) by folding it through the same handleStep the live stream uses. Each event's data
-    // is carried as JSON text to stay Sendable across the actor boundary; it decodes on the main actor.
+    // A past session's compact event projection, so the thread can rebuild the work-step feed without
+    // replaying hundreds of repetitive perception frames from long CU/browser turns. The daemon keeps
+    // raw logs append-only; compact mode preserves user/assistant text plus every consequential action.
+    // Each event's data is carried as JSON text to stay Sendable across the actor boundary.
     func historyEvents(sessionId: String) async throws -> [HistoryEvent] {
-        let r = try await rpc("session.history", ["sessionId": sessionId])
+        let r = try await rpc("session.history", ["sessionId": sessionId, "compact": true])
         let events = r["events"] as? [[String: Any]] ?? []
         return events.compactMap { event -> HistoryEvent? in
             guard let kind = event["kind"] as? String,

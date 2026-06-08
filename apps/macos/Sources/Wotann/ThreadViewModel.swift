@@ -271,7 +271,7 @@ final class ThreadViewModel: Identifiable {
                     guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                     let turn = turnForWork()
                     turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-                case "model_response", "tool_call", "tool_result", "memory_captured":
+                case "model_response", "tool_call", "tool_result", "memory_captured", "history_compacted":
                     // Fold the work exactly as the live stream does (handleStep reads {kind, data} by id).
                     let turn = turnForWork()
                     self.handleStep(turnId: turn.turnId, data: ["kind": event.kind, "data": data])
@@ -627,6 +627,12 @@ final class ThreadViewModel: Identifiable {
                 text: approved ? "You approved" : "You declined"))
         case "memory_captured":
             turn.steps.append(noteStep(symbol: "brain", text: "Saved something to memory"))
+        case "history_compacted":
+            let dropped = payload["droppedSteps"] as? Int ?? 0
+            guard dropped > 0 else { return }
+            turn.steps.append(noteStep(
+                symbol: "rectangle.compress.vertical",
+                text: "Compacted \(dropped) repetitive perception \(dropped == 1 ? "step" : "steps")"))
         case "user_message":
             // Stamp the optimistic user bubble with the durable log seq the daemon just assigned, so
             // Fork-from-here / Edit-and-resend (both need a seq) work on the live message right away,
