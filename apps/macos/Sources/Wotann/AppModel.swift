@@ -471,6 +471,22 @@ final class AppModel {
         }
     }
 
+    func scheduleActionRecipe(_ recipe: RecipeSummary) {
+        guard recipe.isActive, recipe.isPreapproved, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.scheduleRecipe(id: recipe.id, mode: "act")
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func preapproveRecipe(_ recipe: RecipeSummary) {
+        guard recipe.isActive, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.preapproveRecipe(id: recipe.id, enabled: !recipe.isPreapproved)
+            self?.refreshRecipes()
+        }
+    }
+
     func deleteRecipe(_ id: String) {
         guard let client else { return }
         Task { [weak self] in

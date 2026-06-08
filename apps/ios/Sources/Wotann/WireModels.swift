@@ -267,6 +267,7 @@ struct RecipeSummary: Identifiable, Sendable {
     let runCount: Int
     let updatedAt: String
     let lastRunAt: String?
+    let preapprovedAt: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String, let name = json["name"] as? String else { return nil }
@@ -279,9 +280,11 @@ struct RecipeSummary: Identifiable, Sendable {
         self.runCount = json["runCount"] as? Int ?? 0
         self.updatedAt = json["updatedAt"] as? String ?? ""
         self.lastRunAt = json["lastRunAt"] as? String
+        self.preapprovedAt = json["preapprovedAt"] as? String
     }
 
     var isActive: Bool { status == "active" }
+    var isPreapproved: Bool { preapprovedAt != nil }
 }
 
 // The local autonomy settings that govern overnight journal and self-improvement runs.

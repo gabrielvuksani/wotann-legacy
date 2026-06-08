@@ -124,6 +124,7 @@ async function writeRecipeDrafts(
     updatedAt: now,
     runCount: 0,
     lastRunAt: null,
+    preapprovedAt: null,
   }));
   await mutateRecipes(services.recipesPath, (current) => [...recipes, ...current]);
   for (const recipe of recipes) {

@@ -34,6 +34,8 @@ struct RecipesView: View {
                                 onRun: { app.runRecipe(recipe) },
                                 onActivate: { app.activateRecipe(recipe.id) },
                                 onSchedule: { app.scheduleRecipe(recipe) },
+                                onScheduleAction: { app.scheduleActionRecipe(recipe) },
+                                onPreapprove: { app.preapproveRecipe(recipe) },
                                 onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
                                 onOpenSource: recipe.sourceSessionId.isEmpty ? nil : { app.openSession(id: recipe.sourceSessionId) }
@@ -78,6 +80,8 @@ private struct RecipeRow: View {
     let onRun: () -> Void
     let onActivate: () -> Void
     let onSchedule: () -> Void
+    let onScheduleAction: () -> Void
+    let onPreapprove: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
     let onOpenSource: (() -> Void)?
@@ -87,7 +91,7 @@ private struct RecipeRow: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xE7ECE5))
-                Image(systemName: recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars")
+                Image(systemName: recipe.isPreapproved ? "shield.fill" : (recipe.isActive ? "arrow.triangle.2.circlepath" : "wand.and.stars"))
                     .font(.system(size: 15, weight: .light))
                     .foregroundStyle(recipe.isActive ? Theme.ok : Theme.accent)
             }
@@ -96,15 +100,16 @@ private struct RecipeRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.name)
                     .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                if !recipe.note.isEmpty {
-                    Text(recipe.note)
-                        .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
+                Text(recipeDetail)
+                    .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     if !recipe.isActive {
                         Text("Draft")
                             .font(.caption).foregroundStyle(Theme.accent)
+                    } else if recipe.isPreapproved {
+                        Text("Pre-approved")
+                            .font(.caption).foregroundStyle(Theme.ok)
                     }
                     Text("\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s")")
                         .font(.caption).foregroundStyle(Theme.ink3)
@@ -134,6 +139,22 @@ private struct RecipeRow: View {
                     .buttonStyle(.plain)
                     .opacity(hover ? 1 : 0)
                     .help("Schedule daily")
+
+                    Button(action: onPreapprove) {
+                        Image(systemName: recipe.isPreapproved ? "shield.fill" : "shield").font(.system(size: 12)).foregroundStyle(recipe.isPreapproved ? Theme.ok : Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help(recipe.isPreapproved ? "Remove action pre-approval" : "Pre-approve action scheduling")
+
+                    if recipe.isPreapproved {
+                        Button(action: onScheduleAction) {
+                            Image(systemName: "bolt.circle").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(hover ? 1 : 0)
+                        .help("Schedule action mode")
+                    }
                 }
 
                 Button(action: onShare) {
@@ -174,5 +195,12 @@ private struct RecipeRow: View {
         .contentShape(Rectangle())
         .onTapGesture { recipe.isActive ? onRun() : onActivate() }
         .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+
+    private var recipeDetail: String {
+        if !recipe.isActive && recipe.note.isEmpty { return "Drafted from self-improvement. Review before running." }
+        if recipe.isPreapproved && recipe.note.isEmpty { return "Pre-approved for scheduled action mode." }
+        if recipe.note.isEmpty { return "Runs as a normal guarded chat." }
+        return recipe.note
     }
 }

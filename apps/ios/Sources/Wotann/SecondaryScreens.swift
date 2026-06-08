@@ -137,6 +137,8 @@ struct MemoryView: View {
                                     run: { runRecipe(recipe) },
                                     activate: { Task { await app.activateRecipe(recipe.id) } },
                                     schedule: { Task { await app.scheduleRecipe(recipe) } },
+                                    scheduleAction: { Task { await app.scheduleActionRecipe(recipe) } },
+                                    preapprove: { Task { await app.preapproveRecipe(recipe) } },
                                     share: { shareRecipe(recipe) },
                                     openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
                                     delete: { Task { await app.deleteRecipe(recipe.id) } }
@@ -310,6 +312,8 @@ private struct RecipeLibraryRow: View {
     let run: () -> Void
     let activate: () -> Void
     let schedule: () -> Void
+    let scheduleAction: () -> Void
+    let preapprove: () -> Void
     let share: () -> Void
     let openSource: (() -> Void)?
     let delete: () -> Void
@@ -340,6 +344,16 @@ private struct RecipeLibraryRow: View {
                         Image(systemName: "calendar.badge.clock").font(.system(size: 12)).foregroundStyle(Ink.ink3)
                     }
                     .buttonStyle(.plain)
+                    Button(action: preapprove) {
+                        Image(systemName: recipe.isPreapproved ? "shield.fill" : "shield").font(.system(size: 12)).foregroundStyle(recipe.isPreapproved ? Ink.ok : Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    if recipe.isPreapproved {
+                        Button(action: scheduleAction) {
+                            Image(systemName: "bolt.circle").font(.system(size: 12)).foregroundStyle(Ink.ink3)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 Button(action: share) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 12)).foregroundStyle(Ink.ink3)
@@ -363,6 +377,7 @@ private struct RecipeLibraryRow: View {
 
     private var recipeDetail: String {
         if !recipe.isActive && recipe.note.isEmpty { return "Drafted from self-improvement. Review before running." }
+        if recipe.isPreapproved && recipe.note.isEmpty { return "Pre-approved for scheduled action mode." }
         if recipe.note.isEmpty { return "Runs as a normal guarded chat." }
         return recipe.note
     }
@@ -370,7 +385,8 @@ private struct RecipeLibraryRow: View {
     private var recipeFoot: String {
         let when = shortRelative(recipe.lastRunAt ?? recipe.updatedAt)
         let status = recipe.isActive ? "" : "Draft \u{00B7} "
-        return "\(status)\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s") \u{00B7} Run \(recipe.runCount)x\(when.isEmpty ? "" : " \u{00B7} \(when)")"
+        let approval = recipe.isPreapproved ? "Pre-approved \u{00B7} " : ""
+        return "\(status)\(approval)\(recipe.stepCount) step\(recipe.stepCount == 1 ? "" : "s") \u{00B7} Run \(recipe.runCount)x\(when.isEmpty ? "" : " \u{00B7} \(when)")"
     }
 }
 

@@ -70,6 +70,7 @@ export function recipeFromSession(
     updatedAt: input.now,
     runCount: 0,
     lastRunAt: null,
+    preapprovedAt: null,
   };
 }
 
@@ -108,6 +109,7 @@ export function recipeFromShare(
     updatedAt: input.now,
     runCount: 0,
     lastRunAt: null,
+    preapprovedAt: null,
   };
 }
 
@@ -117,4 +119,12 @@ export function scheduledRecipePrompt(recipe: Recipe): string {
     `${recipe.prompt}`;
   if (prompt.length <= MAX_SCHEDULED_PROMPT) return prompt;
   return `${prompt.slice(0, MAX_SCHEDULED_PROMPT - 32).trimEnd()}\n...[recipe prompt truncated]`;
+}
+
+export function setRecipePreapproval(recipes: readonly Recipe[], id: string, enabled: boolean, now: string): Recipe[] {
+  return recipes.map((recipe) =>
+    recipe.id === id
+      ? { ...recipe, preapprovedAt: enabled ? recipe.preapprovedAt ?? now : null, updatedAt: now }
+      : recipe,
+  );
 }

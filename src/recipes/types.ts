@@ -12,6 +12,7 @@ export const recipeSchema = z.object({
   updatedAt: z.string().min(1),
   runCount: z.number().int().nonnegative(),
   lastRunAt: z.string().nullable(),
+  preapprovedAt: z.string().nullable().default(null),
 }).strict();
 
 export const recipesFileSchema = z.array(recipeSchema);

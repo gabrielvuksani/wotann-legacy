@@ -47,6 +47,7 @@ import { method as recipesExport } from "./methods/recipes-export";
 import { method as recipesGet } from "./methods/recipes-get";
 import { method as recipesImport } from "./methods/recipes-import";
 import { method as recipesList } from "./methods/recipes-list";
+import { method as recipesPreapprove } from "./methods/recipes-preapprove";
 import { method as recipesRun } from "./methods/recipes-run";
 import { method as recipesSchedule } from "./methods/recipes-schedule";
 import { method as sessionAccess } from "./methods/session-access";
@@ -104,6 +105,7 @@ export const methods: readonly RegisteredMethod[] = [
   recipesGet,
   recipesImport,
   recipesList,
+  recipesPreapprove,
   recipesRun,
   recipesSchedule,
   sessionAccess,

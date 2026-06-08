@@ -60,7 +60,10 @@ describe("rpc recipes", () => {
     const list = await dispatch({ id: 2, method: "recipes.list", params: {} }, c);
     expect(list.ok).toBe(true);
     if (!list.ok) throw new Error("unreachable");
-    expect((list.result as { recipes: Array<{ id: string }> }).recipes[0]?.id).toBe(id);
+    expect((list.result as { recipes: Array<{ id: string; preapprovedAt: string | null }> }).recipes[0]).toMatchObject({
+      id,
+      preapprovedAt: null,
+    });
 
     const got = await dispatch({ id: 3, method: "recipes.get", params: { id } }, c);
     expect(got.ok).toBe(true);
@@ -86,6 +89,7 @@ describe("rpc recipes", () => {
     expect(result.share).not.toHaveProperty("id");
     expect(result.share).not.toHaveProperty("sourceSessionId");
     expect(result.share).not.toHaveProperty("runCount");
+    expect(result.share).not.toHaveProperty("preapprovedAt");
     expect(result.shareText).toContain('"type": "wotann.recipe"');
   });
 
@@ -108,10 +112,11 @@ describe("rpc recipes", () => {
 
     expect(imported.ok).toBe(true);
     if (!imported.ok) throw new Error("unreachable");
-    const recipe = (imported.result as { recipe: { id: string; sourceSessionId: string; status: string } }).recipe;
+    const recipe = (imported.result as { recipe: { id: string; sourceSessionId: string; status: string; preapprovedAt: string | null } }).recipe;
     expect(recipe.id).toStartWith("rcp_");
     expect(recipe.sourceSessionId).toBe("");
     expect(recipe.status).toBe("active");
+    expect(recipe.preapprovedAt).toBe(null);
   });
 
   test("recipes.schedule creates a prepare-mode standing goal from an active recipe", async () => {
@@ -158,9 +163,66 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      preapprovedAt: null,
     }]);
 
     const res = await dispatch({ id: 13, method: "recipes.schedule", params: { id: "draft" } }, c);
+
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
+  });
+
+  test("recipes.schedule requires preapproval for action-mode standing goals", async () => {
+    const c = ctx();
+    const id = await createRecipe(c);
+
+    const rejected = await dispatch({ id: 14, method: "recipes.schedule", params: { id, mode: "act" } }, c);
+    expect(rejected.ok).toBe(false);
+    if (rejected.ok) throw new Error("unreachable");
+    expect(rejected.error.code).toBe("invalid_params");
+    expect(rejected.error.message).toContain("pre-approved");
+
+    const approved = await dispatch({ id: 15, method: "recipes.preapprove", params: { id, enabled: true } }, c);
+    expect(approved.ok).toBe(true);
+    if (!approved.ok) throw new Error("unreachable");
+    const approvedRecipe = (approved.result as { preapproved: boolean; recipe: { preapprovedAt: string | null } }).recipe;
+    expect(typeof approvedRecipe.preapprovedAt).toBe("string");
+
+    const scheduled = await dispatch({ id: 16, method: "recipes.schedule", params: { id, mode: "act", cadence: "weekly" } }, c);
+    expect(scheduled.ok).toBe(true);
+    if (!scheduled.ok) throw new Error("unreachable");
+    expect((scheduled.result as { goal: { mode: string; cadence: string }; preapprovedAt: string | null }).goal).toMatchObject({
+      mode: "act",
+      cadence: "weekly",
+    });
+    expect(typeof (scheduled.result as { preapprovedAt: string | null }).preapprovedAt).toBe("string");
+
+    const cleared = await dispatch({ id: 17, method: "recipes.preapprove", params: { id, enabled: false } }, c);
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) throw new Error("unreachable");
+    expect((cleared.result as { preapproved: boolean; recipe: { preapprovedAt: string | null } }).preapproved).toBe(false);
+    expect((cleared.result as { recipe: { preapprovedAt: string | null } }).recipe.preapprovedAt).toBe(null);
+  });
+
+  test("recipes.preapprove refuses draft recipes", async () => {
+    const c = ctx();
+    await writeRecipes(recipesPath, [{
+      id: "draft",
+      name: "Draft recipe",
+      description: "",
+      status: "draft",
+      sourceSessionId: "demo",
+      prompt: "Do the draft.",
+      steps: ["Draft step"],
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      runCount: 0,
+      lastRunAt: null,
+      preapprovedAt: null,
+    }]);
+
+    const res = await dispatch({ id: 18, method: "recipes.preapprove", params: { id: "draft", enabled: true } }, c);
 
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
@@ -203,6 +265,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      preapprovedAt: null,
     }]);
 
     const res = await dispatch({ id: 6, method: "recipes.run", params: { id: "draft", sessionId: "run-draft" } }, c);
@@ -226,6 +289,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      preapprovedAt: null,
     }]);
 
     const activated = await dispatch({ id: 7, method: "recipes.activate", params: { id: "draft" } }, c);

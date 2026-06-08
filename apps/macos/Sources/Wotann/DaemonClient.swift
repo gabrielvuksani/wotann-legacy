@@ -272,6 +272,13 @@ actor DaemonClient {
     }
 
     @discardableResult
+    func preapproveRecipe(id: String, enabled: Bool) async throws -> RecipeSummary? {
+        let r = try await rpc("recipes.preapprove", ["id": id, "enabled": enabled])
+        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
+        return RecipeSummary(json: recipe)
+    }
+
+    @discardableResult
     func activateRecipe(id: String) async throws -> RecipeSummary? {
         let r = try await rpc("recipes.activate", ["id": id])
         guard let recipe = r["recipe"] as? [String: Any] else { return nil }

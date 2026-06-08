@@ -101,6 +101,7 @@ describe("rpc/dispatch (generated router)", () => {
       "recipes.get",
       "recipes.import",
       "recipes.list",
+      "recipes.preapprove",
       "recipes.run",
       "recipes.schedule",
       "session.access",

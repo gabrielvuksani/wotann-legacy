@@ -17,6 +17,7 @@ function summary(recipe: Recipe): Json {
     updatedAt: recipe.updatedAt,
     runCount: recipe.runCount,
     lastRunAt: recipe.lastRunAt,
+    preapprovedAt: recipe.preapprovedAt,
   };
 }
 

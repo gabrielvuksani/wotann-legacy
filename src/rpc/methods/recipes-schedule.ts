@@ -28,13 +28,17 @@ export const method = defineMethod({
     const recipe = recipeById(await readRecipes(recipesPath), params.id);
     if (recipe === undefined) throw new RpcInvalidParams(`unknown recipe: ${params.id}`);
     if (recipe.status !== "active") throw new RpcInvalidParams(`recipe is not active: ${params.id}`);
+    const mode = params.mode ?? "prepare";
+    if (mode === "act" && recipe.preapprovedAt === null) {
+      throw new RpcInvalidParams(`recipe is not pre-approved for scheduled action: ${params.id}`);
+    }
     const goal = await createGoal(requireAutonomyPath(ctx), {
       title: params.title ?? recipe.name,
       prompt: scheduledRecipePrompt(recipe),
       cadence: params.cadence ?? "daily",
-      mode: params.mode ?? "prepare",
+      mode,
       projectId: params.projectId,
     }, new Date().toISOString());
-    return { goal, recipeId: recipe.id };
+    return { goal, recipeId: recipe.id, preapprovedAt: recipe.preapprovedAt };
   },
 });

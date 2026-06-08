@@ -209,6 +209,18 @@ final class AppModel {
         await loadAutonomyReview()
     }
 
+    func scheduleActionRecipe(_ recipe: RecipeSummary) async {
+        guard recipe.isActive, recipe.isPreapproved else { return }
+        _ = try? await link.rpc("recipes.schedule", ["id": recipe.id, "cadence": "daily", "mode": "act"])
+        await loadAutonomyReview()
+    }
+
+    func preapproveRecipe(_ recipe: RecipeSummary) async {
+        guard recipe.isActive else { return }
+        _ = try? await link.rpc("recipes.preapprove", ["id": recipe.id, "enabled": !recipe.isPreapproved])
+        await loadRecipes()
+    }
+
     func loadAutonomyReview() async {
         if let result = try? await link.rpc("autonomy.settings"),
            let json = result["settings"] as? [String: Any],

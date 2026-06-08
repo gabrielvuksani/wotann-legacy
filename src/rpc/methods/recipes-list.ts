@@ -22,6 +22,7 @@ export const method = defineMethod({
         updatedAt: recipe.updatedAt,
         runCount: recipe.runCount,
         lastRunAt: recipe.lastRunAt,
+        preapprovedAt: recipe.preapprovedAt,
       })),
     };
   },
