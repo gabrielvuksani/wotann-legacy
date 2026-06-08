@@ -78,7 +78,7 @@ struct SettingsView: View {
                     get: { app.autonomySettings.nightBudget },
                     set: { app.updateAutonomySettings(nightBudget: $0) }
                 ), in: 1...200) {
-                    SettingTitle(symbol: "moon", title: "Autonomy steps", value: "\(app.autonomySettings.nightBudget) steps")
+                    SettingTitle(symbol: "moon", title: "Scheduled effort", value: "\(app.autonomySettings.nightBudget) steps")
                 }
             }
             .settingsCard()
