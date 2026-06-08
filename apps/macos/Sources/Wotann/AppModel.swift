@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import AppKit
+import UserNotifications
 
 // Which project sheet is open: creating a new one, or editing an existing one. Both use the same
 // editor (ProjectEditor); the caller decides whether to create or update on save.
@@ -64,6 +65,8 @@ final class AppModel {
     /// Whether macOS Automation / Apple Events prompts have been granted for the Apple app tools.
     var appAutomationReady: Bool?
     var appAutomationItems: [AutomationPermissionItem] = []
+    /// Whether Wotann may show local Mac notifications when work is ready.
+    var notificationsReady: Bool?
     /// Whether onboarding already asked for Mac permissions. Missing grants can still be offered later,
     /// but first-run onboarding should not trap someone who chooses to continue.
     var permissionsOnboardingDone = UserDefaults.standard.bool(forKey: AppModel.permissionsOnboardingDoneKey)
@@ -71,12 +74,16 @@ final class AppModel {
     var requestingComputerControl = false
     var requestingScreenRecording = false
     var requestingAppAutomation = false
+    var requestingNotifications = false
 
     private static let permissionsOnboardingDoneKey = "wotann.permissionsOnboardingDone"
 
     var needsPermissionsOnboarding: Bool {
         guard auth?.ready == true, !permissionsOnboardingDone else { return false }
-        return computerControlReady != true || screenRecordingReady != true || appAutomationReady != true
+        return computerControlReady != true ||
+            screenRecordingReady != true ||
+            appAutomationReady != true ||
+            notificationsReady != true
     }
 
     // Connect to a locally running daemon. For now the token is read from a path (set
@@ -221,10 +228,19 @@ final class AppModel {
         }
     }
 
+    func checkNotifications() {
+        Task { [weak self] in
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            await MainActor.run { self?.notificationsReady = allowed }
+        }
+    }
+
     func checkMacPermissions() {
         checkComputerControl()
         checkScreenRecording()
         checkAppAutomation()
+        checkNotifications()
     }
 
     // Ask macOS for the grant: this shows the system dialog (with its own "Open System Settings" button),
@@ -276,10 +292,26 @@ final class AppModel {
         }
     }
 
+    func requestNotifications() {
+        guard !requestingNotifications else { return }
+        requestingNotifications = true
+        Task { [weak self] in
+            let center = UNUserNotificationCenter.current()
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            let settings = await center.notificationSettings()
+            let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            await MainActor.run {
+                self?.notificationsReady = allowed
+                self?.requestingNotifications = false
+            }
+        }
+    }
+
     func requestAllMacPermissionsFromOnboarding() {
         requestComputerControl()
         requestScreenRecording()
         requestAppAutomation()
+        requestNotifications()
     }
 
     func finishPermissionsOnboarding() {
