@@ -92,7 +92,10 @@ private struct StepRow: View {
                           ? .system(size: 12.5).italic()
                           : .system(size: 12.5))
                     .foregroundStyle(textColor)
-                if let detail = step.detail {
+                if let browserPlan = step.browserPlan {
+                    BrowserPlanReceiptView(receipt: browserPlan)
+                        .padding(.top, 4)
+                } else if let detail = step.detail {
                     Text(detail)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.ink3)

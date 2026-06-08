@@ -20,13 +20,15 @@ struct TurnStep: Identifiable, Hashable {
     var symbol: String
     var text: String
     var detail: String?
+    var browserPlan: BrowserPlanReceipt?
     var toolName: String?
     var tone: StepTone
 
-    init(symbol: String, text: String, detail: String? = nil, toolName: String? = nil, tone: StepTone = .ok, callId: String? = nil) {
+    init(symbol: String, text: String, detail: String? = nil, browserPlan: BrowserPlanReceipt? = nil, toolName: String? = nil, tone: StepTone = .ok, callId: String? = nil) {
         self.symbol = symbol
         self.text = text
         self.detail = detail
+        self.browserPlan = browserPlan
         self.toolName = toolName
         self.tone = tone
         self.callId = callId
@@ -163,37 +165,6 @@ private func browserEntryIsSensitive(_ args: [String: Any]) -> Bool {
 private func browserTypedLabel(_ args: [String: Any]) -> String? {
     guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
     return browserEntryIsSensitive(args) ? "Typed sensitive text" : "Typed \(quoted(text))"
-}
-
-func browserPlanReceiptDetail(_ data: [String: Any]) -> String? {
-    guard let steps = data["steps"] as? [[String: Any]], !steps.isEmpty else { return nil }
-    let okCount = steps.filter { ($0["ok"] as? Bool) == true }.count
-    let verified = (data["verified"] as? Bool) == true
-    var parts = ["\(verified ? "Verified" : "Checked") \(okCount)/\(steps.count) browser steps"]
-    let start = (steps.first?["beforeUrl"] as? String).map(hostPath)
-    let final = ((data["url"] as? String) ?? (steps.last?["afterUrl"] as? String)).map(hostPath)
-    if let start, let final, start != final {
-        parts.append("\(start) -> \(final)")
-    } else if let final {
-        parts.append(final)
-    }
-    if let failed = steps.first(where: { ($0["ok"] as? Bool) == false }) {
-        let index = (failed["index"] as? Int ?? 0) + 1
-        let action = failed["action"] as? String ?? "step"
-        let error = receiptClip((failed["error"] as? String) ?? "failed")
-        parts.append("step \(index) \(action): \(error)")
-    }
-    if let rollback = data["rollback"] as? [String: Any], (rollback["attempted"] as? Bool) == true {
-        let undone = rollback["undoneCount"] as? Int ?? 0
-        let count = rollback["actionCount"] as? Int ?? 0
-        parts.append((rollback["ok"] as? Bool) == true ? "rollback \(undone)/\(count)" : "rollback failed")
-    }
-    return parts.joined(separator: " - ")
-}
-
-private func receiptClip(_ raw: String) -> String {
-    let one = firstLine(raw.trimmingCharacters(in: .whitespacesAndNewlines))
-    return one.count > 64 ? String(one.prefix(64)) + "\u{2026}" : one
 }
 
 // Wrap a value in curly quotes for a label, trimmed to one line and capped so a long argument cannot

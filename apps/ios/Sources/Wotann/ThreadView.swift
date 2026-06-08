@@ -397,7 +397,10 @@ struct WorkStepRow: View {
                     .italic(step.kind == .thought)
                     .foregroundStyle(textTint)
                     .lineLimit(2)
-                if let detail = step.detail {
+                if let browserPlan = step.browserPlan {
+                    BrowserPlanReceiptView(receipt: browserPlan)
+                        .padding(.top, 4)
+                } else if let detail = step.detail {
                     Text(detail)
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(Ink.ink3)

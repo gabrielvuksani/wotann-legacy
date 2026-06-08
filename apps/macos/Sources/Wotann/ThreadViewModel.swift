@@ -598,7 +598,9 @@ final class ThreadViewModel: Identifiable {
                 turn.steps[idx].tone = ok ? .ok : .failed
                 if turn.steps[idx].toolName == "browse_execute",
                    let result = payload["data"] as? [String: Any] {
-                    turn.steps[idx].detail = browserPlanReceiptDetail(result)
+                    let receipt = browserPlanReceipt(result)
+                    turn.steps[idx].browserPlan = receipt
+                    turn.steps[idx].detail = receipt?.summary
                 }
             }
             // A structured artifact (e.g. a comparison) rides in the result data: tie it to the turn so

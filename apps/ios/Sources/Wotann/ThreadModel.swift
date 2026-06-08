@@ -38,6 +38,7 @@ struct TurnStep: Identifiable {
     var running: Bool
     var kind: StepKind = .action
     var detail: String? = nil
+    var browserPlan: BrowserPlanReceipt? = nil
     var toolName: String? = nil
 }
 
@@ -519,7 +520,9 @@ final class ThreadModel: Identifiable {
                 turn.steps[index].running = false
                 if turn.steps[index].toolName == "browse_execute",
                    let resultData = payload["data"] as? [String: Any] {
-                    turn.steps[index].detail = browserPlanReceiptDetail(resultData)
+                    let receipt = browserPlanReceipt(resultData)
+                    turn.steps[index].browserPlan = receipt
+                    turn.steps[index].detail = receipt?.summary
                 }
             }
             // An artifact the agent built this step (e.g. a comparison): the result carries its id + type,
@@ -724,38 +727,6 @@ private func browserEntryIsSensitive(_ args: [String: Any]) -> Bool {
 private func browserTypedLedgerTarget(_ args: [String: Any]) -> String {
     guard let text = args["text"] as? String else { return "" }
     return browserEntryIsSensitive(args) ? "sensitive text" : shortArg(text)
-}
-
-func browserPlanReceiptDetail(_ data: [String: Any]) -> String? {
-    guard let steps = data["steps"] as? [[String: Any]], !steps.isEmpty else { return nil }
-    let okCount = steps.filter { ($0["ok"] as? Bool) == true }.count
-    let verified = (data["verified"] as? Bool) == true
-    var parts = ["\(verified ? "Verified" : "Checked") \(okCount)/\(steps.count) browser steps"]
-    let start = (steps.first?["beforeUrl"] as? String).map(hostOf)
-    let final = ((data["url"] as? String) ?? (steps.last?["afterUrl"] as? String)).map(hostOf)
-    if let start, let final, start != final {
-        parts.append("\(start) -> \(final)")
-    } else if let final {
-        parts.append(final)
-    }
-    if let failed = steps.first(where: { ($0["ok"] as? Bool) == false }) {
-        let index = (failed["index"] as? Int ?? 0) + 1
-        let action = failed["action"] as? String ?? "step"
-        let error = receiptClip((failed["error"] as? String) ?? "failed")
-        parts.append("step \(index) \(action): \(error)")
-    }
-    if let rollback = data["rollback"] as? [String: Any], (rollback["attempted"] as? Bool) == true {
-        let undone = rollback["undoneCount"] as? Int ?? 0
-        let count = rollback["actionCount"] as? Int ?? 0
-        parts.append((rollback["ok"] as? Bool) == true ? "rollback \(undone)/\(count)" : "rollback failed")
-    }
-    return parts.joined(separator: " - ")
-}
-
-private func receiptClip(_ raw: String) -> String {
-    let one = raw.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? raw
-    let trimmed = one.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.count > 64 ? String(trimmed.prefix(64)) + "\u{2026}" : trimmed
 }
 
 // The last path component, so a long file path reads as just its name.
