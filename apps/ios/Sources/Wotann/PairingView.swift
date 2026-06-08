@@ -190,13 +190,15 @@ private struct IPhonePermissionSummary {
     let photos: PHAuthorizationStatus
     let location: CLAuthorizationStatus
     let voice: VoicePermissionSummary
+    let localNetworkPrimed: Bool
 
     static var current: IPhonePermissionSummary {
         IPhonePermissionSummary(
             camera: AVCaptureDevice.authorizationStatus(for: .video),
             photos: PHPhotoLibrary.authorizationStatus(for: .readWrite),
             location: CLLocationManager().authorizationStatus,
-            voice: .current
+            voice: .current,
+            localNetworkPrimed: LocalNetworkPermissionPrimer.primed
         )
     }
 
@@ -204,16 +206,18 @@ private struct IPhonePermissionSummary {
     var photosReady: Bool { photos == .authorized || photos == .limited }
     var locationReady: Bool { location == .authorizedAlways }
     var voiceReady: Bool { voice.ready }
-    var allReady: Bool { cameraReady && photosReady && locationReady && voiceReady }
+    var allReady: Bool { cameraReady && photosReady && locationReady && voiceReady && localNetworkPrimed }
     var needsPrompt: Bool {
         camera == .notDetermined ||
         photos == .notDetermined ||
         location == .notDetermined ||
         location == .authorizedWhenInUse ||
-        voice.needsPrompt
+        voice.needsPrompt ||
+        !localNetworkPrimed
     }
 
     static func requestAll(location: LocationTriggerCoordinator) async {
+        _ = await LocalNetworkPermissionPrimer.request()
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
             _ = await withCheckedContinuation { continuation in
                 AVCaptureDevice.requestAccess(for: .video) { granted in
@@ -261,6 +265,7 @@ private struct IPhonePermissionCard: View {
                 IPhonePermissionLine(title: "Photos", ready: summary.photosReady, status: status(summary.photos))
                 IPhonePermissionLine(title: "Location", ready: summary.locationReady, status: status(summary.location))
                 IPhonePermissionLine(title: "Voice", ready: summary.voiceReady, status: summary.voice.status)
+                IPhonePermissionLine(title: "Mac link", ready: summary.localNetworkPrimed, status: summary.localNetworkPrimed ? "Asked" : "Needed")
             }
 
             if !summary.allReady {

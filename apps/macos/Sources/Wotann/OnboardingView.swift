@@ -20,7 +20,7 @@ struct OnboardingView: View {
                             .tracking(-0.4)
                             .foregroundStyle(Theme.ink)
                         Text(app.auth?.ready == true
-                             ? "Allow Wotann to control apps, see pixels, take dictation, send notifications, and prepare app actions up front."
+                             ? "Allow Wotann to control apps, see pixels, take dictation, send notifications, and prepare app actions and triggers up front."
                              : "Your AI that lives on your Mac and gets things done. Sign in with the plan you already have.")
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.ink2)
@@ -76,7 +76,7 @@ struct OnboardingView: View {
                     requesting: app.requestingScreenRecording
                 )
                 PermissionLine(
-                    title: "App actions",
+                    title: "App actions & triggers",
                     note: appAutomationNote,
                     ready: app.appAutomationReady == true,
                     requesting: app.requestingAppAutomation
@@ -137,13 +137,13 @@ struct OnboardingView: View {
 
     private var appAutomationNote: String {
         let items = app.appAutomationItems
-        guard !items.isEmpty else { return "Calendar, Reminders, Notes, Mail, Music" }
+        guard !items.isEmpty else { return "Calendar triggers, Reminders, Notes, Mail, Music" }
         let denied = items.filter { $0.status == "denied" }.map(\.name)
         if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
         let allowedCount = items.filter(\.ready).count
-        if allowedCount == items.count { return "Calendar, Reminders, Notes, Mail, Music" }
+        if allowedCount == items.count { return "Calendar triggers, Reminders, Notes, Mail, Music" }
         if allowedCount > 0 { return "\(allowedCount) of \(items.count) Apple apps allowed" }
-        return "Calendar, Reminders, Notes, Mail, Music"
+        return "Calendar triggers, Reminders, Notes, Mail, Music"
     }
 
     private var signInButton: some View {
