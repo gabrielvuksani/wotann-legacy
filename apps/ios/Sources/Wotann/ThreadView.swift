@@ -8,83 +8,126 @@ import PDFKit
 // the Watch card next to the place you steer from, without leaving a large idle panel between the header
 // and the dialogue.
 struct ThreadView: View {
-    @Bindable var model: ThreadModel
+    let model: ThreadModel
     var openSession: ((String, String) -> Void)? = nil
-    @Environment(\.dismiss) private var dismiss
-    @Environment(AppModel.self) private var app
     @State private var composerDraft: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Ink.paper.ignoresSafeArea()
             VStack(spacing: 0) {
-                header
-                conversation
+                ThreadHeader(model: model)
+                ThreadConversation(model: model, openSession: openSession, composerDraft: $composerDraft)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-            if let approval = model.approval {
-                ConsentGate(
-                    approval: approval,
-                    allow: { model.respond(approved: true) },
-                    deny: { model.respond(approved: false) }
-                )
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ThreadFooter(model: model, composerDraft: $composerDraft)
             }
+            ThreadApprovalOverlay(model: model)
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.start()
         }
         .onDisappear { model.stop() }
+        .modifier(ThreadCanvasCover(model: model))
+    }
+}
+
+private struct ThreadCanvasCover: ViewModifier {
+    @Bindable var model: ThreadModel
+
+    func body(content: Content) -> some View {
         // The Canvas opens over the thread when an artifact is opened (a turn's card, or a promoted answer).
         // Driven by item: so the open state is a tracked binding - a get-closure read is not observed and
         // would never present the cover.
-        .fullScreenCover(item: $model.openArtifact) { _ in
+        content.fullScreenCover(item: $model.openArtifact) { _ in
             CanvasView(model: model)
         }
     }
+}
 
-    @ViewBuilder private var footer: some View {
+private struct ThreadApprovalOverlay: View {
+    let model: ThreadModel
+
+    var body: some View {
+        if let approval = model.approval {
+            ConsentGate(
+                approval: approval,
+                allow: { model.respond(approved: true) },
+                deny: { model.respond(approved: false) }
+            )
+        }
+    }
+}
+
+private struct ThreadFooter: View {
+    let model: ThreadModel
+    @Binding var composerDraft: String?
+
+    var body: some View {
         VStack(spacing: 0) {
-            if let latest = model.latest, latest.running {
-                StagePane(
-                    turn: latest,
-                    onSteer: { composerDraft = "" },
-                    onStop: { model.cancelTurn() }
-                )
-            }
-            if let question = model.question {
-                // The agent asked something: the question card takes the composer's place so it is
-                // unmissable, and the answer resumes the turn rather than starting a new one.
-                QuestionCard(question: question) { model.answer($0) }
-            } else {
-                ConsoleComposer(
-                    running: model.running,
-                    accessLevel: model.accessLevel,
-                    modelLabel: model.modelLabel,
-                    models: model.models,
-                    modelId: model.modelId,
-                    effort: model.effort,
-                    seedText: model.seedText,
-                    draft: $composerDraft,
-                    autoFocus: model.isNew,
-                    setAccess: { model.setAccess($0) },
-                    setModel: { id, effort in model.setModel(id, effort: effort) },
-                    onStop: { model.cancelTurn() },
-                    onSend: { text, images, attachments in model.send(text, images: images, attachments: attachments) }
-                )
-            }
+            ThreadLiveStage(model: model, composerDraft: $composerDraft)
+            ThreadQuestionOrComposer(model: model, composerDraft: $composerDraft)
         }
         .background(Ink.paper)
     }
+}
+
+private struct ThreadLiveStage: View {
+    let model: ThreadModel
+    @Binding var composerDraft: String?
+
+    var body: some View {
+        if let latest = model.latest, latest.running {
+            StagePane(
+                turn: latest,
+                onSteer: { composerDraft = "" },
+                onStop: { model.cancelTurn() }
+            )
+        }
+    }
+}
+
+private struct ThreadQuestionOrComposer: View {
+    let model: ThreadModel
+    @Binding var composerDraft: String?
+
+    var body: some View {
+        if let question = model.question {
+            // The agent asked something: the question card takes the composer's place so it is unmissable,
+            // and the answer resumes the turn rather than starting a new one.
+            QuestionCard(question: question) { model.answer($0) }
+        } else {
+            ConsoleComposer(
+                running: model.running,
+                accessLevel: model.accessLevel,
+                modelLabel: model.modelLabel,
+                models: model.models,
+                modelId: model.modelId,
+                effort: model.effort,
+                seedText: model.seedText,
+                draft: $composerDraft,
+                autoFocus: model.isNew,
+                setAccess: { model.setAccess($0) },
+                setModel: { id, effort in model.setModel(id, effort: effort) },
+                onStop: { model.cancelTurn() },
+                onSend: { text, images, attachments in model.send(text, images: images, attachments: attachments) }
+            )
+        }
+    }
+}
+
+private struct ThreadHeader: View {
+    let model: ThreadModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
 
     private var headerTitle: String {
-        if model.isNew, model.turns.isEmpty {
-            return "New"
-        }
+        if model.isNew, model.turns.isEmpty { return "New" }
         return model.title.isEmpty ? "New" : model.title
     }
 
-    private var header: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 11) {
                 Button { dismiss() } label: {
@@ -119,10 +162,17 @@ struct ThreadView: View {
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
+}
+
+private struct ThreadConversation: View {
+    let model: ThreadModel
+    let openSession: ((String, String) -> Void)?
+    @Binding var composerDraft: String?
+    @Environment(AppModel.self) private var app
 
     // The conversation: your messages, the agent's answers, and a trust receipt per finished turn. The
     // live work sits below this scroll view, right above the composer, while a turn is running.
-    @ViewBuilder private var conversation: some View {
+    @ViewBuilder var body: some View {
         if model.turns.isEmpty {
             EmptyConversation(
                 macName: app.macName ?? "your Mac",
@@ -238,9 +288,9 @@ private struct EmptyConversation: View {
                         .padding(.bottom, 8)
                     NewThreadPrimer(macName: macName, pick: pick)
                 }
-                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .center)
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
