@@ -18,16 +18,16 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Regenerate the RPC dispatcher
+      - name: Regenerate committed generated files
         run: bun run gen
 
-      - name: The generated dispatcher must be committed and current
-        run: git diff --exit-code src/rpc/dispatcher.generated.ts
+      - name: Generated files must be committed and current
+        run: git diff --exit-code src/rpc/dispatcher.generated.ts scripts/generated-stats.generated.ts
 
       - name: Typecheck (strict)
         run: bun run typecheck
 
-      - name: Structural checks (file size, wired, core purity, dispatcher)
+      - name: Structural checks
         run: bun run check
 
       - name: Tests

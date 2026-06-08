@@ -7,11 +7,13 @@ import {
   checkCorePurity,
   checkWired,
   checkDispatcher,
+  checkGeneratedStats,
   checkBrowserPageStateContract,
   checkMemoryFtsSafety,
   checkPersonaFallback,
   checkAlwaysPromptPolicy,
   checkRpcMethodWiring,
+  checkCiRequiredChecks,
   allChecks,
 } from "./lib/checks";
 
@@ -54,6 +56,10 @@ describe("immune system / checks satisfiable now", () => {
     expect(checkDispatcher().violations).toEqual([]);
   });
 
+  test("the committed generated stats manifest is current", () => {
+    expect(checkGeneratedStats().violations).toEqual([]);
+  });
+
   test("browser write actions require a fresh page-state token", () => {
     expect(checkBrowserPageStateContract().violations).toEqual([]);
   });
@@ -72,6 +78,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("every RPC method file is included in the generated dispatcher", () => {
     expect(checkRpcMethodWiring().violations).toEqual([]);
+  });
+
+  test("CI exposes the branch-protection required check contract", () => {
+    expect(checkCiRequiredChecks().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {

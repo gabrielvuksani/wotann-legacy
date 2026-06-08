@@ -1,0 +1,6 @@
+{
+  "branch": "main",
+  "workflow": "CI",
+  "requiredStatusChecks": ["verify"],
+  "adminEnforcement": false
+}

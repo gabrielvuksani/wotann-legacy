@@ -6,7 +6,7 @@
   "module": "src/index.ts",
   "description": "A personal AI agent that lives on your computer and does things for you. Provider-neutral by construction; trust and security as structural guarantees.",
   "scripts": {
-    "gen": "bun run scripts/gen-dispatcher.ts",
+    "gen": "bun run scripts/gen-dispatcher.ts && bun run scripts/gen-stats.ts",
     "check": "bun run scripts/check-all.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",

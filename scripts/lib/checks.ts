@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { DISPATCHER_FILE, PROJECT_ROOT, renderDispatcher } from "./dispatcher";
+import { GENERATED_STATS_FILE, renderGeneratedStats } from "./generated-stats";
 
 const SRC = join(PROJECT_ROOT, "src");
 const SCRIPTS = join(PROJECT_ROOT, "scripts");
@@ -149,8 +150,18 @@ export function checkDispatcher(): CheckResult {
   };
 }
 
+/** D5: the committed generated stats manifest matches source reality. */
+export function checkGeneratedStats(): CheckResult {
+  const expected = renderGeneratedStats();
+  const actual = existsSync(GENERATED_STATS_FILE) ? readFileSync(GENERATED_STATS_FILE, "utf8") : "";
+  return {
+    name: "generated-stats",
+    violations: expected === actual ? [] : ["scripts/generated-stats.generated.ts is stale - run `bun run gen`"],
+  };
+}
+
 /**
- * D5: page-mutating browser tools must be snapshot-versioned. The model should only be able to
+ * D6: page-mutating browser tools must be snapshot-versioned. The model should only be able to
  * click/type/press against the exact page state it most recently perceived; otherwise async page
  * changes can turn a correct plan into a wrong action.
  */
@@ -174,7 +185,7 @@ export function checkBrowserPageStateContract(): CheckResult {
   return { name: "browser-page-state", violations };
 }
 
-/** D6: memory recall must sanitize arbitrary text before passing it to FTS5 MATCH. */
+/** D7: memory recall must sanitize arbitrary text before passing it to FTS5 MATCH. */
 export function checkMemoryFtsSafety(): CheckResult {
   const violations: string[] = [];
   const path = "src/memory/store.ts";
@@ -195,7 +206,7 @@ export function checkMemoryFtsSafety(): CheckResult {
   return { name: "memory-fts-safety", violations };
 }
 
-/** D7: a corrupt persona override must never crash startup or a turn. */
+/** D8: a corrupt persona override must never crash startup or a turn. */
 export function checkPersonaFallback(): CheckResult {
   const violations: string[] = [];
   const path = "src/persona/load.ts";
@@ -215,7 +226,7 @@ export function checkPersonaFallback(): CheckResult {
 }
 
 /**
- * D8: personal/computer actions that cross out of the sandbox stay in the access policy's
+ * D9: personal/computer actions that cross out of the sandbox stay in the access policy's
  * always-prompt set. This keeps newly-added native powers from quietly becoming auto-run at ask/read.
  */
 export function checkAlwaysPromptPolicy(): CheckResult {
@@ -241,7 +252,7 @@ export function checkAlwaysPromptPolicy(): CheckResult {
 }
 
 /**
- * D9: every persisted RPC method must be wired into the generated dispatcher. This catches the
+ * D10: every persisted RPC method must be wired into the generated dispatcher. This catches the
  * common "new method file, forgot gen" failure before a UI ships a dead call.
  */
 export function checkRpcMethodWiring(): CheckResult {
@@ -257,6 +268,57 @@ export function checkRpcMethodWiring(): CheckResult {
   return { name: "rpc-method-wiring", violations };
 }
 
+interface RequiredChecksContract {
+  readonly branch?: unknown;
+  readonly workflow?: unknown;
+  readonly requiredStatusChecks?: unknown;
+  readonly adminEnforcement?: unknown;
+}
+
+function parseRequiredChecksContract(text: string): RequiredChecksContract | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" ? parsed as RequiredChecksContract : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * D11: the branch-protection contract must name a stable CI job that actually runs the whole immune
+ * system and checks committed generated files. GitHub's protection setting is remote state; this keeps
+ * the repo-side required-check contract reviewable and testable.
+ */
+export function checkCiRequiredChecks(): CheckResult {
+  const violations: string[] = [];
+  const contractPath = ".github/required-checks.json";
+  const workflowPath = ".github/workflows/ci.yml";
+  const contractFull = join(PROJECT_ROOT, contractPath);
+  const workflowFull = join(PROJECT_ROOT, workflowPath);
+  const contractText = existsSync(contractFull) ? readFileSync(contractFull, "utf8") : "";
+  const workflow = existsSync(workflowFull) ? readFileSync(workflowFull, "utf8") : "";
+  const contract = parseRequiredChecksContract(contractText);
+
+  if (contract === null) {
+    violations.push(`${contractPath}: missing or invalid JSON`);
+  }
+  const required = Array.isArray(contract?.requiredStatusChecks) ? contract.requiredStatusChecks.filter((v): v is string => typeof v === "string") : [];
+  if (contract?.branch !== "main") violations.push(`${contractPath}: branch must be "main"`);
+  if (contract?.workflow !== "CI") violations.push(`${contractPath}: workflow must be "CI"`);
+  if (!required.includes("verify")) violations.push(`${contractPath}: requiredStatusChecks must include "verify"`);
+  if (!workflow.includes("  verify:")) violations.push(`${workflowPath}: missing stable "verify" job`);
+  if (!workflow.includes("bun install --frozen-lockfile")) violations.push(`${workflowPath}: CI must install with the frozen lockfile`);
+  if (!workflow.includes("bun run gen")) violations.push(`${workflowPath}: CI must regenerate committed files before diffing`);
+  if (!workflow.includes("src/rpc/dispatcher.generated.ts scripts/generated-stats.generated.ts")) {
+    violations.push(`${workflowPath}: CI must fail on stale dispatcher or generated stats`);
+  }
+  for (const command of ["bun run typecheck", "bun run check", "bun test"]) {
+    if (!workflow.includes(command)) violations.push(`${workflowPath}: missing ${command}`);
+  }
+
+  return { name: "ci-required-checks", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -267,11 +329,13 @@ export function allChecks(): CheckResult[] {
     checkCorePurity(),
     checkWired(),
     checkDispatcher(),
+    checkGeneratedStats(),
     checkBrowserPageStateContract(),
     checkMemoryFtsSafety(),
     checkPersonaFallback(),
     checkAlwaysPromptPolicy(),
     checkRpcMethodWiring(),
+    checkCiRequiredChecks(),
   ];
 }
 
