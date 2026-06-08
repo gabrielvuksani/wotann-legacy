@@ -40,7 +40,7 @@ struct CanvasView: View {
                 }
                 reviseBar
             }
-            .safeAreaPadding(.bottom, 8)
+            .safeAreaPadding(.bottom, 16)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -85,7 +85,7 @@ struct CanvasView: View {
             }
             .buttonStyle(.plain).disabled(!canSend)
         }
-        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 12)
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
         .toolbar {

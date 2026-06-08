@@ -38,7 +38,7 @@ struct SettingsView: View {
                     )
                     StepperRow(
                         symbol: "moon",
-                        title: "Overnight effort",
+                        title: "Autonomy steps",
                         value: "\(app.autonomySettings.nightBudget) steps",
                         range: 1...200,
                         binding: Binding(

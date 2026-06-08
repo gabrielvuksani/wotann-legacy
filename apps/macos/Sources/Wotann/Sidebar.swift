@@ -175,34 +175,43 @@ private struct SidebarFooter: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: onSettings) {
+            Button(action: onPair) {
                 HStack(spacing: 9) {
-                    Image(systemName: "gearshape").font(.system(size: 13)).frame(width: 16)
-                    Text("Settings").font(.system(size: 12.5, weight: settingsSelected ? .semibold : .medium))
+                    ZStack {
+                        Circle().fill(pairHover ? Theme.accent : Theme.ink)
+                        Image(systemName: "iphone")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: 22, height: 22)
+                    Text("Pair").font(.system(size: 12.5, weight: .medium))
                 }
-                .foregroundStyle(settingsSelected ? Theme.accent : Theme.ink2)
+                .foregroundStyle(Theme.ink2)
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .background(
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(settingsSelected ? Theme.accentSoft : (settingsHover ? Theme.ink.opacity(0.05) : .clear))
+                        .fill(pairHover ? Theme.ink.opacity(0.05) : .clear)
                 )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { settingsHover = $0 }
-            .help("Open Settings")
-            Spacer()
-            Button(action: onPair) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(pairHover ? Theme.accent : Theme.ink)
-                    Image(systemName: "iphone").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                }
-                .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { pairHover = $0 }
             .help("Pair your phone")
+            Spacer()
+            Button(action: onSettings) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7)
+                        .fill(settingsSelected ? Theme.accentSoft : (settingsHover ? Theme.ink.opacity(0.05) : .clear))
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 13, weight: settingsSelected ? .semibold : .regular))
+                        .foregroundStyle(settingsSelected ? Theme.accent : Theme.ink2)
+                }
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { settingsHover = $0 }
+            .help("Open Settings")
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 10)

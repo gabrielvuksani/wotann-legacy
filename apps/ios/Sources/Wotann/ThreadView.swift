@@ -42,7 +42,7 @@ struct ThreadView: View {
                     )
                 }
             }
-            .safeAreaPadding(.bottom, 8)
+            .safeAreaPadding(.bottom, 16)
             if let approval = model.approval {
                 ConsentGate(
                     approval: approval,
@@ -787,7 +787,11 @@ struct ConsoleComposer: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "cpu").font(.system(size: 10.5))
-                        Text(modelLabel).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text(modelLabel)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .allowsTightening(true)
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                     }
                     .foregroundStyle(Ink.ink2)
@@ -808,7 +812,7 @@ struct ConsoleComposer: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Ink.hair2, lineWidth: 0.5))
         .lift()
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
         .background(Ink.paper)
         .onAppear(perform: seedIfNeeded)
         .onDisappear {
@@ -948,11 +952,8 @@ private struct AccessShieldIcon: View {
                 Image(systemName: "checkmark.shield.fill")
                     .font(.system(size: 16, weight: .medium))
             default:
-                Image(systemName: "shield")
+                Image(systemName: "exclamationmark.shield.fill")
                     .font(.system(size: 17, weight: .medium))
-                Text("!")
-                    .font(.system(size: 9, weight: .heavy))
-                    .offset(y: 1)
             }
         }
         .foregroundStyle(tint)

@@ -697,7 +697,7 @@ struct AskBar: View {
             .lift()
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 10)
+        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 16)
     }
 }
 
