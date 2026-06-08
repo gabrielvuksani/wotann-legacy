@@ -21,7 +21,7 @@ test("runtime/driver queues proactive memory suggestions in review-first mode", 
       sessionsDir,
       workspaceRoot,
       memory,
-      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null }),
+      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] }),
       extractMemory: async () => [{ kind: "preference", text: "You prefer aisle seats on evening flights" }],
       onEvent: (kind) => kinds.push(kind),
     }, "turnProactiveMemoryReview", "For late flights, I prefer aisle seats.");

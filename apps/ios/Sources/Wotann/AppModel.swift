@@ -540,11 +540,12 @@ final class AppModel {
         }
     }
 
-    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false) async {
+    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false, captureKinds: [String]? = nil) async {
         var params: [String: Any] = [:]
         if let learning { params["learning"] = learning }
         if keepForever { params["retentionDays"] = NSNull() }
         else if let retentionDays { params["retentionDays"] = retentionDays }
+        if let captureKinds { params["captureKinds"] = captureKinds }
         if let result = try? await link.rpc("memory.updatePrivacy", params),
            let json = result["privacy"] as? [String: Any],
            let privacy = MemoryPrivacySettings(json: json) {

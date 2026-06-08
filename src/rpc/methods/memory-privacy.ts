@@ -11,6 +11,7 @@ function wirePrivacy(privacy: MemoryPrivacySettings): Json {
     sync: privacy.sync,
     learning: privacy.learning,
     retentionDays: privacy.retentionDays,
+    captureKinds: privacy.captureKinds,
   };
 }
 

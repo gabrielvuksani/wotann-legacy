@@ -391,30 +391,42 @@ describe("rpc/memory methods", () => {
 
   test("memory.privacy reports the locked local-only default policy", async () => {
     const { privacy } = (await call("memory.privacy", {})) as {
-      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null; captureKinds: string[] };
     };
 
-    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null });
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] });
   });
 
 	  test("memory.updatePrivacy toggles whether new learning writes are allowed", async () => {
     const { privacy } = (await call("memory.updatePrivacy", { learning: "off" })) as {
-      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null; captureKinds: string[] };
     };
-    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null });
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] });
 
     const readback = (await call("memory.privacy", {})) as {
-      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null; captureKinds: string[] };
     };
     expect(readback.privacy.learning).toBe("off");
 	  });
 
   test("memory.updatePrivacy can switch learning to review-first", async () => {
     const { privacy } = (await call("memory.updatePrivacy", { learning: "review" })) as {
-      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null; captureKinds: string[] };
     };
 
-    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null });
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] });
+  });
+
+  test("memory.updatePrivacy can restrict automatic capture kinds", async () => {
+    const { privacy } = (await call("memory.updatePrivacy", { captureKinds: ["profile", "preference"] })) as {
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null; captureKinds: string[] };
+    };
+
+    expect(privacy.captureKinds).toEqual(["profile", "preference"]);
+    const readback = (await call("memory.privacy", {})) as {
+      privacy: { captureKinds: string[] };
+    };
+    expect(readback.privacy.captureKinds).toEqual(["profile", "preference"]);
   });
 
   test("memory.updatePrivacy can set retention and immediately prune old memories", async () => {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   memoryLearningSchema,
+  memoryCaptureKindsSchema,
   memoryRetentionDaysSchema,
   mutateMemoryPrivacy,
   pruneMemoryForPrivacy,
@@ -13,6 +14,7 @@ import { defineMethod } from "../method";
 const paramsSchema = z.object({
   learning: memoryLearningSchema.optional(),
   retentionDays: memoryRetentionDaysSchema.optional(),
+  captureKinds: memoryCaptureKindsSchema.optional(),
 }).strict();
 
 function wirePrivacy(privacy: MemoryPrivacySettings): Json {
@@ -21,6 +23,7 @@ function wirePrivacy(privacy: MemoryPrivacySettings): Json {
     sync: privacy.sync,
     learning: privacy.learning,
     retentionDays: privacy.retentionDays,
+    captureKinds: privacy.captureKinds,
   };
 }
 
@@ -35,6 +38,7 @@ export const method = defineMethod({
       ...current,
       learning: params.learning ?? current.learning,
       retentionDays: params.retentionDays === undefined ? current.retentionDays : params.retentionDays,
+      captureKinds: params.captureKinds === undefined ? current.captureKinds : params.captureKinds,
     }));
     const pruned = pruneMemoryForPrivacy(ctx.services.memory, next);
     return { privacy: wirePrivacy(next), pruned };

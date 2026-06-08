@@ -13,7 +13,7 @@ import { highStakesHumanLoopReason } from "../access/human-loop";
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
-import { memoryPrivacyAllowsCapture, memoryPrivacyRequiresReview, memoryPrivacyAllowsWrite } from "../memory/privacy";
+import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview, memoryPrivacyAllowsWrite } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
 import type { MemoryRecord, MemoryStore } from "../memory/types";
 import type { Json } from "../shared/json";
@@ -311,6 +311,7 @@ export async function runTurn(
     const candidates: CapturedMemory[] = [];
     const seen = new Set<string>();
     const add = (candidate: CapturedMemory): void => {
+      if (memoryPrivacy !== undefined && !memoryPrivacyAllowsKindCapture(memoryPrivacy, candidate.kind)) return;
       const key = `${candidate.kind}\u0000${candidate.text.toLowerCase()}`;
       if (seen.has(key)) return;
       seen.add(key);

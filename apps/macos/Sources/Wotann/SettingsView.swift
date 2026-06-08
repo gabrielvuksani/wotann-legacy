@@ -113,6 +113,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SettingTitle(symbol: "lock", title: "Learning", value: app.memoryPrivacy.learningTitle)
                 SettingTitle(symbol: "calendar", title: "Retention", value: app.memoryPrivacy.retentionTitle)
+                SettingTitle(symbol: "checklist", title: "Auto-capture", value: app.memoryPrivacy.captureTitle)
                 SettingTitle(symbol: "desktopcomputer", title: "Storage", value: app.memoryPrivacy.storageTitle)
                 SettingTitle(symbol: "icloud", title: "Sync", value: app.memoryPrivacy.syncTitle)
                 HStack(spacing: 8) {
@@ -124,6 +125,24 @@ struct SettingsView: View {
                     }
                     ModeButton(title: "Paused", active: app.memoryPrivacy.learningPaused) {
                         app.updateMemoryPrivacy(learning: "off")
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        ModeButton(title: "About you", active: app.memoryPrivacy.captures("profile")) {
+                            app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("profile"))
+                        }
+                        ModeButton(title: "Prefs", active: app.memoryPrivacy.captures("preference")) {
+                            app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("preference"))
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        ModeButton(title: "Facts", active: app.memoryPrivacy.captures("fact")) {
+                            app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("fact"))
+                        }
+                        ModeButton(title: "Moments", active: app.memoryPrivacy.captures("episode")) {
+                            app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("episode"))
+                        }
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {

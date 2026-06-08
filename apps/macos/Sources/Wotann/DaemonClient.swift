@@ -424,11 +424,12 @@ actor DaemonClient {
     }
 
     @discardableResult
-    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false) async throws -> MemoryPrivacySettings {
+    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false, captureKinds: [String]? = nil) async throws -> MemoryPrivacySettings {
         var params: [String: Any] = [:]
         if let learning { params["learning"] = learning }
         if keepForever { params["retentionDays"] = NSNull() }
         else if let retentionDays { params["retentionDays"] = retentionDays }
+        if let captureKinds { params["captureKinds"] = captureKinds }
         let r = try await rpc("memory.updatePrivacy", params)
         guard let privacy = r["privacy"] as? [String: Any],
               let parsed = MemoryPrivacySettings(json: privacy)

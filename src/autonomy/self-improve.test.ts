@@ -133,7 +133,7 @@ describe("self improvement", () => {
       sessionsDir: dir,
       workspaceRoot: workspace,
       memory,
-      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null }),
+      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] }),
       personaPath,
       recipesPath,
     };

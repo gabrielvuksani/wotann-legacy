@@ -96,6 +96,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SettingTitle(symbol: "lock", title: "Memory privacy", value: app.memoryPrivacy.learningTitle)
             SettingTitle(symbol: "calendar", title: "Retention", value: app.memoryPrivacy.retentionTitle)
+            SettingTitle(symbol: "checklist", title: "Auto-capture", value: app.memoryPrivacy.captureTitle)
             SettingTitle(symbol: "desktopcomputer", title: "Storage", value: app.memoryPrivacy.storageTitle)
             SettingTitle(symbol: "icloud", title: "Sync", value: app.memoryPrivacy.syncTitle)
             HStack(spacing: 6) {
@@ -107,6 +108,24 @@ struct SettingsView: View {
                 }
                 ModeButton(title: "Paused", active: app.memoryPrivacy.learningPaused) {
                     Task { await app.updateMemoryPrivacy(learning: "off") }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    ModeButton(title: "About you", active: app.memoryPrivacy.captures("profile")) {
+                        Task { await app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("profile")) }
+                    }
+                    ModeButton(title: "Prefs", active: app.memoryPrivacy.captures("preference")) {
+                        Task { await app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("preference")) }
+                    }
+                }
+                HStack(spacing: 6) {
+                    ModeButton(title: "Facts", active: app.memoryPrivacy.captures("fact")) {
+                        Task { await app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("fact")) }
+                    }
+                    ModeButton(title: "Moments", active: app.memoryPrivacy.captures("episode")) {
+                        Task { await app.updateMemoryPrivacy(captureKinds: app.memoryPrivacy.toggledCaptureKinds("episode")) }
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {

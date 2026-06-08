@@ -6,7 +6,9 @@ import { join } from "node:path";
 import {
   defaultMemoryPrivacy,
   memoryPrivacyAllowsCapture,
+  memoryPrivacyAllowsKindCapture,
   memoryPrivacyAllowsWrite,
+  MEMORY_CAPTURE_KINDS,
   memoryPrivacyRequiresReview,
   memoryRetentionCutoffIso,
   mutateMemoryPrivacy,
@@ -33,28 +35,46 @@ describe("memory/privacy", () => {
     const settings = await readMemoryPrivacy(path);
 
     expect(settings).toEqual(defaultMemoryPrivacy);
+    expect(settings.captureKinds).toEqual(MEMORY_CAPTURE_KINDS);
     expect(memoryPrivacyAllowsCapture(settings)).toBe(true);
     expect(memoryPrivacyAllowsWrite(settings)).toBe(true);
     expect(memoryPrivacyRequiresReview(settings)).toBe(false);
   });
 
   test("persists learning and retention while storage and sync stay locked", async () => {
-    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90 });
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90, captureKinds: ["profile"] });
 
     const settings = await readMemoryPrivacy(path);
-    expect(settings).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90 });
+    expect(settings).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90, captureKinds: ["profile"] });
     expect(memoryPrivacyAllowsCapture(settings)).toBe(false);
     expect(memoryPrivacyAllowsWrite(settings)).toBe(false);
   });
 
   test("review mode captures candidates without direct durable writes", async () => {
-    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null });
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null, captureKinds: MEMORY_CAPTURE_KINDS });
 
     const settings = await readMemoryPrivacy(path);
     expect(settings.learning).toBe("review");
     expect(memoryPrivacyAllowsCapture(settings)).toBe(true);
     expect(memoryPrivacyAllowsWrite(settings)).toBe(false);
     expect(memoryPrivacyRequiresReview(settings)).toBe(true);
+  });
+
+  test("capture kinds can disable specific automatic memory categories", async () => {
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null, captureKinds: ["profile", "preference"] });
+
+    const settings = await readMemoryPrivacy(path);
+    expect(memoryPrivacyAllowsCapture(settings)).toBe(true);
+    expect(memoryPrivacyAllowsKindCapture(settings, "profile")).toBe(true);
+    expect(memoryPrivacyAllowsKindCapture(settings, "fact")).toBe(false);
+  });
+
+  test("an empty capture kind list disables automatic capture without pausing manual learning", async () => {
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null, captureKinds: [] });
+
+    const settings = await readMemoryPrivacy(path);
+    expect(memoryPrivacyAllowsCapture(settings)).toBe(false);
+    expect(memoryPrivacyAllowsWrite(settings)).toBe(true);
   });
 
   test("mutates the policy atomically", async () => {
@@ -73,6 +93,7 @@ describe("memory/privacy", () => {
       sync: "off",
       learning: "off",
       retentionDays: null,
+      captureKinds: MEMORY_CAPTURE_KINDS,
     });
   });
 
@@ -84,12 +105,12 @@ describe("memory/privacy", () => {
 
       const pruned = pruneMemoryForPrivacy(
         store,
-        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90 },
+        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90, captureKinds: MEMORY_CAPTURE_KINDS },
         new Date("2026-06-08T00:00:00.000Z"),
       );
 
       expect(memoryRetentionCutoffIso(
-        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90 },
+        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90, captureKinds: MEMORY_CAPTURE_KINDS },
         new Date("2026-06-08T00:00:00.000Z"),
       )).toBe("2026-03-10T00:00:00.000Z");
       expect(pruned).toBe(1);

@@ -696,13 +696,14 @@ final class AppModel {
         }
     }
 
-    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false) {
+    func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false, captureKinds: [String]? = nil) {
         guard let client else { return }
         Task { [weak self] in
             if let privacy = try? await client.updateMemoryPrivacy(
                 learning: learning,
                 retentionDays: retentionDays,
-                keepForever: keepForever
+                keepForever: keepForever,
+                captureKinds: captureKinds
             ) {
                 self?.memoryPrivacy = privacy
             }

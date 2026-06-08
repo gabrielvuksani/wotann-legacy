@@ -68,7 +68,7 @@ describe("memory/tools", () => {
   test("remember refuses to write when memory learning is off", async () => {
     const saved = await rememberTool.invoke(
       { text: "Your sister's birthday is June 5" },
-      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null } },
+      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] } },
     );
 
     expect(saved.ok).toBe(false);
@@ -79,7 +79,7 @@ describe("memory/tools", () => {
   test("remember queues a suggestion when memory learning is review-first", async () => {
     const saved = await rememberTool.invoke(
       { text: "Your sister's birthday is June 5", kind: "fact" },
-      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null }, sessionId: "chat-review" },
+      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null, captureKinds: ["profile", "preference", "fact", "episode"] }, sessionId: "chat-review" },
     );
 
     expect(saved.ok).toBe(true);

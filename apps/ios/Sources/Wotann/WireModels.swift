@@ -377,17 +377,21 @@ struct AutonomySettings: Sendable, Equatable {
 
 // Memory privacy is intentionally small: memory stays on this Mac with sync off; the user can disable
 // new learning writes and bound retention while still reviewing and forgetting existing memories.
+private let allMemoryCaptureKinds = ["profile", "preference", "fact", "episode"]
+
 struct MemoryPrivacySettings: Sendable, Equatable {
     var storage: String
     var sync: String
     var learning: String
     var retentionDays: Int?
+    var captureKinds: [String]
 
-    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on", retentionDays: Int? = nil) {
+    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on", retentionDays: Int? = nil, captureKinds: [String] = allMemoryCaptureKinds) {
         self.storage = storage
         self.sync = sync
         self.learning = learning
         self.retentionDays = retentionDays
+        self.captureKinds = Self.normalizedCaptureKinds(captureKinds)
     }
 
     init?(json: [String: Any]) {
@@ -395,6 +399,7 @@ struct MemoryPrivacySettings: Sendable, Equatable {
         self.sync = json["sync"] as? String ?? "off"
         self.learning = json["learning"] as? String ?? "on"
         self.retentionDays = json["retentionDays"] as? Int
+        self.captureKinds = Self.normalizedCaptureKinds(json["captureKinds"] as? [String] ?? allMemoryCaptureKinds)
     }
 
     var learningEnabled: Bool { learning == "on" }
@@ -409,8 +414,26 @@ struct MemoryPrivacySettings: Sendable, Equatable {
         if retentionDays >= 365 { return "1 year" }
         return "\(retentionDays) days"
     }
+    var captureTitle: String {
+        if captureKinds.isEmpty { return "None" }
+        if captureKinds.count == allMemoryCaptureKinds.count { return "All" }
+        return "\(captureKinds.count) kinds"
+    }
     var storageTitle: String { "This Mac" }
     var syncTitle: String { "Off" }
+
+    func captures(_ kind: String) -> Bool { captureKinds.contains(kind) }
+
+    func toggledCaptureKinds(_ kind: String) -> [String] {
+        var next = Set(captureKinds)
+        if next.contains(kind) { next.remove(kind) } else { next.insert(kind) }
+        return allMemoryCaptureKinds.filter { next.contains($0) }
+    }
+
+    private static func normalizedCaptureKinds(_ kinds: [String]) -> [String] {
+        let set = Set(kinds)
+        return allMemoryCaptureKinds.filter { set.contains($0) }
+    }
 }
 
 // A standing goal is a durable autonomy instruction on the Mac. The phone reviews and steers it; the
