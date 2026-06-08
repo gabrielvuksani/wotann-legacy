@@ -78,7 +78,7 @@ struct WorkStage<Footer: View>: View {
         .background(Ink.card)
         .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 18))
         .overlay(RoundedRectangle(cornerRadius: compact ? 16 : 18).stroke(Ink.hair2, lineWidth: 0.5))
-        .animation(.easeInOut(duration: 0.3), value: kind)
+        .animation(compact ? nil : .easeInOut(duration: 0.3), value: kind)
     }
 }
 
@@ -126,13 +126,13 @@ struct WindowDisplay: View {
                 }
                 if !rows.isEmpty {
                     VStack(spacing: 8) {
-                        ForEach(rows.prefix(compact ? 4 : 6)) { ElementRow(element: $0) }
+                        ForEach(rows.prefix(compact ? 3 : 6)) { ElementRow(element: $0) }
                     }
                     .padding(compact ? 10 : 14)
                     .frame(maxWidth: .infinity, alignment: .top)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: compact ? 156 : 208)
+            .frame(maxWidth: .infinity, minHeight: compact ? 116 : 208)
         }
     }
 
@@ -172,7 +172,7 @@ struct ReelDisplay: View {
     let compact: Bool
 
     // Show the most recent stretch so a long turn does not overflow the card.
-    private var shown: [TurnStep] { Array(steps.suffix(compact ? 4 : 6)) }
+    private var shown: [TurnStep] { Array(steps.suffix(compact ? 3 : 6)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -196,14 +196,14 @@ struct ReelDisplay: View {
                     Rectangle().fill(Ink.hair2).frame(width: 1.5)
                         .padding(.leading, 7.25).padding(.top, 19).padding(.bottom, 21)
                 }
-                VStack(spacing: compact ? 8 : 11) {
+                VStack(spacing: compact ? 7 : 11) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, step in
                         ReelRow(step: step, isCurrent: running && index == shown.count - 1)
                     }
                 }
             }
-            .padding(.horizontal, compact ? 12 : 14).padding(.top, compact ? 8 : 10).padding(.bottom, compact ? 11 : 14)
-            .frame(maxWidth: .infinity, minHeight: compact ? 138 : 178, alignment: .top)
+            .padding(.horizontal, compact ? 12 : 14).padding(.top, compact ? 7 : 10).padding(.bottom, compact ? 9 : 14)
+            .frame(maxWidth: .infinity, minHeight: compact ? 112 : 178, alignment: .top)
         }
     }
 
@@ -305,6 +305,7 @@ struct FocusDisplay: View {
                 .foregroundStyle(Ink.ink3)
             }
             ActionGlyph(kind: actionKind(for: current?.symbol ?? ""))
+                .scaleEffect(compact ? 0.78 : 1)
                 .padding(.top, whereName == nil ? 10 : 0)
             Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.ink)
                 .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: 250)
@@ -328,8 +329,8 @@ struct FocusDisplay: View {
                 .padding(.top, 1)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, compact ? 16 : 22)
-        .frame(maxWidth: .infinity, minHeight: compact ? 152 : 208)
+        .padding(.horizontal, 18).padding(.vertical, compact ? 12 : 22)
+        .frame(maxWidth: .infinity, minHeight: compact ? 112 : 208)
         .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 
@@ -359,7 +360,7 @@ struct RestingDisplay: View {
             InkTrailCursor()
             Text("Ready on your Mac").font(.system(size: 13)).foregroundStyle(Ink.ink3)
         }
-        .frame(maxWidth: .infinity, minHeight: compact ? 132 : 208)
+        .frame(maxWidth: .infinity, minHeight: compact ? 104 : 208)
         .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 }

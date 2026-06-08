@@ -530,7 +530,8 @@ struct ReadyDeskHero: View {
                         .foregroundStyle(Ink.ink3)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
+                .layoutPriority(1)
+                Spacer(minLength: 4)
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Ink.clay)
@@ -756,7 +757,7 @@ struct AskBar: View {
             .lift()
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 24)
+        .padding(.horizontal, 13).padding(.top, 8).padding(.bottom, 32)
     }
 }
 

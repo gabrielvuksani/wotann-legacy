@@ -21,6 +21,7 @@ struct ThreadView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ThreadFooter(model: model, composerDraft: $composerDraft)
+                    .padding(.bottom, 4)
             }
             ThreadApprovalOverlay(model: model)
         }
@@ -136,12 +137,13 @@ private struct ThreadHeader: View {
                 }
                 .buttonStyle(.plain)
                 Text(headerTitle)
-                    .font(.serif(18))
+                    .font(.serif(19))
                     .foregroundStyle(Ink.ink)
                     .lineLimit(nil)
                     .minimumScaleFactor(0.82)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
             }
             HStack(alignment: .center, spacing: 9) {
                 ConversationProjectMenu(
@@ -279,18 +281,18 @@ private struct EmptyConversation: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(spacing: 0) {
+                VStack(spacing: 12) {
                     Text("Start from your Mac, or hand Wotann a task.")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(Ink.ink3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 3)
-                        .padding(.bottom, 8)
                     NewThreadPrimer(macName: macName, pick: pick)
                 }
-                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
+                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 360), alignment: .center)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 18)
+                .padding(.top, 22)
+                .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
@@ -325,6 +327,7 @@ private struct NewThreadPrimer: View {
                         .foregroundStyle(Ink.ink3)
                         .lineLimit(2)
                 }
+                .layoutPriority(1)
                 Spacer(minLength: 0)
             }
 
@@ -426,7 +429,7 @@ struct StagePane: View {
                 .lift()
             }
         }
-        .padding(.horizontal, 16).padding(.top, 7).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 6)
         .frame(maxWidth: .infinity)
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
@@ -460,7 +463,7 @@ struct TurnBubbles: View {
     let editFrom: (Int, String) async -> Void
     let scrollToBottom: () -> Void
 
-    private var liveAnswerBucket: Int { turn.answer.count / 180 }
+    private var liveAnswerBucket: Int { turn.answer.count / 320 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -864,7 +867,7 @@ struct ConsoleComposer: View {
         switch accessLevel {
         case "read": return Ink.ok
         case "full": return Ink.clay
-        default: return Ink.ink3
+        default: return Ink.clay
         }
     }
     private var currentModel: ModelChoice? {
@@ -937,7 +940,7 @@ struct ConsoleComposer: View {
                     Text("Opening a website or app, email, and the shell always ask, even on Full.")
                 } label: {
                     AccessShieldIcon(level: accessLevel, tint: accessTint)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 30, height: 30)
                 }
                 Spacer(minLength: 6)
                 // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.
@@ -975,7 +978,7 @@ struct ConsoleComposer: View {
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(Ink.hair2, lineWidth: 0.5))
         .lift()
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 18)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 22)
         .background(Ink.paper)
         .onAppear(perform: seedIfNeeded)
         .onDisappear {
@@ -1251,6 +1254,9 @@ private struct AccessShieldIcon: View {
             }
         }
         .foregroundStyle(tint)
+        .frame(width: 30, height: 30)
+        .background(level == "ask" ? Ink.clayTint : Ink.sunk, in: Circle())
+        .overlay(Circle().stroke(level == "ask" ? Ink.clayLine : Ink.hair2, lineWidth: 0.5))
         .accessibilityLabel(level == "read" ? "Read only" : (level == "full" ? "Full access" : "Ask first"))
     }
 }

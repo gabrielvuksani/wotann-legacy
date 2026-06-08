@@ -35,19 +35,19 @@ struct WorkspaceShell: View {
         TabView(selection: $root) {
             Tab("Workspace", systemImage: "square.grid.2x2", value: Root.workspace) {
                 MissionControlView()
-                    .safeAreaPadding(.bottom, 24)
+                    .safeAreaPadding(.bottom, 40)
             }
             Tab("Artifacts", systemImage: "doc.text", value: Root.artifacts) {
                 ArtifactsView()
-                    .safeAreaPadding(.bottom, 24)
+                    .safeAreaPadding(.bottom, 40)
             }
             Tab("Memory", systemImage: "bookmark", value: Root.memory) {
                 MemoryView()
-                    .safeAreaPadding(.bottom, 24)
+                    .safeAreaPadding(.bottom, 40)
             }
             Tab("You", systemImage: "person.crop.circle", value: Root.you) {
                 NavigationStack { AccountView() }
-                    .safeAreaPadding(.bottom, 24)
+                    .safeAreaPadding(.bottom, 40)
             }
         }
         .tint(Ink.clay)
