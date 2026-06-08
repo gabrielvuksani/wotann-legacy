@@ -43,6 +43,7 @@ describe("autonomy store", () => {
         nightBudget: 12,
       },
       goals: [],
+      goalRuns: [],
     };
 
     await writeAutonomyState(path, state);
@@ -54,6 +55,19 @@ describe("autonomy store", () => {
     await writeFile(path, JSON.stringify({ lastJournalRunAt: null, latestJournal: null }), "utf8");
 
     expect(await readAutonomyState(path)).toEqual(emptyAutonomyState);
+  });
+
+  test("older autonomy state files gain goal run history defaults", async () => {
+    await writeFile(path, JSON.stringify({
+      lastJournalRunAt: null,
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: { mode: "journal", hourLocal: 6, nightBudget: 12 },
+      goals: [],
+    }), "utf8");
+
+    expect((await readAutonomyState(path)).goalRuns).toEqual([]);
   });
 
   test("corrupt JSON is surfaced loudly", async () => {

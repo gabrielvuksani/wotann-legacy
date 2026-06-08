@@ -68,6 +68,7 @@ describe("rpc journal", () => {
         nightBudget: 20,
       },
       goals: [],
+      goalRuns: [],
     });
 
     const res = await dispatch({ id: 2, method: "journal.latest", params: {} }, ctx(true));

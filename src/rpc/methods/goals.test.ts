@@ -140,6 +140,24 @@ describe("rpc goals", () => {
       runCount: 1,
       lastSessionId: "goal-run",
     });
+
+    const runs = await dispatch({ id: 9, method: "goals.runs", params: {} }, c);
+    expect(runs.ok).toBe(true);
+    if (!runs.ok) throw new Error("unreachable");
+    expect((runs.result as { runs: Array<Record<string, unknown>> }).runs[0]).toMatchObject({
+      goalId: id,
+      goalTitle: "Daily research",
+      sessionId: "goal-run",
+      mode: "prepare",
+      cadence: "daily",
+      source: "rpc",
+      accessLevel: "read",
+    });
+
+    const filtered = await dispatch({ id: 10, method: "goals.runs", params: { goalId: "missing" } }, c);
+    expect(filtered.ok).toBe(true);
+    if (!filtered.ok) throw new Error("unreachable");
+    expect((filtered.result as { runs: unknown[] }).runs).toEqual([]);
   });
 
   test("goals.run refuses world-acting goals unless autonomy mode is on", async () => {

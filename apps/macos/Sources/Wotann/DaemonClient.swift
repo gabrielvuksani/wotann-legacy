@@ -321,6 +321,12 @@ actor DaemonClient {
         return raw.compactMap { AutonomyGoal(json: $0) }
     }
 
+    func listGoalRuns(limit: Int = 12) async throws -> [AutonomyGoalRun] {
+        let r = try await rpc("goals.runs", ["limit": limit])
+        let raw = r["runs"] as? [[String: Any]] ?? []
+        return raw.compactMap { AutonomyGoalRun(json: $0) }
+    }
+
     @discardableResult
     func createGoal(title: String, prompt: String, mode: String, cadence: String = "daily") async throws -> AutonomyGoal? {
         let r = try await rpc("goals.create", [

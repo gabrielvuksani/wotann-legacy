@@ -102,6 +102,7 @@ describe("journal scheduler", () => {
         nightBudget: 6,
       },
       goals: [],
+      goalRuns: [],
     });
 
     const scheduler = startJournalScheduler({
@@ -153,6 +154,7 @@ describe("journal scheduler", () => {
         nightBudget: 6,
       },
       goals: [],
+      goalRuns: [],
     });
 
     const scheduler = startJournalScheduler({
@@ -212,6 +214,7 @@ describe("journal scheduler", () => {
         lastSessionId: null,
         runCount: 0,
       }],
+      goalRuns: [],
     });
 
     const scheduler = startJournalScheduler({
@@ -232,6 +235,15 @@ describe("journal scheduler", () => {
         runCount: 1,
         lastSessionId: expect.stringContaining("goal-2026-06-07-g1-"),
       });
+      expect(state.goalRuns[0]).toMatchObject({
+        goalId: "g1",
+        goalTitle: "Research one upgrade",
+        mode: "prepare",
+        cadence: "weekends",
+        source: "scheduler",
+        accessLevel: "read",
+      });
+      expect(state.goalRuns[0]?.sessionId).toContain("goal-2026-06-07-g1-");
     } finally {
       scheduler.stop();
       await rm(dir, { recursive: true, force: true });

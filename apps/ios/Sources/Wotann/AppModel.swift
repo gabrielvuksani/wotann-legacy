@@ -28,6 +28,7 @@ final class AppModel {
     var autonomySettings = AutonomySettings()
     var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
+    var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
     var deviceID: String?
@@ -211,6 +212,11 @@ final class AppModel {
         if let result = try? await link.rpc("goals.list") {
             autonomyGoals = (result["goals"] as? [[String: Any]] ?? []).compactMap { AutonomyGoal(json: $0) }
         }
+        if let result = try? await link.rpc("goals.runs", ["limit": 12]) {
+            autonomyGoalRuns = (result["runs"] as? [[String: Any]] ?? []).compactMap { AutonomyGoalRun(json: $0) }
+        } else {
+            autonomyGoalRuns = []
+        }
         if let result = try? await link.rpc("journal.latest") {
             if let json = result["journal"] as? [String: Any] {
                 latestJournal = JournalRecord(json: json)
@@ -260,6 +266,7 @@ final class AppModel {
     func deleteAutonomyGoal(_ goal: AutonomyGoal) async {
         _ = try? await link.rpc("goals.delete", ["id": goal.id])
         autonomyGoals.removeAll { $0.id == goal.id }
+        autonomyGoalRuns.removeAll { $0.goalId == goal.id }
     }
 
     func runAutonomyGoal(_ goal: AutonomyGoal) async -> String? {

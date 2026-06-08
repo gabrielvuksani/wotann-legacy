@@ -22,6 +22,7 @@ struct SettingsView: View {
                 memoryPrivacyControls
                 autonomyControls
                 goalsSection
+                goalRunsSection
                 journalSection
                 improvementSection
             }
@@ -118,6 +119,21 @@ struct SettingsView: View {
                             updateCadence: { app.updateAutonomyGoalCadence(goal, cadence: $0) },
                             delete: { app.deleteAutonomyGoal(goal) }
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    private var goalRunsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Recent goal runs")
+            if app.autonomyGoalRuns.isEmpty {
+                ReviewCard(symbol: "clock.arrow.circlepath", title: "No goal runs yet", text: "Standing goals have not started a conversation.", foot: "")
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(app.autonomyGoalRuns) { run in
+                        GoalRunCard(run: run) { app.openSession(id: run.sessionId) }
                     }
                 }
             }
@@ -335,7 +351,6 @@ private struct GoalCard: View {
                     HStack(spacing: 8) {
                         Text(goal.title)
                             .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(Theme.ink)
-                            .lineLimit(1)
                         Text(goal.statusTitle.uppercased())
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(goal.isActive ? Theme.accent : Theme.ink3)
@@ -399,6 +414,47 @@ private struct GoalCard: View {
             if !rel.isEmpty { parts.append("last \(rel)") }
         }
         return parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+private struct GoalRunCard: View {
+    let run: AutonomyGoalRun
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).fill(Theme.accentSoft)
+                    Image(systemName: run.source == "scheduler" ? "clock.arrow.circlepath" : "play.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(run.goalTitle)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(runDetail)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.ink2)
+                    Text(shortRelative(run.ranAt))
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                }
+                Spacer(minLength: 0)
+            }
+            Button(action: open) {
+                Label("Open run", systemImage: "arrow.up.forward")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(OutlineButtonStyle())
+        }
+        .settingsCard()
+    }
+
+    private var runDetail: String {
+        [run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
     }
 }
 

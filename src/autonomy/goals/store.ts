@@ -1,6 +1,6 @@
 import { mutateAutonomyState, readAutonomyState } from "../store";
-import { goalById, makeGoal, markGoalRun, patchGoal } from "./model";
-import type { AutonomyGoal, GoalCadence, GoalRunMode, GoalStatus } from "./types";
+import { goalById, makeGoal, makeGoalRunRecord, markGoalRun, patchGoal, prependGoalRunRecord } from "./model";
+import type { AutonomyGoal, AutonomyGoalRun, GoalCadence, GoalRunMode, GoalRunSource, GoalStatus } from "./types";
 
 export interface CreateGoalInput {
   readonly title: string;
@@ -22,6 +22,17 @@ export interface UpdateGoalInput {
 
 export async function listGoals(path: string): Promise<AutonomyGoal[]> {
   return (await readAutonomyState(path)).goals;
+}
+
+export async function listGoalRuns(
+  path: string,
+  input: { readonly goalId?: string; readonly limit?: number } = {},
+): Promise<AutonomyGoalRun[]> {
+  const state = await readAutonomyState(path);
+  const filtered = input.goalId === undefined
+    ? state.goalRuns
+    : state.goalRuns.filter((run) => run.goalId === input.goalId);
+  return filtered.slice(0, input.limit ?? 20);
 }
 
 export async function createGoal(path: string, input: CreateGoalInput, now: string): Promise<AutonomyGoal> {
@@ -56,16 +67,28 @@ export async function deleteGoal(path: string, id: string): Promise<boolean> {
   return deleted;
 }
 
-export async function markGoalStarted(path: string, id: string, now: string, sessionId: string): Promise<AutonomyGoal | null> {
+export async function markGoalStarted(
+  path: string,
+  id: string,
+  now: string,
+  sessionId: string,
+  source: GoalRunSource,
+): Promise<AutonomyGoal | null> {
   let updated: AutonomyGoal | undefined;
-  await mutateAutonomyState(path, (state) => ({
-    ...state,
-    goals: state.goals.map((goal) => {
+  await mutateAutonomyState(path, (state) => {
+    let record: AutonomyGoalRun | undefined;
+    const goals = state.goals.map((goal) => {
       if (goal.id !== id) return goal;
+      record = makeGoalRunRecord(goal, now, sessionId, source);
       updated = markGoalRun(goal, now, sessionId);
       return updated;
-    }),
-  }));
+    });
+    return {
+      ...state,
+      goals,
+      goalRuns: record === undefined ? state.goalRuns : prependGoalRunRecord(state.goalRuns, record),
+    };
+  });
   return updated ?? null;
 }
 

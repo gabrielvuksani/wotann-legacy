@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { AutonomyGoal, GoalCadence, GoalRunMode, GoalStatus } from "./types";
+import type { AutonomyGoal, AutonomyGoalRun, GoalCadence, GoalRunMode, GoalRunSource, GoalStatus } from "./types";
+
+export const MAX_GOAL_RUN_RECORDS = 50;
 
 export interface GoalCreateInput {
   readonly title: string;
@@ -67,4 +69,30 @@ export function markGoalRun(goal: AutonomyGoal, now: string, sessionId: string):
     runCount: goal.runCount + 1,
     updatedAt: now,
   };
+}
+
+export function makeGoalRunRecord(
+  goal: AutonomyGoal,
+  now: string,
+  sessionId: string,
+  source: GoalRunSource,
+): AutonomyGoalRun {
+  return {
+    id: `goalrun_${randomUUID()}`,
+    goalId: goal.id,
+    goalTitle: goal.title,
+    sessionId,
+    mode: goal.mode,
+    cadence: goal.cadence,
+    source,
+    accessLevel: goal.mode === "act" ? "full" : "read",
+    ranAt: now,
+  };
+}
+
+export function prependGoalRunRecord(
+  runs: readonly AutonomyGoalRun[],
+  record: AutonomyGoalRun,
+): AutonomyGoalRun[] {
+  return [record, ...runs].slice(0, MAX_GOAL_RUN_RECORDS);
 }

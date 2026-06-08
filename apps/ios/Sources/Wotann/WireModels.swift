@@ -384,6 +384,41 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     }
 }
 
+// One durable standing-goal run record. This is the trust log for autonomy: why it ran, with what access,
+// and which conversation contains the resulting work.
+struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
+    let id: String
+    let goalId: String
+    let goalTitle: String
+    let sessionId: String
+    let mode: String
+    let cadence: String
+    let source: String
+    let accessLevel: String
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String,
+              let goalId = json["goalId"] as? String,
+              let sessionId = json["sessionId"] as? String
+        else { return nil }
+        self.id = id
+        self.goalId = goalId
+        self.goalTitle = json["goalTitle"] as? String ?? "Goal run"
+        self.sessionId = sessionId
+        self.mode = json["mode"] as? String ?? "prepare"
+        self.cadence = json["cadence"] as? String ?? "daily"
+        self.source = json["source"] as? String ?? "rpc"
+        self.accessLevel = json["accessLevel"] as? String ?? "read"
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+
+    var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
+    var sourceTitle: String { source == "scheduler" ? "Scheduled" : "Run now" }
+    var accessTitle: String { accessLevel == "full" ? "Full access" : "Read only" }
+    var cadenceTitle: String { AutonomyGoal.cadenceTitle(cadence) }
+}
+
 struct JournalRecord: Identifiable, Sendable {
     let id: String
     let title: String

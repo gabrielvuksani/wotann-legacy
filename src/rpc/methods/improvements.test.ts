@@ -72,6 +72,7 @@ describe("rpc improvements", () => {
         nightBudget: 20,
       },
       goals: [],
+      goalRuns: [],
     });
 
     const res = await dispatch({ id: 2, method: "improvements.latest", params: {} }, ctx(true));

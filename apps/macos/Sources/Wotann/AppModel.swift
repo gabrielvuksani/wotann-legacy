@@ -30,6 +30,7 @@ final class AppModel {
     var autonomySettings = AutonomySettings()
     var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
+    var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
     var latestSelfImprovement: SelfImprovementRecord?
     var pendingApprovals: [ApprovalRequest] = []
@@ -409,6 +410,7 @@ final class AppModel {
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
             self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
             self.autonomyGoals = (try? await client.listGoals()) ?? []
+            self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []
             self.latestJournal = try? await client.latestJournal()
             self.latestSelfImprovement = try? await client.latestSelfImprovement()
         }

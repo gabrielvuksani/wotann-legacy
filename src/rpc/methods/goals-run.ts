@@ -30,7 +30,7 @@ export const method = defineMethod({
     const queued = ctx.turns.isActive(sessionId);
     const turnId = queued ? ctx.turns.enqueue(sessionId, prepared.prompt) : startTurn(ctx, sessionId, prepared.prompt);
     if (queued) ctx.turns.publish(sessionId, "queued", { turnId });
-    await markGoalStarted(path, goal.id, new Date().toISOString(), sessionId);
+    await markGoalStarted(path, goal.id, new Date().toISOString(), sessionId, "rpc");
     return { accepted: true, queued, turnId, sessionId, goalId: goal.id };
   },
 });

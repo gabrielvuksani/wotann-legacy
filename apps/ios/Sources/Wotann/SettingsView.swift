@@ -45,6 +45,7 @@ struct SettingsView: View {
                         )
                     )
                     goalsSection
+                    goalRunsSection
                     latestJournal
                     latestImprovement
                 }
@@ -120,6 +121,20 @@ struct SettingsView: View {
                         updateCadence: { cadence in Task { await app.updateAutonomyGoalCadence(goal, cadence: cadence) } },
                         delete: { Task { await app.deleteAutonomyGoal(goal) } }
                     )
+                }
+            }
+        }
+    }
+
+    private var goalRunsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Kicker("Recent goal runs")
+                .padding(.top, 4)
+            if app.autonomyGoalRuns.isEmpty {
+                ReviewCard(symbol: "clock.arrow.circlepath", title: "No goal runs yet", text: "Standing goals have not started a conversation.", foot: "")
+            } else {
+                ForEach(app.autonomyGoalRuns) { run in
+                    GoalRunCard(run: run) { openRun(run) }
                 }
             }
         }
@@ -248,6 +263,10 @@ struct SettingsView: View {
             activeThread = ThreadModel(sessionId: sessionId, title: goal.title, link: app.link, isNew: false)
         }
     }
+
+    private func openRun(_ run: AutonomyGoalRun) {
+        activeThread = ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, isNew: false)
+    }
 }
 
 private struct StepperRow: View {
@@ -351,7 +370,7 @@ private struct GoalCard: View {
                     .opacity(goal.isActive ? 1 : 0.55)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 7) {
-                        Text(goal.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                        Text(goal.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink)
                         Text(goal.statusTitle.uppercased())
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(goal.isActive ? Ink.clay : Ink.ink3)
@@ -414,6 +433,49 @@ private struct GoalCard: View {
             if !rel.isEmpty { parts.append("last \(rel)") }
         }
         return parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+private struct GoalRunCard: View {
+    let run: AutonomyGoalRun
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 11) {
+                ClayGlyph(symbol: run.source == "scheduler" ? "clock.arrow.circlepath" : "play.fill")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(run.goalTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
+                    Text(runDetail)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Ink.ink2)
+                    Text(shortRelative(run.ranAt))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Ink.ink3)
+                }
+                Spacer(minLength: 0)
+            }
+            Button(action: open) {
+                HStack(spacing: 7) {
+                    Image(systemName: "arrow.up.forward")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Open run")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundStyle(Ink.clayInk)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+        }
+        .settingCard()
+    }
+
+    private var runDetail: String {
+        [run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
     }
 }
 

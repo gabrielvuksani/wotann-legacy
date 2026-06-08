@@ -7,9 +7,7 @@ import type { RuntimeServices } from "../../runtime/services";
 import { appendEvent } from "../../sessions/store";
 import type { AutonomySettings } from "../store";
 import { markGoalStarted } from "./store";
-import type { AutonomyGoal } from "./types";
-
-export type GoalRunSource = "scheduler" | "rpc";
+import type { AutonomyGoal, GoalRunSource } from "./types";
 
 export interface PreparedGoalRun {
   readonly sessionId: string;
@@ -81,7 +79,7 @@ export async function runGoalDirect(input: {
 }): Promise<DirectGoalRunResult> {
   const sessionId = `goal-${input.now.toISOString().slice(0, 10)}-${safeSegment(input.goal.id)}-${randomUUID()}`;
   const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source);
-  await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId);
+  await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId, input.source);
   const result = await runTurn(
     {
       ...input.services,
