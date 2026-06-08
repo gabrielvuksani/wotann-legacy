@@ -842,6 +842,7 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
     case "desktop_drag_point":
         return "Drag between two points on the screen"
     case "desktop_type":
+        if (args["sensitive"] as? Bool) == true { return "Type sensitive text on the screen" }
         if let typed = text("text") { return "Type on the screen: \(firstLine(typed))" }
         return "Type on the screen"
     case "desktop_key":

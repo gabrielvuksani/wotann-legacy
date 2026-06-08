@@ -2,7 +2,7 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 71,
+  engineProtocol: 72,
   rpcMethodCount: 70,
   rpcMethods: [
     "activity.recent",

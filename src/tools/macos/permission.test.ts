@@ -12,6 +12,7 @@ import {
   desktopShortcut,
   desktopScroll,
   desktopScreenshot,
+  desktopType,
   desktopWaitFor,
   requestDesktopPermission,
   requestScreenPermission,
@@ -504,6 +505,34 @@ esac
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_type forwards text while redacting sensitive result copy", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-type-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"type"'*'"text":"123456"'*)
+    printf '%s\\n' '{"ok":true}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"wrong type command"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const typed = await desktopType.invoke({ text: "123456", sensitive: true }, { root: "/tmp" });
+      expect(typed.ok).toBe(true);
+      expect(typed.content).toBe("Typed sensitive text.");
+      expect(typed.data).toEqual({ sensitive: true });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

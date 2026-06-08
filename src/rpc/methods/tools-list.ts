@@ -84,7 +84,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_double_click_point: { label: "Double-click a screen point", description: "Double-click a point chosen from the latest screen image to open or select a visual item." },
   desktop_right_click_point: { label: "Right-click a screen point", description: "Right-click a point chosen from the latest screen image to open a context menu." },
   desktop_drag_point: { label: "Drag on the screen", description: "Drag between two points chosen from the latest screen image, including app-window geometry when provided." },
-  desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
+  desktop_type: { label: "Type on the screen", description: "Type into the focused Mac app field; private values require explicit sensitive approval." },
   desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },
   desktop_shortcut: { label: "Press a shortcut", description: "Press a Mac keyboard shortcut, such as Command-F or Command-S, in the focused app." },
   desktop_scroll: { label: "Scroll the screen", description: "Scroll the frontmost Mac app to reveal more content." },

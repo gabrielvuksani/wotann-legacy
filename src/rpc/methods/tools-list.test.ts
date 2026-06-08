@@ -194,6 +194,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(drag?.description).toContain("Drag between two points");
+    const type = (await list()).find((t) => t.name === "desktop_type");
+    expect(type).toMatchObject({
+      label: "Type on the screen",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(type?.description).toContain("sensitive approval");
   });
 
   test("describes admin case files as a plain-language Canvas ability", async () => {

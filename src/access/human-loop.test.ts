@@ -54,6 +54,7 @@ describe("access/human-loop policy", () => {
       intent: "Enter a code",
       steps: [{ action: "type", text: "123456", sensitive: true }],
     }))).toBe("private desktop value");
+    expect(highStakesHumanLoopReason(call("desktop_type", { text: "123456", sensitive: true }))).toBe("private desktop value");
     expect(
       highStakesHumanLoopReason(
         call("browse_execute", {
@@ -92,6 +93,7 @@ describe("access/human-loop policy", () => {
     expect(
       highStakesHumanLoopReason(call("browse_type", { role: "textbox", name: "Search", text: "coffee shops", pageState: "p1" })),
     ).toBeNull();
+    expect(highStakesHumanLoopReason(call("desktop_type", { text: "hello" }))).toBeNull();
   });
 
   test("full access note preserves high-stakes human review", () => {

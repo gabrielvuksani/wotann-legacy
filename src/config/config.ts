@@ -127,7 +127,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "shows what is on screen in an app (its controls by role and name); then desktop_click clicks an element " +
   "by role and/or title, desktop_wait_for waits for a dialog/control/text to appear or disappear after an action, desktop_type " +
   "types into the focused field, desktop_key presses one key (return, tab, escape, arrows), desktop_shortcut presses Mac shortcuts like Command-F or Command-S, and desktop_scroll reveals more of the frontmost app. " +
-  "When several native-app actions belong to one user-visible intent, use desktop_execute with a short plan so one consent covers the intent and the result carries per-step receipts; mark any private typed value with sensitive: true only after explicit user approval. If the " +
+  "When several native-app actions belong to one user-visible intent, use desktop_execute with a short plan so one consent covers the intent and the result carries per-step receipts; mark any private typed value with sensitive: true on desktop_type or each desktop_execute type step only after explicit user approval. If the " +
   "accessibility tree is missing visual content or you need coordinates, call desktop_screenshot; pass app " +
   "to crop to one app window when possible. The image will be shown to you in the next model call, and you " +
   "can then call desktop_click_point with the x/y from that screenshot, desktop_double_click_point to open/select an item, desktop_right_click_point to open a context menu, or desktop_drag_point with fromX/fromY " +

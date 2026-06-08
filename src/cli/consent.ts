@@ -30,6 +30,7 @@ function describeCall(call: ToolCall): string {
   if (call.name === "desktop_double_click_point") return `double-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_right_click_point") return `right-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
+  if (call.name === "desktop_type") return a["sensitive"] === true ? "type sensitive text on the screen" : "type text on the screen";
   if (call.name === "desktop_shortcut") {
     const modifiers = Array.isArray(a["modifiers"]) ? a["modifiers"].join("-") : "";
     return `press the ${modifiers}-${String(a["key"])} shortcut`;
@@ -63,6 +64,10 @@ function previewCall(call: ToolCall): void {
   }
   if (call.name === "browse_select" && typeof a["option"] === "string") {
     console.log(`   ┌─ option ─\n   │ ${a["option"].slice(0, 120)}\n   └─`);
+  }
+  if (call.name === "desktop_type" && typeof text === "string") {
+    const preview = browserTextPreview({ text, sensitive: a["sensitive"] === true }, 120);
+    console.log(`   ┌─ text to type ─\n   │ ${preview}\n   └─`);
   }
   if (call.name === "browse_upload_file" && Array.isArray(a["paths"])) {
     console.log("   ┌─ files ─");

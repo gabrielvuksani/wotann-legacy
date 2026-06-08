@@ -180,6 +180,7 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   if (call.name === "browse_type" && booleanField(args, "sensitive")) return "private browser value";
   if (call.name === "browse_fill_form" && fillFormContainsSensitiveValue(args)) return "private browser value";
   if (call.name === "browse_execute" && executeStepsContainSensitiveValue(args)) return "private browser value";
+  if (call.name === "desktop_type" && booleanField(args, "sensitive")) return "private desktop value";
   if (call.name === "desktop_execute" && executeStepsContainSensitiveValue(args)) return "private desktop value";
 
   if (

@@ -613,13 +613,16 @@ export const desktopType = defineTool({
   name: "desktop_type",
   description:
     "Type text into whatever is focused on the screen (after clicking a field with desktop_click). " +
-    "Asks first; say what you are typing.",
+    "Set sensitive: true only after explicit user approval when the text is a password, code, payment " +
+    "number, API key, token, or other private value; for private text, say you are typing sensitive text, " +
+    "not the value. Asks first.",
   risk: "caution",
-  schema: z.object({ text: z.string().min(1).max(5000) }),
+  schema: z.object({ text: z.string().min(1).max(5000), sensitive: z.boolean().optional() }),
   async run(args) {
     const result = await runCu({ cmd: "type", text: args.text });
     if (!result.ok) return failure(result, "Could not type that");
-    return { ok: true, content: `Typed the text.` };
+    const sensitive = args.sensitive === true;
+    return { ok: true, content: sensitive ? "Typed sensitive text." : "Typed the text.", data: { sensitive } };
   },
 });
 
