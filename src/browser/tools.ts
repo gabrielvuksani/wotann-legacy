@@ -196,6 +196,7 @@ const typeStepSchema = z
 const selectStepSchema = z.object({ action: z.literal("select"), role: z.string().min(1), name: z.string().min(1), option: z.string().min(1) }).strict();
 const fillFormStepSchema = z.object({ action: z.literal("fill_form"), fields: z.array(formFieldSchema).min(1).max(12) }).strict();
 const pressStepSchema = z.object({ action: z.literal("press"), key: z.string().min(1) }).strict();
+const scrollStepSchema = z.object({ action: z.literal("scroll"), direction: z.enum(["up", "down"]).optional() }).strict();
 const waitForStepSchema = z
   .object({
     action: z.literal("wait_for"),
@@ -213,6 +214,7 @@ const executeStepSchema = z.discriminatedUnion("action", [
   selectStepSchema,
   fillFormStepSchema,
   pressStepSchema,
+  scrollStepSchema,
   waitForStepSchema,
 ]);
 type ExecuteStep = z.infer<typeof executeStepSchema>;
@@ -251,6 +253,8 @@ function stepIntent(step: ExecuteStep): string {
       return `Filling ${step.fields.length} form ${step.fields.length === 1 ? "field" : "fields"}`;
     case "press":
       return `Pressing ${step.key}`;
+    case "scroll":
+      return `Scrolling ${step.direction ?? "down"}`;
     case "wait_for": {
       const suffix = step.absent === true ? " to disappear" : "";
       return step.text !== undefined ? `Waiting for "${step.text}"${suffix}` : `Waiting for "${step.name}"${suffix}`;
@@ -432,6 +436,8 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
       onMutation();
       return view;
     }
+    case "scroll":
+      return browser.scroll(step.direction ?? "down");
     case "wait_for": {
       if (step.text === undefined && (step.role === undefined || step.name === undefined)) {
         throw new Error("wait_for needs text or both role and name");
@@ -539,8 +545,9 @@ export const browseExecute = defineTool({
     "Execute a short browser plan on the current page, then verify the result and try to roll it back if " +
     "verification fails. Use this when a task needs " +
     "several page actions that should be confirmed together, such as filling fields, pressing Enter, and " +
-    "waiting for a result. Requires confirmation, a plain-language intent, a fresh pageState from the " +
-    "latest page read/extract output, and at least one expected final text, URL substring, or element. " +
+    "scrolling to reveal content before waiting for a result. Requires confirmation, a plain-language " +
+    "intent, a fresh pageState from the latest page read/extract output, and at least one expected final " +
+    "text, URL substring, or element. " +
     "Returns per-step before/after page-state receipts.",
   risk: "caution",
   schema: z
