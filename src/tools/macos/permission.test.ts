@@ -7,6 +7,7 @@ import {
   desktopClickPoint,
   desktopElementMatches,
   desktopScreenshot,
+  desktopWaitFor,
   requestDesktopPermission,
   requestScreenPermission,
   scaleScreenshotPoint,
@@ -249,6 +250,53 @@ esac
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_wait_for can wait for a transient element to disappear", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-wait-absent-"));
+    const bin = join(dir, "wotann-cu");
+    const state = join(dir, "state");
+    await writeFile(bin, `#!/bin/sh
+if [ ! -f "${state}" ]; then
+  touch "${state}"
+  printf '%s\\n' '{"ok":true,"app":"Preview","elements":[{"role":"AXStaticText","name":"Loading","depth":1}]}'
+else
+  printf '%s\\n' '{"ok":true,"app":"Preview","elements":[{"role":"AXButton","name":"Done","depth":1}]}'
+fi
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const wait = await desktopWaitFor.invoke({ app: "Preview", text: "Loading", absent: true, timeoutMs: 1_500 }, { root: "/tmp" });
+      expect(wait.ok).toBe(true);
+      expect(wait.content).toContain('No longer found text "Loading" in Preview');
+      expect(wait.data).toEqual({ app: "Preview", absent: true });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("desktop_wait_for reports timeout when an element never disappears", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-wait-timeout-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+printf '%s\\n' '{"ok":true,"app":"Preview","elements":[{"role":"AXStaticText","name":"Loading","depth":1}]}'
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const wait = await desktopWaitFor.invoke({ app: "Preview", text: "Loading", absent: true, timeoutMs: 300 }, { root: "/tmp" });
+      expect(wait.ok).toBe(false);
+      expect(wait.content).toContain('Timed out waiting for text "Loading" to disappear in Preview');
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });

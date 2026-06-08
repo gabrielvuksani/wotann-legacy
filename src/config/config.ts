@@ -110,7 +110,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "reverse your last click/type/press if it was a mistake. " +
   "When an app has no script and no web page, you can operate its screen directly on macOS: desktop_read " +
   "shows what is on screen in an app (its controls by role and name); then desktop_click clicks an element " +
-  "by role and/or title, desktop_wait_for waits for a dialog/control/text after an action, desktop_type " +
+  "by role and/or title, desktop_wait_for waits for a dialog/control/text to appear or disappear after an action, desktop_type " +
   "types into the focused field, and desktop_key presses one key (return, tab, escape, arrows). If the " +
   "accessibility tree is missing visual content or you need coordinates, call desktop_screenshot; pass app " +
   "to crop to one app window when possible. The image will be shown to you in the next model call, and you " +

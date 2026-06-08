@@ -170,6 +170,10 @@ function waitTargetLabel(target: DesktopWaitTarget): string {
   return parts.join(" and ") || "the screen change";
 }
 
+function waitIntent(target: DesktopWaitTarget, absent: boolean): string {
+  return `Waiting for ${waitTargetLabel(target)}${absent ? " to disappear" : ""}`;
+}
+
 function findDesktopElement(result: CuResult, target: DesktopWaitTarget): DesktopElement | undefined {
   return (result.elements ?? []).find((el) => desktopElementMatches(el, target));
 }
@@ -257,9 +261,10 @@ export const desktopScreenshot = defineTool({
 export const desktopWaitFor = defineTool({
   name: "desktop_wait_for",
   description:
-    "Wait for text or a control to appear on the screen in a Mac app after clicking, typing, or pressing " +
+    "Wait for text or a control to appear or disappear on the screen in a Mac app after clicking, typing, or pressing " +
     "a key. Use this after an action that opens a dialog, saves, loads, or changes focus. Optionally name " +
-    "an `app`; match by `role`, `title`, or visible `text`. Reads the user's screen, so it asks first.",
+    "an `app`; match by `role`, `title`, or visible `text`; set `absent` when waiting for a spinner, " +
+    "dialog, or temporary status to go away. Reads the user's screen, so it asks first.",
   risk: "caution",
   schema: z
     .object({
@@ -267,11 +272,13 @@ export const desktopWaitFor = defineTool({
       role: z.string().max(60).optional(),
       title: z.string().max(200).optional(),
       text: z.string().max(200).optional(),
+      absent: z.boolean().optional(),
       timeoutMs: z.number().int().min(250).max(30_000).optional(),
     })
     .refine((a) => a.role !== undefined || a.title !== undefined || a.text !== undefined, "give a role, title, or text to wait for"),
   async run(args, ctx: ToolContext) {
     const timeoutMs = args.timeoutMs ?? DEFAULT_WAIT_MS;
+    const absent = args.absent ?? false;
     const started = Date.now();
 
     for (;;) {
@@ -280,12 +287,12 @@ export const desktopWaitFor = defineTool({
 
       const match = findDesktopElement(result, args);
       const app = result.app ?? args.app ?? "the app";
-      if (match !== undefined) {
+      if (!absent && match !== undefined) {
         const data: Json = { app, matched: { role: match.role, name: match.name } };
         ctx.onStage?.(
           desktopStageFrame(app, result.elements ?? [], {
             verb: "wait",
-            intent: `Waiting for ${waitTargetLabel(args)}`,
+            intent: waitIntent(args, false),
             target: { role: match.role, name: match.name },
           }),
         );
@@ -295,13 +302,28 @@ export const desktopWaitFor = defineTool({
           data,
         };
       }
+      if (absent && match === undefined) {
+        const data: Json = { app, absent: true };
+        ctx.onStage?.(
+          desktopStageFrame(app, result.elements ?? [], {
+            verb: "wait",
+            intent: waitIntent(args, true),
+          }),
+        );
+        return {
+          ok: true,
+          content: `No longer found ${waitTargetLabel(args)} in ${app}.\n\n${formatScreen(result)}`,
+          data,
+        };
+      }
 
       const remaining = timeoutMs - (Date.now() - started);
       if (remaining <= 0) {
         const app = result.app ?? args.app ?? "the app";
+        const mode = absent ? " to disappear" : "";
         return {
           ok: false,
-          content: `Timed out waiting for ${waitTargetLabel(args)} in ${app}.\n\nLast screen:\n${formatScreen(result)}`,
+          content: `Timed out waiting for ${waitTargetLabel(args)}${mode} in ${app}.\n\nLast screen:\n${formatScreen(result)}`,
         };
       }
       await sleep(Math.min(WAIT_POLL_MS, remaining));
