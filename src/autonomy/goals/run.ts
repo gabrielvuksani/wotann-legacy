@@ -6,8 +6,8 @@ import { runTurn } from "../../runtime/driver";
 import type { RuntimeServices } from "../../runtime/services";
 import { appendEvent } from "../../sessions/store";
 import type { AutonomySettings } from "../store";
-import { markGoalStarted } from "./store";
-import type { AutonomyGoal, GoalRunSource } from "./types";
+import { finishGoalRun, markGoalStarted } from "./store";
+import type { AutonomyGoal, GoalRunOutcome, GoalRunSource } from "./types";
 
 export interface PreparedGoalRun {
   readonly sessionId: string;
@@ -38,6 +38,12 @@ export function goalCanRunWithSettings(goal: AutonomyGoal, settings: AutonomySet
   if (goal.status !== "active") return false;
   if (goal.mode === "act") return settings.mode === "on";
   return settings.mode !== "off";
+}
+
+function outcomeForTurn(result: { readonly ok: boolean; readonly stopped?: boolean; readonly errorKind?: string }): GoalRunOutcome {
+  if (result.ok) return "completed";
+  if (result.errorKind !== undefined) return "failed";
+  return "blocked";
 }
 
 export async function prepareGoalRun(
@@ -90,5 +96,14 @@ export async function runGoalDirect(input: {
     sessionId,
     prepared.prompt,
   );
+  const outcome = outcomeForTurn(result);
+  await finishGoalRun(input.statePath, {
+    goalId: input.goal.id,
+    sessionId,
+    outcome,
+    finishedAt: new Date().toISOString(),
+    note: result.reply,
+    pauseGoal: outcome !== "completed",
+  });
   return { sessionId, goalId: input.goal.id, ok: result.ok };
 }

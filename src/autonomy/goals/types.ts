@@ -5,6 +5,7 @@ export const goalCadenceSchema = z.enum(["manual", "daily", "weekdays", "weekend
 export const goalRunModeSchema = z.enum(["prepare", "act"]);
 export const goalRunSourceSchema = z.enum(["scheduler", "rpc"]);
 export const goalRunAccessLevelSchema = z.enum(["read", "full"]);
+export const goalRunOutcomeSchema = z.enum(["running", "completed", "blocked", "failed"]);
 
 export const autonomyGoalSchema = z.object({
   id: z.string().min(1),
@@ -30,6 +31,9 @@ export const autonomyGoalRunSchema = z.object({
   cadence: goalCadenceSchema,
   source: goalRunSourceSchema,
   accessLevel: goalRunAccessLevelSchema,
+  outcome: goalRunOutcomeSchema.default("completed"),
+  finishedAt: z.string().min(1).nullable().default(null),
+  note: z.string().max(500).default(""),
   ranAt: z.string().min(1),
 }).strict();
 
@@ -38,5 +42,6 @@ export type GoalCadence = z.infer<typeof goalCadenceSchema>;
 export type GoalRunMode = z.infer<typeof goalRunModeSchema>;
 export type GoalRunSource = z.infer<typeof goalRunSourceSchema>;
 export type GoalRunAccessLevel = z.infer<typeof goalRunAccessLevelSchema>;
+export type GoalRunOutcome = z.infer<typeof goalRunOutcomeSchema>;
 export type AutonomyGoal = z.infer<typeof autonomyGoalSchema>;
 export type AutonomyGoalRun = z.infer<typeof autonomyGoalRunSchema>;

@@ -70,6 +70,29 @@ describe("autonomy store", () => {
     expect((await readAutonomyState(path)).goalRuns).toEqual([]);
   });
 
+  test("older goal run records gain outcome defaults", async () => {
+    await writeFile(path, JSON.stringify({
+      ...emptyAutonomyState,
+      goalRuns: [{
+        id: "r1",
+        goalId: "g1",
+        goalTitle: "Daily research",
+        sessionId: "s1",
+        mode: "prepare",
+        cadence: "daily",
+        source: "scheduler",
+        accessLevel: "read",
+        ranAt: "2026-06-07T10:00:00.000Z",
+      }],
+    }), "utf8");
+
+    expect((await readAutonomyState(path)).goalRuns[0]).toMatchObject({
+      outcome: "completed",
+      finishedAt: null,
+      note: "",
+    });
+  });
+
   test("corrupt JSON is surfaced loudly", async () => {
     await writeFile(path, "{not-json", "utf8");
 

@@ -152,6 +152,8 @@ describe("rpc goals", () => {
       cadence: "daily",
       source: "rpc",
       accessLevel: "read",
+      outcome: "running",
+      finishedAt: null,
     });
 
     const filtered = await dispatch({ id: 10, method: "goals.runs", params: { goalId: "missing" } }, c);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { makeGoal, markGoalRun, patchGoal } from "./model";
+import { finishGoalRunRecord, makeGoal, makeGoalRunRecord, markGoalRun, patchGoal } from "./model";
 import { goalCanRunWithSettings, goalPrompt } from "./run";
 
 const now = "2026-06-07T10:00:00.000Z";
@@ -51,6 +51,25 @@ describe("autonomy goals model", () => {
     expect(ran.lastRunAt).toBe("2026-06-07T12:00:00.000Z");
     expect(ran.lastSessionId).toBe("s1");
     expect(ran.runCount).toBe(1);
+  });
+
+  test("goal run records start running and finish with a bounded note", () => {
+    const goal = makeGoal({ id: "g1", title: "Goal", prompt: "Prompt" }, now);
+    const record = makeGoalRunRecord(goal, now, "s1", "scheduler");
+
+    expect(record).toMatchObject({
+      outcome: "running",
+      finishedAt: null,
+      note: "",
+    });
+
+    const finished = finishGoalRunRecord(record, "blocked", "2026-06-07T12:00:00.000Z", "  Needs user input.  ");
+
+    expect(finished).toMatchObject({
+      outcome: "blocked",
+      finishedAt: "2026-06-07T12:00:00.000Z",
+      note: "Needs user input.",
+    });
   });
 
   test("settings gate scheduled world-acting goals", () => {

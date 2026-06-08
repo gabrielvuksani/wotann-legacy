@@ -1,6 +1,22 @@
 import { mutateAutonomyState, readAutonomyState } from "../store";
-import { goalById, makeGoal, makeGoalRunRecord, markGoalRun, patchGoal, prependGoalRunRecord } from "./model";
-import type { AutonomyGoal, AutonomyGoalRun, GoalCadence, GoalRunMode, GoalRunSource, GoalStatus } from "./types";
+import {
+  finishGoalRunRecord,
+  goalById,
+  makeGoal,
+  makeGoalRunRecord,
+  markGoalRun,
+  patchGoal,
+  prependGoalRunRecord,
+} from "./model";
+import type {
+  AutonomyGoal,
+  AutonomyGoalRun,
+  GoalCadence,
+  GoalRunMode,
+  GoalRunOutcome,
+  GoalRunSource,
+  GoalStatus,
+} from "./types";
 
 export interface CreateGoalInput {
   readonly title: string;
@@ -90,6 +106,30 @@ export async function markGoalStarted(
     };
   });
   return updated ?? null;
+}
+
+export async function finishGoalRun(
+  path: string,
+  input: {
+    readonly goalId: string;
+    readonly sessionId: string;
+    readonly outcome: GoalRunOutcome;
+    readonly finishedAt: string;
+    readonly note: string;
+    readonly pauseGoal?: boolean;
+  },
+): Promise<void> {
+  await mutateAutonomyState(path, (state) => ({
+    ...state,
+    goals: state.goals.map((goal) => {
+      if (goal.id !== input.goalId || input.pauseGoal !== true) return goal;
+      return { ...goal, status: "paused", updatedAt: input.finishedAt };
+    }),
+    goalRuns: state.goalRuns.map((run) => {
+      if (run.goalId !== input.goalId || run.sessionId !== input.sessionId) return run;
+      return finishGoalRunRecord(run, input.outcome, input.finishedAt, input.note);
+    }),
+  }));
 }
 
 export async function findGoal(path: string, id: string): Promise<AutonomyGoal | null> {

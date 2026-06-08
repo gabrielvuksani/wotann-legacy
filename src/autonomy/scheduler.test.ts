@@ -225,7 +225,7 @@ describe("journal scheduler", () => {
     });
     try {
       let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goals[0]?.runCount === 0 && i < 20; i += 1) {
+      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 10));
         state = await readAutonomyState(statePath);
       }
@@ -242,8 +242,77 @@ describe("journal scheduler", () => {
         cadence: "weekends",
         source: "scheduler",
         accessLevel: "read",
+        outcome: "completed",
+        finishedAt: expect.any(String),
       });
       expect(state.goalRuns[0]?.sessionId).toContain("goal-2026-06-07-g1-");
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test("pauses a scheduled goal when the autonomous run blocks", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-blocked-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-blocked-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{
+      content: "",
+      toolCalls: [{ id: "read1", name: "files_read", arguments: { path: "missing.txt" } }],
+    }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: { mode: "journal", hourLocal: 6, nightBudget: 1 },
+      goals: [{
+        id: "g-blocked",
+        title: "Blocked goal",
+        prompt: "This will hit the model-call budget.",
+        status: "active",
+        cadence: "weekends",
+        mode: "prepare",
+        projectId: null,
+        createdAt: "2026-06-07T00:00:00.000Z",
+        updatedAt: "2026-06-07T00:00:00.000Z",
+        lastRunAt: null,
+        lastSessionId: null,
+        runCount: 0,
+      }],
+      goalRuns: [],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns[0]?.outcome !== "blocked" && i < 30; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(state.goals[0]).toMatchObject({
+        status: "paused",
+        runCount: 1,
+      });
+      expect(state.goalRuns[0]).toMatchObject({
+        goalId: "g-blocked",
+        outcome: "blocked",
+        finishedAt: expect.any(String),
+      });
+      expect(state.goalRuns[0]?.note).toContain("safety backstop");
     } finally {
       scheduler.stop();
       await rm(dir, { recursive: true, force: true });

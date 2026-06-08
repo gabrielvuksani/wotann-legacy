@@ -487,6 +487,9 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     let cadence: String
     let source: String
     let accessLevel: String
+    let outcome: String
+    let finishedAt: String?
+    let note: String
     let ranAt: String
 
     init?(json: [String: Any]) {
@@ -502,6 +505,9 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         self.cadence = json["cadence"] as? String ?? "daily"
         self.source = json["source"] as? String ?? "rpc"
         self.accessLevel = json["accessLevel"] as? String ?? "read"
+        self.outcome = json["outcome"] as? String ?? "completed"
+        self.finishedAt = json["finishedAt"] as? String
+        self.note = json["note"] as? String ?? ""
         self.ranAt = json["ranAt"] as? String ?? ""
     }
 
@@ -509,6 +515,14 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     var sourceTitle: String { source == "scheduler" ? "Scheduled" : "Run now" }
     var accessTitle: String { accessLevel == "full" ? "Full access" : "Read only" }
     var cadenceTitle: String { AutonomyGoal.cadenceTitle(cadence) }
+    var outcomeTitle: String {
+        switch outcome {
+        case "running": return "Running"
+        case "blocked": return "Needs review"
+        case "failed": return "Failed"
+        default: return "Completed"
+        }
+    }
 }
 
 struct JournalRecord: Identifiable, Sendable {

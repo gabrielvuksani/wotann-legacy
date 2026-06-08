@@ -470,6 +470,12 @@ private struct GoalRunCard: View {
                     Text(runDetail)
                         .font(.system(size: 12.5))
                         .foregroundStyle(Ink.ink2)
+                    if !run.note.isEmpty {
+                        Text(run.note)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Ink.ink3)
+                            .lineLimit(2)
+                    }
                     Text(shortRelative(run.ranAt))
                         .font(.system(size: 10.5))
                         .foregroundStyle(Ink.ink3)
@@ -494,7 +500,7 @@ private struct GoalRunCard: View {
     }
 
     private var runDetail: String {
-        [run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
+        [run.outcomeTitle, run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
     }
 }
 

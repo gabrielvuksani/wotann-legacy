@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import type { AutonomyGoal, AutonomyGoalRun, GoalCadence, GoalRunMode, GoalRunSource, GoalStatus } from "./types";
+import type {
+  AutonomyGoal,
+  AutonomyGoalRun,
+  GoalCadence,
+  GoalRunMode,
+  GoalRunOutcome,
+  GoalRunSource,
+  GoalStatus,
+} from "./types";
 
 export const MAX_GOAL_RUN_RECORDS = 50;
 
@@ -25,6 +33,10 @@ export interface GoalPatchInput {
 
 function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+function clipNote(text: string): string {
+  return clean(text).slice(0, 500);
 }
 
 export function makeGoal(input: GoalCreateInput, now: string): AutonomyGoal {
@@ -86,7 +98,24 @@ export function makeGoalRunRecord(
     cadence: goal.cadence,
     source,
     accessLevel: goal.mode === "act" ? "full" : "read",
+    outcome: "running",
+    finishedAt: null,
+    note: "",
     ranAt: now,
+  };
+}
+
+export function finishGoalRunRecord(
+  record: AutonomyGoalRun,
+  outcome: GoalRunOutcome,
+  finishedAt: string,
+  note: string,
+): AutonomyGoalRun {
+  return {
+    ...record,
+    outcome,
+    finishedAt,
+    note: clipNote(note),
   };
 }
 
