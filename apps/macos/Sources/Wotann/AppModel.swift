@@ -655,6 +655,23 @@ final class AppModel {
         }
     }
 
+    func resumeAutonomyGoalRun(_ run: AutonomyGoalRun) {
+        guard run.canResume else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await client.updateGoal(id: run.goalId, status: "active")
+            guard let sessionId = try? await client.runGoal(id: run.goalId) else {
+                self.refreshAutonomyReview()
+                return
+            }
+            self.openSession(id: sessionId)
+            self.refreshAutonomyReview()
+            self.refreshSessions()
+        }
+    }
+
     // Create a project with the full set of fields from the editor (a code project when a folder is
     // given), then refresh so it appears in the sidebar.
     func createProject(name: String, color: String? = nil, instructions: String = "", folder: String? = nil, branch: String? = nil) {

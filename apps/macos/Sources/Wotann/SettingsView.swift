@@ -155,7 +155,11 @@ struct SettingsView: View {
             } else {
                 VStack(spacing: 10) {
                     ForEach(app.autonomyGoalRuns) { run in
-                        GoalRunCard(run: run) { app.openSession(id: run.sessionId) }
+                        GoalRunCard(
+                            run: run,
+                            open: { app.openSession(id: run.sessionId) },
+                            resume: { app.resumeAutonomyGoalRun(run) }
+                        )
                     }
                 }
             }
@@ -511,6 +515,7 @@ private struct GoalCard: View {
 private struct GoalRunCard: View {
     let run: AutonomyGoalRun
     let open: () -> Void
+    let resume: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -541,11 +546,20 @@ private struct GoalRunCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            Button(action: open) {
-                Label("Open run", systemImage: "arrow.up.forward")
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Button(action: open) {
+                    Label("Open run", systemImage: "arrow.up.forward")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                if run.canResume {
+                    Button(action: resume) {
+                        Label("Resume goal", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(InkButtonStyle())
+                }
             }
-            .buttonStyle(OutlineButtonStyle())
         }
         .settingsCard()
     }

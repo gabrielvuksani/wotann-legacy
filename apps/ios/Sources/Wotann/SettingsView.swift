@@ -156,7 +156,11 @@ struct SettingsView: View {
                 ReviewCard(symbol: "clock.arrow.circlepath", title: "No goal runs yet", text: "Standing goals have not started a conversation.", foot: "")
             } else {
                 ForEach(app.autonomyGoalRuns) { run in
-                    GoalRunCard(run: run) { openRun(run) }
+                    GoalRunCard(
+                        run: run,
+                        open: { openRun(run) },
+                        resume: { resumeRun(run) }
+                    )
                 }
             }
         }
@@ -327,6 +331,13 @@ struct SettingsView: View {
 
     private func openRun(_ run: AutonomyGoalRun) {
         activeThread = ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, isNew: false)
+    }
+
+    private func resumeRun(_ run: AutonomyGoalRun) {
+        Task {
+            guard let sessionId = await app.resumeAutonomyGoalRun(run) else { return }
+            activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
+        }
     }
 }
 
@@ -539,6 +550,7 @@ private struct GoalCard: View {
 private struct GoalRunCard: View {
     let run: AutonomyGoalRun
     let open: () -> Void
+    let resume: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -563,21 +575,33 @@ private struct GoalRunCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            Button(action: open) {
-                HStack(spacing: 7) {
-                    Image(systemName: "arrow.up.forward")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("Open run")
-                        .font(.system(size: 12.5, weight: .semibold))
+            HStack(spacing: 8) {
+                Button(action: open) {
+                    runButtonLabel("Open run", symbol: "arrow.up.forward")
                 }
-                .foregroundStyle(Ink.clayInk)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                .buttonStyle(.plain)
+                if run.canResume {
+                    Button(action: resume) {
+                        runButtonLabel("Resume goal", symbol: "arrow.clockwise", filled: true)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
         }
         .settingCard()
+    }
+
+    private func runButtonLabel(_ title: String, symbol: String, filled: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+        }
+        .foregroundStyle(filled ? Ink.onInk : Ink.clayInk)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(filled ? Ink.ink : Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var runDetail: String {

@@ -182,6 +182,48 @@ describe("rpc goals", () => {
     expect((filtered.result as { runs: unknown[] }).runs).toEqual([]);
   });
 
+  test("a paused goal can be reactivated and run again from a blocked receipt", async () => {
+    const c = ctx();
+    const id = await createGoal(c);
+
+    const paused = await dispatch({ id: 91, method: "goals.update", params: { id, status: "paused" } }, c);
+    expect(paused.ok).toBe(true);
+
+    const refused = await dispatch({ id: 92, method: "goals.run", params: { id, sessionId: "resume-refused" } }, c);
+    expect(refused.ok).toBe(false);
+    if (refused.ok) throw new Error("unreachable");
+    expect(refused.error.code).toBe("invalid_params");
+
+    const active = await dispatch({ id: 93, method: "goals.update", params: { id, status: "active" } }, c);
+    expect(active.ok).toBe(true);
+    if (!active.ok) throw new Error("unreachable");
+    expect((active.result as { goal: { status: string } }).goal.status).toBe("active");
+
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("resume-run", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+
+    const run = await dispatch({ id: 94, method: "goals.run", params: { id, sessionId: "resume-run" } }, c);
+    expect(run.ok).toBe(true);
+    await done;
+
+    const runs = await dispatch({ id: 95, method: "goals.runs", params: { goalId: id } }, c);
+    expect(runs.ok).toBe(true);
+    if (!runs.ok) throw new Error("unreachable");
+    expect((runs.result as { runs: Array<Record<string, unknown>> }).runs[0]).toMatchObject({
+      goalId: id,
+      sessionId: "resume-run",
+      source: "rpc",
+      outcome: "running",
+    });
+  });
+
   test("goals.run refuses world-acting goals unless autonomy mode is on", async () => {
     const c = ctx();
     const created = await dispatch({

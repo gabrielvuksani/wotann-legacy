@@ -311,6 +311,19 @@ final class AppModel {
         return sessionId
     }
 
+    func resumeAutonomyGoalRun(_ run: AutonomyGoalRun) async -> String? {
+        guard run.canResume else { return nil }
+        _ = try? await link.rpc("goals.update", ["id": run.goalId, "status": "active"])
+        guard let result = try? await link.rpc("goals.run", ["id": run.goalId]),
+              let sessionId = result["sessionId"] as? String else {
+            await loadAutonomyReview()
+            return nil
+        }
+        await refresh()
+        await loadAutonomyReview()
+        return sessionId
+    }
+
     private func autonomyGoalTrigger(kind: String, path: String) -> [String: Any]? {
         guard kind == "file_change" else { return ["kind": "schedule"] }
         let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)

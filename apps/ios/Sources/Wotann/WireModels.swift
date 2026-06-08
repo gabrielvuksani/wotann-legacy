@@ -471,6 +471,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         default: return "Completed"
         }
     }
+    var canResume: Bool { outcome == "blocked" || outcome == "failed" }
 }
 
 struct JournalRecord: Identifiable, Sendable {
