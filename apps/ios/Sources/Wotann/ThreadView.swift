@@ -9,9 +9,7 @@ struct ThreadView: View {
     @Bindable var model: ThreadModel
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
-    @State private var composer = ""
-    @State private var pendingImages: [ChatImageAttachment] = []
-    @FocusState private var composerFocused: Bool
+    @State private var composerDraft: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -19,8 +17,8 @@ struct ThreadView: View {
             VStack(spacing: 0) {
                 header
                 conversation
-                if model.latest?.running == true {
-                    StagePane(model: model)
+                if let latest = model.latest, latest.running {
+                    StagePane(turn: latest)
                 }
                 if let question = model.question {
                     // The agent asked something: the question card takes the composer's place so it is
@@ -29,10 +27,10 @@ struct ThreadView: View {
                 } else {
                     ConsoleComposer(
                         model: model,
-                        text: $composer,
-                        images: $pendingImages,
-                        focused: $composerFocused,
-                        onSend: send
+                        seedText: model.seedText,
+                        draft: $composerDraft,
+                        autoFocus: model.isNew,
+                        onSend: { text, images in model.send(text, images: images) }
                     )
                 }
             }
@@ -48,10 +46,6 @@ struct ThreadView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.start()
-            if composer.isEmpty, !model.seedText.isEmpty { composer = model.seedText }
-            if model.isNew {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { composerFocused = true }
-            }
         }
         .onDisappear { model.stop() }
         // The Canvas opens over the thread when an artifact is opened (a turn's card, or a promoted answer).
@@ -62,24 +56,11 @@ struct ThreadView: View {
         }
     }
 
-    private func send() {
-        let text = composer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !pendingImages.isEmpty else { return }
-        let images = pendingImages
-        let outbound = text.isEmpty ? "Please look at the attached image\(images.count == 1 ? "" : "s")." : text
-        composer = ""
-        pendingImages = []
-        model.send(outbound, images: images)
-    }
-
     private var headerTitle: String {
-        let typed = composer.trimmingCharacters(in: .whitespacesAndNewlines)
         if model.isNew, model.turns.isEmpty {
-            if !typed.isEmpty { return shortTitle(typed) }
-            if !model.seedText.isEmpty { return shortTitle(model.seedText) }
-            return "New task"
+            return "New"
         }
-        return model.title
+        return model.title.isEmpty ? "New" : model.title
     }
 
     private var header: some View {
@@ -115,33 +96,36 @@ struct ThreadView: View {
                     if model.turns.isEmpty {
                         NewThreadPrimer(
                             macName: app.macName ?? "your Mac",
-                            pick: { text in
-                                composer = text
-                                composerFocused = true
-                            }
+                            pick: { text in composerDraft = text }
                         )
                         .id("primer")
                     }
                     ForEach(model.turns) { turn in
-                        TurnBubbles(turn: turn, model: model).id(turn.id)
+                        TurnBubbles(
+                            turn: turn,
+                            openCanvas: { artifactId in model.openCanvas(artifactId) },
+                            promote: { turn in model.promote(turn) },
+                            scrollToBottom: { scrollDown(proxy, animated: false) }
+                        )
+                        .id(turn.id)
                     }
                     Color.clear.frame(height: 4).id("bottom")
                 }
                 .padding(.horizontal, 16).padding(.top, 14)
             }
             .scrollDismissesKeyboard(.interactively)
-            // Follow the latest message. One combined signal (turns, the streaming answer, new steps, the
-            // running state, a pending question) keeps the newest content in view, in a single onChange so
-            // the modifier chain stays short enough for the type-checker.
-            .onChange(of: scrollSignal) { _, _ in scrollDown(proxy) }
+            // Follow conversation-level changes from the parent. Streaming text is handled by the row
+            // itself so the whole screen is not animated on every token.
+            .onChange(of: scrollSignal) { _, _ in scrollDown(proxy, animated: !model.running) }
             .onAppear { scrollDown(proxy, animated: false) }
         }
     }
 
-    // A compact value that changes whenever the conversation grows, so one onChange follows it all.
+    // A compact value for conversation-level growth. Do not include streaming answer length here; that made
+    // the entire ThreadView re-render and animate on every incoming token.
     private var scrollSignal: String {
         let t = model.latest
-        return "\(model.turns.count).\(t?.answer.count ?? 0).\(t?.steps.count ?? 0).\(model.running).\(model.question?.callId ?? "")"
+        return "\(model.turns.count).\(t?.finished ?? false).\(model.running).\(model.question?.callId ?? "")"
     }
 
     private func scrollDown(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -225,18 +209,16 @@ private struct NewThreadPrimer: View {
 // No trust bar above it and no caption under it - the window's own chrome carries where the agent is and
 // the live clock, and the current action animates inside the window.
 struct StagePane: View {
-    let model: ThreadModel
-
-    private var turn: Turn? { model.latest }
+    let turn: Turn
     // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running.
     // It used to stay open whenever a turn had ever produced a
     // perception frame, so a finished computer-use turn left a stale window pinned at the top, on top of
     // the answer below it - the overlap Gabriel saw. (#143)
-    private var active: Bool { turn?.running ?? false }
+    private var active: Bool { turn.running }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let turn, active {
+            if active {
                 WorkStage(
                     frame: turn.frame,
                     thinking: turn.thinking,
@@ -261,7 +243,11 @@ struct StagePane: View {
 // with the receipt one tap away.
 struct TurnBubbles: View {
     let turn: Turn
-    let model: ThreadModel
+    let openCanvas: (String) -> Void
+    let promote: (Turn) -> Void
+    let scrollToBottom: () -> Void
+
+    private var liveAnswerBucket: Int { turn.answer.count / 180 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -275,13 +261,19 @@ struct TurnBubbles: View {
             // The turn's tangible output: a document it built (a comparison) opens straight into the Canvas;
             // a plain answer can be promoted into an editable document. Either way the Canvas is one tap away.
             if turn.finished, let artifactId = turn.artifactId {
-                ArtifactCard(type: turn.artifactType ?? "doc") { model.openCanvas(artifactId) }
+                ArtifactCard(type: turn.artifactType ?? "doc") { openCanvas(artifactId) }
             } else if turn.finished, !turn.answer.isEmpty {
-                OpenInCanvasButton { model.promote(turn) }
+                OpenInCanvasButton { promote(turn) }
             }
             if let failure = turn.failure { FailureNote(text: failure) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: liveAnswerBucket) { _, _ in
+            if turn.running { scrollToBottom() }
+        }
+        .onChange(of: turn.steps.count) { _, _ in
+            if turn.running { scrollToBottom() }
+        }
     }
 
     // A quiet "working" line under your message while the answer has not started (the detail is in the
@@ -473,14 +465,18 @@ struct FailureNote: View {
 // the features they belong to (#36 attachments, #52 voice); they read quiet until those land.
 struct ConsoleComposer: View {
     let model: ThreadModel
-    @Binding var text: String
-    @Binding var images: [ChatImageAttachment]
-    var focused: FocusState<Bool>.Binding
-    let onSend: () -> Void
+    let seedText: String
+    @Binding var draft: String?
+    let autoFocus: Bool
+    let onSend: (String, [ChatImageAttachment]) -> Void
+    @State private var text = ""
+    @State private var images: [ChatImageAttachment] = []
     @State private var photoItem: PhotosPickerItem?
     @State private var attachmentError: String?
     @State private var showPhotoPicker = false
     @State private var showCamera = false
+    @State private var seeded = false
+    @FocusState private var focused: Bool
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
     private var accessSymbol: String {
@@ -502,7 +498,7 @@ struct ConsoleComposer: View {
         VStack(alignment: .leading, spacing: 9) {
             TextField(model.running ? "Add a note, or steer it" : "Ask Wotann to do anything", text: $text, axis: .vertical)
                 .font(.system(size: 15)).foregroundStyle(Ink.ink).lineLimit(1...6)
-                .focused(focused)
+                .focused($focused)
                 .padding(.horizontal, 4).padding(.top, 2)
 
             if !images.isEmpty || attachmentError != nil {
@@ -577,7 +573,7 @@ struct ConsoleComposer: View {
                     .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
                 }
                 Image(systemName: "mic").font(.system(size: 16)).foregroundStyle(Ink.ink3)
-                Button { onSend() } label: {
+                Button { send() } label: {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
                         .frame(width: 36, height: 36)
                         .background(canSend ? Ink.clay : Ink.clay.opacity(0.35), in: Circle())
@@ -591,6 +587,44 @@ struct ConsoleComposer: View {
         .lift()
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
         .background(Ink.paper)
+        .onAppear(perform: seedIfNeeded)
+        .onDisappear {
+            let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty { draft = text }
+        }
+        .onChange(of: draft) { _, value in
+            guard let value else { return }
+            text = value
+            draft = nil
+            focused = true
+        }
+    }
+
+    private func seedIfNeeded() {
+        guard !seeded else { return }
+        seeded = true
+        if text.isEmpty {
+            if let draft, !draft.isEmpty {
+                text = draft
+            } else if !seedText.isEmpty {
+                text = seedText
+            }
+        }
+        if autoFocus {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+        }
+    }
+
+    private func send() {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty || !images.isEmpty else { return }
+        let outboundImages = images
+        let outbound = clean.isEmpty ? "Please look at the attached image\(outboundImages.count == 1 ? "" : "s")." : clean
+        text = ""
+        images = []
+        attachmentError = nil
+        draft = nil
+        onSend(outbound, outboundImages)
     }
 
     private var attachmentStrip: some View {

@@ -10,6 +10,8 @@ import type { SessionEvent } from "./types";
 
 const FILE_SUFFIX = ".session.jsonl";
 const MAX_LEN = 200;
+const TITLE_WORDS = 6;
+const TITLE_MAX_LEN = 56;
 
 /** A one-line description of a session, for a conversation list or a pick-up card. */
 export interface SessionSummary {
@@ -32,6 +34,32 @@ export interface SessionSummary {
 function oneLine(text: string): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
   return collapsed.length > MAX_LEN ? collapsed.slice(0, MAX_LEN) : collapsed;
+}
+
+function stripPromptPrefix(text: string): string {
+  let title = text;
+  const prefixes = [
+    /^hey\s+wotann[:,]?\s+/i,
+    /^wotann[:,]?\s+/i,
+    /^can\s+you\s+please\s+/i,
+    /^could\s+you\s+please\s+/i,
+    /^would\s+you\s+please\s+/i,
+    /^can\s+you\s+/i,
+    /^could\s+you\s+/i,
+    /^would\s+you\s+/i,
+    /^please\s+/i,
+  ];
+  for (const prefix of prefixes) title = title.replace(prefix, "");
+  return title.trim();
+}
+
+/** Short, whole-word title for native lists. The full first message stays available as preview. */
+function sessionTitle(text: string): string {
+  const firstSentence = oneLine(text).split(/[.!?]/)[0]?.trim() ?? "";
+  const words = stripPromptPrefix(firstSentence).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
+  while (words.length > 1 && words.join(" ").length > TITLE_MAX_LEN) words.pop();
+  const title = words.join(" ");
+  return title === "" ? "(untitled)" : title[0]!.toUpperCase() + title.slice(1);
 }
 
 /**
@@ -58,7 +86,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
   const selection = modelOfSession(events);
   return {
     id,
-    title: oneLine(title) || "(untitled)",
+    title: sessionTitle(title),
     preview: oneLine(preview),
     messageCount,
     lastActivity: events[events.length - 1]!.at,

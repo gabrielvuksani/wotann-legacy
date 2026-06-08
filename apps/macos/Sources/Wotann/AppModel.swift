@@ -668,7 +668,22 @@ final class AppModel {
 
 // A short title from the first message, for the thread header and the sidebar later.
 func shortTitle(_ text: String) -> String {
-    let oneLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
-    if oneLine.count <= 42 { return oneLine }
-    return String(oneLine.prefix(42)).trimmingCharacters(in: .whitespaces) + "…"
+    let normalized = text
+        .replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    var sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
+    for prefix in ["hey wotann ", "wotann ", "can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please "] {
+        if sentence.lowercased().hasPrefix(prefix) {
+            sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+    }
+    var words = sentence.split(separator: " ").prefix(6).map(String.init)
+    while words.count > 1 && words.joined(separator: " ").count > 46 {
+        words.removeLast()
+    }
+    let title = words.joined(separator: " ")
+    guard !title.isEmpty else { return "New" }
+    return title.prefix(1).uppercased() + String(title.dropFirst())
 }

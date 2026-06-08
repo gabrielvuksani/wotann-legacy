@@ -74,7 +74,14 @@ describe("sessions/summary", () => {
 
     test("a multi-line title is collapsed to a single line", () => {
       const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "line one\n\nline two   with   spaces" })]);
-      expect(s?.title).toBe("line one line two with spaces");
+      expect(s?.title).toBe("Line one line two with spaces");
+    });
+
+    test("long prompt titles are shortened without losing the full preview", () => {
+      const prompt = "Can you please summarize the documents in my Downloads and make a plan for tomorrow";
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: prompt })]);
+      expect(s?.title).toBe("Summarize the documents in my Downloads");
+      expect(s?.preview).toBe(prompt);
     });
 
     test("a session with only a user message previews that message", () => {
@@ -113,7 +120,7 @@ describe("sessions/summary", () => {
 
       const list = await listSessionSummaries(dir);
       expect(list.map((s) => s.id)).toEqual(["new", "old"]);
-      expect(list[0]?.title).toBe("the newer chat");
+      expect(list[0]?.title).toBe("The newer chat");
     });
   });
 });

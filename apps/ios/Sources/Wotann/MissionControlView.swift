@@ -128,7 +128,7 @@ struct MissionControlView: View {
     private func openNew(seed: String = "") {
         activeThread = ThreadModel(
             sessionId: app.newSessionID(),
-            title: seed.isEmpty ? "New" : shortTitle(seed),
+            title: "New",
             link: app.link,
             seedText: seed,
             modelId: "gpt-5.5",
@@ -826,16 +826,27 @@ struct ClayGlyph: View {
     }
 }
 
-// A short title from a task ("Find a quiet hotel in Alfama..." -> "Find a quiet hotel"), for a thread's
-// title before the agent names it.
+// A short title from a task ("Find a quiet hotel in Alfama..." -> "Find quiet hotel"), once the first
+// message is sent.
 func shortTitle(_ text: String) -> String {
     let normalized = text
         .replacingOccurrences(of: "\n", with: " ")
         .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         .trimmingCharacters(in: .whitespacesAndNewlines)
-    let sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
-    let words = sentence.split(separator: " ").prefix(9).joined(separator: " ")
-    return words.isEmpty ? "New task" : words
+    var sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
+    for prefix in ["hey wotann ", "wotann ", "can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please "] {
+        if sentence.lowercased().hasPrefix(prefix) {
+            sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+    }
+    var words = sentence.split(separator: " ").prefix(6).map(String.init)
+    while words.count > 1 && words.joined(separator: " ").count > 46 {
+        words.removeLast()
+    }
+    let title = words.joined(separator: " ")
+    guard !title.isEmpty else { return "New" }
+    return title.prefix(1).uppercased() + String(title.dropFirst())
 }
 
 // A m:ss elapsed clock for the live rows.
