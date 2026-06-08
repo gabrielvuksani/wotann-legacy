@@ -43,25 +43,27 @@ struct SSEFrame: Sendable {
 // One element of the agent's accessibility-tree perception, the unit the Work Stage re-renders as a
 // native row (role + name, indented by depth, the acted-on one flagged). Mirrors src/browser/stage.ts.
 struct StageElement: Identifiable, Sendable, Hashable {
-    let id = UUID()
+    let id: String
     let role: String
     let name: String
     let depth: Int
     let isTarget: Bool
 
-    init(role: String, name: String, depth: Int, isTarget: Bool) {
+    init(role: String, name: String, depth: Int, isTarget: Bool, ordinal: Int = 0) {
+        self.id = Self.stableId(role: role, name: name, depth: depth, isTarget: isTarget, ordinal: ordinal)
         self.role = role
         self.name = name
         self.depth = depth
         self.isTarget = isTarget
     }
 
-    init?(json: [String: Any]) {
+    init?(json: [String: Any], ordinal: Int = 0) {
         guard let role = json["role"] as? String else { return nil }
         self.role = role
         self.name = json["name"] as? String ?? ""
         self.depth = json["depth"] as? Int ?? 0
         self.isTarget = json["target"] as? Bool ?? false
+        self.id = Self.stableId(role: self.role, name: self.name, depth: self.depth, isTarget: self.isTarget, ordinal: ordinal)
     }
 
     // Worth drawing as a row? The accessibility tree is full of structural scaffolding (separators,
@@ -81,6 +83,10 @@ struct StageElement: Identifiable, Sendable, Hashable {
         "checkbox", "axcheckbox", "radiobutton", "axradiobutton", "menuitem", "axmenuitem",
         "menubutton", "popupbutton", "axpopupbutton", "tab", "axtab", "combobox", "searchfield", "slider",
     ]
+
+    private static func stableId(role: String, name: String, depth: Int, isTarget: Bool, ordinal: Int) -> String {
+        "\(ordinal)|\(depth)|\(role)|\(name)|\(isTarget ? "target" : "row")"
+    }
 }
 
 // A pixel cursor point carried by a Stage frame when the agent targets a visual coordinate rather than an
@@ -140,7 +146,8 @@ struct StageFrame: Sendable {
         // Drop the accessibility tree's structural noise at parse time so the Work Stage only ever holds
         // rows worth drawing (the target, named elements, interactive controls). (#143)
         self.elements = (json["elements"] as? [[String: Any]] ?? [])
-            .compactMap { StageElement(json: $0) }
+            .enumerated()
+            .compactMap { StageElement(json: $0.element, ordinal: $0.offset) }
             .filter { $0.isMeaningful }
         let target = json["target"] as? [String: Any]
         self.targetRole = target?["role"] as? String

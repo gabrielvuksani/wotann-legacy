@@ -474,7 +474,7 @@ struct ReadyDeskHero: View {
                     Text("Ready on \(app.macName ?? "your Mac")")
                         .font(.serif(20))
                         .foregroundStyle(Ink.ink)
-                        .lineLimit(3)
+                        .lineLimit(nil)
                         .minimumScaleFactor(0.82)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Awaiting next task")

@@ -26,10 +26,17 @@ struct ThreadView: View {
                     QuestionCard(question: question) { model.answer($0) }
                 } else {
                     ConsoleComposer(
-                        model: model,
+                        running: model.running,
+                        accessLevel: model.accessLevel,
+                        modelLabel: model.modelLabel,
+                        models: model.models,
+                        modelId: model.modelId,
+                        effort: model.effort,
                         seedText: model.seedText,
                         draft: $composerDraft,
                         autoFocus: model.isNew,
+                        setAccess: { model.setAccess($0) },
+                        setModel: { id, effort in model.setModel(id, effort: effort) },
                         onSend: { text, images in model.send(text, images: images) }
                     )
                 }
@@ -73,7 +80,7 @@ struct ThreadView: View {
             Text(headerTitle)
                 .font(.serif(17))
                 .foregroundStyle(Ink.ink)
-                .lineLimit(3)
+                .lineLimit(nil)
                 .minimumScaleFactor(0.82)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
@@ -89,35 +96,35 @@ struct ThreadView: View {
 
     // The conversation: your messages, the agent's answers, and a trust receipt per finished turn. The
     // live work sits below this scroll view, right above the composer, while a turn is running.
-    private var conversation: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if model.turns.isEmpty {
-                        NewThreadPrimer(
-                            macName: app.macName ?? "your Mac",
-                            pick: { text in composerDraft = text }
-                        )
-                        .id("primer")
+    @ViewBuilder private var conversation: some View {
+        if model.turns.isEmpty {
+            EmptyConversation(
+                macName: app.macName ?? "your Mac",
+                pick: { text in composerDraft = text }
+            )
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ForEach(model.turns) { turn in
+                            TurnBubbles(
+                                turn: turn,
+                                openCanvas: { artifactId in model.openCanvas(artifactId) },
+                                promote: { turn in model.promote(turn) },
+                                scrollToBottom: { scrollDown(proxy, animated: false) }
+                            )
+                            .id(turn.id)
+                        }
+                        Color.clear.frame(height: 4).id("bottom")
                     }
-                    ForEach(model.turns) { turn in
-                        TurnBubbles(
-                            turn: turn,
-                            openCanvas: { artifactId in model.openCanvas(artifactId) },
-                            promote: { turn in model.promote(turn) },
-                            scrollToBottom: { scrollDown(proxy, animated: false) }
-                        )
-                        .id(turn.id)
-                    }
-                    Color.clear.frame(height: 4).id("bottom")
+                    .padding(.horizontal, 16).padding(.top, 14)
                 }
-                .padding(.horizontal, 16).padding(.top, 14)
+                .scrollDismissesKeyboard(.interactively)
+                // Follow conversation-level changes from the parent. Streaming text is handled by the row
+                // itself so the whole screen is not animated on every token.
+                .onChange(of: scrollSignal) { _, _ in scrollDown(proxy, animated: !model.running) }
+                .onAppear { scrollDown(proxy, animated: false) }
             }
-            .scrollDismissesKeyboard(.interactively)
-            // Follow conversation-level changes from the parent. Streaming text is handled by the row
-            // itself so the whole screen is not animated on every token.
-            .onChange(of: scrollSignal) { _, _ in scrollDown(proxy, animated: !model.running) }
-            .onAppear { scrollDown(proxy, animated: false) }
         }
     }
 
@@ -134,6 +141,26 @@ struct ThreadView: View {
         } else {
             proxy.scrollTo("bottom", anchor: .bottom)
         }
+    }
+}
+
+private struct EmptyConversation: View {
+    let macName: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack {
+                Spacer(minLength: 18)
+                NewThreadPrimer(macName: macName, pick: pick)
+            }
+            .frame(maxWidth: .infinity, minHeight: 360, alignment: .bottom)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(.bottom)
     }
 }
 
@@ -160,7 +187,7 @@ private struct NewThreadPrimer: View {
                     Text("Ready on \(macName)")
                         .font(.serif(20))
                         .foregroundStyle(Ink.ink)
-                        .lineLimit(3)
+                        .lineLimit(nil)
                         .minimumScaleFactor(0.82)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Your Mac is connected and ready.")
@@ -169,6 +196,12 @@ private struct NewThreadPrimer: View {
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 7) {
+                MiniStatus(symbol: "macwindow", text: "Local Mac")
+                MiniStatus(symbol: "shield", text: "Ask first")
+                MiniStatus(symbol: "dot.radiowaves.left.and.right", text: "Live")
             }
 
             VStack(spacing: 8) {
@@ -202,6 +235,28 @@ private struct NewThreadPrimer: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
         .liftSmall()
         .padding(.top, 10)
+    }
+}
+
+private struct MiniStatus: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+            Text(text)
+                .font(.system(size: 11.5, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(Ink.ink2)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
     }
 }
 
@@ -464,10 +519,17 @@ struct FailureNote: View {
 // message), so the phone is never stuck on the Mac's defaults. Attach (+) and the mic are placeholders for
 // the features they belong to (#36 attachments, #52 voice); they read quiet until those land.
 struct ConsoleComposer: View {
-    let model: ThreadModel
+    let running: Bool
+    let accessLevel: String
+    let modelLabel: String
+    let models: [ModelChoice]
+    let modelId: String?
+    let effort: String?
     let seedText: String
     @Binding var draft: String?
     let autoFocus: Bool
+    let setAccess: (String) -> Void
+    let setModel: (String, String?) -> Void
     let onSend: (String, [ChatImageAttachment]) -> Void
     @State private var text = ""
     @State private var images: [ChatImageAttachment] = []
@@ -479,15 +541,8 @@ struct ConsoleComposer: View {
     @FocusState private var focused: Bool
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
-    private var accessSymbol: String {
-        switch model.accessLevel {
-        case "read": return "eye"
-        case "full": return "checkmark.shield.fill"
-        default: return "exclamationmark.shield"
-        }
-    }
     private var accessTint: Color {
-        switch model.accessLevel {
+        switch accessLevel {
         case "read": return Ink.ok
         case "full": return Ink.clay
         default: return Ink.ink3
@@ -496,7 +551,7 @@ struct ConsoleComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            TextField(model.running ? "Add a note, or steer it" : "Ask Wotann to do anything", text: $text, axis: .vertical)
+            TextField(running ? "Add a note, or steer it" : "Ask Wotann to do anything", text: $text, axis: .vertical)
                 .font(.system(size: 15)).foregroundStyle(Ink.ink).lineLimit(1...6)
                 .focused($focused)
                 .padding(.horizontal, 4).padding(.top, 2)
@@ -544,27 +599,26 @@ struct ConsoleComposer: View {
                     accessItem("Full access", "full")
                     Text("Opening a website or app, email, and the shell always ask, even on Full.")
                 } label: {
-                    Image(systemName: accessSymbol).font(.system(size: 16))
-                        .foregroundStyle(accessTint)
+                    AccessShieldIcon(level: accessLevel, tint: accessTint)
                         .frame(width: 24, height: 24)
                 }
                 Spacer(minLength: 6)
                 // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.
                 Menu {
-                    ForEach(model.models) { choice in
+                    ForEach(models) { choice in
                         if choice.efforts.isEmpty {
-                            modelItem(choice.label, choice.id, nil, on: model.modelId == choice.id)
+                            modelItem(choice.label, choice.id, nil, on: modelId == choice.id)
                         } else {
                             ForEach(choice.efforts) { effort in
                                 modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value,
-                                          on: model.modelId == choice.id && model.effort == effort.value)
+                                          on: modelId == choice.id && self.effort == effort.value)
                             }
                         }
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "cpu").font(.system(size: 10.5))
-                        Text(model.modelLabel).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Text(modelLabel).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                     }
                     .foregroundStyle(Ink.ink2)
@@ -699,15 +753,41 @@ struct ConsoleComposer: View {
     }
 
     private func accessItem(_ title: String, _ level: String) -> some View {
-        Button { model.setAccess(level) } label: {
-            if model.accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
+        Button { setAccess(level) } label: {
+            if accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 
     private func modelItem(_ title: String, _ id: String, _ effort: String?, on: Bool) -> some View {
-        Button { model.setModel(id, effort: effort) } label: {
+        Button { setModel(id, effort) } label: {
             if on { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
+    }
+}
+
+private struct AccessShieldIcon: View {
+    let level: String
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            switch level {
+            case "read":
+                Image(systemName: "eye")
+                    .font(.system(size: 16, weight: .medium))
+            case "full":
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 16, weight: .medium))
+            default:
+                Image(systemName: "shield")
+                    .font(.system(size: 17, weight: .medium))
+                Text("!")
+                    .font(.system(size: 9, weight: .heavy))
+                    .offset(y: 1)
+            }
+        }
+        .foregroundStyle(tint)
+        .accessibilityLabel(level == "read" ? "Read only" : (level == "full" ? "Full access" : "Ask first"))
     }
 }
 
