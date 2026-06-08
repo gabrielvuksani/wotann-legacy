@@ -16,11 +16,19 @@ export interface JournalSchedulerOptions {
   readonly statePath: string;
   readonly intervalMs?: number;
   readonly now?: () => Date;
+  readonly appEventProducers?: readonly AppEventProducer[];
 }
 
 export interface RunningJournalScheduler {
   stop(): void;
 }
+
+export interface ObservedAppEvent {
+  readonly event: string;
+  readonly id?: string;
+}
+
+export type AppEventProducer = (now: Date) => Promise<readonly ObservedAppEvent[]>;
 
 function scheduledAt(now: Date, hourLocal: number): Date {
   const scheduled = new Date(now);
@@ -108,8 +116,37 @@ function triggerReason(goal: AutonomyGoal): string | undefined {
   }
 }
 
+async function collectAppEvents(
+  producers: readonly AppEventProducer[],
+  now: Date,
+): Promise<readonly ObservedAppEvent[]> {
+  const events: ObservedAppEvent[] = [];
+  for (const producer of producers) {
+    try {
+      const produced = await producer(now);
+      for (const event of produced) {
+        const cleanEvent = event.event.trim();
+        if (cleanEvent.length === 0) continue;
+        events.push({
+          event: cleanEvent,
+          ...(event.id !== undefined && event.id.trim().length > 0 ? { id: event.id.trim() } : {}),
+        });
+      }
+    } catch (err) {
+      console.error("app event producer failed", err);
+    }
+  }
+  return events;
+}
+
+function appEventKey(event: ObservedAppEvent): string {
+  return event.id ?? event.event;
+}
+
 export function startJournalScheduler(options: JournalSchedulerOptions): RunningJournalScheduler {
   const now = options.now ?? (() => new Date());
+  const appEventProducers = options.appEventProducers ?? [];
+  const seenAppEvents = new Set<string>();
   let running = false;
   let recoveredInterruptedRuns = false;
   const run = async (): Promise<void> => {
@@ -156,6 +193,34 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
           source: goalRunSource(goal),
           triggerReason: triggerReason(goal),
         });
+      }
+      if (appEventProducers.length > 0) {
+        const events = await collectAppEvents(appEventProducers, startedAt);
+        let remainingRuns = MAX_GOALS_PER_TICK;
+        for (const event of events) {
+          const eventKey = appEventKey(event);
+          if (seenAppEvents.has(eventKey)) continue;
+          seenAppEvents.add(eventKey);
+          if (remainingRuns <= 0) continue;
+          const current = await readAutonomyState(options.statePath);
+          const matches = current.goals.filter((goal) =>
+            goal.trigger.kind === "app_event" &&
+            goal.trigger.event === event.event &&
+            goalCanRunWithSettings(goal, current.settings)
+          ).slice(0, remainingRuns);
+          remainingRuns -= matches.length;
+          for (const goal of matches) {
+            await runGoalDirect({
+              services: options.services,
+              statePath: options.statePath,
+              goal,
+              now: startedAt,
+              nightBudget: current.settings.nightBudget,
+              source: "trigger",
+              triggerReason: `App event: ${event.event}`,
+            });
+          }
+        }
       }
     } finally {
       running = false;

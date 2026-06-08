@@ -4,6 +4,7 @@ import { createAuthSession } from "../providers/auth-session";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
 import { startJournalScheduler } from "../autonomy/scheduler";
+import { defaultAppEventProducers } from "../autonomy/app-events";
 import { mutateAutonomyState } from "../autonomy/store";
 
 /**
@@ -48,6 +49,7 @@ export async function runDaemon(): Promise<void> {
   const journalScheduler = startJournalScheduler({
     services,
     statePath: config.autonomyPath,
+    appEventProducers: defaultAppEventProducers(),
   });
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);
