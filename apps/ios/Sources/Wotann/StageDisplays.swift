@@ -22,7 +22,7 @@ enum StageDisplayKind: Equatable {
 // Pick the display from the live turn state. A perceived surface wins (show the screen); otherwise, while
 // running, a step list becomes the reel and a lone action becomes focus; nothing running rests.
 func chooseDisplay(frame: StageFrame?, steps: [TurnStep], running: Bool) -> StageDisplayKind {
-    if running, let frame, !frame.elements.isEmpty {
+    if running, let frame, !frame.elements.isEmpty || frame.cursor != nil {
         let web = frame.url.hasPrefix("http") || frame.verb.hasPrefix("browse")
         return .window(web: web)
     }
@@ -125,14 +125,14 @@ struct WindowDisplay: View {
                         .padding(compact ? 10 : 14)
                 }
                 if !rows.isEmpty {
-                    VStack(spacing: 8) {
-                        ForEach(rows.prefix(compact ? 3 : 6)) { ElementRow(element: $0) }
+                    VStack(spacing: compact ? 6 : 8) {
+                        ForEach(rows.prefix(compact ? 2 : 6)) { ElementRow(element: $0) }
                     }
-                    .padding(compact ? 10 : 14)
+                    .padding(compact ? 8 : 14)
                     .frame(maxWidth: .infinity, alignment: .top)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: compact ? 116 : 208)
+            .frame(maxWidth: .infinity, minHeight: compact ? 92 : 208)
         }
     }
 
@@ -154,7 +154,7 @@ struct WindowDisplay: View {
                 LiveTag()
             }
         }
-        .padding(.horizontal, compact ? 10 : 12).padding(.vertical, compact ? 8 : 10)
+        .padding(.horizontal, compact ? 9 : 12).padding(.vertical, compact ? 7 : 10)
         .background(Ink.sunk)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
@@ -172,7 +172,7 @@ struct ReelDisplay: View {
     let compact: Bool
 
     // Show the most recent stretch so a long turn does not overflow the card.
-    private var shown: [TurnStep] { Array(steps.suffix(compact ? 3 : 6)) }
+    private var shown: [TurnStep] { Array(steps.suffix(compact ? 2 : 6)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -186,7 +186,7 @@ struct ReelDisplay: View {
                     LiveTag()
                 }
             }
-            .padding(.horizontal, compact ? 12 : 14).padding(.vertical, compact ? 9 : 11)
+            .padding(.horizontal, compact ? 11 : 14).padding(.vertical, compact ? 8 : 11)
             .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
 
             ZStack(alignment: .topLeading) {
@@ -196,14 +196,14 @@ struct ReelDisplay: View {
                     Rectangle().fill(Ink.hair2).frame(width: 1.5)
                         .padding(.leading, 7.25).padding(.top, 19).padding(.bottom, 21)
                 }
-                VStack(spacing: compact ? 7 : 11) {
+                VStack(spacing: compact ? 6 : 11) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, step in
                         ReelRow(step: step, isCurrent: running && index == shown.count - 1)
                     }
                 }
             }
-            .padding(.horizontal, compact ? 12 : 14).padding(.top, compact ? 7 : 10).padding(.bottom, compact ? 9 : 14)
-            .frame(maxWidth: .infinity, minHeight: compact ? 112 : 178, alignment: .top)
+            .padding(.horizontal, compact ? 11 : 14).padding(.top, compact ? 6 : 10).padding(.bottom, compact ? 8 : 14)
+            .frame(maxWidth: .infinity, minHeight: compact ? 92 : 178, alignment: .top)
         }
     }
 
@@ -305,8 +305,8 @@ struct FocusDisplay: View {
                 .foregroundStyle(Ink.ink3)
             }
             ActionGlyph(kind: actionKind(for: current?.symbol ?? ""))
-                .scaleEffect(compact ? 0.78 : 1)
-                .padding(.top, whereName == nil ? 10 : 0)
+                .scaleEffect(compact ? 0.68 : 1)
+                .padding(.top, whereName == nil ? 4 : 0)
             Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.ink)
                 .multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: 250)
             HStack(spacing: 7) {
@@ -329,8 +329,8 @@ struct FocusDisplay: View {
                 .padding(.top, 1)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, compact ? 12 : 22)
-        .frame(maxWidth: .infinity, minHeight: compact ? 112 : 208)
+        .padding(.horizontal, 16).padding(.vertical, compact ? 9 : 22)
+        .frame(maxWidth: .infinity, minHeight: compact ? 92 : 208)
         .background(LinearGradient(colors: [Ink.screen, Ink.card], startPoint: .top, endPoint: .bottom))
     }
 

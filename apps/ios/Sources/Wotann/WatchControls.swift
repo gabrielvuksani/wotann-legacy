@@ -57,7 +57,7 @@ struct WatchControlStrip: View {
                 }
                 .foregroundStyle(Ink.clay)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .background(Ink.clayTint, in: Capsule())
                 .overlay(Capsule().stroke(Ink.clayLine, lineWidth: 0.5))
             }
@@ -67,14 +67,14 @@ struct WatchControlStrip: View {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(Ink.onInk)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 27, height: 27)
                     .background(Ink.ink, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Stop Wotann")
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(Ink.raised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }

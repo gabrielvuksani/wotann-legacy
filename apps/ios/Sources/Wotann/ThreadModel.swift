@@ -49,11 +49,11 @@ struct ChatFileAttachment: Identifiable, Equatable {
 // Whether a feed line is the agent thinking out loud (its narration before it acts), an action it took
 // (a tool call), or a note (something it chose to remember). The thread draws the three differently so a
 // reader can tell thinking from doing from the result. (#142)
-enum StepKind { case thought, action, note }
+enum StepKind: Equatable { case thought, action, note }
 
 // One line of the agent's visible work within a turn: a tool call rendered in plain language with its
 // real target, a thought it narrated, or a note. `running` flips to done on its result.
-struct TurnStep: Identifiable {
+struct TurnStep: Identifiable, Equatable {
     let id: String
     var symbol: String
     var text: String

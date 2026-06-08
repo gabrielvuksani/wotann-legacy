@@ -81,10 +81,11 @@ private struct ThreadLiveStage: View {
     var body: some View {
         if let latest = model.latest, latest.running {
             StagePane(
-                turn: latest,
+                snapshot: LiveStageSnapshot(turn: latest),
                 onSteer: { composerDraft = "" },
                 onStop: { model.cancelTurn() }
             )
+            .equatable()
         }
     }
 }
@@ -474,59 +475,70 @@ private struct MiniStatus: View {
 // The Stage pane: the live window onto your Mac, shown directly above the input only while the agent works.
 // The window's chrome carries where the agent is and the live clock; the compact strip below it is the
 // pocket control surface for steering or stopping the running turn.
-struct StagePane: View {
-    let turn: Turn
-    let onSteer: () -> Void
-    let onStop: () -> Void
-    // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running.
-    // It used to stay open whenever a turn had ever produced a
-    // perception frame, so a finished computer-use turn left a stale window pinned at the top, on top of
-    // the answer below it - the overlap Gabriel saw. (#143)
-    private var active: Bool { turn.running }
+private struct LiveStageSnapshot: Equatable {
+    let frame: StageFrame?
+    let thinking: String
+    let steps: [TurnStep]
+    let elapsed: TimeInterval
+    let pocketStep: String?
+    let actionStepCount: Int
 
-    var body: some View {
-        VStack(spacing: 0) {
-            if active {
-                VStack(spacing: 7) {
-                    WorkStage(
-                        frame: turn.frame,
-                        thinking: turn.thinking,
-                        steps: turn.steps,
-                        running: turn.running,
-                        elapsed: turn.elapsed,
-                        compact: true
-                    )
-                    WatchControlStrip(
-                        onSteer: onSteer,
-                        onStop: onStop,
-                        elapsed: turn.elapsed,
-                        currentStep: pocketStep,
-                        stepCount: actionStepCount
-                    )
-                }
-                .lift()
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 6)
-        .frame(maxWidth: .infinity)
-        .background(Ink.paper)
-        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
-        .animation(.easeOut(duration: 0.28), value: active)
-    }
-
-    private var pocketStep: String? {
-        if let step = turn.steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            return step.text
-        }
-        let thinking = turn.thinking.trimmingCharacters(in: .whitespacesAndNewlines)
-        return thinking.isEmpty ? nil : thinking
-    }
-
-    private var actionStepCount: Int {
-        turn.steps.reduce(0) { count, step in
+    @MainActor
+    init(turn: Turn) {
+        self.frame = turn.frame
+        self.thinking = turn.thinking
+        self.steps = turn.steps
+        self.elapsed = turn.elapsed
+        self.pocketStep = Self.pocketStep(steps: turn.steps, thinking: turn.thinking)
+        self.actionStepCount = turn.steps.reduce(0) { count, step in
             if case .action = step.kind { return count + 1 }
             return count
         }
+    }
+
+    private static func pocketStep(steps: [TurnStep], thinking: String) -> String? {
+        if let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return step.text
+        }
+        let clean = thinking.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
+    }
+}
+
+private struct StagePane: View, Equatable {
+    let snapshot: LiveStageSnapshot
+    let onSteer: () -> Void
+    let onStop: () -> Void
+
+    static func == (lhs: StagePane, rhs: StagePane) -> Bool {
+        lhs.snapshot == rhs.snapshot
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 5) {
+                WorkStage(
+                    frame: snapshot.frame,
+                    thinking: snapshot.thinking,
+                    steps: snapshot.steps,
+                    running: true,
+                    elapsed: snapshot.elapsed,
+                    compact: true
+                )
+                WatchControlStrip(
+                    onSteer: onSteer,
+                    onStop: onStop,
+                    elapsed: snapshot.elapsed,
+                    currentStep: snapshot.pocketStep,
+                    stepCount: snapshot.actionStepCount
+                )
+            }
+            .lift()
+        }
+        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 5)
+        .frame(maxWidth: .infinity)
+        .background(Ink.paper)
+        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
     }
 }
 
