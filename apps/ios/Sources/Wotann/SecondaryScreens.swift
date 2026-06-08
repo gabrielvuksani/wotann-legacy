@@ -227,6 +227,7 @@ struct ActivityView: View {
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
+    @State private var suggestions: [MemoryItem] = []
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
     @State private var kindFilter: MemoryKindFilter = .all
@@ -240,6 +241,7 @@ struct MemoryView: View {
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
+        case review = "Review"
         case recipes = "Recipes"
         var id: String { rawValue }
     }
@@ -311,6 +313,20 @@ struct MemoryView: View {
                             .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
                             .padding(.horizontal, 18).padding(.bottom, 10)
+                        }
+                    case .review:
+                        if suggestions.isEmpty {
+                            EmptyNote(text: "Suggested memories will wait here when learning is set to Review.")
+                        } else {
+                            ForEach(suggestions) { item in
+                                SuggestedMemoryCard(
+                                    item: item,
+                                    openSource: item.sourceSessionId.map { id in { openSession(id, title: item.sourceLabel) } },
+                                    approve: { Task { await approveSuggestion(item) } },
+                                    dismiss: { Task { await dismissSuggestion(item) } }
+                                )
+                                .padding(.horizontal, 18).padding(.bottom, 10)
+                            }
                         }
                     case .recipes:
                         if app.recipes.isEmpty {
@@ -473,6 +489,8 @@ struct MemoryView: View {
         switch mode {
         case .memory:
             await loadMemories()
+        case .review:
+            await loadSuggestions()
         case .recipes:
             await app.loadRecipes()
         }
@@ -486,6 +504,11 @@ struct MemoryView: View {
         if let sourceKind = sourceFilter.param { params["sourceKind"] = sourceKind }
         guard let result = try? await app.link.rpc(method, params) else { return }
         items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+    }
+
+    private func loadSuggestions() async {
+        guard let result = try? await app.link.rpc("memory.suggestions", ["limit": 100]) else { return }
+        suggestions = (result["suggestions"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
     }
 
     private func forget(_ item: MemoryItem) async {
@@ -528,6 +551,17 @@ struct MemoryView: View {
         _ = try? await app.link.rpc("memory.update", ["id": item.id, "kind": editKind, "text": trimmed])
         editorMode = nil
         await loadMemories()
+    }
+
+    private func approveSuggestion(_ item: MemoryItem) async {
+        _ = try? await app.link.rpc("memory.approveSuggestion", ["id": item.id])
+        suggestions.removeAll { $0.id == item.id }
+        await loadMemories()
+    }
+
+    private func dismissSuggestion(_ item: MemoryItem) async {
+        _ = try? await app.link.rpc("memory.dismissSuggestion", ["id": item.id])
+        suggestions.removeAll { $0.id == item.id }
     }
 
     private func runRecipe(_ recipe: RecipeSummary) {
@@ -612,6 +646,56 @@ private struct MemoryEditSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct SuggestedMemoryCard: View {
+    let item: MemoryItem
+    let openSource: (() -> Void)?
+    let approve: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(item.kindLabel.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(Ink.clay)
+                Spacer()
+                if let openSource {
+                    Button(action: openSource) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: approve) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Ink.clay)
+                }
+                .buttonStyle(.plain)
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+            Text(item.text)
+                .font(.system(size: 13.5))
+                .foregroundStyle(Ink.ink)
+                .lineSpacing(2)
+            Text(item.metaLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(Ink.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 

@@ -95,7 +95,10 @@ struct SettingsView: View {
                     ModeButton(title: "Learning", active: app.memoryPrivacy.learningEnabled) {
                         app.updateMemoryPrivacy(learning: "on")
                     }
-                    ModeButton(title: "Paused", active: !app.memoryPrivacy.learningEnabled) {
+                    ModeButton(title: "Review", active: app.memoryPrivacy.learningReviewing) {
+                        app.updateMemoryPrivacy(learning: "review")
+                    }
+                    ModeButton(title: "Paused", active: app.memoryPrivacy.learningPaused) {
                         app.updateMemoryPrivacy(learning: "off")
                     }
                 }

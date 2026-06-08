@@ -10,6 +10,8 @@ export {
 export {
   defaultMemoryPrivacy,
   memoryLearningSchema,
+  memoryPrivacyAllowsCapture,
+  memoryPrivacyRequiresReview,
   memoryPrivacyAllowsWrite,
   memoryRetentionDaysSchema,
   memoryRetentionCutoffIso,
@@ -21,4 +23,4 @@ export {
 export { PROFILE_KINDS } from "./types";
 export type { CapturedMemory, MemoryExtractionInput } from "./capture";
 export type { MemoryLearning, MemoryPrivacySettings, MemoryRetentionDays } from "./privacy";
-export type { MemoryStore, MemoryRecord, MemoryKind, MemoryInput } from "./types";
+export type { MemoryStore, MemoryRecord, MemoryKind, MemoryInput, MemorySuggestion } from "./types";

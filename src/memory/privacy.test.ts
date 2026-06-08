@@ -5,7 +5,9 @@ import { join } from "node:path";
 
 import {
   defaultMemoryPrivacy,
+  memoryPrivacyAllowsCapture,
   memoryPrivacyAllowsWrite,
+  memoryPrivacyRequiresReview,
   memoryRetentionCutoffIso,
   mutateMemoryPrivacy,
   pruneMemoryForPrivacy,
@@ -31,7 +33,9 @@ describe("memory/privacy", () => {
     const settings = await readMemoryPrivacy(path);
 
     expect(settings).toEqual(defaultMemoryPrivacy);
+    expect(memoryPrivacyAllowsCapture(settings)).toBe(true);
     expect(memoryPrivacyAllowsWrite(settings)).toBe(true);
+    expect(memoryPrivacyRequiresReview(settings)).toBe(false);
   });
 
   test("persists learning and retention while storage and sync stay locked", async () => {
@@ -39,7 +43,18 @@ describe("memory/privacy", () => {
 
     const settings = await readMemoryPrivacy(path);
     expect(settings).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90 });
+    expect(memoryPrivacyAllowsCapture(settings)).toBe(false);
     expect(memoryPrivacyAllowsWrite(settings)).toBe(false);
+  });
+
+  test("review mode captures candidates without direct durable writes", async () => {
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null });
+
+    const settings = await readMemoryPrivacy(path);
+    expect(settings.learning).toBe("review");
+    expect(memoryPrivacyAllowsCapture(settings)).toBe(true);
+    expect(memoryPrivacyAllowsWrite(settings)).toBe(false);
+    expect(memoryPrivacyRequiresReview(settings)).toBe(true);
   });
 
   test("mutates the policy atomically", async () => {

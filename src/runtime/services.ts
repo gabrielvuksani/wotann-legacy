@@ -107,7 +107,8 @@ export interface RuntimeServices {
   /**
    * Model-assisted memory extraction for ordinary turns that did not explicitly
    * say "remember ...". The driver calls it only after a completed turn, only
-   * when durable memory exists, and only when privacy allows new learning.
+   * when durable memory exists, and only when privacy allows capture. In review
+   * mode, candidates are queued for approval instead of written as durable memory.
    */
   readonly extractMemory?: (input: MemoryExtractionInput) => Promise<readonly CapturedMemory[]>;
   /** A single shared browser (the CLI uses this, keeping one logged-in profile across runs). */

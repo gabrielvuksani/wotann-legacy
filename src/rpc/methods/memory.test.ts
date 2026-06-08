@@ -25,6 +25,8 @@ type WireMemory = {
   sourceTitle: string | null;
 };
 
+type WireMemorySuggestion = WireMemory;
+
 describe("rpc/memory methods", () => {
   let home: string;
   let memory: MemoryStore;
@@ -243,7 +245,7 @@ describe("rpc/memory methods", () => {
     expect(manual.memories.map((m) => m.id)).toEqual([row.id]);
   });
 
-  test("memory.create rejects empty or secret-looking manual memories", async () => {
+	  test("memory.create rejects empty or secret-looking manual memories", async () => {
     for (const text of ["   ", "The password is hunter2"]) {
       const res = await dispatch({ id: "c", method: "memory.create", params: { kind: "fact", text } }, ctx());
       expect(res.ok).toBe(false);
@@ -251,7 +253,73 @@ describe("rpc/memory methods", () => {
       expect(res.error.code).toBe("invalid_params");
     }
 
-    expect(memory.all()).toEqual([]);
+	    expect(memory.all()).toEqual([]);
+	  });
+
+  test("memory.suggestions lists pending review candidates with provenance", async () => {
+    await appendEvent(join(home, "sessions"), "flight-chat", {
+      kind: "user_message",
+      data: { text: "Talk flights" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    const queued = memory.suggest({
+      kind: "preference",
+      text: "Gabriel prefers window seats.",
+      source: "flight-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    if (queued === null) throw new Error("suggestion was not queued");
+
+    const { suggestions } = (await call("memory.suggestions", {})) as { suggestions: WireMemorySuggestion[] };
+
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0]).toMatchObject({
+      id: queued.id,
+      kind: "preference",
+      text: "Gabriel prefers window seats.",
+      sourceKind: "conversation",
+      sourceLabel: "Talk flights",
+      sourceSessionId: "flight-chat",
+      sourceTitle: "Talk flights",
+    });
+    expect(memory.search("window seats")).toEqual([]);
+  });
+
+  test("memory.approveSuggestion promotes a candidate into durable memory", async () => {
+    const queued = memory.suggest({
+      kind: "fact",
+      text: "Gabriel is planning a Lisbon trip.",
+      source: "travel-chat",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+    if (queued === null) throw new Error("suggestion was not queued");
+
+    const { approved, memory: row } = (await call("memory.approveSuggestion", { id: queued.id })) as {
+      approved: boolean;
+      memory: WireMemory | null;
+    };
+
+    expect(approved).toBe(true);
+    expect(row).toMatchObject({
+      kind: "fact",
+      text: "Gabriel is planning a Lisbon trip.",
+      source: "travel-chat",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+    expect(memory.suggestions()).toEqual([]);
+    if (row === null) throw new Error("approved memory was not returned");
+    expect(memory.search("Lisbon").map((m) => m.id)).toEqual([row.id]);
+  });
+
+  test("memory.dismissSuggestion removes a candidate without saving it", async () => {
+    const queued = memory.suggest({ kind: "fact", text: "Do not keep this.", source: "chat" });
+    if (queued === null) throw new Error("suggestion was not queued");
+
+    const { dismissed } = (await call("memory.dismissSuggestion", { id: queued.id })) as { dismissed: boolean };
+
+    expect(dismissed).toBe(true);
+    expect(memory.suggestions()).toEqual([]);
+    expect(memory.search("keep")).toEqual([]);
   });
 
   test("memory.update corrects a memory and returns the reviewable row", async () => {
@@ -308,7 +376,7 @@ describe("rpc/memory methods", () => {
     expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null });
   });
 
-  test("memory.updatePrivacy toggles whether new learning writes are allowed", async () => {
+	  test("memory.updatePrivacy toggles whether new learning writes are allowed", async () => {
     const { privacy } = (await call("memory.updatePrivacy", { learning: "off" })) as {
       privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
     };
@@ -318,6 +386,14 @@ describe("rpc/memory methods", () => {
       privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
     };
     expect(readback.privacy.learning).toBe("off");
+	  });
+
+  test("memory.updatePrivacy can switch learning to review-first", async () => {
+    const { privacy } = (await call("memory.updatePrivacy", { learning: "review" })) as {
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+    };
+
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null });
   });
 
   test("memory.updatePrivacy can set retention and immediately prune old memories", async () => {

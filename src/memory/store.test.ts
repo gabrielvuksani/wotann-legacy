@@ -148,6 +148,57 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(store.update("missing", { text: "Nope" })).toBe(null);
   });
 
+  test("suggestions stay out of recall until approved", () => {
+    const suggested = store.suggest({
+      kind: "preference",
+      text: "Gabriel prefers morning flights.",
+      source: "flight-chat",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+
+    expect(suggested).toMatchObject({
+      kind: "preference",
+      text: "Gabriel prefers morning flights.",
+      source: "flight-chat",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+    expect(store.search("morning flights")).toEqual([]);
+    expect(store.suggestions().map((s) => s.text)).toEqual(["Gabriel prefers morning flights."]);
+
+    if (suggested === null) throw new Error("suggestion was not queued");
+    const approved = store.approveSuggestion(suggested.id);
+    expect(approved).toMatchObject({
+      kind: "preference",
+      text: "Gabriel prefers morning flights.",
+      source: "flight-chat",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+    expect(store.suggestions()).toEqual([]);
+    if (approved === null) throw new Error("suggestion was not approved");
+    expect(store.search("morning flights").map((m) => m.id)).toEqual([approved.id]);
+  });
+
+  test("suggestions dedupe against pending and durable memories", () => {
+    const first = store.suggest({ kind: "profile", text: "The user's name is Gabriel.", source: "model" });
+    const second = store.suggest({ kind: "profile", text: "Your name is Gabriel", source: "capture" });
+
+    expect(second?.id).toBe(first?.id);
+    if (first === null) throw new Error("suggestion was not queued");
+    store.approveSuggestion(first.id);
+    expect(store.suggestions()).toEqual([]);
+    expect(store.suggest({ kind: "profile", text: "Your name is Gabriel", source: "later" })).toBe(null);
+  });
+
+  test("dismissSuggestion removes a candidate without saving it", () => {
+    const suggested = store.suggest({ kind: "fact", text: "Skip this memory", source: "chat" });
+    if (suggested === null) throw new Error("suggestion was not queued");
+
+    expect(store.dismissSuggestion(suggested.id)).toBe(true);
+    expect(store.dismissSuggestion(suggested.id)).toBe(false);
+    expect(store.suggestions()).toEqual([]);
+    expect(store.search("skip memory")).toEqual([]);
+  });
+
   test("pruneOlderThan removes stale memories and keeps FTS in sync", () => {
     store.remember({ kind: "fact", text: "old passport note", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
     store.remember({ kind: "fact", text: "recent passport note", source: "s", createdAt: "2026-06-01T00:00:00.000Z" });

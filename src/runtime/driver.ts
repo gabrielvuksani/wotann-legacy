@@ -13,7 +13,7 @@ import { highStakesHumanLoopReason } from "../access/human-loop";
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
-import { memoryPrivacyAllowsWrite } from "../memory/privacy";
+import { memoryPrivacyAllowsCapture, memoryPrivacyRequiresReview, memoryPrivacyAllowsWrite } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
 import type { Json } from "../shared/json";
 import { conversationFromEvents } from "./history";
@@ -169,6 +169,8 @@ export async function runTurn(
     : { effort: DEFAULT_EFFORT };
   const memoryPrivacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
   const memoryWritesAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsWrite(memoryPrivacy);
+  const memoryCaptureAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsCapture(memoryPrivacy);
+  const memoryReviewRequired = memoryPrivacy !== undefined && memoryPrivacyRequiresReview(memoryPrivacy);
   // Where the file tools may read and write this turn: the project's folder for a code project,
   // else the workspace. Resolved once from the log; path confinement holds the agent inside it.
   const fileRoot = await resolveFileRoot(priorEvents, services);
@@ -201,9 +203,9 @@ export async function runTurn(
   // stated (e.g. an explicit "remember ...") that the model may not have saved itself.
   // Logged like any other step - never a silent write.
   const captureMemories = async (assistantText: string): Promise<void> => {
-    const memory = services.memory;
-    if (memory === undefined) return;
-    if (!memoryWritesAllowed) return;
+	    const memory = services.memory;
+	    if (memory === undefined) return;
+	    if (!memoryCaptureAllowed) return;
     const candidates: CapturedMemory[] = [];
     const seen = new Set<string>();
     const add = (candidate: CapturedMemory): void => {
@@ -227,11 +229,18 @@ export async function runTurn(
         // just because the background extractor could not produce memories.
       }
     }
-    for (const candidate of candidates) {
-      const saved = memory.remember({ ...candidate, source: sessionId });
-      await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
-    }
-  };
+	    for (const candidate of candidates) {
+	      if (memoryReviewRequired) {
+	        const suggested = memory.suggest({ ...candidate, source: sessionId });
+	        if (suggested !== null) {
+	          await log("memory_suggested", { id: suggested.id, kind: suggested.kind, text: suggested.text });
+	        }
+	      } else {
+	        const saved = memory.remember({ ...candidate, source: sessionId });
+	        await log("memory_captured", { id: saved.id, kind: saved.kind, text: saved.text });
+	      }
+	    }
+	  };
 
   // What the agent actually did this turn - the evidence the optional verifier checks against.
   const actions: VerifyAction[] = [];

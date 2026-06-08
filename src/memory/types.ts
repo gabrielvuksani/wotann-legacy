@@ -19,6 +19,15 @@ export interface MemoryRecord {
   readonly createdAt: string; // ISO-8601
 }
 
+/** A memory candidate Wotann noticed, but has not made durable until the user approves it. */
+export interface MemorySuggestion {
+  readonly id: string;
+  readonly kind: MemoryKind;
+  readonly text: string;
+  readonly source: string;
+  readonly createdAt: string;
+}
+
 /** What a caller supplies to save a memory; `id`/`createdAt` are assigned by the store. */
 export interface MemoryInput {
   readonly kind: MemoryKind;
@@ -50,6 +59,17 @@ export interface MemoryStore {
   all(limit?: number): readonly MemoryRecord[];
   /** Correct a memory's kind or text while preserving provenance. Null when the id is unknown. */
   update(id: string, input: MemoryUpdateInput): MemoryRecord | null;
+  /**
+   * Queue a candidate for user review instead of making it durable immediately.
+   * Returns null when the same durable memory already exists.
+   */
+  suggest(input: MemoryInput): MemorySuggestion | null;
+  /** Pending candidates, newest first, for the review surface. */
+  suggestions(limit?: number): readonly MemorySuggestion[];
+  /** Promote one pending candidate to durable memory, removing it from review. */
+  approveSuggestion(id: string): MemoryRecord | null;
+  /** Drop one pending candidate without saving it. */
+  dismissSuggestion(id: string): boolean;
   /** Delete memories older than the ISO cutoff; returns how many were removed. */
   pruneOlderThan(cutoffIso: string): number;
   /** Delete a memory by id; returns whether something was removed. */

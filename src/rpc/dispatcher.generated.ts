@@ -31,12 +31,15 @@ import { method as goalsUpdate } from "./methods/goals-update";
 import { method as health } from "./methods/health";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
+import { method as memoryApproveSuggestion } from "./methods/memory-approve-suggestion";
 import { method as memoryCreate } from "./methods/memory-create";
+import { method as memoryDismissSuggestion } from "./methods/memory-dismiss-suggestion";
 import { method as memoryForgetSource } from "./methods/memory-forget-source";
 import { method as memoryForget } from "./methods/memory-forget";
 import { method as memoryList } from "./methods/memory-list";
 import { method as memoryPrivacy } from "./methods/memory-privacy";
 import { method as memorySearch } from "./methods/memory-search";
+import { method as memorySuggestions } from "./methods/memory-suggestions";
 import { method as memoryUpdatePrivacy } from "./methods/memory-update-privacy";
 import { method as memoryUpdate } from "./methods/memory-update";
 import { method as modelsList } from "./methods/models-list";
@@ -95,12 +98,15 @@ export const methods: readonly RegisteredMethod[] = [
   health,
   improvementsLatest,
   journalLatest,
+  memoryApproveSuggestion,
   memoryCreate,
+  memoryDismissSuggestion,
   memoryForgetSource,
   memoryForget,
   memoryList,
   memoryPrivacy,
   memorySearch,
+  memorySuggestions,
   memoryUpdatePrivacy,
   memoryUpdate,
   modelsList,

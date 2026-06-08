@@ -67,6 +67,16 @@ describe("runtime/brain composeSystemPrompt", () => {
     expect(sys).not.toContain("save it with the remember tool");
   });
 
+  test("with memory review mode the prompt says remembered facts need approval", () => {
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
+    const compose = composeSystemPrompt(DEFAULT_PERSONA, "Operational rules.", store, { memoryLearning: "review" });
+    const sys = compose("hi");
+
+    expect(sys).toContain("Memory learning is in review mode");
+    expect(sys).toContain("queued for the user to approve");
+    expect(sys).toContain("Your name is Gabriel");
+  });
+
   test("formatDateNote renders the local date and time in the explicit form the tools want", () => {
     const note = formatDateNote(new Date(2026, 5, 5, 15, 24)); // local June 5 2026, 15:24
     expect(note).toContain("2026-06-05");

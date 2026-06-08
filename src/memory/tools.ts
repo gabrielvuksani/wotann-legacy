@@ -4,7 +4,7 @@ import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import { unsafeToRemember } from "./capture";
-import { memoryPrivacyAllowsWrite } from "./privacy";
+import { memoryPrivacyAllowsWrite, memoryPrivacyRequiresReview } from "./privacy";
 import type { MemoryKind } from "./types";
 
 /**
@@ -23,26 +23,43 @@ export const rememberTool = defineTool({
   schema: z.object({
     text: z.string().min(1).max(2000),
     kind: z.enum(["profile", "preference", "fact", "episode"]).optional(),
-  }),
-  async run(args, ctx) {
-    if (ctx.memory === undefined) return { ok: false, content: "Memory is not available right now." };
-    if (ctx.memoryPrivacy !== undefined && !memoryPrivacyAllowsWrite(ctx.memoryPrivacy)) {
-      const data: Json = { reason: "memory_learning_off" };
-      return {
-        ok: false,
-        content: "Memory learning is off. Nothing was saved.",
-        data,
-      };
-    }
-    if (unsafeToRemember(args.text)) {
-      return {
-        ok: false,
-        content: "That looks like a credential, payment number, government ID, or one-time code. I did not save it to memory.",
-        data: { reason: "unsafe_memory_secret" },
-      };
-    }
-    const kind: MemoryKind = args.kind ?? "fact";
-    const record = ctx.memory.remember({ kind, text: args.text, source: ctx.sessionId ?? "agent" });
+	  }),
+	  async run(args, ctx) {
+	    if (ctx.memory === undefined) return { ok: false, content: "Memory is not available right now." };
+	    if (unsafeToRemember(args.text)) {
+	      return {
+	        ok: false,
+	        content: "That looks like a credential, payment number, government ID, or one-time code. I did not save it to memory.",
+	        data: { reason: "unsafe_memory_secret" },
+	      };
+	    }
+	    const kind: MemoryKind = args.kind ?? "fact";
+	    if (ctx.memoryPrivacy !== undefined && memoryPrivacyRequiresReview(ctx.memoryPrivacy)) {
+	      const suggestion = ctx.memory.suggest({ kind, text: args.text, source: ctx.sessionId ?? "agent" });
+	      if (suggestion === null) {
+	        const data: Json = { duplicate: true };
+	        return {
+	          ok: true,
+	          content: "That memory is already saved.",
+	          data,
+	        };
+	      }
+	      const data: Json = { id: suggestion.id, kind: suggestion.kind, review: true };
+	      return {
+	        ok: true,
+	        content: `Queued memory for review: ${suggestion.text}`,
+	        data,
+	      };
+	    }
+	    if (ctx.memoryPrivacy !== undefined && !memoryPrivacyAllowsWrite(ctx.memoryPrivacy)) {
+	      const data: Json = { reason: "memory_learning_off" };
+	      return {
+	        ok: false,
+	        content: "Memory learning is off. Nothing was saved.",
+	        data,
+	      };
+	    }
+	    const record = ctx.memory.remember({ kind, text: args.text, source: ctx.sessionId ?? "agent" });
     return { ok: true, content: `Saved to memory: ${record.text}`, data: { id: record.id, kind: record.kind } };
   },
 });

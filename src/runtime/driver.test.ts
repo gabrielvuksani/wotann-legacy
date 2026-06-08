@@ -582,9 +582,8 @@ describe("runtime/driver", () => {
   test("proactive memory extraction saves useful facts from an ordinary completed turn", async () => {
     const memory = openMemoryStore(join(dir, "mem-proactive.db"));
     try {
-      const provider = scriptedProvider([{ content: "I'll remember that preference.", toolCalls: [] }]);
       const kinds: string[] = [];
-      const svc = services(provider, {
+      const svc = services(scriptedProvider([{ content: "I'll remember that preference.", toolCalls: [] }]), {
         memory,
         extractMemory: async ({ userText, assistantText }) => {
           expect(userText).toBe("For flights, I prefer window seats in the morning.");

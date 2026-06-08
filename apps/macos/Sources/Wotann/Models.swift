@@ -441,7 +441,12 @@ struct MemoryPrivacySettings: Sendable, Equatable {
     }
 
     var learningEnabled: Bool { learning == "on" }
-    var learningTitle: String { learningEnabled ? "Learning" : "Paused" }
+    var learningReviewing: Bool { learning == "review" }
+    var learningPaused: Bool { learning == "off" }
+    var learningTitle: String {
+        if learningReviewing { return "Review first" }
+        return learningEnabled ? "Learning" : "Paused"
+    }
     var retentionTitle: String {
         guard let retentionDays else { return "Forever" }
         if retentionDays >= 365 { return "1 year" }

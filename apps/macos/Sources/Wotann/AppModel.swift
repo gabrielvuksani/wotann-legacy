@@ -25,6 +25,7 @@ final class AppModel {
     /// The open project sheet (new or edit), or nil when none. Drives the ProjectEditor sheet.
     var projectSheet: ProjectSheet?
     var memories: [Memory] = []
+    var memorySuggestions: [Memory] = []
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
     /// Saved repeatable workflows, built from prior conversations.
@@ -438,6 +439,32 @@ final class AppModel {
                 : ((try? await client.searchMemories(query: trimmed, kind: kind, sourceKind: sourceKind)) ?? [])
             self.memories = list
         }
+        refreshMemorySuggestions()
+    }
+
+    func refreshMemorySuggestions() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
+        }
+    }
+
+    func approveMemorySuggestion(_ id: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.approveMemorySuggestion(id: id)
+            self?.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
+        }
+    }
+
+    func dismissMemorySuggestion(_ id: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.dismissMemorySuggestion(id: id)
+            self?.refreshMemorySuggestions()
+        }
     }
 
     // Add a manual memory, then reload the current review/search view.
@@ -625,7 +652,8 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
-            self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
+                self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
+                self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
             self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []
             self.latestJournal = try? await client.latestJournal()

@@ -266,6 +266,25 @@ actor DaemonClient {
         return raw.compactMap { Memory(json: $0) }
     }
 
+    // Memory candidates waiting for user approval when learning is set to Review.
+    func listMemorySuggestions(limit: Int = 100) async throws -> [Memory] {
+        let r = try await rpc("memory.suggestions", ["limit": limit])
+        let raw = r["suggestions"] as? [[String: Any]] ?? []
+        return raw.compactMap { Memory(json: $0) }
+    }
+
+    func approveMemorySuggestion(id: String) async throws -> Memory? {
+        let r = try await rpc("memory.approveSuggestion", ["id": id])
+        guard (r["approved"] as? Bool) == true, let raw = r["memory"] as? [String: Any] else { return nil }
+        return Memory(json: raw)
+    }
+
+    @discardableResult
+    func dismissMemorySuggestion(id: String) async throws -> Bool {
+        let r = try await rpc("memory.dismissSuggestion", ["id": id])
+        return r["dismissed"] as? Bool ?? false
+    }
+
     // Add an explicit manual memory. The daemon fixes provenance to "user".
     func createMemory(kind: String, text: String) async throws -> Memory? {
         let r = try await rpc("memory.create", ["kind": kind, "text": text])

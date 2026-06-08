@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { PROFILE_KINDS } from "./types";
-import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore } from "./types";
+import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore, MemorySuggestion } from "./types";
 
 const DEFAULT_SEARCH_LIMIT = 6;
 const DEFAULT_PROFILE_LIMIT = 24;
@@ -24,6 +24,14 @@ const SCHEMA_STATEMENTS: readonly string[] = [
      created_at TEXT NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS memories_kind ON memories(kind, created_at)`,
+  `CREATE TABLE IF NOT EXISTS memory_suggestions (
+     id TEXT PRIMARY KEY,
+     kind TEXT NOT NULL,
+     text TEXT NOT NULL,
+     source TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS memory_suggestions_created ON memory_suggestions(created_at)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
      text, content='memories', content_rowid='rowid', tokenize='porter unicode61'
    )`,
@@ -47,7 +55,25 @@ interface Row {
   readonly created_at: string;
 }
 
+interface SuggestionRow {
+  readonly id: string;
+  readonly kind: string;
+  readonly text: string;
+  readonly source: string;
+  readonly created_at: string;
+}
+
 function toRecord(row: Row): MemoryRecord {
+  return {
+    id: row.id,
+    kind: row.kind as MemoryKind,
+    text: row.text,
+    source: row.source,
+    createdAt: row.created_at,
+  };
+}
+
+function toSuggestion(row: SuggestionRow): MemorySuggestion {
   return {
     id: row.id,
     kind: row.kind as MemoryKind,
@@ -134,17 +160,27 @@ export function openMemoryStore(path: string): MemoryStore {
   const findDup = db.query<{ id: string }, [string, string]>(
     "SELECT id FROM memories WHERE kind = ? AND text = ? LIMIT 1",
   );
+  const findSuggestionDup = db.query<{ id: string }, [string, string]>(
+    "SELECT id FROM memory_suggestions WHERE kind = ? AND text = ? LIMIT 1",
+  );
   const getById = db.query<Row, [string]>(
     "SELECT id, kind, text, source, created_at FROM memories WHERE id = ?",
   );
+  const getSuggestionById = db.query<SuggestionRow, [string]>(
+    "SELECT id, kind, text, source, created_at FROM memory_suggestions WHERE id = ?",
+  );
   const insert = db.query<Row, [string, string, string, string, string]>(
     "INSERT INTO memories (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)",
+  );
+  const insertSuggestion = db.query<SuggestionRow, [string, string, string, string, string]>(
+    "INSERT INTO memory_suggestions (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)",
   );
   const update = db.query<Row, [string, string, string]>(
     "UPDATE memories SET kind = ?, text = ? WHERE id = ?",
   );
   const exists = db.query<{ one: number }, [string]>("SELECT 1 AS one FROM memories WHERE id = ? LIMIT 1");
   const remove = db.query<Row, [string]>("DELETE FROM memories WHERE id = ?");
+  const removeSuggestion = db.query<SuggestionRow, [string]>("DELETE FROM memory_suggestions WHERE id = ?");
   const countSource = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE source = ?");
   const removeSource = db.query<Row, [string]>("DELETE FROM memories WHERE source = ?");
   const countPrunable = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE created_at < ?");
@@ -164,33 +200,61 @@ export function openMemoryStore(path: string): MemoryStore {
     `SELECT id, kind, text, source, created_at FROM memories
       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
   );
+  const allSuggestionsStmt = db.query<SuggestionRow, [number]>(
+    `SELECT id, kind, text, source, created_at FROM memory_suggestions
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+  );
+
+  function findDurableDuplicate(input: MemoryInput): MemoryRecord | null {
+    const dup = findDup.get(input.kind, input.text);
+    if (dup !== null) {
+      const existing = getById.get(dup.id);
+      if (existing !== null) return toRecord(existing);
+    }
+    const key = tokenKey(input.text);
+    const match = toMatchQuery(input.text);
+    if (key.length > 0 && match !== null) {
+      for (const row of searchStmt.all(match, 8)) {
+        if (row.kind === input.kind && tokenKey(row.text) === key) return toRecord(row);
+      }
+    }
+    return null;
+  }
+
+  function findSuggestionDuplicate(input: MemoryInput): MemorySuggestion | null {
+    const dup = findSuggestionDup.get(input.kind, input.text);
+    if (dup !== null) {
+      const existing = getSuggestionById.get(dup.id);
+      if (existing !== null) return toSuggestion(existing);
+    }
+    const key = tokenKey(input.text);
+    if (key.length === 0) return null;
+    for (const row of allSuggestionsStmt.all(100)) {
+      if (row.kind === input.kind && tokenKey(row.text) === key) return toSuggestion(row);
+    }
+    return null;
+  }
+
+  function writeMemory(input: MemoryInput): MemoryRecord {
+    // Near-duplicate: same kind + identical meaningful-token set is the same fact in
+    // different words (e.g. the model's "The user's name is Gabriel." vs the
+    // auto-capture backstop's "Your name is Gabriel"). Keep the one already stored.
+    const duplicate = findDurableDuplicate(input);
+    if (duplicate !== null) return duplicate;
+    const record: MemoryRecord = {
+      id: randomUUID(),
+      kind: input.kind,
+      text: input.text,
+      source: input.source,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    };
+    insert.run(record.id, record.kind, record.text, record.source, record.createdAt);
+    return record;
+  }
 
   return {
     remember(input: MemoryInput): MemoryRecord {
-      const dup = findDup.get(input.kind, input.text);
-      if (dup !== null) {
-        const existing = getById.get(dup.id);
-        if (existing !== null) return toRecord(existing);
-      }
-      // Near-duplicate: same kind + identical meaningful-token set is the same fact in
-      // different words (e.g. the model's "The user's name is Gabriel." vs the
-      // auto-capture backstop's "Your name is Gabriel"). Keep the one already stored.
-      const key = tokenKey(input.text);
-      const match = toMatchQuery(input.text);
-      if (key.length > 0 && match !== null) {
-        for (const row of searchStmt.all(match, 8)) {
-          if (row.kind === input.kind && tokenKey(row.text) === key) return toRecord(row);
-        }
-      }
-      const record: MemoryRecord = {
-        id: randomUUID(),
-        kind: input.kind,
-        text: input.text,
-        source: input.source,
-        createdAt: input.createdAt ?? new Date().toISOString(),
-      };
-      insert.run(record.id, record.kind, record.text, record.source, record.createdAt);
-      return record;
+      return writeMemory(input);
     },
 
     search(query: string, limit = DEFAULT_SEARCH_LIMIT): readonly MemoryRecord[] {
@@ -213,6 +277,44 @@ export function openMemoryStore(path: string): MemoryStore {
       update.run(input.kind ?? existing.kind, input.text ?? existing.text, id);
       const row = getById.get(id);
       return row === null ? null : toRecord(row);
+    },
+
+    suggest(input: MemoryInput): MemorySuggestion | null {
+      if (findDurableDuplicate(input) !== null) return null;
+      const duplicate = findSuggestionDuplicate(input);
+      if (duplicate !== null) return duplicate;
+      const suggestion: MemorySuggestion = {
+        id: randomUUID(),
+        kind: input.kind,
+        text: input.text,
+        source: input.source,
+        createdAt: input.createdAt ?? new Date().toISOString(),
+      };
+      insertSuggestion.run(suggestion.id, suggestion.kind, suggestion.text, suggestion.source, suggestion.createdAt);
+      return suggestion;
+    },
+
+    suggestions(limit = 100): readonly MemorySuggestion[] {
+      return allSuggestionsStmt.all(limit).map(toSuggestion);
+    },
+
+    approveSuggestion(id: string): MemoryRecord | null {
+      const suggestion = getSuggestionById.get(id);
+      if (suggestion === null) return null;
+      const record = writeMemory({
+        kind: suggestion.kind as MemoryKind,
+        text: suggestion.text,
+        source: suggestion.source,
+        createdAt: suggestion.created_at,
+      });
+      removeSuggestion.run(id);
+      return record;
+    },
+
+    dismissSuggestion(id: string): boolean {
+      if (getSuggestionById.get(id) === null) return false;
+      removeSuggestion.run(id);
+      return true;
     },
 
     pruneOlderThan(cutoffIso: string): number {

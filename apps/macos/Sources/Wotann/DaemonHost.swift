@@ -99,10 +99,13 @@ enum Workspace {
         "autonomy.settings",
         "autonomy.updateSettings",
         "browser.history",
+        "memory.approveSuggestion",
         "memory.create",
+        "memory.dismissSuggestion",
         "memory.forgetSource",
         "memory.privacy",
         "memory.search",
+        "memory.suggestions",
         "memory.update",
         "memory.updatePrivacy",
         "recipes.list",
@@ -119,7 +122,7 @@ enum Workspace {
 
     // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
     // methods, such as a tool keeping its name while gaining new behavior.
-    static let requiredEngineProtocol = 40
+    static let requiredEngineProtocol = 41
 
     // Required core tool capabilities for this native app build. Browser and shell tools have user/env
     // kill-switches, so they are not adoption blockers here.

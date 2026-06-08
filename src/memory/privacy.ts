@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { MemoryStore } from "./types";
 
-export const memoryLearningSchema = z.enum(["on", "off"]);
+export const memoryLearningSchema = z.enum(["on", "review", "off"]);
 export type MemoryLearning = z.infer<typeof memoryLearningSchema>;
 export const memoryRetentionDaysSchema = z.number().int().min(1).max(3650).nullable();
 export type MemoryRetentionDays = z.infer<typeof memoryRetentionDaysSchema>;
@@ -47,6 +47,14 @@ function materialize(input: z.infer<typeof persistedSchema>): MemoryPrivacySetti
 
 export function memoryPrivacyAllowsWrite(settings: MemoryPrivacySettings): boolean {
   return settings.learning === "on";
+}
+
+export function memoryPrivacyAllowsCapture(settings: MemoryPrivacySettings): boolean {
+  return settings.learning !== "off";
+}
+
+export function memoryPrivacyRequiresReview(settings: MemoryPrivacySettings): boolean {
+  return settings.learning === "review";
 }
 
 export function memoryRetentionCutoffIso(settings: MemoryPrivacySettings, now = new Date()): string | null {

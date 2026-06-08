@@ -1,6 +1,6 @@
 import { listSessionSummaries } from "../sessions/summary";
 import type { SessionSummary } from "../sessions/summary";
-import type { MemoryRecord } from "../memory/types";
+import type { MemoryRecord, MemorySuggestion } from "../memory/types";
 
 export interface SourceReview {
   readonly sourceKind: "conversation" | "manual" | "agent" | "scheduled" | "source";
@@ -49,5 +49,16 @@ export function wireMemory(record: MemoryRecord, sessions: ReadonlyMap<string, S
     source: record.source,
     createdAt: record.createdAt,
     ...sourceReview(record.source, sessions),
+  };
+}
+
+export function wireMemorySuggestion(suggestion: MemorySuggestion, sessions: ReadonlyMap<string, SessionSummary>) {
+  return {
+    id: suggestion.id,
+    kind: suggestion.kind,
+    text: suggestion.text,
+    source: suggestion.source,
+    createdAt: suggestion.createdAt,
+    ...sourceReview(suggestion.source, sessions),
   };
 }

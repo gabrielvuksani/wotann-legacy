@@ -76,6 +76,20 @@ describe("memory/tools", () => {
     expect(memory.all()).toEqual([]);
   });
 
+  test("remember queues a suggestion when memory learning is review-first", async () => {
+    const saved = await rememberTool.invoke(
+      { text: "Your sister's birthday is June 5", kind: "fact" },
+      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "review", retentionDays: null }, sessionId: "chat-review" },
+    );
+
+    expect(saved.ok).toBe(true);
+    expect(saved.content).toContain("Queued memory for review");
+    expect(memory.all()).toEqual([]);
+    expect(memory.suggestions()).toMatchObject([
+      { kind: "fact", text: "Your sister's birthday is June 5", source: "chat-review" },
+    ]);
+  });
+
   test("remember refuses obvious secrets even though the tool is otherwise safe", async () => {
     const saved = await rememberTool.invoke({ text: "Your password is correct-horse-battery-staple" }, { root: dir, memory });
 
