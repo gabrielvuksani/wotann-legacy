@@ -80,11 +80,12 @@ describe("run_command tool", () => {
 });
 
 describe("scrubbedEnv", () => {
-  test("removes the agent's own credentials and config, keeps the user's environment", () => {
+  test("removes agent and user secrets, keeps the non-secret user environment", () => {
     const out = scrubbedEnv({
       PATH: "/usr/bin:/bin",
       HOME: "/Users/x",
       LANG: "en_US.UTF-8",
+      AWS_REGION: "us-east-1",
       OPENAI_API_KEY: "sk-secret",
       OPENAI_BASE_URL: "https://api.example.com",
       OPENAI_MODEL: "gpt-5.5",
@@ -92,9 +93,14 @@ describe("scrubbedEnv", () => {
       AGENT_CODEX_AUTH: "/Users/x/.codex/auth.json",
       AGENT_SHELL: "on",
       AGENT_HOME: "/repo/.agent",
+      GITHUB_TOKEN: "ghp-secret",
+      AWS_ACCESS_KEY_ID: "AKIASECRET",
+      AWS_SECRET_ACCESS_KEY: "aws-secret",
+      DATABASE_URL: "postgres://user:pass@example/db",
+      MY_PRIVATE_KEY_FILE: "/Users/x/key.pem",
       MY_PROJECT_VAR: "keep-me",
     });
-    // the agent's model credentials and its own config namespace are gone
+    // the agent's model credentials and its own config namespace are gone.
     expect(out["OPENAI_API_KEY"]).toBeUndefined();
     expect(out["OPENAI_BASE_URL"]).toBeUndefined();
     expect(out["OPENAI_MODEL"]).toBeUndefined();
@@ -102,10 +108,17 @@ describe("scrubbedEnv", () => {
     expect(out["AGENT_CODEX_AUTH"]).toBeUndefined();
     expect(out["AGENT_SHELL"]).toBeUndefined();
     expect(out["AGENT_HOME"]).toBeUndefined();
-    // the user's real environment is preserved so ordinary commands still work
+    // Obvious user secrets are withheld until a future broker injects a specific approved secret.
+    expect(out["GITHUB_TOKEN"]).toBeUndefined();
+    expect(out["AWS_ACCESS_KEY_ID"]).toBeUndefined();
+    expect(out["AWS_SECRET_ACCESS_KEY"]).toBeUndefined();
+    expect(out["DATABASE_URL"]).toBeUndefined();
+    expect(out["MY_PRIVATE_KEY_FILE"]).toBeUndefined();
+    // Non-secret user environment is preserved so ordinary commands still work.
     expect(out["PATH"]).toBe("/usr/bin:/bin");
     expect(out["HOME"]).toBe("/Users/x");
     expect(out["LANG"]).toBe("en_US.UTF-8");
+    expect(out["AWS_REGION"]).toBe("us-east-1");
     expect(out["MY_PROJECT_VAR"]).toBe("keep-me");
   });
 
@@ -132,11 +145,24 @@ describe("runShell environment containment", () => {
     expect(r.output).toContain("ABSENT");
   });
 
-  test.skipIf(!onUnix)("the user's own environment still reaches the command", async () => {
+  test.skipIf(!onUnix)("the user's non-secret environment still reaches the command", async () => {
     const r = await runShell("printenv MY_VAR || echo ABSENT", "/tmp", {
       sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", MY_VAR: "reaches-the-command" },
     });
     expect(r.output).toContain("reaches-the-command");
+  });
+
+  test.skipIf(!onUnix)("a spawned command cannot read obvious user secret env vars", async () => {
+    const r = await runShell("printenv GITHUB_TOKEN AWS_SECRET_ACCESS_KEY DATABASE_URL || echo ABSENT", "/tmp", {
+      sourceEnv: {
+        PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+        GITHUB_TOKEN: "ghp-must-not-leak",
+        AWS_SECRET_ACCESS_KEY: "aws-must-not-leak",
+        DATABASE_URL: "postgres://user:must-not-leak@example/db",
+      },
+    });
+    expect(r.output).not.toContain("must-not-leak");
+    expect(r.output).toContain("ABSENT");
   });
 
   test.skipIf(!onUnix)("the run_command tool itself does not expose the agent's API key", async () => {

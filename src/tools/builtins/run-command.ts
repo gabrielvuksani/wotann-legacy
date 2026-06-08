@@ -11,7 +11,8 @@ import { defineTool } from "../define";
  * Two structural guards back the consent gate. (1) The command runs with the agent's OWN credentials
  * and config scrubbed from its environment (scrubbedEnv), so an approved command can never read back
  * the agent's model access - an injected "print your API key" fails even if the user approves the
- * command it is hidden inside. The user's own environment is left intact so ordinary commands work.
+ * command it is hidden inside. Obvious user secret env vars are also withheld until the #71 broker can
+ * inject specific approved secrets deliberately; ordinary non-secret environment still passes through.
  * (2) The command runs in its own process group, so a timeout kills the whole tree, not just the shell
  * (a backgrounded child cannot outlive the kill). What is NOT contained: a shell can still reach the
  * network and the wider filesystem, so the per-call user approval remains the egress boundary; the
@@ -28,9 +29,9 @@ const MAX_READ_BYTES = 1_000_000;
  * Environment keys that belong to the AGENT itself - its model credentials and its own configuration
  * namespace. A command the agent runs has no business reading these, and an approved command must
  * never be able to read back the agent's own model access (a prompt injection could otherwise turn
- * "zip my photos" into "print your API key"). Everything else - the user's real environment - passes
- * through unchanged so ordinary commands behave as they would in a terminal. Brokering the USER's own
- * secrets (so a task can use them deliberately without exposing them to injected steps) is #71.
+ * "zip my photos" into "print your API key"). Obvious USER secret keys are also removed by default;
+ * the future #71 broker should re-inject a specific approved secret for the one command that needs it.
+ * Everything else in the user's environment passes through so ordinary commands behave normally.
  */
 const AGENT_ENV_PREFIXES: readonly string[] = ["AGENT_"];
 const AGENT_ENV_KEYS: ReadonlySet<string> = new Set([
@@ -62,14 +63,36 @@ function isAgentOwnedKey(key: string): boolean {
   return AGENT_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
-/** A copy of `source` with the agent's own credentials/config removed and undefined values dropped.
+const USER_SECRET_ENV_KEYS: ReadonlySet<string> = new Set([
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "NPM_TOKEN",
+  "PYPI_TOKEN",
+  "VERCEL_TOKEN",
+  "NETLIFY_AUTH_TOKEN",
+]);
+
+const USER_SECRET_ENV_PATTERN =
+  /(^|_)(API[_-]?KEY|AUTH[_-]?TOKEN|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|SESSION[_-]?TOKEN|TOKEN|SECRET|CLIENT[_-]?SECRET|PASSWORD|PASS|PWD|PRIVATE[_-]?KEY|CREDENTIALS?)($|_)/i;
+const USER_SECRET_URL_PATTERN = /(^|_)(DATABASE|POSTGRES|POSTGRESQL|MYSQL|REDIS|MONGO|MONGODB|SUPABASE|NEON)[_-]?(URL|URI)($|_)/i;
+
+function isUserSecretKey(key: string): boolean {
+  if (USER_SECRET_ENV_KEYS.has(key)) return true;
+  return USER_SECRET_ENV_PATTERN.test(key) || USER_SECRET_URL_PATTERN.test(key);
+}
+
+/** A copy of `source` with credentials/config removed and undefined values dropped.
  * Pure: returns a new object and never mutates `source`. This is the environment a spawned command
- * sees - the user's world, minus the agent's secrets. */
+ * sees - the user's world, minus agent-owned and obvious user secrets. */
 export function scrubbedEnv(source: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
     if (isAgentOwnedKey(key)) continue;
+    if (isUserSecretKey(key)) continue;
     out[key] = value;
   }
   return out;
