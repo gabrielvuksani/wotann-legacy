@@ -10,6 +10,7 @@ import { method as artifactsUpsert } from "./methods/artifacts-upsert";
 import { method as authInstallCli } from "./methods/auth-install-cli";
 import { method as authLogin } from "./methods/auth-login";
 import { method as authStatus } from "./methods/auth-status";
+import { method as autonomyBriefing } from "./methods/autonomy-briefing";
 import { method as autonomySettings } from "./methods/autonomy-settings";
 import { method as autonomyUpdateSettings } from "./methods/autonomy-update-settings";
 import { method as bridgeRestart } from "./methods/bridge-restart";
@@ -81,6 +82,7 @@ export const methods: readonly RegisteredMethod[] = [
   authInstallCli,
   authLogin,
   authStatus,
+  autonomyBriefing,
   autonomySettings,
   autonomyUpdateSettings,
   bridgeRestart,

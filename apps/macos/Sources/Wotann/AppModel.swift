@@ -32,6 +32,7 @@ final class AppModel {
     /// Saved repeatable workflows, built from prior conversations.
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
@@ -688,6 +689,12 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
+            self.autonomyBriefing = (try? await client.autonomyBriefing()) ?? AutonomyBriefing(
+                mode: self.autonomySettings.mode,
+                hourLocal: self.autonomySettings.hourLocal,
+                nightBudget: self.autonomySettings.nightBudget,
+                autopilotDailyLimit: self.autonomySettings.autopilotDailyLimit
+            )
                 self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
                 self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
             self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
@@ -709,6 +716,12 @@ final class AppModel {
                 autopilotDailyLimit: autopilotDailyLimit
             ) {
                 self.autonomySettings = settings
+                self.autonomyBriefing = (try? await client.autonomyBriefing()) ?? AutonomyBriefing(
+                    mode: settings.mode,
+                    hourLocal: settings.hourLocal,
+                    nightBudget: settings.nightBudget,
+                    autopilotDailyLimit: settings.autopilotDailyLimit
+                )
             }
         }
     }

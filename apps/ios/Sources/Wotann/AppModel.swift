@@ -27,6 +27,7 @@ final class AppModel {
     var artifacts: [ArtifactSummary] = []
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
+    var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
@@ -406,6 +407,7 @@ final class AppModel {
            let settings = AutonomySettings(json: json) {
             autonomySettings = settings
         }
+        await loadAutonomyBriefing()
         if let result = try? await link.rpc("memory.privacy"),
            let json = result["privacy"] as? [String: Any],
            let privacy = MemoryPrivacySettings(json: json) {
@@ -433,6 +435,21 @@ final class AppModel {
             } else {
                 latestSelfImprovement = nil
             }
+        }
+    }
+
+    func loadAutonomyBriefing() async {
+        if let result = try? await link.rpc("autonomy.briefing"),
+           let json = result["briefing"] as? [String: Any],
+           let briefing = AutonomyBriefing(json: json) {
+            autonomyBriefing = briefing
+        } else {
+            autonomyBriefing = AutonomyBriefing(
+                mode: autonomySettings.mode,
+                hourLocal: autonomySettings.hourLocal,
+                nightBudget: autonomySettings.nightBudget,
+                autopilotDailyLimit: autonomySettings.autopilotDailyLimit
+            )
         }
     }
 
@@ -538,6 +555,7 @@ final class AppModel {
            let json = result["settings"] as? [String: Any],
            let settings = AutonomySettings(json: json) {
             autonomySettings = settings
+            await loadAutonomyBriefing()
         }
     }
 

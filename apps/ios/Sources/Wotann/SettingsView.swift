@@ -58,6 +58,7 @@ struct SettingsView: View {
                             set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
                         )
                     )
+                    autonomyBriefingCard
                     goalsSection
                     goalRunsSection
                     latestJournal
@@ -180,6 +181,35 @@ struct SettingsView: View {
         }
         .settingCard()
         .task { appLock.refreshAvailability() }
+    }
+
+    private var autonomyBriefingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "checklist.checked", title: "Autopilot queue", value: app.autonomyBriefing.queueTitle)
+            HStack(spacing: 8) {
+                BriefingMetric(title: "Budget", value: app.autonomyBriefing.budgetTitle)
+                BriefingMetric(title: "Goals", value: "\(app.autonomyBriefing.activeGoalCount)")
+                BriefingMetric(title: "Act", value: "\(app.autonomyBriefing.activeActGoalCount)")
+            }
+            if app.autonomyBriefing.hasWork {
+                VStack(spacing: 7) {
+                    ForEach(app.autonomyBriefing.dueNow) { goal in
+                        BriefingGoalRow(symbol: "play.fill", label: "Due now", goal: goal)
+                    }
+                    ForEach(app.autonomyBriefing.waitingOnEvents) { goal in
+                        BriefingGoalRow(symbol: "app.badge", label: "Waiting", goal: goal)
+                    }
+                    ForEach(app.autonomyBriefing.recentBlockedRuns) { run in
+                        BriefingRunRow(run: run)
+                    }
+                }
+            } else {
+                Text("No queued work right now.")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+            }
+        }
+        .settingCard()
     }
 
     private var goalsSection: some View {
@@ -540,6 +570,91 @@ private struct ReviewCard: View {
     }
 }
 
+private struct BriefingMetric: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.uppercased())
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(Ink.ink3)
+            Text(value)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Ink.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(9)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct BriefingGoalRow: View {
+    let symbol: String
+    let label: String
+    let goal: AutonomyBriefingGoal
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+                .frame(width: 24, height: 24)
+                .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label.uppercased())
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Ink.ink3)
+                Text(goal.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(goal.reason) · \(goal.modeTitle)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Ink.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct BriefingRunRow: View {
+    let run: AutonomyBriefingRun
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+                .frame(width: 24, height: 24)
+                .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(run.outcomeTitle.uppercased())
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(Ink.ink3)
+                Text(run.goalTitle)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !run.note.isEmpty {
+                    Text(run.note)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Ink.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 private struct GoalCard: View {
     let goal: AutonomyGoal
     let autonomyMode: String
@@ -653,7 +768,7 @@ private struct GoalCard: View {
                 }
             }
             HStack(spacing: 6) {
-                goalButton("Run", "play.fill", disabled: !goal.isActive || (goal.mode == "act" && autonomyMode != "on"), action: run)
+                goalButton("Run", "play.fill", disabled: !goal.isActive || (goal.mode == "act" && !actRunsAllowed), action: run)
                 goalButton(goal.isActive ? "Pause" : "Resume", goal.isActive ? "pause.fill" : "play", action: toggleStatus)
                 goalButton(goal.mode == "act" ? "Prepare" : "Act", "arrow.triangle.2.circlepath", action: toggleMode)
                 Button(action: delete) {
@@ -664,8 +779,8 @@ private struct GoalCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            if goal.mode == "act" && autonomyMode != "on" {
-                Text("Act goals run only when Autonomy is On.")
+            if goal.mode == "act" && !actRunsAllowed {
+                Text("Act goals run when Autonomy is On or Autopilot.")
                     .font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
             }
         }
@@ -689,6 +804,10 @@ private struct GoalCard: View {
         if goal.isAppEventTrigger, let path = goal.triggerPath, LocationTriggerEvent.parse(path) != nil { return "location.circle" }
         if goal.isAppEventTrigger { return "app.badge" }
         return "calendar"
+    }
+
+    private var actRunsAllowed: Bool {
+        autonomyMode == "on" || autonomyMode == "autopilot"
     }
 
     private func fillCurrentLocationTrigger(_ phase: LocationTriggerPhase) {

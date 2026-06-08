@@ -392,6 +392,133 @@ struct AutonomySettings: Sendable, Equatable {
     }
 }
 
+struct AutonomyBriefingGoal: Identifiable, Sendable, Equatable {
+    let id: String
+    let title: String
+    let mode: String
+    let cadence: String
+    let triggerKind: String
+    let triggerTitle: String
+    let detail: String
+    let reason: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String else { return nil }
+        self.id = id
+        self.title = json["title"] as? String ?? "Goal"
+        self.mode = json["mode"] as? String ?? "prepare"
+        self.cadence = json["cadence"] as? String ?? "daily"
+        self.triggerKind = json["triggerKind"] as? String ?? "schedule"
+        self.triggerTitle = json["triggerTitle"] as? String ?? AutonomyGoal.cadenceTitle(cadence)
+        self.detail = json["detail"] as? String ?? triggerTitle
+        self.reason = json["reason"] as? String ?? detail
+    }
+
+    var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
+}
+
+struct AutonomyBriefingRun: Identifiable, Sendable, Equatable {
+    let id: String
+    let goalId: String
+    let goalTitle: String
+    let sessionId: String
+    let mode: String
+    let source: String
+    let outcome: String
+    let note: String
+    let ranAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String,
+              let goalId = json["goalId"] as? String,
+              let sessionId = json["sessionId"] as? String
+        else { return nil }
+        self.id = id
+        self.goalId = goalId
+        self.goalTitle = json["goalTitle"] as? String ?? "Goal run"
+        self.sessionId = sessionId
+        self.mode = json["mode"] as? String ?? "prepare"
+        self.source = json["source"] as? String ?? "rpc"
+        self.outcome = json["outcome"] as? String ?? "blocked"
+        self.note = json["note"] as? String ?? ""
+        self.ranAt = json["ranAt"] as? String ?? ""
+    }
+
+    var outcomeTitle: String {
+        outcome == "failed" ? "Failed" : "Needs review"
+    }
+}
+
+struct AutonomyBriefing: Sendable, Equatable {
+    var mode: String
+    var hourLocal: Int
+    var nightBudget: Int
+    var autopilotDailyLimit: Int
+    var proactiveRunsToday: Int
+    var autopilotRunsRemaining: Int?
+    var activeGoalCount: Int
+    var activeActGoalCount: Int
+    var dueNow: [AutonomyBriefingGoal]
+    var waitingOnEvents: [AutonomyBriefingGoal]
+    var recentBlockedRuns: [AutonomyBriefingRun]
+
+    init(
+        mode: String = "off",
+        hourLocal: Int = 6,
+        nightBudget: Int = 40,
+        autopilotDailyLimit: Int = 6,
+        proactiveRunsToday: Int = 0,
+        autopilotRunsRemaining: Int? = nil,
+        activeGoalCount: Int = 0,
+        activeActGoalCount: Int = 0,
+        dueNow: [AutonomyBriefingGoal] = [],
+        waitingOnEvents: [AutonomyBriefingGoal] = [],
+        recentBlockedRuns: [AutonomyBriefingRun] = []
+    ) {
+        self.mode = mode
+        self.hourLocal = hourLocal
+        self.nightBudget = nightBudget
+        self.autopilotDailyLimit = autopilotDailyLimit
+        self.proactiveRunsToday = proactiveRunsToday
+        self.autopilotRunsRemaining = autopilotRunsRemaining
+        self.activeGoalCount = activeGoalCount
+        self.activeActGoalCount = activeActGoalCount
+        self.dueNow = dueNow
+        self.waitingOnEvents = waitingOnEvents
+        self.recentBlockedRuns = recentBlockedRuns
+    }
+
+    init?(json: [String: Any]) {
+        self.mode = json["mode"] as? String ?? "off"
+        self.hourLocal = json["hourLocal"] as? Int ?? 6
+        self.nightBudget = json["nightBudget"] as? Int ?? 40
+        self.autopilotDailyLimit = json["autopilotDailyLimit"] as? Int ?? 6
+        self.proactiveRunsToday = json["proactiveRunsToday"] as? Int ?? 0
+        self.autopilotRunsRemaining = json["autopilotRunsRemaining"] as? Int
+        self.activeGoalCount = json["activeGoalCount"] as? Int ?? 0
+        self.activeActGoalCount = json["activeActGoalCount"] as? Int ?? 0
+        self.dueNow = (json["dueNow"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
+        self.waitingOnEvents = (json["waitingOnEvents"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
+        self.recentBlockedRuns = (json["recentBlockedRuns"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingRun(json: $0) }
+    }
+
+    var queueTitle: String {
+        if !dueNow.isEmpty { return "\(dueNow.count) due" }
+        if !waitingOnEvents.isEmpty { return "\(waitingOnEvents.count) waiting" }
+        if !recentBlockedRuns.isEmpty { return "\(recentBlockedRuns.count) needs review" }
+        return "Clear"
+    }
+
+    var budgetTitle: String {
+        guard mode == "autopilot", let autopilotRunsRemaining else { return "Cap inactive" }
+        return "\(autopilotRunsRemaining) of \(autopilotDailyLimit)"
+    }
+
+    var hasWork: Bool {
+        !dueNow.isEmpty || !waitingOnEvents.isEmpty || !recentBlockedRuns.isEmpty
+    }
+}
+
 // Memory privacy is intentionally small: memory stays on this Mac with sync off; the user can disable
 // new learning writes and bound retention while still reviewing and forgetting existing memories.
 private let allMemoryCaptureKinds = ["profile", "preference", "fact", "episode"]

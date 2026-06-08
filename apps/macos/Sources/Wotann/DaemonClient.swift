@@ -442,6 +442,14 @@ actor DaemonClient {
         return parsed
     }
 
+    func autonomyBriefing() async throws -> AutonomyBriefing {
+        let r = try await rpc("autonomy.briefing", [:])
+        guard let briefing = r["briefing"] as? [String: Any],
+              let parsed = AutonomyBriefing(json: briefing)
+        else { return AutonomyBriefing() }
+        return parsed
+    }
+
     func memoryPrivacy() async throws -> MemoryPrivacySettings {
         let r = try await rpc("memory.privacy", [:])
         guard let privacy = r["privacy"] as? [String: Any],
