@@ -18,31 +18,8 @@ struct ThreadView: View {
             VStack(spacing: 0) {
                 header
                 conversation
-                if let latest = model.latest, latest.running {
-                    StagePane(turn: latest)
-                }
-                if let question = model.question {
-                    // The agent asked something: the question card takes the composer's place so it is
-                    // unmissable, and the answer resumes the turn rather than starting a new one.
-                    QuestionCard(question: question) { model.answer($0) }
-                } else {
-                    ConsoleComposer(
-                        running: model.running,
-                        accessLevel: model.accessLevel,
-                        modelLabel: model.modelLabel,
-                        models: model.models,
-                        modelId: model.modelId,
-                        effort: model.effort,
-                        seedText: model.seedText,
-                        draft: $composerDraft,
-                        autoFocus: model.isNew,
-                        setAccess: { model.setAccess($0) },
-                        setModel: { id, effort in model.setModel(id, effort: effort) },
-                        onSend: { text, images in model.send(text, images: images) }
-                    )
-                }
             }
-            .safeAreaPadding(.bottom, 16)
+            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
             if let approval = model.approval {
                 ConsentGate(
                     approval: approval,
@@ -64,6 +41,35 @@ struct ThreadView: View {
         }
     }
 
+    @ViewBuilder private var footer: some View {
+        VStack(spacing: 0) {
+            if let latest = model.latest, latest.running {
+                StagePane(turn: latest)
+            }
+            if let question = model.question {
+                // The agent asked something: the question card takes the composer's place so it is
+                // unmissable, and the answer resumes the turn rather than starting a new one.
+                QuestionCard(question: question) { model.answer($0) }
+            } else {
+                ConsoleComposer(
+                    running: model.running,
+                    accessLevel: model.accessLevel,
+                    modelLabel: model.modelLabel,
+                    models: model.models,
+                    modelId: model.modelId,
+                    effort: model.effort,
+                    seedText: model.seedText,
+                    draft: $composerDraft,
+                    autoFocus: model.isNew,
+                    setAccess: { model.setAccess($0) },
+                    setModel: { id, effort in model.setModel(id, effort: effort) },
+                    onSend: { text, images in model.send(text, images: images) }
+                )
+            }
+        }
+        .background(Ink.paper)
+    }
+
     private var headerTitle: String {
         if model.isNew, model.turns.isEmpty {
             return "New"
@@ -72,19 +78,22 @@ struct ThreadView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 11) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
-                    .frame(width: 28, height: 30)
-            }
-            .buttonStyle(.plain)
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 11) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
+                        .frame(width: 28, height: 30)
+                }
+                .buttonStyle(.plain)
                 Text(headerTitle)
-                    .font(.serif(17))
+                    .font(.serif(18))
                     .foregroundStyle(Ink.ink)
                     .lineLimit(nil)
                     .minimumScaleFactor(0.82)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(alignment: .center, spacing: 9) {
                 ConversationProjectMenu(
                     current: app.projects.first { $0.id == model.projectId },
                     projects: app.projects,
@@ -95,12 +104,9 @@ struct ThreadView: View {
                         }
                     }
                 )
+                Spacer(minLength: 8)
+                ConnPill()
             }
-            .layoutPriority(1)
-            Spacer(minLength: 8)
-            ConnPill()
-                .padding(.top, 1)
-                .layoutPriority(0)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 9)
         .background(Ink.paper)
@@ -214,18 +220,25 @@ private struct EmptyConversation: View {
     let pick: (String) -> Void
 
     var body: some View {
-        ScrollView {
-            VStack {
-                Spacer(minLength: 18)
-                NewThreadPrimer(macName: macName, pick: pick)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Text("Start from your Mac, or hand Wotann a task.")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 3)
+                        .padding(.bottom, 8)
+                    NewThreadPrimer(macName: macName, pick: pick)
+                }
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .center)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
-            .frame(maxWidth: .infinity, minHeight: 360, alignment: .bottom)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.bottom)
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
-        .defaultScrollAnchor(.bottom)
     }
 }
 
@@ -586,20 +599,25 @@ struct ThreadAnswer: View {
     @State private var parsed = AttributedString("")
 
     var body: some View {
-        Group {
-            if live { Text(text) } else { Text(parsed) }
-        }
+        selectableAnswer
         // The answer is body text, so it is a clean sans at a comfortable reading size, not the big
         // editorial serif - serif is reserved for headlines and the Ledger. Professional, not shouty.
         .font(.system(size: 15))
         .foregroundStyle(Ink.ink)
         .lineSpacing(5)
-        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
         .onAppear { if !live { parsed = Self.render(text) } }
         .onChange(of: live) { _, nowLive in if !nowLive { parsed = Self.render(text) } }
         .onChange(of: text) { _, newText in if !live { parsed = Self.render(newText) } }
+    }
+
+    @ViewBuilder private var selectableAnswer: some View {
+        if live {
+            Text(text).textSelection(.disabled)
+        } else {
+            Text(parsed).textSelection(.enabled)
+        }
     }
 
     static func render(_ text: String) -> AttributedString {

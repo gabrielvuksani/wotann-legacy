@@ -828,8 +828,9 @@ struct ClayGlyph: View {
     }
 }
 
-// A short title from a task ("Find a quiet hotel in Alfama..." -> "Find quiet hotel"), once the first
-// message is sent.
+// A very short title from a task ("Find a quiet hotel in Alfama..." -> "Find quiet hotel"), once the
+// first message is sent. The thread header gets a full row, but the home cards are dense, so keep this
+// closer to a label than a sentence.
 func shortTitle(_ text: String) -> String {
     let normalized = text
         .replacingOccurrences(of: "\n", with: " ")
@@ -842,8 +843,8 @@ func shortTitle(_ text: String) -> String {
             break
         }
     }
-    var words = sentence.split(separator: " ").prefix(6).map(String.init)
-    while words.count > 1 && words.joined(separator: " ").count > 46 {
+    var words = sentence.split(separator: " ").prefix(4).map(String.init)
+    while words.count > 1 && words.joined(separator: " ").count > 34 {
         words.removeLast()
     }
     let title = words.joined(separator: " ")
