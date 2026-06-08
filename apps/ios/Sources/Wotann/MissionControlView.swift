@@ -63,7 +63,12 @@ struct MissionControlView: View {
                             }
 
                             if let first = running.first {
-                                WorkingHero(session: first, link: app.link) { openExisting(first) }
+                                WorkingHero(
+                                    session: first,
+                                    link: app.link,
+                                    onOpen: { openExisting(first) },
+                                    onStop: { Task { await app.cancelSession(first.id) } }
+                                )
                             } else {
                                 ReadyDeskHero { openNew() }
                             }
@@ -421,12 +426,13 @@ struct SectionLabel: View {
 }
 
 // The working hero: the immersive lead. An editorial eyebrow + serif title name the task, the Work Stage
-// surface shows the agent operating your Mac (the right display chosen for the task), and a live "doing"
-// line reads its current move. The whole hero taps in to watch full screen.
+// surface shows the agent operating your Mac (the right display chosen for the task), a live "doing" line
+// reads its current move, and the pocket controls let you watch or stop it.
 struct WorkingHero: View {
     let session: SessionSummary
     let link: HomeLink
     let onOpen: () -> Void
+    let onStop: () -> Void
     @State private var live = LiveWork()
 
     private var liveStep: [TurnStep] {
@@ -454,10 +460,35 @@ struct WorkingHero: View {
                 Text(live.action).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.ink2).lineLimit(1)
             }
             .padding(.horizontal, 4).padding(.top, 13)
+
+            HStack(spacing: 8) {
+                Button(action: onOpen) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "rectangle.on.rectangle.angled")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Watch")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(Ink.onInk)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Ink.ink, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                Button(action: onStop) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Ink.clay)
+                        .frame(width: 42, height: 38)
+                        .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.clayLine, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Stop Wotann")
+            }
+            .padding(.top, 11)
         }
         .padding(.top, 6)
-        .contentShape(Rectangle())
-        .onTapGesture { onOpen() }
         .task { await live.run(session: session.id, link: link) }
     }
 }

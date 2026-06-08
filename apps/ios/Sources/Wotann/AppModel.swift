@@ -170,6 +170,11 @@ final class AppModel {
         await refresh()
     }
 
+    func cancelSession(_ sessionId: String) async {
+        _ = try? await link.rpc("chat.cancel", ["sessionId": sessionId])
+        await refresh()
+    }
+
     func loadArtifacts() async {
         var params: [String: Any] = [:]
         if let projectId = selectedProjectId { params["projectId"] = projectId }

@@ -46,7 +46,11 @@ struct ThreadView: View {
     @ViewBuilder private var footer: some View {
         VStack(spacing: 0) {
             if let latest = model.latest, latest.running {
-                StagePane(turn: latest)
+                StagePane(
+                    turn: latest,
+                    onSteer: { composerDraft = "" },
+                    onStop: { model.cancelTurn() }
+                )
             }
             if let question = model.question {
                 // The agent asked something: the question card takes the composer's place so it is
@@ -65,6 +69,7 @@ struct ThreadView: View {
                     autoFocus: model.isNew,
                     setAccess: { model.setAccess($0) },
                     setModel: { id, effort in model.setModel(id, effort: effort) },
+                    onStop: { model.cancelTurn() },
                     onSend: { text, images, attachments in model.send(text, images: images, attachments: attachments) }
                 )
             }
@@ -341,10 +346,12 @@ private struct MiniStatus: View {
 }
 
 // The Stage pane: the live window onto your Mac, shown directly above the input only while the agent works.
-// No trust bar above it and no caption under it - the window's own chrome carries where the agent is and
-// the live clock, and the current action animates inside the window.
+// The window's chrome carries where the agent is and the live clock; the compact strip below it is the
+// pocket control surface for steering or stopping the running turn.
 struct StagePane: View {
     let turn: Turn
+    let onSteer: () -> Void
+    let onStop: () -> Void
     // The Stage is the LIVE window: show the WorkWindow only while the latest turn is actually running.
     // It used to stay open whenever a turn had ever produced a
     // perception frame, so a finished computer-use turn left a stale window pinned at the top, on top of
@@ -354,14 +361,17 @@ struct StagePane: View {
     var body: some View {
         VStack(spacing: 0) {
             if active {
-                WorkStage(
-                    frame: turn.frame,
-                    thinking: turn.thinking,
-                    steps: turn.steps,
-                    running: turn.running,
-                    elapsed: turn.elapsed,
-                    compact: true
-                )
+                VStack(spacing: 7) {
+                    WorkStage(
+                        frame: turn.frame,
+                        thinking: turn.thinking,
+                        steps: turn.steps,
+                        running: turn.running,
+                        elapsed: turn.elapsed,
+                        compact: true
+                    )
+                    WatchControlStrip(onSteer: onSteer, onStop: onStop)
+                }
                 .lift()
             }
         }
@@ -730,6 +740,7 @@ struct ConsoleComposer: View {
     let autoFocus: Bool
     let setAccess: (String) -> Void
     let setModel: (String, String?) -> Void
+    let onStop: () -> Void
     let onSend: (String, [ChatImageAttachment], [ChatFileAttachment]) -> Void
     @State private var text = ""
     @State private var images: [ChatImageAttachment] = []
@@ -843,12 +854,7 @@ struct ConsoleComposer: View {
                     .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
                 }
                 Image(systemName: "mic").font(.system(size: 16)).foregroundStyle(Ink.ink3)
-                Button { send() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
-                        .frame(width: 36, height: 36)
-                        .background(canSend ? Ink.clay : Ink.clay.opacity(0.35), in: Circle())
-                }
-                .buttonStyle(.plain).disabled(!canSend)
+                ComposerRunButton(running: running, canSend: canSend, send: send, stop: onStop)
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
