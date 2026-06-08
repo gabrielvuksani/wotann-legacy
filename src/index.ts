@@ -5,7 +5,14 @@ import { unconfiguredProvider } from "./providers/unconfigured";
 import { providerInfoOf } from "./providers/status";
 import type { AuthSession } from "./providers/auth-session";
 import { createRegistry, defaultTools } from "./tools/index";
-import { openMemoryStore, memoryTools, extractMemories, extractMemoriesWithModel, readMemoryPrivacy } from "./memory";
+import {
+  openMemoryStore,
+  memoryTools,
+  extractMemories,
+  extractMemoriesWithModel,
+  pruneMemoryForPrivacy,
+  readMemoryPrivacy,
+} from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
 import { loadPersona } from "./persona";
@@ -142,6 +149,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     },
     composeSystemPrompt: async (userText: string) => {
       const privacy = await memoryPrivacy();
+      pruneMemoryForPrivacy(memory, privacy);
       return composeSystemPrompt(persona, config.systemPrompt, memory, { memoryLearning: privacy.learning })(userText);
     },
     historyMaxChars: config.historyMaxChars,

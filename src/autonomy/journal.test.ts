@@ -112,7 +112,7 @@ describe("nightly journal", () => {
       sessionsDir: dir,
       workspaceRoot: workspace,
       memory,
-      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+      memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null }),
     };
 
     try {

@@ -68,7 +68,7 @@ describe("memory/tools", () => {
   test("remember refuses to write when memory learning is off", async () => {
     const saved = await rememberTool.invoke(
       { text: "Your sister's birthday is June 5" },
-      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "off" } },
+      { root: dir, memory, memoryPrivacy: { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null } },
     );
 
     expect(saved.ok).toBe(false);

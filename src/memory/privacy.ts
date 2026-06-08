@@ -2,23 +2,31 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 
+import type { MemoryStore } from "./types";
+
 export const memoryLearningSchema = z.enum(["on", "off"]);
 export type MemoryLearning = z.infer<typeof memoryLearningSchema>;
+export const memoryRetentionDaysSchema = z.number().int().min(1).max(3650).nullable();
+export type MemoryRetentionDays = z.infer<typeof memoryRetentionDaysSchema>;
 
 export interface MemoryPrivacySettings {
   readonly storage: "local_plaintext";
   readonly sync: "off";
   readonly learning: MemoryLearning;
+  /** Number of days to keep memories; null means keep forever. */
+  readonly retentionDays: MemoryRetentionDays;
 }
 
 const persistedSchema = z.object({
   learning: memoryLearningSchema.default("on"),
+  retentionDays: memoryRetentionDaysSchema.default(null),
 }).strict();
 
 export const defaultMemoryPrivacy: MemoryPrivacySettings = {
   storage: "local_plaintext",
   sync: "off",
   learning: "on",
+  retentionDays: null,
 };
 
 function isMissing(err: unknown): boolean {
@@ -33,11 +41,27 @@ function materialize(input: z.infer<typeof persistedSchema>): MemoryPrivacySetti
     storage: "local_plaintext",
     sync: "off",
     learning: input.learning,
+    retentionDays: input.retentionDays,
   };
 }
 
 export function memoryPrivacyAllowsWrite(settings: MemoryPrivacySettings): boolean {
   return settings.learning === "on";
+}
+
+export function memoryRetentionCutoffIso(settings: MemoryPrivacySettings, now = new Date()): string | null {
+  if (settings.retentionDays === null) return null;
+  return new Date(now.getTime() - settings.retentionDays * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function pruneMemoryForPrivacy(
+  store: MemoryStore | undefined,
+  settings: MemoryPrivacySettings,
+  now = new Date(),
+): number {
+  if (store === undefined) return 0;
+  const cutoff = memoryRetentionCutoffIso(settings, now);
+  return cutoff === null ? 0 : store.pruneOlderThan(cutoff);
 }
 
 export async function readMemoryPrivacy(path: string): Promise<MemoryPrivacySettings> {
@@ -60,7 +84,11 @@ export async function readMemoryPrivacy(path: string): Promise<MemoryPrivacySett
 export async function writeMemoryPrivacy(path: string, settings: MemoryPrivacySettings): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  await writeFile(tmp, JSON.stringify({ learning: settings.learning }, null, 2) + "\n", "utf8");
+  await writeFile(
+    tmp,
+    JSON.stringify({ learning: settings.learning, retentionDays: settings.retentionDays }, null, 2) + "\n",
+    "utf8",
+  );
   await rename(tmp, path);
 }
 

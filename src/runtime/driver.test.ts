@@ -553,7 +553,7 @@ describe("runtime/driver", () => {
       const svc = services(provider, {
         registry: createRegistry(memoryTools()),
         memory,
-        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null }),
       });
       const result = await runTurn(svc, "turnWriteOff", "remember I like espresso");
       expect(result.ok).toBe(true);
@@ -608,7 +608,7 @@ describe("runtime/driver", () => {
       const provider = scriptedProvider([{ content: "Okay.", toolCalls: [] }]);
       const svc = services(provider, {
         memory,
-        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null }),
         extractMemory: async () => (called = true, [{ kind: "preference", text: "You prefer window seats" }]),
       });
       await runTurn(svc, "turnProactiveMemoryOff", "I prefer window seats.");
@@ -644,7 +644,7 @@ describe("runtime/driver", () => {
       const svc = services(provider, {
         memory,
         captureMemory: extractMemories,
-        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off" }),
+        memoryPrivacy: () => ({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null }),
         onEvent: (k) => kinds.push(k),
       });
       await runTurn(svc, "turnCaptureOff", "Please remember that my anniversary is June 10");

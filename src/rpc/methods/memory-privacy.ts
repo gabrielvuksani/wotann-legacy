@@ -6,7 +6,12 @@ import { RpcInvalidParams } from "../errors";
 import { defineMethod } from "../method";
 
 function wirePrivacy(privacy: MemoryPrivacySettings): Json {
-  return { storage: privacy.storage, sync: privacy.sync, learning: privacy.learning };
+  return {
+    storage: privacy.storage,
+    sync: privacy.sync,
+    learning: privacy.learning,
+    retentionDays: privacy.retentionDays,
+  };
 }
 
 /** Return the durable-memory privacy policy. Memory is local-only; this reports whether learning writes. */

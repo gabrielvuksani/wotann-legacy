@@ -111,6 +111,15 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(all.map((r) => r.text)).toEqual(["newer", "older"]);
   });
 
+  test("pruneOlderThan removes stale memories and keeps FTS in sync", () => {
+    store.remember({ kind: "fact", text: "old passport note", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
+    store.remember({ kind: "fact", text: "recent passport note", source: "s", createdAt: "2026-06-01T00:00:00.000Z" });
+
+    expect(store.pruneOlderThan("2026-03-01T00:00:00.000Z")).toBe(1);
+    expect(store.all().map((r) => r.text)).toEqual(["recent passport note"]);
+    expect(store.search("old").length).toBe(0);
+  });
+
   test("a query full of FTS5 operators does not throw - it searches the words", () => {
     store.remember({ kind: "fact", text: "the meeting is on Tuesday", source: "s" });
     const hits = store.search('"meeting" AND (Tuesday OR *');

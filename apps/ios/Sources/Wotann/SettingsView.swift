@@ -89,6 +89,7 @@ struct SettingsView: View {
     private var memoryPrivacyControl: some View {
         VStack(alignment: .leading, spacing: 10) {
             SettingTitle(symbol: "lock", title: "Memory privacy", value: app.memoryPrivacy.learningTitle)
+            SettingTitle(symbol: "calendar", title: "Retention", value: app.memoryPrivacy.retentionTitle)
             SettingTitle(symbol: "desktopcomputer", title: "Storage", value: app.memoryPrivacy.storageTitle)
             SettingTitle(symbol: "icloud", title: "Sync", value: app.memoryPrivacy.syncTitle)
             HStack(spacing: 6) {
@@ -97,6 +98,24 @@ struct SettingsView: View {
                 }
                 ModeButton(title: "Paused", active: !app.memoryPrivacy.learningEnabled) {
                     Task { await app.updateMemoryPrivacy(learning: "off") }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    ModeButton(title: "Forever", active: app.memoryPrivacy.retentionDays == nil) {
+                        Task { await app.updateMemoryPrivacy(keepForever: true) }
+                    }
+                    ModeButton(title: "1 year", active: app.memoryPrivacy.retentionDays == 365) {
+                        Task { await app.updateMemoryPrivacy(retentionDays: 365) }
+                    }
+                }
+                HStack(spacing: 6) {
+                    ModeButton(title: "90 days", active: app.memoryPrivacy.retentionDays == 90) {
+                        Task { await app.updateMemoryPrivacy(retentionDays: 90) }
+                    }
+                    ModeButton(title: "30 days", active: app.memoryPrivacy.retentionDays == 30) {
+                        Task { await app.updateMemoryPrivacy(retentionDays: 30) }
+                    }
                 }
             }
         }

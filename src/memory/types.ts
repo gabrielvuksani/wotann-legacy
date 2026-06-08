@@ -42,6 +42,8 @@ export interface MemoryStore {
   profile(limit?: number): readonly MemoryRecord[];
   /** Every memory, most recent first - for a "what do you remember about me" view. */
   all(limit?: number): readonly MemoryRecord[];
+  /** Delete memories older than the ISO cutoff; returns how many were removed. */
+  pruneOlderThan(cutoffIso: string): number;
   /** Delete a memory by id; returns whether something was removed. */
   forget(id: string): boolean;
   /** Release the underlying database handle. */

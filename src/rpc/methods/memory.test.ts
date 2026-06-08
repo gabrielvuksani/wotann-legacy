@@ -146,22 +146,36 @@ describe("rpc/memory methods", () => {
 
   test("memory.privacy reports the locked local-only default policy", async () => {
     const { privacy } = (await call("memory.privacy", {})) as {
-      privacy: { storage: string; sync: string; learning: string };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
     };
 
-    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on" });
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "on", retentionDays: null });
   });
 
   test("memory.updatePrivacy toggles whether new learning writes are allowed", async () => {
     const { privacy } = (await call("memory.updatePrivacy", { learning: "off" })) as {
-      privacy: { storage: string; sync: string; learning: string };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
     };
-    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "off" });
+    expect(privacy).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: null });
 
     const readback = (await call("memory.privacy", {})) as {
-      privacy: { storage: string; sync: string; learning: string };
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
     };
     expect(readback.privacy.learning).toBe("off");
+  });
+
+  test("memory.updatePrivacy can set retention and immediately prune old memories", async () => {
+    memory.remember({ kind: "fact", text: "old recall", source: "test", createdAt: "2025-01-01T00:00:00.000Z" });
+    memory.remember({ kind: "fact", text: "fresh recall", source: "test" });
+
+    const { privacy, pruned } = (await call("memory.updatePrivacy", { retentionDays: 30 })) as {
+      privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };
+      pruned: number;
+    };
+
+    expect(privacy.retentionDays).toBe(30);
+    expect(pruned).toBe(1);
+    expect(memory.all().map((m) => m.text)).toEqual(["fresh recall"]);
   });
 
   test("memory privacy methods reject when the privacy store is unavailable", async () => {

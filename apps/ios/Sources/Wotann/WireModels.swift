@@ -312,26 +312,34 @@ struct AutonomySettings: Sendable, Equatable {
 }
 
 // Memory privacy is intentionally small: memory stays on this Mac with sync off; the user can disable
-// new learning writes while still reviewing and forgetting existing memories.
+// new learning writes and bound retention while still reviewing and forgetting existing memories.
 struct MemoryPrivacySettings: Sendable, Equatable {
     var storage: String
     var sync: String
     var learning: String
+    var retentionDays: Int?
 
-    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on") {
+    init(storage: String = "local_plaintext", sync: String = "off", learning: String = "on", retentionDays: Int? = nil) {
         self.storage = storage
         self.sync = sync
         self.learning = learning
+        self.retentionDays = retentionDays
     }
 
     init?(json: [String: Any]) {
         self.storage = json["storage"] as? String ?? "local_plaintext"
         self.sync = json["sync"] as? String ?? "off"
         self.learning = json["learning"] as? String ?? "on"
+        self.retentionDays = json["retentionDays"] as? Int
     }
 
     var learningEnabled: Bool { learning == "on" }
     var learningTitle: String { learningEnabled ? "Learning" : "Paused" }
+    var retentionTitle: String {
+        guard let retentionDays else { return "Forever" }
+        if retentionDays >= 365 { return "1 year" }
+        return "\(retentionDays) days"
+    }
     var storageTitle: String { "This Mac" }
     var syncTitle: String { "Off" }
 }

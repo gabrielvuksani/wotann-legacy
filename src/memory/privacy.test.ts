@@ -6,10 +6,13 @@ import { join } from "node:path";
 import {
   defaultMemoryPrivacy,
   memoryPrivacyAllowsWrite,
+  memoryRetentionCutoffIso,
   mutateMemoryPrivacy,
+  pruneMemoryForPrivacy,
   readMemoryPrivacy,
   writeMemoryPrivacy,
 } from "./privacy";
+import { openMemoryStore } from "./store";
 
 describe("memory/privacy", () => {
   let dir: string;
@@ -31,19 +34,54 @@ describe("memory/privacy", () => {
     expect(memoryPrivacyAllowsWrite(settings)).toBe(true);
   });
 
-  test("persists only the learning toggle; storage and sync stay locked", async () => {
-    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "off" });
+  test("persists learning and retention while storage and sync stay locked", async () => {
+    await writeMemoryPrivacy(path, { storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90 });
 
     const settings = await readMemoryPrivacy(path);
-    expect(settings).toEqual({ storage: "local_plaintext", sync: "off", learning: "off" });
+    expect(settings).toEqual({ storage: "local_plaintext", sync: "off", learning: "off", retentionDays: 90 });
     expect(memoryPrivacyAllowsWrite(settings)).toBe(false);
   });
 
   test("mutates the policy atomically", async () => {
-    const updated = await mutateMemoryPrivacy(path, (current) => ({ ...current, learning: "off" }));
+    const updated = await mutateMemoryPrivacy(path, (current) => ({ ...current, learning: "off", retentionDays: 30 }));
 
     expect(updated.learning).toBe("off");
+    expect(updated.retentionDays).toBe(30);
     expect((await readMemoryPrivacy(path)).learning).toBe("off");
+  });
+
+  test("loads old privacy files with retention set to forever", async () => {
+    await writeFile(path, JSON.stringify({ learning: "off" }), "utf8");
+
+    expect(await readMemoryPrivacy(path)).toEqual({
+      storage: "local_plaintext",
+      sync: "off",
+      learning: "off",
+      retentionDays: null,
+    });
+  });
+
+  test("prunes memory records older than the retention window", () => {
+    const store = openMemoryStore(":memory:");
+    try {
+      store.remember({ kind: "fact", text: "old project", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
+      store.remember({ kind: "fact", text: "recent project", source: "s", createdAt: "2026-06-01T00:00:00.000Z" });
+
+      const pruned = pruneMemoryForPrivacy(
+        store,
+        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90 },
+        new Date("2026-06-08T00:00:00.000Z"),
+      );
+
+      expect(memoryRetentionCutoffIso(
+        { storage: "local_plaintext", sync: "off", learning: "on", retentionDays: 90 },
+        new Date("2026-06-08T00:00:00.000Z"),
+      )).toBe("2026-03-10T00:00:00.000Z");
+      expect(pruned).toBe(1);
+      expect(store.all().map((record) => record.text)).toEqual(["recent project"]);
+    } finally {
+      store.close();
+    }
   });
 
   test("corrupt JSON is surfaced loudly", async () => {

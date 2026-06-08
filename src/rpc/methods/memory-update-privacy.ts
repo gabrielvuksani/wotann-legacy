@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { memoryLearningSchema, mutateMemoryPrivacy } from "../../memory/privacy";
+import {
+  memoryLearningSchema,
+  memoryRetentionDaysSchema,
+  mutateMemoryPrivacy,
+  pruneMemoryForPrivacy,
+} from "../../memory/privacy";
 import type { MemoryPrivacySettings } from "../../memory/privacy";
 import type { Json } from "../../shared/json";
 import { RpcInvalidParams } from "../errors";
@@ -7,13 +12,19 @@ import { defineMethod } from "../method";
 
 const paramsSchema = z.object({
   learning: memoryLearningSchema.optional(),
+  retentionDays: memoryRetentionDaysSchema.optional(),
 }).strict();
 
 function wirePrivacy(privacy: MemoryPrivacySettings): Json {
-  return { storage: privacy.storage, sync: privacy.sync, learning: privacy.learning };
+  return {
+    storage: privacy.storage,
+    sync: privacy.sync,
+    learning: privacy.learning,
+    retentionDays: privacy.retentionDays,
+  };
 }
 
-/** Update durable-memory privacy. Storage stays local-only; this only toggles new learning writes. */
+/** Update durable-memory privacy. Storage stays local-only; learning and retention are user-controlled. */
 export const method = defineMethod({
   name: "memory.updatePrivacy",
   params: paramsSchema,
@@ -23,7 +34,9 @@ export const method = defineMethod({
     const next = await mutateMemoryPrivacy(path, (current) => ({
       ...current,
       learning: params.learning ?? current.learning,
+      retentionDays: params.retentionDays === undefined ? current.retentionDays : params.retentionDays,
     }));
-    return { privacy: wirePrivacy(next) };
+    const pruned = pruneMemoryForPrivacy(ctx.services.memory, next);
+    return { privacy: wirePrivacy(next), pruned };
   },
 });

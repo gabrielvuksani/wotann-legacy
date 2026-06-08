@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pruneMemoryForPrivacy, readMemoryPrivacy } from "../../memory/privacy";
 import { defineMethod } from "../method";
 import { sessionSummaryMap, wireMemory } from "../memory-review";
 
@@ -11,6 +12,9 @@ export const method = defineMethod({
   params: z.object({ limit: z.number().int().positive().max(500).optional() }),
   async handle(params, ctx) {
     const store = ctx.services.memory;
+    if (store !== undefined && ctx.services.memoryPrivacyPath !== undefined) {
+      pruneMemoryForPrivacy(store, await readMemoryPrivacy(ctx.services.memoryPrivacyPath));
+    }
     const records = store ? store.all(params.limit ?? 300) : [];
     const sessions = await sessionSummaryMap(ctx.services.sessionsDir);
     return {
