@@ -68,6 +68,7 @@ struct MemoryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                overviewSection
                 if !app.memorySuggestions.isEmpty {
                     suggestedSection
                 }
@@ -200,6 +201,52 @@ struct MemoryView: View {
         }
     }
 
+    private var overviewSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                MemoryOverviewCard(
+                    symbol: "bookmark",
+                    title: "Stored",
+                    value: "\(app.memoryOverview.total)",
+                    tint: Theme.accent
+                )
+                MemoryOverviewCard(
+                    symbol: "checklist",
+                    title: "Review",
+                    value: "\(app.memoryOverview.pendingReview)",
+                    tint: app.memoryOverview.pendingReview > 0 ? Color(hex: 0xA46A2A) : Theme.ink3
+                )
+                MemoryOverviewCard(
+                    symbol: "point.3.connected.trianglepath.dotted",
+                    title: "Sources",
+                    value: "\(app.memoryOverview.sourceCount)",
+                    tint: Color(hex: 0x3F6F8F)
+                )
+            }
+            overviewChips(app.memoryOverview.byKind.filter { $0.count > 0 })
+            overviewChips(app.memoryOverview.bySourceKind.filter { $0.count > 0 })
+        }
+    }
+
+    @ViewBuilder
+    private func overviewChips(_ counts: [MemoryOverviewCount]) -> some View {
+        if !counts.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(counts) { item in
+                        Text("\(item.label) \(item.count)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.ink2)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Theme.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
+                    }
+                }
+            }
+        }
+    }
+
     private var suggestedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -263,6 +310,38 @@ struct MemoryView: View {
                 }
             }
         }
+    }
+}
+
+private struct MemoryOverviewCard: View {
+    let symbol: String
+    let title: String
+    let value: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 25, height: 25)
+                .background(tint.opacity(0.11), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                Text(title.uppercased())
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .tracking(0.4)
+                    .foregroundStyle(Theme.ink3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 

@@ -140,6 +140,65 @@ struct Memory: Identifiable, Sendable {
     }
 }
 
+struct MemoryOverviewCount: Identifiable, Sendable, Equatable {
+    let id: String
+    let label: String
+    let count: Int
+
+    init(id: String, label: String, count: Int) {
+        self.id = id
+        self.label = label
+        self.count = count
+    }
+
+    init?(json: [String: Any], key: String) {
+        guard let id = json[key] as? String else { return nil }
+        self.id = id
+        self.label = json["label"] as? String ?? id
+        self.count = json["count"] as? Int ?? 0
+    }
+}
+
+struct MemoryOverview: Sendable, Equatable {
+    let total: Int
+    let pendingReview: Int
+    let sourceCount: Int
+    let byKind: [MemoryOverviewCount]
+    let bySourceKind: [MemoryOverviewCount]
+    let pendingByKind: [MemoryOverviewCount]
+
+    init(
+        total: Int = 0,
+        pendingReview: Int = 0,
+        sourceCount: Int = 0,
+        byKind: [MemoryOverviewCount] = [],
+        bySourceKind: [MemoryOverviewCount] = [],
+        pendingByKind: [MemoryOverviewCount] = []
+    ) {
+        self.total = total
+        self.pendingReview = pendingReview
+        self.sourceCount = sourceCount
+        self.byKind = byKind
+        self.bySourceKind = bySourceKind
+        self.pendingByKind = pendingByKind
+    }
+
+    init(json: [String: Any]) {
+        self.total = json["total"] as? Int ?? 0
+        self.pendingReview = json["pendingReview"] as? Int ?? 0
+        self.sourceCount = json["sourceCount"] as? Int ?? 0
+        self.byKind = (json["byKind"] as? [[String: Any]] ?? []).compactMap { MemoryOverviewCount(json: $0, key: "kind") }
+        self.bySourceKind = (json["bySourceKind"] as? [[String: Any]] ?? [])
+            .compactMap { MemoryOverviewCount(json: $0, key: "sourceKind") }
+        self.pendingByKind = (json["pendingByKind"] as? [[String: Any]] ?? [])
+            .compactMap { MemoryOverviewCount(json: $0, key: "kind") }
+    }
+
+    var hasAnyActivity: Bool {
+        total > 0 || pendingReview > 0 || sourceCount > 0
+    }
+}
+
 // "Good morning / afternoon / evening, Gabriel" by local time. Shared by Today and the new-
 // conversation first screen so the greeting reads the same wherever the day starts.
 func timeOfDayGreeting() -> String {

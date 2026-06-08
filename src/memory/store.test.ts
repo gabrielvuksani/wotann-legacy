@@ -132,6 +132,28 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(all.map((r) => r.text)).toEqual(["newer", "older"]);
   });
 
+  test("overview counts durable memories, sources, and pending suggestions", () => {
+    store.remember({ kind: "profile", text: "Gabriel lives in Toronto.", source: "user" });
+    store.remember({ kind: "preference", text: "Gabriel prefers espresso.", source: "coffee-chat" });
+    store.remember({ kind: "preference", text: "Gabriel prefers quiet hotels.", source: "travel-chat" });
+    store.suggest({ kind: "fact", text: "Gabriel is comparing recall surfaces.", source: "agent" });
+
+    expect(store.overview()).toEqual({
+      total: 3,
+      byKind: [
+        { kind: "preference", count: 2 },
+        { kind: "profile", count: 1 },
+      ],
+      bySource: [
+        { source: "coffee-chat", count: 1 },
+        { source: "travel-chat", count: 1 },
+        { source: "user", count: 1 },
+      ],
+      pendingReview: 1,
+      pendingByKind: [{ kind: "fact", count: 1 }],
+    });
+  });
+
   test("update corrects kind and text while keeping provenance and FTS in sync", () => {
     const original = store.remember({
       kind: "fact",

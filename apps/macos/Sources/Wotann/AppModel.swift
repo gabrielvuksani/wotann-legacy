@@ -26,6 +26,7 @@ final class AppModel {
     var projectSheet: ProjectSheet?
     var memories: [Memory] = []
     var memorySuggestions: [Memory] = []
+    var memoryOverview = MemoryOverview()
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
     /// Saved repeatable workflows, built from prior conversations.
@@ -473,6 +474,16 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
+            self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
+        }
+    }
+
+    func refreshMemoryOverview() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
         }
     }
 
@@ -679,6 +690,7 @@ final class AppModel {
             self.autonomySettings = (try? await client.autonomySettings()) ?? AutonomySettings()
                 self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
                 self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
+            self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
             self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []
             self.latestJournal = try? await client.latestJournal()

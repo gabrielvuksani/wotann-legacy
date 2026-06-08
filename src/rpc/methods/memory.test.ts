@@ -27,6 +27,22 @@ type WireMemory = {
 
 type WireMemorySuggestion = WireMemory;
 
+type MemoryOverviewCount = {
+  label: string;
+  count: number;
+  kind?: string;
+  sourceKind?: string;
+};
+
+type WireMemoryOverview = {
+  total: number;
+  pendingReview: number;
+  sourceCount: number;
+  byKind: MemoryOverviewCount[];
+  bySourceKind: MemoryOverviewCount[];
+  pendingByKind: MemoryOverviewCount[];
+};
+
 describe("rpc/memory methods", () => {
   let home: string;
   let memory: MemoryStore;
@@ -106,6 +122,51 @@ describe("rpc/memory methods", () => {
       sourceSessionId: null,
       sourceTitle: null,
     });
+  });
+
+  test("memory.overview returns durable, pending, kind, and provenance counts", async () => {
+    await appendEvent(join(home, "sessions"), "pref-chat", {
+      kind: "user_message",
+      data: { text: "Remember my coffee setup" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "profile",
+      text: "Gabriel lives in Toronto.",
+      source: "user",
+      createdAt: "2026-06-01T10:00:00.000Z",
+    });
+    memory.remember({
+      kind: "preference",
+      text: "Gabriel prefers espresso before deep work.",
+      source: "pref-chat",
+      createdAt: "2026-06-01T10:01:00.000Z",
+    });
+    memory.remember({
+      kind: "episode",
+      text: "Morning journal captured yesterday's plan.",
+      source: "scheduler",
+      createdAt: "2026-06-01T10:02:00.000Z",
+    });
+    memory.suggest({
+      kind: "fact",
+      text: "Gabriel is comparing memory surfaces.",
+      source: "agent",
+      createdAt: "2026-06-01T10:03:00.000Z",
+    });
+
+    const overview = (await call("memory.overview", {})) as WireMemoryOverview;
+
+    expect(overview.total).toBe(3);
+    expect(overview.pendingReview).toBe(1);
+    expect(overview.sourceCount).toBe(3);
+    expect(overview.byKind).toContainEqual({ kind: "profile", label: "About you", count: 1 });
+    expect(overview.byKind).toContainEqual({ kind: "fact", label: "Facts", count: 0 });
+    expect(overview.pendingByKind).toContainEqual({ kind: "fact", label: "Facts", count: 1 });
+    expect(overview.bySourceKind).toContainEqual({ sourceKind: "conversation", label: "Conversations", count: 1 });
+    expect(overview.bySourceKind).toContainEqual({ sourceKind: "manual", label: "Manual", count: 1 });
+    expect(overview.bySourceKind).toContainEqual({ sourceKind: "scheduled", label: "Scheduled", count: 1 });
+    expect(overview.bySourceKind).toContainEqual({ sourceKind: "agent", label: "Agent", count: 0 });
   });
 
   test("memory.list filters review memory by kind and source kind", async () => {

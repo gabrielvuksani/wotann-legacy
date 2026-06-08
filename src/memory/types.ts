@@ -43,6 +43,24 @@ export interface MemoryUpdateInput {
   readonly text?: string;
 }
 
+export interface MemoryKindCount {
+  readonly kind: MemoryKind;
+  readonly count: number;
+}
+
+export interface MemorySourceCount {
+  readonly source: string;
+  readonly count: number;
+}
+
+export interface MemoryStoreOverview {
+  readonly total: number;
+  readonly byKind: readonly MemoryKindCount[];
+  readonly bySource: readonly MemorySourceCount[];
+  readonly pendingReview: number;
+  readonly pendingByKind: readonly MemoryKindCount[];
+}
+
 /**
  * The minimal durable-memory surface the shell depends on. Search combines FTS5
  * with a zero-cost local vector fallback without changing callers. Methods are
@@ -57,6 +75,8 @@ export interface MemoryStore {
   profile(limit?: number): readonly MemoryRecord[];
   /** Every memory, most recent first - for a "what do you remember about me" view. */
   all(limit?: number): readonly MemoryRecord[];
+  /** Count memories and pending review candidates without materializing full rows. */
+  overview(): MemoryStoreOverview;
   /** Correct a memory's kind or text while preserving provenance. Null when the id is unknown. */
   update(id: string, input: MemoryUpdateInput): MemoryRecord | null;
   /**

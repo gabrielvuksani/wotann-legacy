@@ -71,6 +71,18 @@ interface SuggestionRow {
   readonly created_at: string;
 }
 
+interface CountRow {
+  readonly count: number;
+}
+
+interface KindCountRow extends CountRow {
+  readonly kind: string;
+}
+
+interface SourceCountRow extends CountRow {
+  readonly source: string;
+}
+
 function toRecord(row: Row): MemoryRecord {
   return {
     id: row.id,
@@ -216,6 +228,17 @@ export function openMemoryStore(path: string): MemoryStore {
     `SELECT id, kind, text, source, created_at FROM memory_suggestions
       ORDER BY created_at DESC, rowid DESC LIMIT ?`,
   );
+  const memoryTotalStmt = db.query<CountRow, []>("SELECT COUNT(*) AS count FROM memories");
+  const memoryKindCountsStmt = db.query<KindCountRow, []>(
+    "SELECT kind, COUNT(*) AS count FROM memories GROUP BY kind ORDER BY kind",
+  );
+  const memorySourceCountsStmt = db.query<SourceCountRow, []>(
+    "SELECT source, COUNT(*) AS count FROM memories GROUP BY source ORDER BY source",
+  );
+  const suggestionTotalStmt = db.query<CountRow, []>("SELECT COUNT(*) AS count FROM memory_suggestions");
+  const suggestionKindCountsStmt = db.query<KindCountRow, []>(
+    "SELECT kind, COUNT(*) AS count FROM memory_suggestions GROUP BY kind ORDER BY kind",
+  );
 
   function findDurableDuplicate(input: MemoryInput): MemoryRecord | null {
     const dup = findDup.get(input.kind, input.text);
@@ -305,6 +328,19 @@ export function openMemoryStore(path: string): MemoryStore {
 
     all(limit = 200): readonly MemoryRecord[] {
       return allStmt.all(limit).map(toRecord);
+    },
+
+    overview() {
+      return {
+        total: memoryTotalStmt.get()?.count ?? 0,
+        byKind: memoryKindCountsStmt.all().map((row) => ({ kind: row.kind as MemoryKind, count: row.count })),
+        bySource: memorySourceCountsStmt.all().map((row) => ({ source: row.source, count: row.count })),
+        pendingReview: suggestionTotalStmt.get()?.count ?? 0,
+        pendingByKind: suggestionKindCountsStmt.all().map((row) => ({
+          kind: row.kind as MemoryKind,
+          count: row.count,
+        })),
+      };
     },
 
     update(id, input): MemoryRecord | null {

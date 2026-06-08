@@ -250,6 +250,7 @@ struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
     @State private var suggestions: [MemoryItem] = []
+    @State private var overview = MemoryOverview()
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
     @State private var kindFilter: MemoryKindFilter = .all
@@ -288,6 +289,10 @@ struct MemoryView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 18).padding(.bottom, 12)
+
+            if mode != .recipes {
+                memoryOverviewStrip
+            }
 
             if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty || filtersActive) {
                 memorySearchField
@@ -471,6 +476,44 @@ struct MemoryView: View {
         .padding(.horizontal, 18).padding(.bottom, 12)
     }
 
+    private var memoryOverviewStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                MemoryOverviewMetric(symbol: "bookmark", title: "Stored", value: overview.total, tint: Ink.clay)
+                MemoryOverviewMetric(
+                    symbol: "checklist",
+                    title: "Review",
+                    value: overview.pendingReview,
+                    tint: overview.pendingReview > 0 ? Ink.warm : Ink.ink3
+                )
+                MemoryOverviewMetric(symbol: "point.3.connected.trianglepath.dotted", title: "Sources", value: overview.sourceCount, tint: Color(hex: 0x3F6F8F))
+            }
+            overviewChipRow(overview.byKind.filter { $0.count > 0 })
+            overviewChipRow(overview.bySourceKind.filter { $0.count > 0 })
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private func overviewChipRow(_ counts: [MemoryOverviewCount]) -> some View {
+        if !counts.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(counts) { item in
+                        Text("\(item.label) \(item.count)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink2)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Ink.card, in: Capsule())
+                            .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+                    }
+                }
+            }
+        }
+    }
+
     private var memoryFilterControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             filterRow(MemoryKindFilter.allCases, selection: $kindFilter)
@@ -526,17 +569,25 @@ struct MemoryView: View {
         if let sourceKind = sourceFilter.param { params["sourceKind"] = sourceKind }
         guard let result = try? await app.link.rpc(method, params) else { return }
         items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+        await loadOverview()
     }
 
     private func loadSuggestions() async {
         guard let result = try? await app.link.rpc("memory.suggestions", ["limit": 100]) else { return }
         suggestions = (result["suggestions"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+        await loadOverview()
+    }
+
+    private func loadOverview() async {
+        guard let result = try? await app.link.rpc("memory.overview", [:]) else { return }
+        overview = MemoryOverview(json: result)
     }
 
     private func forget(_ item: MemoryItem) async {
         _ = try? await app.link.rpc("memory.forget", ["id": item.id])
         items.removeAll { $0.id == item.id }
         forgetCandidate = nil
+        await loadOverview()
     }
 
     private func forgetSource(_ item: MemoryItem) async {
@@ -545,6 +596,7 @@ struct MemoryView: View {
         _ = try? await app.link.rpc("memory.forgetSource", ["source": cleanSource])
         items.removeAll { $0.source == item.source }
         forgetSourceCandidate = nil
+        await loadOverview()
     }
 
     private func beginEdit(_ item: MemoryItem) {
@@ -584,6 +636,7 @@ struct MemoryView: View {
     private func dismissSuggestion(_ item: MemoryItem) async {
         _ = try? await app.link.rpc("memory.dismissSuggestion", ["id": item.id])
         suggestions.removeAll { $0.id == item.id }
+        await loadOverview()
     }
 
     private func runRecipe(_ recipe: RecipeSummary) {
@@ -603,6 +656,38 @@ struct MemoryView: View {
 
     private func openSession(_ sessionId: String, title: String) {
         activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+    }
+}
+
+private struct MemoryOverviewMetric: View {
+    let symbol: String
+    let title: String
+    let value: Int
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 23, height: 23)
+                .background(tint.opacity(0.11), in: Circle())
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(value)")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Ink.ink)
+                Text(title.uppercased())
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .tracking(0.45)
+                    .foregroundStyle(Ink.ink3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 

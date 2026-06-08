@@ -436,6 +436,61 @@ struct MemoryPrivacySettings: Sendable, Equatable {
     }
 }
 
+struct MemoryOverviewCount: Identifiable, Sendable, Equatable {
+    let id: String
+    let label: String
+    let count: Int
+
+    init(id: String, label: String, count: Int) {
+        self.id = id
+        self.label = label
+        self.count = count
+    }
+
+    init?(json: [String: Any], key: String) {
+        guard let id = json[key] as? String else { return nil }
+        self.id = id
+        self.label = json["label"] as? String ?? id
+        self.count = json["count"] as? Int ?? 0
+    }
+}
+
+struct MemoryOverview: Sendable, Equatable {
+    let total: Int
+    let pendingReview: Int
+    let sourceCount: Int
+    let byKind: [MemoryOverviewCount]
+    let bySourceKind: [MemoryOverviewCount]
+    let pendingByKind: [MemoryOverviewCount]
+
+    init(
+        total: Int = 0,
+        pendingReview: Int = 0,
+        sourceCount: Int = 0,
+        byKind: [MemoryOverviewCount] = [],
+        bySourceKind: [MemoryOverviewCount] = [],
+        pendingByKind: [MemoryOverviewCount] = []
+    ) {
+        self.total = total
+        self.pendingReview = pendingReview
+        self.sourceCount = sourceCount
+        self.byKind = byKind
+        self.bySourceKind = bySourceKind
+        self.pendingByKind = pendingByKind
+    }
+
+    init(json: [String: Any]) {
+        self.total = json["total"] as? Int ?? 0
+        self.pendingReview = json["pendingReview"] as? Int ?? 0
+        self.sourceCount = json["sourceCount"] as? Int ?? 0
+        self.byKind = (json["byKind"] as? [[String: Any]] ?? []).compactMap { MemoryOverviewCount(json: $0, key: "kind") }
+        self.bySourceKind = (json["bySourceKind"] as? [[String: Any]] ?? [])
+            .compactMap { MemoryOverviewCount(json: $0, key: "sourceKind") }
+        self.pendingByKind = (json["pendingByKind"] as? [[String: Any]] ?? [])
+            .compactMap { MemoryOverviewCount(json: $0, key: "kind") }
+    }
+}
+
 // A standing goal is a durable autonomy instruction on the Mac. The phone reviews and steers it; the
 // daemon decides whether it can run and how much access it gets.
 struct AutonomyGoal: Identifiable, Sendable, Equatable {
