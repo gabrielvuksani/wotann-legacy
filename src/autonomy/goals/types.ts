@@ -13,6 +13,10 @@ export const goalTriggerSchema = z.discriminatedUnion("kind", [
     path: z.string().trim().min(1).max(500),
     settleSeconds: z.number().int().min(0).max(3600).default(5),
   }).strict(),
+  z.object({
+    kind: z.literal("app_event"),
+    event: z.string().trim().min(1).max(200),
+  }).strict(),
 ]).default({ kind: "schedule" });
 
 export const autonomyGoalSchema = z.object({

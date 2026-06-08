@@ -1,0 +1,44 @@
+import { z } from "zod";
+
+import { goalCanRunWithSettings, runGoalDirect } from "../../autonomy/goals/run";
+import { readAutonomyState } from "../../autonomy/store";
+import type { Json } from "../../shared/json";
+import { requireAutonomyPath } from "../goal-methods";
+import { defineMethod } from "../method";
+
+const paramsSchema = z.object({
+  event: z.string().trim().min(1).max(200),
+  limit: z.number().int().min(1).max(10).optional(),
+}).strict();
+
+/** Inject an observed app event into standing goals. This is the local event-ingestion point for future
+ * Calendar/app/watchers; matching goals still use the existing autonomy mode and access gates. */
+export const method = defineMethod({
+  name: "goals.triggerEvent",
+  params: paramsSchema,
+  async handle(params, ctx) {
+    const statePath = requireAutonomyPath(ctx);
+    const state = await readAutonomyState(statePath);
+    const event = params.event;
+    const goals = state.goals.filter((goal) =>
+      goal.trigger.kind === "app_event" &&
+      goal.trigger.event === event &&
+      goalCanRunWithSettings(goal, state.settings)
+    ).slice(0, params.limit ?? 3);
+    const now = new Date();
+    const runs: Json[] = [];
+    for (const goal of goals) {
+      const result = await runGoalDirect({
+        services: ctx.services,
+        statePath,
+        goal,
+        now,
+        nightBudget: state.settings.nightBudget,
+        source: "trigger",
+        triggerReason: `App event: ${event}`,
+      });
+      runs.push({ goalId: result.goalId, sessionId: result.sessionId, ok: result.ok });
+    }
+    return { event, matched: goals.length, runs };
+  },
+});

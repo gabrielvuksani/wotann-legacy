@@ -79,6 +79,7 @@ describe("rpc/dispatch (generated router)", () => {
       "goals.list",
       "goals.run",
       "goals.runs",
+      "goals.triggerEvent",
       "goals.update",
       "health",
       "improvements.latest",

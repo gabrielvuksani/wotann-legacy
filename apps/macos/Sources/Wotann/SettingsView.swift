@@ -139,6 +139,7 @@ struct SettingsView: View {
                             toggleMode: { app.toggleAutonomyGoalMode(goal) },
                             updateCadence: { app.updateAutonomyGoalCadence(goal, cadence: $0) },
                             updateFileTrigger: { app.updateAutonomyGoalFileTrigger(goal, path: $0) },
+                            updateAppEventTrigger: { app.updateAutonomyGoalAppEventTrigger(goal, event: $0) },
                             delete: { app.deleteAutonomyGoal(goal) }
                         )
                     }
@@ -202,15 +203,19 @@ struct SettingsView: View {
                     goalTriggerKind = "file_change"
                     goalCadence = "manual"
                 }
+                Button("App event") {
+                    goalTriggerKind = "app_event"
+                    goalCadence = "manual"
+                }
             } label: {
-                SettingTitle(symbol: goalTriggerKind == "file_change" ? "doc.text" : "calendar", title: "Trigger", value: composerTriggerTitle)
+                SettingTitle(symbol: composerTriggerSymbol, title: "Trigger", value: composerTriggerTitle)
                     .padding(10)
                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
-            if goalTriggerKind == "file_change" {
-                TextField("Workspace path to watch", text: $goalTriggerPath)
+            if goalTriggerKind != "schedule" {
+                TextField(goalTriggerPlaceholder, text: $goalTriggerPath)
                     .font(.system(size: 12.5, design: .monospaced))
                     .textFieldStyle(.roundedBorder)
             }
@@ -239,13 +244,25 @@ struct SettingsView: View {
     }
 
     private var composerTriggerTitle: String {
-        goalTriggerKind == "file_change" ? "File changes" : AutonomyGoal.cadenceTitle(goalCadence)
+        if goalTriggerKind == "file_change" { return "File changes" }
+        if goalTriggerKind == "app_event" { return "App event" }
+        return AutonomyGoal.cadenceTitle(goalCadence)
+    }
+
+    private var composerTriggerSymbol: String {
+        if goalTriggerKind == "file_change" { return "doc.text" }
+        if goalTriggerKind == "app_event" { return "app.badge" }
+        return "calendar"
+    }
+
+    private var goalTriggerPlaceholder: String {
+        goalTriggerKind == "app_event" ? "App event to watch" : "Workspace path to watch"
     }
 
     private var canAddGoal: Bool {
         let hasTitle = !goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasPrompt = !goalPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasTriggerPath = goalTriggerKind != "file_change" || !goalTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasTriggerPath = goalTriggerKind == "schedule" || !goalTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return hasTitle && hasPrompt && hasTriggerPath
     }
 
@@ -398,8 +415,10 @@ private struct GoalCard: View {
     let toggleMode: () -> Void
     let updateCadence: (String) -> Void
     let updateFileTrigger: (String) -> Void
+    let updateAppEventTrigger: (String) -> Void
     let delete: () -> Void
     @State private var draftTriggerPath = ""
+    @State private var draftTriggerKind = "file_change"
     @State private var showsFileTriggerEditor = false
 
     var body: some View {
@@ -439,25 +458,37 @@ private struct GoalCard: View {
                 }
                 Divider()
                 Button("File changes") {
+                    draftTriggerKind = "file_change"
+                    showsFileTriggerEditor = true
+                    if draftTriggerPath.isEmpty {
+                        draftTriggerPath = goal.triggerPath ?? ""
+                    }
+                }
+                Button("App event") {
+                    draftTriggerKind = "app_event"
                     showsFileTriggerEditor = true
                     if draftTriggerPath.isEmpty {
                         draftTriggerPath = goal.triggerPath ?? ""
                     }
                 }
             } label: {
-                SettingTitle(symbol: goal.isFileTrigger ? "doc.text" : "calendar", title: "Trigger", value: goal.triggerTitle)
+                SettingTitle(symbol: goalTriggerSymbol, title: "Trigger", value: goal.triggerTitle)
                     .padding(10)
                     .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
-            if goal.isFileTrigger || showsFileTriggerEditor {
+            if goal.isFileTrigger || goal.isAppEventTrigger || showsFileTriggerEditor {
                 HStack(spacing: 8) {
-                    TextField("Workspace path to watch", text: $draftTriggerPath)
+                    TextField(editorPlaceholder, text: $draftTriggerPath)
                         .font(.system(size: 12.5, design: .monospaced))
                         .textFieldStyle(.roundedBorder)
                     Button {
-                        updateFileTrigger(draftTriggerPath)
+                        if editorTriggerKind == "app_event" {
+                            updateAppEventTrigger(draftTriggerPath)
+                        } else {
+                            updateFileTrigger(draftTriggerPath)
+                        }
                         showsFileTriggerEditor = false
                     } label: {
                         Image(systemName: "checkmark")
@@ -465,7 +496,8 @@ private struct GoalCard: View {
                     }
                     .buttonStyle(OutlineButtonStyle())
                     .disabled(draftTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              draftTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines) == (goal.triggerPath ?? ""))
+                              (editorTriggerKind == goal.triggerKind &&
+                               draftTriggerPath.trimmingCharacters(in: .whitespacesAndNewlines) == (goal.triggerPath ?? "")))
                 }
             }
             HStack(spacing: 8) {
@@ -497,9 +529,24 @@ private struct GoalCard: View {
             }
         }
         .settingsCard()
-        .task(id: goal.triggerPath ?? "") {
+        .task(id: "\(goal.triggerKind)-\(goal.triggerPath ?? "")") {
             draftTriggerPath = goal.triggerPath ?? ""
+            draftTriggerKind = goal.isAppEventTrigger ? "app_event" : "file_change"
         }
+    }
+
+    private var editorTriggerKind: String {
+        showsFileTriggerEditor ? draftTriggerKind : (goal.isAppEventTrigger ? "app_event" : "file_change")
+    }
+
+    private var editorPlaceholder: String {
+        editorTriggerKind == "app_event" ? "App event to watch" : "Workspace path to watch"
+    }
+
+    private var goalTriggerSymbol: String {
+        if goal.isFileTrigger { return "doc.text" }
+        if goal.isAppEventTrigger { return "app.badge" }
+        return "calendar"
     }
 
     private var goalFoot: String {

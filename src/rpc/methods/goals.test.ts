@@ -101,6 +101,26 @@ describe("rpc goals", () => {
     });
   });
 
+  test("creates app-event triggered standing goals", async () => {
+    const c = ctx();
+    const created = await dispatch({
+      id: 42,
+      method: "goals.create",
+      params: {
+        title: "Prepare when a meeting starts",
+        prompt: "Draft useful meeting notes.",
+        cadence: "manual",
+        trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+      },
+    }, c);
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("unreachable");
+    expect((created.result as { goal: { cadence: string; trigger: unknown } }).goal).toMatchObject({
+      cadence: "manual",
+      trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+    });
+  });
+
   test("validates project assignment when creating goals", async () => {
     const c = ctx();
     await writeProjects(projectsPath, [{
@@ -240,5 +260,53 @@ describe("rpc goals", () => {
     expect(run.ok).toBe(false);
     if (run.ok) throw new Error("unreachable");
     expect(run.error.code).toBe("invalid_params");
+  });
+
+  test("goals.triggerEvent runs matching app-event goals through the trigger path", async () => {
+    const c = ctx();
+    const settings = await dispatch({ id: 101, method: "autonomy.updateSettings", params: { mode: "journal" } }, c);
+    expect(settings.ok).toBe(true);
+    const created = await dispatch({
+      id: 102,
+      method: "goals.create",
+      params: {
+        title: "Prepare for meeting",
+        prompt: "Review context and draft a quick agenda.",
+        cadence: "manual",
+        trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+      },
+    }, c);
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("unreachable");
+    const goalId = (created.result as { goal: { id: string } }).goal.id;
+
+    const triggered = await dispatch({
+      id: 103,
+      method: "goals.triggerEvent",
+      params: { event: "Calendar: meeting starts" },
+    }, c);
+    expect(triggered.ok).toBe(true);
+    if (!triggered.ok) throw new Error("unreachable");
+    expect((triggered.result as { matched: number; runs: Array<{ goalId: string; sessionId: string; ok: boolean }> }).matched).toBe(1);
+    const run = (triggered.result as { runs: Array<{ goalId: string; sessionId: string; ok: boolean }> }).runs[0]!;
+    expect(run).toMatchObject({ goalId, ok: true });
+
+    const events = await readEvents(dir, run.sessionId);
+    expect(events.find((e) => e.kind === "goal_run")?.data).toMatchObject({
+      goalId,
+      source: "trigger",
+      trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+    });
+    expect(events.some((e) => e.kind === "user_message" && JSON.stringify(e.data).includes("Trigger: App event: Calendar: meeting starts"))).toBe(true);
+
+    const runs = await dispatch({ id: 104, method: "goals.runs", params: { goalId } }, c);
+    expect(runs.ok).toBe(true);
+    if (!runs.ok) throw new Error("unreachable");
+    expect((runs.result as { runs: Array<Record<string, unknown>> }).runs[0]).toMatchObject({
+      goalId,
+      sessionId: run.sessionId,
+      source: "trigger",
+      outcome: "completed",
+    });
   });
 });

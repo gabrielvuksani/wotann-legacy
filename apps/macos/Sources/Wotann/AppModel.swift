@@ -534,6 +534,22 @@ final class AppModel {
         }
     }
 
+    func scheduleRecipeOnAppEvent(_ recipe: RecipeSummary, event: String, actionMode: Bool = false) {
+        let cleanEvent = event.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanEvent.isEmpty else { return }
+        guard recipe.isActive, !actionMode || recipe.isPreapproved, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.scheduleRecipe(
+                id: recipe.id,
+                cadence: "manual",
+                mode: actionMode ? "act" : "prepare",
+                triggerKind: "app_event",
+                triggerPath: cleanEvent
+            )
+            self?.refreshAutonomyReview()
+        }
+    }
+
     func preapproveRecipe(_ recipe: RecipeSummary) {
         guard recipe.isActive, let client else { return }
         Task { [weak self] in
@@ -598,7 +614,7 @@ final class AppModel {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanTriggerPath = triggerPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard triggerKind != "file_change" || !cleanTriggerPath.isEmpty else { return }
+        guard triggerKind == "schedule" || !cleanTriggerPath.isEmpty else { return }
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
         connectIfNeeded()
         guard let client else { return }
@@ -647,6 +663,16 @@ final class AppModel {
         guard let client else { return }
         Task { [weak self] in
             _ = try? await client.updateGoal(id: goal.id, cadence: "manual", triggerKind: "file_change", triggerPath: cleanPath)
+            self?.refreshAutonomyReview()
+        }
+    }
+
+    func updateAutonomyGoalAppEventTrigger(_ goal: AutonomyGoal, event: String) {
+        let cleanEvent = event.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanEvent.isEmpty else { return }
+        guard let client else { return }
+        Task { [weak self] in
+            _ = try? await client.updateGoal(id: goal.id, cadence: "manual", triggerKind: "app_event", triggerPath: cleanEvent)
             self?.refreshAutonomyReview()
         }
     }

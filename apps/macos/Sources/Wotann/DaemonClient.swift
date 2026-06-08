@@ -449,8 +449,10 @@ actor DaemonClient {
     }
 
     private func goalTriggerPayload(kind: String, path: String?) -> [String: Any] {
-        guard kind == "file_change", let path, !path.isEmpty else { return ["kind": "schedule"] }
-        return ["kind": "file_change", "path": path]
+        let clean = path?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if kind == "file_change", !clean.isEmpty { return ["kind": "file_change", "path": clean] }
+        if kind == "app_event", !clean.isEmpty { return ["kind": "app_event", "event": clean] }
+        return ["kind": "schedule"]
     }
 
     @discardableResult

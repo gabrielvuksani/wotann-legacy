@@ -173,6 +173,25 @@ describe("rpc recipes", () => {
     });
   });
 
+  test("recipes.schedule can create an app-event triggered standing goal", async () => {
+    const c = ctx();
+    const id = await createRecipe(c);
+
+    const scheduled = await dispatch({
+      id: 122,
+      method: "recipes.schedule",
+      params: { id, cadence: "daily", trigger: { kind: "app_event", event: "Calendar: meeting starts" } },
+    }, c);
+
+    expect(scheduled.ok).toBe(true);
+    if (!scheduled.ok) throw new Error("unreachable");
+    expect((scheduled.result as { goal: { cadence: string; trigger: unknown; mode: string } }).goal).toMatchObject({
+      cadence: "manual",
+      trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+      mode: "prepare",
+    });
+  });
+
   test("recipes.schedule refuses draft recipes", async () => {
     const c = ctx();
     await writeRecipes(recipesPath, [{

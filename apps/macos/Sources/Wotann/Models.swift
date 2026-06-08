@@ -465,7 +465,7 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
         self.cadence = json["cadence"] as? String ?? "daily"
         let trigger = json["trigger"] as? [String: Any] ?? [:]
         self.triggerKind = trigger["kind"] as? String ?? "schedule"
-        self.triggerPath = trigger["path"] as? String
+        self.triggerPath = (trigger["path"] as? String) ?? (trigger["event"] as? String)
         self.triggerSettleSeconds = trigger["settleSeconds"] as? Int ?? 5
         self.mode = json["mode"] as? String ?? "prepare"
         self.projectId = json["projectId"] as? String
@@ -481,11 +481,22 @@ struct AutonomyGoal: Identifiable, Sendable, Equatable {
     var statusTitle: String { isActive ? "Active" : "Paused" }
     var cadenceTitle: String { Self.cadenceTitle(cadence) }
     var isFileTrigger: Bool { triggerKind == "file_change" }
-    var triggerTitle: String { isFileTrigger ? "File changes" : cadenceTitle }
+    var isAppEventTrigger: Bool { triggerKind == "app_event" }
+    var triggerTitle: String {
+        if isFileTrigger { return "File changes" }
+        if isAppEventTrigger { return "App event" }
+        return cadenceTitle
+    }
     var triggerDetailTitle: String {
-        guard isFileTrigger else { return cadenceTitle }
-        guard let triggerPath, !triggerPath.isEmpty else { return "File changes" }
-        return "File changes: \(triggerPath)"
+        if isFileTrigger {
+            guard let triggerPath, !triggerPath.isEmpty else { return "File changes" }
+            return "File changes: \(triggerPath)"
+        }
+        if isAppEventTrigger {
+            guard let triggerPath, !triggerPath.isEmpty else { return "App event" }
+            return "App event: \(triggerPath)"
+        }
+        return cadenceTitle
     }
 
     static func cadenceTitle(_ cadence: String) -> String {

@@ -34,7 +34,7 @@ export const method = defineMethod({
       throw new RpcInvalidParams(`recipe is not pre-approved for scheduled action: ${params.id}`);
     }
     const trigger = params.trigger ?? { kind: "schedule" as const };
-    const cadence = trigger.kind === "file_change" ? "manual" : params.cadence ?? "daily";
+    const cadence = trigger.kind === "schedule" ? params.cadence ?? "daily" : "manual";
     const goal = await createGoal(requireAutonomyPath(ctx), {
       title: params.title ?? recipe.name,
       prompt: scheduledRecipePrompt(recipe),

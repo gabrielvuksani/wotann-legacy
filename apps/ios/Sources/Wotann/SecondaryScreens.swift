@@ -147,6 +147,7 @@ struct MemoryView: View {
                                     schedule: { Task { await app.scheduleRecipe(recipe) } },
                                     scheduleAction: { Task { await app.scheduleActionRecipe(recipe) } },
                                     scheduleFile: { path, actionMode in Task { await app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) } },
+                                    scheduleEvent: { event, actionMode in Task { await app.scheduleRecipeOnAppEvent(recipe, event: event, actionMode: actionMode) } },
                                     preapprove: { Task { await app.preapproveRecipe(recipe) } },
                                     share: { shareRecipe(recipe) },
                                     openLastRun: lastRunSessionId.isEmpty ? nil : { openSession(lastRunSessionId, title: recipe.name) },
@@ -365,6 +366,7 @@ private struct RecipeLibraryRow: View {
     let schedule: () -> Void
     let scheduleAction: () -> Void
     let scheduleFile: (String, Bool) -> Void
+    let scheduleEvent: (String, Bool) -> Void
     let preapprove: () -> Void
     let share: () -> Void
     let openLastRun: (() -> Void)?
@@ -389,7 +391,7 @@ private struct RecipeLibraryRow: View {
                 .opacity(recipe.isActive ? 1 : 0.72)
                 if recipe.isActive {
                     HStack(spacing: 8) {
-                        TextField("Workspace path to watch", text: $watchPath)
+                        TextField("Path or app event", text: $watchPath)
                             .textInputAutocapitalization(.never)
                             .disableAutocorrection(true)
                             .font(.system(size: 12.5))
@@ -399,6 +401,15 @@ private struct RecipeLibraryRow: View {
                             .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
                         Button { scheduleFile(cleanWatchPath, false) } label: {
                             Image(systemName: "folder.badge.gearshape")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.clayInk)
+                                .frame(width: 34, height: 34)
+                                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cleanWatchPath.isEmpty)
+                        Button { scheduleEvent(cleanWatchPath, false) } label: {
+                            Image(systemName: "app.badge")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.clayInk)
                                 .frame(width: 34, height: 34)

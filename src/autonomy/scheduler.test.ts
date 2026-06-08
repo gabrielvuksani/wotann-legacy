@@ -107,6 +107,14 @@ describe("journal scheduler", () => {
     }
   });
 
+  test("app-event triggers do not run from the polling scheduler", () => {
+    const eventGoal = goal("manual", {
+      trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+    });
+
+    expect(goalDueToRun(new Date("2026-06-07T10:00:00"), eventGoal, 6, "/tmp")).toBe(false);
+  });
+
   test("parks interrupted running goal runs on scheduler startup", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-recover-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-recover-ws-"));

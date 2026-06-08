@@ -72,6 +72,7 @@ export function goalDueToRun(now: Date, goal: AutonomyGoal, hourLocal: number, w
   if (goal.trigger.kind === "file_change") {
     return workspaceRoot === undefined ? false : fileChangeDueToRun(now, goal, workspaceRoot);
   }
+  if (goal.trigger.kind === "app_event") return false;
   switch (goal.cadence) {
     case "manual":
       return false;
@@ -102,6 +103,8 @@ function triggerReason(goal: AutonomyGoal): string | undefined {
       return undefined;
     case "file_change":
       return `File changed: ${goal.trigger.path}`;
+    case "app_event":
+      return `App event: ${goal.trigger.event}`;
   }
 }
 

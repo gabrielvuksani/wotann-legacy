@@ -37,6 +37,7 @@ struct RecipesView: View {
                                 onSchedule: { app.scheduleRecipe(recipe) },
                                 onScheduleAction: { app.scheduleActionRecipe(recipe) },
                                 onScheduleFile: { path, actionMode in app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) },
+                                onScheduleEvent: { event, actionMode in app.scheduleRecipeOnAppEvent(recipe, event: event, actionMode: actionMode) },
                                 onPreapprove: { app.preapproveRecipe(recipe) },
                                 onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
@@ -85,6 +86,7 @@ private struct RecipeRow: View {
     let onSchedule: () -> Void
     let onScheduleAction: () -> Void
     let onScheduleFile: (String, Bool) -> Void
+    let onScheduleEvent: (String, Bool) -> Void
     let onPreapprove: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
@@ -136,7 +138,7 @@ private struct RecipeRow: View {
                 }
                 if recipe.isActive {
                     HStack(spacing: 7) {
-                        TextField("Workspace path to watch", text: $watchPath)
+                        TextField("Path or app event", text: $watchPath)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12))
                             .frame(maxWidth: 260)
@@ -148,6 +150,14 @@ private struct RecipeRow: View {
                         .buttonStyle(.plain)
                         .disabled(cleanWatchPath.isEmpty)
                         .help("Run when the file changes")
+                        Button(action: { onScheduleEvent(cleanWatchPath, false) }) {
+                            Image(systemName: "app.badge")
+                                .font(.system(size: 12))
+                                .foregroundStyle(cleanWatchPath.isEmpty ? Theme.ink3 : Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cleanWatchPath.isEmpty)
+                        .help("Run when an app event is observed")
                         if recipe.isPreapproved {
                             Button(action: { onScheduleFile(cleanWatchPath, true) }) {
                                 Image(systemName: "bolt.badge.clock")

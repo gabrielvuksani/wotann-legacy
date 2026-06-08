@@ -228,6 +228,19 @@ final class AppModel {
         await loadAutonomyReview()
     }
 
+    func scheduleRecipeOnAppEvent(_ recipe: RecipeSummary, event: String, actionMode: Bool = false) async {
+        let cleanEvent = event.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanEvent.isEmpty else { return }
+        guard recipe.isActive, !actionMode || recipe.isPreapproved else { return }
+        _ = try? await link.rpc("recipes.schedule", [
+            "id": recipe.id,
+            "cadence": "manual",
+            "mode": actionMode ? "act" : "prepare",
+            "trigger": ["kind": "app_event", "event": cleanEvent],
+        ])
+        await loadAutonomyReview()
+    }
+
     func preapproveRecipe(_ recipe: RecipeSummary) async {
         guard recipe.isActive else { return }
         _ = try? await link.rpc("recipes.preapprove", ["id": recipe.id, "enabled": !recipe.isPreapproved])
@@ -273,7 +286,7 @@ final class AppModel {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let trigger = autonomyGoalTrigger(kind: triggerKind, path: triggerPath)
-        guard triggerKind != "file_change" || trigger != nil else { return }
+        guard triggerKind == "schedule" || trigger != nil else { return }
         guard !cleanTitle.isEmpty, !cleanPrompt.isEmpty else { return }
         var params: [String: Any] = [
             "title": cleanTitle,
@@ -309,6 +322,12 @@ final class AppModel {
         await loadAutonomyReview()
     }
 
+    func updateAutonomyGoalAppEventTrigger(_ goal: AutonomyGoal, event: String) async {
+        guard let trigger = autonomyGoalTrigger(kind: "app_event", path: event) else { return }
+        _ = try? await link.rpc("goals.update", ["id": goal.id, "cadence": "manual", "trigger": trigger])
+        await loadAutonomyReview()
+    }
+
     func deleteAutonomyGoal(_ goal: AutonomyGoal) async {
         _ = try? await link.rpc("goals.delete", ["id": goal.id])
         autonomyGoals.removeAll { $0.id == goal.id }
@@ -338,10 +357,16 @@ final class AppModel {
     }
 
     private func autonomyGoalTrigger(kind: String, path: String) -> [String: Any]? {
-        guard kind == "file_change" else { return ["kind": "schedule"] }
         let cleanPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanPath.isEmpty else { return nil }
-        return ["kind": "file_change", "path": cleanPath]
+        if kind == "file_change" {
+            guard !cleanPath.isEmpty else { return nil }
+            return ["kind": "file_change", "path": cleanPath]
+        }
+        if kind == "app_event" {
+            guard !cleanPath.isEmpty else { return nil }
+            return ["kind": "app_event", "event": cleanPath]
+        }
+        return ["kind": "schedule"]
     }
 
     func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil) async {

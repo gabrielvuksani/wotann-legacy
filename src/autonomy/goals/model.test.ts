@@ -45,6 +45,19 @@ describe("autonomy goals model", () => {
     });
   });
 
+  test("normalizes app-event triggers", () => {
+    const goal = makeGoal({
+      id: "g1",
+      title: "React to calendar",
+      prompt: "Prepare for the meeting.",
+      cadence: "manual",
+      trigger: { kind: "app_event", event: "Calendar: meeting starts" },
+    }, now);
+
+    expect(goal.trigger).toEqual({ kind: "app_event", event: "Calendar: meeting starts" });
+    expect(goal.cadence).toBe("manual");
+  });
+
   test("marks a run with the latest session id", () => {
     const goal = makeGoal({ id: "g1", title: "Goal", prompt: "Prompt" }, now);
     const ran = markGoalRun(goal, "2026-06-07T12:00:00.000Z", "s1");
