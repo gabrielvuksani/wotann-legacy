@@ -81,6 +81,26 @@ describe("rpc goals", () => {
     expect((deleted.result as { deleted: boolean }).deleted).toBe(true);
   });
 
+  test("creates file-change triggered standing goals with normalized trigger defaults", async () => {
+    const c = ctx();
+    const created = await dispatch({
+      id: 41,
+      method: "goals.create",
+      params: {
+        title: "Process inbox changes",
+        prompt: "Review inbox.md when it changes.",
+        cadence: "manual",
+        trigger: { kind: "file_change", path: "inbox.md" },
+      },
+    }, c);
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("unreachable");
+    expect((created.result as { goal: { cadence: string; trigger: unknown } }).goal).toMatchObject({
+      cadence: "manual",
+      trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 5 },
+    });
+  });
+
   test("validates project assignment when creating goals", async () => {
     const c = ctx();
     await writeProjects(projectsPath, [{

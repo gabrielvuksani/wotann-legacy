@@ -3,9 +3,17 @@ import { z } from "zod";
 export const goalStatusSchema = z.enum(["active", "paused"]);
 export const goalCadenceSchema = z.enum(["manual", "daily", "weekdays", "weekends", "weekly"]);
 export const goalRunModeSchema = z.enum(["prepare", "act"]);
-export const goalRunSourceSchema = z.enum(["scheduler", "rpc"]);
+export const goalRunSourceSchema = z.enum(["scheduler", "trigger", "rpc"]);
 export const goalRunAccessLevelSchema = z.enum(["read", "full"]);
 export const goalRunOutcomeSchema = z.enum(["running", "completed", "blocked", "failed"]);
+export const goalTriggerSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("schedule") }).strict(),
+  z.object({
+    kind: z.literal("file_change"),
+    path: z.string().trim().min(1).max(500),
+    settleSeconds: z.number().int().min(0).max(3600).default(5),
+  }).strict(),
+]).default({ kind: "schedule" });
 
 export const autonomyGoalSchema = z.object({
   id: z.string().min(1),
@@ -13,6 +21,7 @@ export const autonomyGoalSchema = z.object({
   prompt: z.string().min(1).max(4000),
   status: goalStatusSchema.default("active"),
   cadence: goalCadenceSchema.default("daily"),
+  trigger: goalTriggerSchema,
   mode: goalRunModeSchema.default("prepare"),
   projectId: z.string().min(1).max(128).nullable().default(null),
   createdAt: z.string().min(1),
@@ -29,6 +38,7 @@ export const autonomyGoalRunSchema = z.object({
   sessionId: z.string().min(1),
   mode: goalRunModeSchema,
   cadence: goalCadenceSchema,
+  trigger: goalTriggerSchema,
   source: goalRunSourceSchema,
   accessLevel: goalRunAccessLevelSchema,
   outcome: goalRunOutcomeSchema.default("completed"),
@@ -39,6 +49,8 @@ export const autonomyGoalRunSchema = z.object({
 
 export type GoalStatus = z.infer<typeof goalStatusSchema>;
 export type GoalCadence = z.infer<typeof goalCadenceSchema>;
+export type GoalTrigger = z.infer<typeof goalTriggerSchema>;
+export type GoalTriggerInput = z.input<typeof goalTriggerSchema>;
 export type GoalRunMode = z.infer<typeof goalRunModeSchema>;
 export type GoalRunSource = z.infer<typeof goalRunSourceSchema>;
 export type GoalRunAccessLevel = z.infer<typeof goalRunAccessLevelSchema>;

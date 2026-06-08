@@ -1,9 +1,12 @@
+import { statSync } from "node:fs";
+
 import type { RuntimeServices } from "../runtime/services";
+import { confinePath } from "../tools/guards/path-confinement";
 import { readAutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
 import { goalCanRunWithSettings, runGoalDirect } from "./goals/run";
-import type { AutonomyGoal } from "./goals/types";
+import type { AutonomyGoal, GoalRunSource } from "./goals/types";
 
 const MAX_GOALS_PER_TICK = 3;
 
@@ -38,7 +41,36 @@ function localDayOfWeek(iso: string): number | null {
   return Number.isNaN(date.getTime()) ? null : date.getDay();
 }
 
-export function goalDueToRun(now: Date, goal: AutonomyGoal, hourLocal: number): boolean {
+function dateMs(iso: string | null): number {
+  if (iso === null) return Number.NaN;
+  const date = new Date(iso);
+  return date.getTime();
+}
+
+export function fileChangeDueToRun(now: Date, goal: AutonomyGoal, workspaceRoot: string): boolean {
+  if (goal.trigger.kind !== "file_change") return false;
+  let target: string;
+  try {
+    target = confinePath(workspaceRoot, goal.trigger.path);
+  } catch {
+    return false;
+  }
+  let mtimeMs: number;
+  try {
+    mtimeMs = statSync(target).mtimeMs;
+  } catch {
+    return false;
+  }
+  const baseline = dateMs(goal.lastRunAt) || dateMs(goal.createdAt);
+  if (!Number.isFinite(baseline) || mtimeMs <= baseline) return false;
+  const settledForMs = now.getTime() - mtimeMs;
+  return settledForMs >= goal.trigger.settleSeconds * 1000;
+}
+
+export function goalDueToRun(now: Date, goal: AutonomyGoal, hourLocal: number, workspaceRoot?: string): boolean {
+  if (goal.trigger.kind === "file_change") {
+    return workspaceRoot === undefined ? false : fileChangeDueToRun(now, goal, workspaceRoot);
+  }
   switch (goal.cadence) {
     case "manual":
       return false;
@@ -56,6 +88,19 @@ export function goalDueToRun(now: Date, goal: AutonomyGoal, hourLocal: number): 
       const createdDay = localDayOfWeek(goal.createdAt);
       return createdDay !== null && now.getDay() === createdDay && dueToRun(now, goal.lastRunAt, hourLocal);
     }
+  }
+}
+
+function goalRunSource(goal: AutonomyGoal): Exclude<GoalRunSource, "rpc"> {
+  return goal.trigger.kind === "schedule" ? "scheduler" : "trigger";
+}
+
+function triggerReason(goal: AutonomyGoal): string | undefined {
+  switch (goal.trigger.kind) {
+    case "schedule":
+      return undefined;
+    case "file_change":
+      return `File changed: ${goal.trigger.path}`;
   }
 }
 
@@ -90,7 +135,7 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
       const latest = await readAutonomyState(options.statePath);
       const dueGoals = latest.goals.filter((goal) =>
         goalCanRunWithSettings(goal, latest.settings) &&
-        goalDueToRun(startedAt, goal, latest.settings.hourLocal)
+        goalDueToRun(startedAt, goal, latest.settings.hourLocal, options.services.workspaceRoot)
       ).slice(0, MAX_GOALS_PER_TICK);
       for (const goal of dueGoals) {
         await runGoalDirect({
@@ -99,7 +144,8 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
           goal,
           now: startedAt,
           nightBudget: latest.settings.nightBudget,
-          source: "scheduler",
+          source: goalRunSource(goal),
+          triggerReason: triggerReason(goal),
         });
       }
     } finally {

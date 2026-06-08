@@ -25,9 +25,11 @@ function safeSegment(text: string): string {
   return cleaned.slice(0, 40) || "goal";
 }
 
-export function goalPrompt(goal: AutonomyGoal): string {
+export function goalPrompt(goal: AutonomyGoal, triggerReason?: string): string {
+  const trigger = triggerReason === undefined ? "" : `Trigger: ${triggerReason}\n\n`;
   return (
     `Continue this standing goal: ${goal.title}\n\n` +
+    trigger +
     `${goal.prompt}\n\n` +
     "Work within the current access level. If you are in prepare mode, produce useful research, " +
     "planning, drafts, or next-step recommendations without taking irreversible action."
@@ -69,6 +71,7 @@ export async function prepareGoalRun(
       title: goal.title,
       mode: goal.mode,
       cadence: goal.cadence,
+      trigger: goal.trigger,
       source,
     },
   });
@@ -81,7 +84,8 @@ export async function runGoalDirect(input: {
   readonly goal: AutonomyGoal;
   readonly now: Date;
   readonly nightBudget: number;
-  readonly source: "scheduler";
+  readonly source: Exclude<GoalRunSource, "rpc">;
+  readonly triggerReason?: string;
 }): Promise<DirectGoalRunResult> {
   const sessionId = `goal-${input.now.toISOString().slice(0, 10)}-${safeSegment(input.goal.id)}-${randomUUID()}`;
   const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source);
@@ -94,7 +98,7 @@ export async function runGoalDirect(input: {
       maxModelCalls: Math.max(1, Math.min(input.services.maxModelCalls ?? 8, input.nightBudget)),
     },
     sessionId,
-    prepared.prompt,
+    input.triggerReason === undefined ? prepared.prompt : goalPrompt(input.goal, input.triggerReason),
   );
   const outcome = outcomeForTurn(result);
   await finishGoalRun(input.statePath, {

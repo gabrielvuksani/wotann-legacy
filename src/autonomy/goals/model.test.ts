@@ -19,6 +19,7 @@ describe("autonomy goals model", () => {
       prompt: "Review recent work and propose next steps.",
       status: "active",
       cadence: "daily",
+      trigger: { kind: "schedule" },
       mode: "prepare",
       projectId: null,
       createdAt: now,

@@ -445,7 +445,7 @@ private struct GoalRunCard: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8).fill(Theme.accentSoft)
-                    Image(systemName: run.source == "scheduler" ? "clock.arrow.circlepath" : "play.fill")
+                    Image(systemName: runIcon)
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.accent)
                 }
@@ -480,6 +480,14 @@ private struct GoalRunCard: View {
 
     private var runDetail: String {
         [run.outcomeTitle, run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
+    }
+
+    private var runIcon: String {
+        switch run.source {
+        case "scheduler": return "clock.arrow.circlepath"
+        case "trigger": return "bolt.fill"
+        default: return "play.fill"
+        }
     }
 }
 

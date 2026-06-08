@@ -518,7 +518,13 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     }
 
     var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
-    var sourceTitle: String { source == "scheduler" ? "Scheduled" : "Run now" }
+    var sourceTitle: String {
+        switch source {
+        case "scheduler": return "Scheduled"
+        case "trigger": return "Triggered"
+        default: return "Run now"
+        }
+    }
     var accessTitle: String { accessLevel == "full" ? "Full access" : "Read only" }
     var cadenceTitle: String { AutonomyGoal.cadenceTitle(cadence) }
     var outcomeTitle: String {

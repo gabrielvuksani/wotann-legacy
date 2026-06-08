@@ -4,7 +4,7 @@ import { projectById } from "../projects/model";
 import { readProjects } from "../projects/store";
 import { RpcInvalidParams } from "./errors";
 import type { RpcContext } from "./method";
-import { goalCadenceSchema, goalRunModeSchema, goalStatusSchema } from "../autonomy/goals/types";
+import { goalCadenceSchema, goalRunModeSchema, goalStatusSchema, goalTriggerSchema } from "../autonomy/goals/types";
 
 export const goalIdSchema = z.string().min(1).max(128);
 export const goalTitleSchema = z.string().trim().min(1).max(120);
@@ -16,6 +16,7 @@ export const goalCreateParamsSchema = z.object({
   prompt: goalPromptSchema,
   status: goalStatusSchema.optional(),
   cadence: goalCadenceSchema.optional(),
+  trigger: goalTriggerSchema.optional(),
   mode: goalRunModeSchema.optional(),
   projectId: goalProjectIdSchema.optional(),
 }).strict();
@@ -26,6 +27,7 @@ export const goalUpdateParamsSchema = z.object({
   prompt: goalPromptSchema.optional(),
   status: goalStatusSchema.optional(),
   cadence: goalCadenceSchema.optional(),
+  trigger: goalTriggerSchema.optional(),
   mode: goalRunModeSchema.optional(),
   projectId: goalProjectIdSchema.optional(),
 }).strict();

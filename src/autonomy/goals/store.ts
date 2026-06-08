@@ -16,6 +16,7 @@ import type {
   GoalRunOutcome,
   GoalRunSource,
   GoalStatus,
+  GoalTriggerInput,
 } from "./types";
 
 export interface CreateGoalInput {
@@ -23,6 +24,7 @@ export interface CreateGoalInput {
   readonly prompt: string;
   readonly status?: GoalStatus;
   readonly cadence?: GoalCadence;
+  readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
 }
@@ -32,6 +34,7 @@ export interface UpdateGoalInput {
   readonly prompt?: string;
   readonly status?: GoalStatus;
   readonly cadence?: GoalCadence;
+  readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
 }

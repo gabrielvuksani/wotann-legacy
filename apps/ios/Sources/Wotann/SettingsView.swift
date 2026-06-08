@@ -462,7 +462,7 @@ private struct GoalRunCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 11) {
-                ClayGlyph(symbol: run.source == "scheduler" ? "clock.arrow.circlepath" : "play.fill")
+                ClayGlyph(symbol: runIcon)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(run.goalTitle)
                         .font(.system(size: 13.5, weight: .semibold))
@@ -501,6 +501,14 @@ private struct GoalRunCard: View {
 
     private var runDetail: String {
         [run.outcomeTitle, run.sourceTitle, run.cadenceTitle, run.modeTitle, run.accessTitle].joined(separator: " \u{00B7} ")
+    }
+
+    private var runIcon: String {
+        switch run.source {
+        case "scheduler": return "clock.arrow.circlepath"
+        case "trigger": return "bolt.fill"
+        default: return "play.fill"
+        }
     }
 }
 

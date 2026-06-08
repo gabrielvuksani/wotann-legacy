@@ -1,12 +1,12 @@
 import { test, expect, describe } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { scriptedProvider } from "../providers/scripted";
 import type { RuntimeServices } from "../runtime/services";
 import { defaultRegistry } from "../tools/index";
-import { dueToRun, goalDueToRun, startJournalScheduler } from "./scheduler";
+import { dueToRun, fileChangeDueToRun, goalDueToRun, startJournalScheduler } from "./scheduler";
 import { readAutonomyState, writeAutonomyState } from "./store";
 import type { AutonomyGoal } from "./goals/types";
 
@@ -46,6 +46,7 @@ describe("journal scheduler", () => {
       prompt: "Keep an eye on the context.",
       status: "active",
       cadence,
+      trigger: { kind: "schedule" },
       mode: "prepare",
       projectId: null,
       createdAt: "2026-06-07T00:00:00.000Z",
@@ -78,6 +79,32 @@ describe("journal scheduler", () => {
       { ...sundayGoal, lastRunAt: "2026-06-14T10:01:00.000Z" },
       6,
     )).toBe(false);
+  });
+
+  test("file-change triggers run only after the watched path changes and settles", async () => {
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-trigger-file-ws-"));
+    const path = join(workspace, "status.txt");
+    await writeFile(path, "before", "utf8");
+    const createdAt = new Date().toISOString();
+    const fileGoal = goal("manual", {
+      createdAt,
+      trigger: { kind: "file_change", path: "status.txt", settleSeconds: 1 },
+    });
+
+    try {
+      expect(fileChangeDueToRun(new Date(createdAt), fileGoal, workspace)).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await writeFile(path, "after", "utf8");
+      const changedAt = new Date();
+      expect(fileChangeDueToRun(changedAt, fileGoal, workspace)).toBe(false);
+      expect(fileChangeDueToRun(new Date(changedAt.getTime() + 1_100), fileGoal, workspace)).toBe(true);
+      expect(fileChangeDueToRun(new Date(changedAt.getTime() + 1_100), {
+        ...fileGoal,
+        lastRunAt: new Date(changedAt.getTime() + 2_000).toISOString(),
+      }, workspace)).toBe(false);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   });
 
   test("does not run when persisted autonomy mode is off", async () => {
@@ -206,6 +233,7 @@ describe("journal scheduler", () => {
         prompt: "Find one useful product improvement.",
         status: "active",
         cadence: "weekends",
+        trigger: { kind: "schedule" },
         mode: "prepare",
         projectId: null,
         createdAt: "2026-06-07T00:00:00.000Z",
@@ -253,6 +281,84 @@ describe("journal scheduler", () => {
     }
   });
 
+  test("runs file-change triggered goals as read-only continuations with trigger context", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-file-trigger-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-file-trigger-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const watched = join(workspace, "inbox.md");
+    await writeFile(watched, "before", "utf8");
+    const createdAt = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await writeFile(watched, "after", "utf8");
+    const provider = scriptedProvider([{ content: "file-trigger progress", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: "2026-06-07T06:01:00.000Z",
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: {
+        mode: "journal",
+        hourLocal: 6,
+        nightBudget: 6,
+      },
+      goals: [{
+        id: "g-file",
+        title: "Process inbox",
+        prompt: "Review the changed inbox file.",
+        status: "active",
+        cadence: "manual",
+        trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 0 },
+        mode: "prepare",
+        projectId: null,
+        createdAt,
+        updatedAt: createdAt,
+        lastRunAt: null,
+        lastSessionId: null,
+        runCount: 0,
+      }],
+      goalRuns: [],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date(Date.now() + 10_000),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(provider.calls).toHaveLength(1);
+      expect(provider.calls[0]?.messages.at(-1)?.content).toContain("Trigger: File changed: inbox.md");
+      expect(state.goals[0]).toMatchObject({
+        runCount: 1,
+        lastSessionId: expect.stringContaining("goal-"),
+      });
+      expect(state.goalRuns[0]).toMatchObject({
+        goalId: "g-file",
+        goalTitle: "Process inbox",
+        cadence: "manual",
+        source: "trigger",
+        accessLevel: "read",
+        outcome: "completed",
+      });
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   test("pauses a scheduled goal when the autonomous run blocks", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-blocked-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-goal-blocked-ws-"));
@@ -279,6 +385,7 @@ describe("journal scheduler", () => {
         prompt: "This will hit the model-call budget.",
         status: "active",
         cadence: "weekends",
+        trigger: { kind: "schedule" },
         mode: "prepare",
         projectId: null,
         createdAt: "2026-06-07T00:00:00.000Z",

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { goalTriggerSchema } from "./types";
 import type {
   AutonomyGoal,
   AutonomyGoalRun,
@@ -8,6 +9,8 @@ import type {
   GoalRunOutcome,
   GoalRunSource,
   GoalStatus,
+  GoalTrigger,
+  GoalTriggerInput,
 } from "./types";
 
 export const MAX_GOAL_RUN_RECORDS = 50;
@@ -17,6 +20,7 @@ export interface GoalCreateInput {
   readonly prompt: string;
   readonly status?: GoalStatus;
   readonly cadence?: GoalCadence;
+  readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
   readonly id?: string;
@@ -27,6 +31,7 @@ export interface GoalPatchInput {
   readonly prompt?: string;
   readonly status?: GoalStatus;
   readonly cadence?: GoalCadence;
+  readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
 }
@@ -39,6 +44,10 @@ function clipNote(text: string): string {
   return clean(text).slice(0, 500);
 }
 
+function normalizeTrigger(trigger: GoalTriggerInput | undefined): GoalTrigger {
+  return goalTriggerSchema.parse(trigger ?? { kind: "schedule" });
+}
+
 export function makeGoal(input: GoalCreateInput, now: string): AutonomyGoal {
   return {
     id: input.id ?? `goal_${randomUUID()}`,
@@ -46,6 +55,7 @@ export function makeGoal(input: GoalCreateInput, now: string): AutonomyGoal {
     prompt: input.prompt.trim(),
     status: input.status ?? "active",
     cadence: input.cadence ?? "daily",
+    trigger: normalizeTrigger(input.trigger),
     mode: input.mode ?? "prepare",
     projectId: input.projectId ?? null,
     createdAt: now,
@@ -67,6 +77,7 @@ export function patchGoal(goal: AutonomyGoal, patch: GoalPatchInput, now: string
     ...(patch.prompt !== undefined ? { prompt: patch.prompt.trim() } : {}),
     ...(patch.status !== undefined ? { status: patch.status } : {}),
     ...(patch.cadence !== undefined ? { cadence: patch.cadence } : {}),
+    ...(patch.trigger !== undefined ? { trigger: normalizeTrigger(patch.trigger) } : {}),
     ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
     ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),
     updatedAt: now,
@@ -96,6 +107,7 @@ export function makeGoalRunRecord(
     sessionId,
     mode: goal.mode,
     cadence: goal.cadence,
+    trigger: goal.trigger,
     source,
     accessLevel: goal.mode === "act" ? "full" : "read",
     outcome: "running",
