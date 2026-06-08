@@ -174,8 +174,48 @@ export function checkBrowserPageStateContract(): CheckResult {
   return { name: "browser-page-state", violations };
 }
 
+/** D6: memory recall must sanitize arbitrary text before passing it to FTS5 MATCH. */
+export function checkMemoryFtsSafety(): CheckResult {
+  const violations: string[] = [];
+  const path = "src/memory/store.ts";
+  const full = join(PROJECT_ROOT, path);
+  const text = existsSync(full) ? readFileSync(full, "utf8") : "";
+  if (!text.includes("export function toMatchQuery(raw: string): string | null")) {
+    violations.push(`${path}: expose one sanitizer for arbitrary FTS5 MATCH input`);
+  }
+  if (!text.includes("meaningfulTokens(raw)") || !text.includes("match(/[a-z0-9]+/g)")) {
+    violations.push(`${path}: FTS5 search terms must come from alphanumeric tokens, not raw query syntax`);
+  }
+  if (!text.includes("WHERE memories_fts MATCH ?")) {
+    violations.push(`${path}: FTS5 MATCH must remain parameterized`);
+  }
+  if (!text.includes("const match = toMatchQuery(query)") || !text.includes("if (match === null) return []")) {
+    violations.push(`${path}: search() must sanitize and skip empty/punctuation-only queries before MATCH`);
+  }
+  return { name: "memory-fts-safety", violations };
+}
+
+/** D7: a corrupt persona override must never crash startup or a turn. */
+export function checkPersonaFallback(): CheckResult {
+  const violations: string[] = [];
+  const path = "src/persona/load.ts";
+  const full = join(PROJECT_ROOT, path);
+  const text = existsSync(full) ? readFileSync(full, "utf8") : "";
+  if (!text.includes("readFileSync(path") || !text.includes("catch")) {
+    violations.push(`${path}: persona file reads must catch filesystem errors and fall back`);
+  }
+  if (!text.includes("JSON.parse(raw)") || !text.includes("safeParse(parsed)")) {
+    violations.push(`${path}: persona overrides must be parsed and schema-validated before merge`);
+  }
+  const fallbackCount = (text.match(/return DEFAULT_PERSONA/g) ?? []).length;
+  if (fallbackCount < 3) {
+    violations.push(`${path}: missing/malformed/wrong-shaped persona overrides must return DEFAULT_PERSONA`);
+  }
+  return { name: "persona-fallback", violations };
+}
+
 /**
- * D6: personal/computer actions that cross out of the sandbox stay in the access policy's
+ * D8: personal/computer actions that cross out of the sandbox stay in the access policy's
  * always-prompt set. This keeps newly-added native powers from quietly becoming auto-run at ask/read.
  */
 export function checkAlwaysPromptPolicy(): CheckResult {
@@ -201,7 +241,7 @@ export function checkAlwaysPromptPolicy(): CheckResult {
 }
 
 /**
- * D7: every persisted RPC method must be wired into the generated dispatcher. This catches the
+ * D9: every persisted RPC method must be wired into the generated dispatcher. This catches the
  * common "new method file, forgot gen" failure before a UI ships a dead call.
  */
 export function checkRpcMethodWiring(): CheckResult {
@@ -228,6 +268,8 @@ export function allChecks(): CheckResult[] {
     checkWired(),
     checkDispatcher(),
     checkBrowserPageStateContract(),
+    checkMemoryFtsSafety(),
+    checkPersonaFallback(),
     checkAlwaysPromptPolicy(),
     checkRpcMethodWiring(),
   ];

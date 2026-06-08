@@ -8,6 +8,8 @@ import {
   checkWired,
   checkDispatcher,
   checkBrowserPageStateContract,
+  checkMemoryFtsSafety,
+  checkPersonaFallback,
   checkAlwaysPromptPolicy,
   checkRpcMethodWiring,
   allChecks,
@@ -54,6 +56,14 @@ describe("immune system / checks satisfiable now", () => {
 
   test("browser write actions require a fresh page-state token", () => {
     expect(checkBrowserPageStateContract().violations).toEqual([]);
+  });
+
+  test("memory FTS5 search sanitizes arbitrary query syntax", () => {
+    expect(checkMemoryFtsSafety().violations).toEqual([]);
+  });
+
+  test("persona overrides fail back to defaults", () => {
+    expect(checkPersonaFallback().violations).toEqual([]);
   });
 
   test("personal/computer actions remain behind the always-prompt policy", () => {
