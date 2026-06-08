@@ -272,7 +272,7 @@ final class ThreadViewModel: Identifiable {
                     guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                     let turn = turnForWork()
                     turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-                case "model_response", "tool_call", "tool_result", "memory_captured", "history_compacted":
+                case "model_response", "tool_call", "tool_result", "verification", "memory_recalled", "memory_captured", "history_compacted":
                     // Fold the work exactly as the live stream does (handleStep reads {kind, data} by id).
                     let turn = turnForWork()
                     self.handleStep(turnId: turn.turnId, data: ["kind": event.kind, "data": data])
@@ -648,6 +648,20 @@ final class ThreadViewModel: Identifiable {
             turn.steps.append(noteStep(
                 symbol: approved ? "checkmark.shield" : "xmark.shield",
                 text: approved ? "You approved" : "You declined"))
+        case "memory_recalled":
+            let memories = payload["memories"] as? [[String: Any]] ?? []
+            let total = payload["totalCount"] as? Int ?? memories.count
+            guard total > 0 else { return }
+            let first = (memories.first?["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text: String
+            if total == 1, let first, !first.isEmpty {
+                text = "Used memory: \(shortFeedText(first))"
+            } else if let first, !first.isEmpty {
+                text = "Used \(total) memories, including \(shortFeedText(first))"
+            } else {
+                text = "Used \(total) remembered \(total == 1 ? "detail" : "details")"
+            }
+            turn.steps.append(noteStep(symbol: "brain", text: text))
         case "memory_captured":
             turn.steps.append(noteStep(symbol: "brain", text: "Saved something to memory"))
         case "history_compacted":
@@ -805,6 +819,11 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
 // The first line of a possibly-multi-line string, for a one-line consent label (the UI truncates width).
 func firstLine(_ s: String) -> String {
     String(s.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first ?? Substring(s))
+}
+
+private func shortFeedText(_ s: String) -> String {
+    let one = firstLine(s).trimmingCharacters(in: .whitespacesAndNewlines)
+    return one.count > 46 ? String(one.prefix(46)) + "\u{2026}" : one
 }
 
 // What an open_item call is opening, for the consent card: "<target> in <app>", "<app>", or "<target>".

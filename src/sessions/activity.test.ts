@@ -46,6 +46,14 @@ describe("sessions/activity formatActivity", () => {
     expect(out).toContain("remembered: your name is Gabriel");
   });
 
+  test("shows memories the agent used for context", () => {
+    const withRecall = formatActivity([
+      ev(1, "user_message", { text: "what do you know about me?" }),
+      ev(2, "memory_recalled", { totalCount: 2, memories: [{ text: "your name is Gabriel" }] }),
+    ]);
+    expect(withRecall).toContain("used 2 remembered details");
+  });
+
   test("ends with a one-line summary tally", () => {
     expect(out).toContain("Summary:");
     expect(out).toContain("2 file change(s)");

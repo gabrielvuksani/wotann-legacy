@@ -246,6 +246,9 @@ export function formatActivity(events: readonly SessionEvent[]): string {
       lines.push(`  ${CONSEQUENTIAL.has(name) ? "*" : " "} ${action} - ${outcome}`);
     } else if (e.kind === "memory_captured") {
       lines.push(`    ✎ remembered: ${truncate(String(d["text"] ?? ""), 100)}`);
+    } else if (e.kind === "memory_recalled") {
+      const count = Number(d["totalCount"] ?? 0);
+      if (count > 0) lines.push(`    ↻ used ${count} remembered detail${count === 1 ? "" : "s"}`);
     } else if (e.kind === "error") {
       lines.push(`  ! error: ${truncate(String(d["message"] ?? ""), 100)}`);
     }

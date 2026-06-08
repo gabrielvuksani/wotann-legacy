@@ -667,6 +667,21 @@ final class ThreadModel: Identifiable {
                 text: text,
                 running: false,
                 kind: .note))
+        case "memory_recalled":
+            let memories = payload["memories"] as? [[String: Any]] ?? []
+            let total = payload["totalCount"] as? Int ?? memories.count
+            guard total > 0 else { return }
+            let first = (memories.first?["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text: String
+            if total == 1, let first, !first.isEmpty {
+                text = "Used memory: \(shortArg(first))"
+            } else if let first, !first.isEmpty {
+                text = "Used \(total) memories, including \(shortArg(first))"
+            } else {
+                text = "Used \(total) remembered \(total == 1 ? "detail" : "details")"
+            }
+            turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "brain",
+                                       text: text, running: false, kind: .note))
         case "memory_captured":
             // The agent learned something durable about you this turn. Show it as a settled note step so
             // the "I'll remember that" moment is visible here, not only later in the Memory tab.
@@ -731,7 +746,7 @@ final class ThreadModel: Identifiable {
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 let turn = turnForWork()
                 turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-            case "model_response", "tool_call", "tool_result", "verification", "memory_captured", "history_compacted":
+            case "model_response", "tool_call", "tool_result", "verification", "memory_recalled", "memory_captured", "history_compacted":
                 // Fold the work exactly as the live stream does (handleStep reads {kind, data}), so the
                 // rebuilt feed and ledger match a turn watched live.
                 handleStep(turnForWork(), ["kind": kind, "data": data])

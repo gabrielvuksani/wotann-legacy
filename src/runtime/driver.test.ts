@@ -522,6 +522,13 @@ describe("runtime/driver", () => {
       await runTurn(svc, "turnSeed", "hello");
       expect(provider.calls[0]?.messages[0]?.role).toBe("system");
       expect(provider.calls[0]?.messages[0]?.content ?? "").toContain("Your name is Gabriel");
+      const recalled = (await readEvents(dir, "turnSeed")).find((event) => event.kind === "memory_recalled");
+      expect(recalled?.data).toMatchObject({
+        profileCount: 1,
+        relevantCount: 0,
+        totalCount: 1,
+        memories: [{ kind: "profile", text: "Your name is Gabriel" }],
+      });
     } finally {
       memory.close();
     }
