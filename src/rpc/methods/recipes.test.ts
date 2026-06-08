@@ -187,6 +187,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      runs: [],
       preapprovedAt: null,
     }]);
 
@@ -256,6 +257,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      runs: [],
       preapprovedAt: null,
     }]);
 
@@ -286,6 +288,15 @@ describe("rpc recipes", () => {
     const events = await readEvents(dir, "run1");
     expect(events.map((e) => e.kind)).toContain("recipe_run");
     expect(events.some((e) => e.kind === "user_message" && JSON.stringify(e.data).includes("Weekly summary"))).toBe(true);
+
+    const list = await dispatch({ id: 51, method: "recipes.list", params: {} }, c);
+    expect(list.ok).toBe(true);
+    if (!list.ok) throw new Error("unreachable");
+    expect((list.result as { recipes: Array<{ runCount: number; lastRunSessionId: string | null; recentRuns: Array<{ sessionId: string }> }> }).recipes[0]).toMatchObject({
+      runCount: 1,
+      lastRunSessionId: "run1",
+      recentRuns: [{ sessionId: "run1" }],
+    });
   });
 
   test("recipes.run refuses draft recipes", async () => {
@@ -302,6 +313,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      runs: [],
       preapprovedAt: null,
     }]);
 
@@ -326,6 +338,7 @@ describe("rpc recipes", () => {
       updatedAt: "2026-06-07T00:00:00.000Z",
       runCount: 0,
       lastRunAt: null,
+      runs: [],
       preapprovedAt: null,
     }]);
 

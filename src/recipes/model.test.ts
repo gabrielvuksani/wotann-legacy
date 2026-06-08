@@ -21,10 +21,24 @@ describe("recipes/model", () => {
 
   test("markRecipeRun increments run metadata immutably", () => {
     const recipe = recipeFromSession("s1", events, { now: "now", id: "r1" });
-    const updated = markRecipeRun([recipe], "r1", "later");
+    const updated = markRecipeRun([recipe], "r1", "later", "run1");
     expect(updated[0]?.runCount).toBe(1);
     expect(updated[0]?.lastRunAt).toBe("later");
+    expect(updated[0]?.runs).toEqual([{ sessionId: "run1", ranAt: "later" }]);
     expect(recipe.runCount).toBe(0);
+    expect(recipe.runs).toEqual([]);
+  });
+
+  test("markRecipeRun keeps recent run sessions newest first", () => {
+    const recipe = recipeFromSession("s1", events, { now: "now", id: "r1" });
+    let updated = [recipe];
+    for (let i = 0; i < 25; i += 1) {
+      updated = markRecipeRun(updated, "r1", `later-${i}`, `run-${i}`);
+    }
+    expect(updated[0]?.runCount).toBe(25);
+    expect(updated[0]?.runs).toHaveLength(20);
+    expect(updated[0]?.runs[0]).toEqual({ sessionId: "run-24", ranAt: "later-24" });
+    expect(updated[0]?.runs.at(-1)).toEqual({ sessionId: "run-5", ranAt: "later-5" });
   });
 
   test("preapproval toggles explicitly and immutably", () => {

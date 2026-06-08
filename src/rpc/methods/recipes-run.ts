@@ -28,7 +28,7 @@ export const method = defineMethod({
     const turnId = queued ? ctx.turns.enqueue(sessionId, recipe.prompt) : startTurn(ctx, sessionId, recipe.prompt);
     if (queued) ctx.turns.publish(sessionId, "queued", { turnId });
     const now = new Date().toISOString();
-    await mutateRecipes(path, (recipes) => markRecipeRun(recipes, recipe.id, now));
+    await mutateRecipes(path, (recipes) => markRecipeRun(recipes, recipe.id, now, sessionId));
     return { accepted: true, queued, turnId, sessionId, recipeId: recipe.id };
   },
 });

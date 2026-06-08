@@ -275,6 +275,7 @@ struct RecipeSummary: Identifiable, Sendable {
     let runCount: Int
     let updatedAt: String
     let lastRunAt: String?
+    let lastRunSessionId: String?
     let preapprovedAt: String?
 
     init?(json: [String: Any]) {
@@ -289,6 +290,7 @@ struct RecipeSummary: Identifiable, Sendable {
         self.runCount = json["runCount"] as? Int ?? 0
         self.updatedAt = json["updatedAt"] as? String ?? ""
         self.lastRunAt = json["lastRunAt"] as? String
+        self.lastRunSessionId = json["lastRunSessionId"] as? String
         self.preapprovedAt = json["preapprovedAt"] as? String
     }
 

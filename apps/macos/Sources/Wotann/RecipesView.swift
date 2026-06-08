@@ -29,6 +29,7 @@ struct RecipesView: View {
                 } else {
                     VStack(spacing: 10) {
                         ForEach(filtered) { recipe in
+                            let lastRunSessionId = recipe.lastRunSessionId ?? ""
                             RecipeRow(
                                 recipe: recipe,
                                 onRun: { app.runRecipe(recipe) },
@@ -39,6 +40,7 @@ struct RecipesView: View {
                                 onPreapprove: { app.preapproveRecipe(recipe) },
                                 onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
+                                onOpenLastRun: lastRunSessionId.isEmpty ? nil : { app.openSession(id: lastRunSessionId) },
                                 onOpenSource: recipe.sourceSessionId.isEmpty ? nil : { app.openSession(id: recipe.sourceSessionId) }
                             )
                         }
@@ -86,6 +88,7 @@ private struct RecipeRow: View {
     let onPreapprove: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
+    let onOpenLastRun: (() -> Void)?
     let onOpenSource: (() -> Void)?
     @State private var hover = false
     @State private var watchPath = ""
@@ -202,6 +205,15 @@ private struct RecipeRow: View {
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0)
                 .help("Copy shareable recipe")
+
+                if let onOpenLastRun {
+                    Button(action: onOpenLastRun) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Open last run")
+                }
 
                 if let onOpenSource {
                     Button(action: onOpenSource) {

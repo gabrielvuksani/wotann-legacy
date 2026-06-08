@@ -7,6 +7,7 @@ import type { Recipe, RecipeShare } from "./types";
 
 const MAX_STEP = 220;
 const MAX_SCHEDULED_PROMPT = 3900;
+const MAX_RECIPE_RUNS = 20;
 
 function rec(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -70,14 +71,21 @@ export function recipeFromSession(
     updatedAt: input.now,
     runCount: 0,
     lastRunAt: null,
+    runs: [],
     preapprovedAt: null,
   };
 }
 
-export function markRecipeRun(recipes: readonly Recipe[], id: string, now: string): Recipe[] {
+export function markRecipeRun(recipes: readonly Recipe[], id: string, now: string, sessionId: string): Recipe[] {
   return recipes.map((recipe) =>
     recipe.id === id
-      ? { ...recipe, runCount: recipe.runCount + 1, lastRunAt: now, updatedAt: now }
+      ? {
+          ...recipe,
+          runCount: recipe.runCount + 1,
+          lastRunAt: now,
+          runs: [{ sessionId, ranAt: now }, ...recipe.runs].slice(0, MAX_RECIPE_RUNS),
+          updatedAt: now,
+        }
       : recipe,
   );
 }
@@ -109,6 +117,7 @@ export function recipeFromShare(
     updatedAt: input.now,
     runCount: 0,
     lastRunAt: null,
+    runs: [],
     preapprovedAt: null,
   };
 }

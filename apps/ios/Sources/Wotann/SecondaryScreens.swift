@@ -139,6 +139,7 @@ struct MemoryView: View {
                             EmptyNote(text: "Saved repeatable work will land here.")
                         } else {
                             ForEach(app.recipes) { recipe in
+                                let lastRunSessionId = recipe.lastRunSessionId ?? ""
                                 RecipeLibraryRow(
                                     recipe: recipe,
                                     run: { runRecipe(recipe) },
@@ -148,6 +149,7 @@ struct MemoryView: View {
                                     scheduleFile: { path, actionMode in Task { await app.scheduleRecipeOnFile(recipe, path: path, actionMode: actionMode) } },
                                     preapprove: { Task { await app.preapproveRecipe(recipe) } },
                                     share: { shareRecipe(recipe) },
+                                    openLastRun: lastRunSessionId.isEmpty ? nil : { openSession(lastRunSessionId, title: recipe.name) },
                                     openSource: recipe.sourceSessionId.isEmpty ? nil : { openSession(recipe.sourceSessionId, title: recipe.name) },
                                     delete: { Task { await app.deleteRecipe(recipe.id) } }
                                 )
@@ -365,6 +367,7 @@ private struct RecipeLibraryRow: View {
     let scheduleFile: (String, Bool) -> Void
     let preapprove: () -> Void
     let share: () -> Void
+    let openLastRun: (() -> Void)?
     let openSource: (() -> Void)?
     let delete: () -> Void
     @State private var watchPath = ""
@@ -446,6 +449,12 @@ private struct RecipeLibraryRow: View {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 12)).foregroundStyle(Ink.ink3)
                 }
                 .buttonStyle(.plain)
+                if let openLastRun {
+                    Button(action: openLastRun) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 12)).foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                }
                 if let openSource {
                     Button(action: openSource) {
                         Image(systemName: "text.bubble").font(.system(size: 12)).foregroundStyle(Ink.ink3)

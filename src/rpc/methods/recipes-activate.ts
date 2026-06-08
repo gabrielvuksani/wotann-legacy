@@ -1,26 +1,9 @@
 import { z } from "zod";
 import type { Recipe } from "../../recipes/types";
 import { mutateRecipes } from "../../recipes/store";
-import type { Json } from "../../shared/json";
+import { recipeSummary } from "../../recipes/summary";
 import { RpcInvalidParams } from "../errors";
 import { defineMethod } from "../method";
-
-function summary(recipe: Recipe): Json {
-  return {
-    id: recipe.id,
-    name: recipe.name,
-    description: recipe.description,
-    status: recipe.status,
-    sourceSessionId: recipe.sourceSessionId,
-    stepCount: recipe.steps.length,
-    stepsPreview: recipe.steps.slice(0, 4),
-    createdAt: recipe.createdAt,
-    updatedAt: recipe.updatedAt,
-    runCount: recipe.runCount,
-    lastRunAt: recipe.lastRunAt,
-    preapprovedAt: recipe.preapprovedAt,
-  };
-}
 
 /** Promote a self-improvement draft recipe to active so the user can run it. */
 export const method = defineMethod({
@@ -43,6 +26,6 @@ export const method = defineMethod({
       selected = next;
       return next;
     }));
-    return { activated: changed, recipe: selected === null ? null : summary(selected) };
+    return { activated: changed, recipe: selected === null ? null : recipeSummary(selected) };
   },
 });

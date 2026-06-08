@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export const recipeRunRecordSchema = z.object({
+  sessionId: z.string().min(1),
+  ranAt: z.string().min(1),
+}).strict();
+
 export const recipeSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -12,12 +17,14 @@ export const recipeSchema = z.object({
   updatedAt: z.string().min(1),
   runCount: z.number().int().nonnegative(),
   lastRunAt: z.string().nullable(),
+  runs: z.array(recipeRunRecordSchema).default([]),
   preapprovedAt: z.string().nullable().default(null),
 }).strict();
 
 export const recipesFileSchema = z.array(recipeSchema);
 
 export type Recipe = Readonly<z.infer<typeof recipeSchema>>;
+export type RecipeRunRecord = Readonly<z.infer<typeof recipeRunRecordSchema>>;
 
 export const recipeShareSchema = z.object({
   type: z.literal("wotann.recipe"),

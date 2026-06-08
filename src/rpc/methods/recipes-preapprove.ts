@@ -1,27 +1,9 @@
 import { z } from "zod";
-import type { Recipe } from "../../recipes/types";
 import { setRecipePreapproval } from "../../recipes/model";
 import { mutateRecipes } from "../../recipes/store";
-import type { Json } from "../../shared/json";
+import { recipeSummary } from "../../recipes/summary";
 import { RpcInvalidParams } from "../errors";
 import { defineMethod } from "../method";
-
-function summary(recipe: Recipe): Json {
-  return {
-    id: recipe.id,
-    name: recipe.name,
-    description: recipe.description,
-    status: recipe.status,
-    sourceSessionId: recipe.sourceSessionId,
-    stepCount: recipe.steps.length,
-    stepsPreview: recipe.steps.slice(0, 4),
-    createdAt: recipe.createdAt,
-    updatedAt: recipe.updatedAt,
-    runCount: recipe.runCount,
-    lastRunAt: recipe.lastRunAt,
-    preapprovedAt: recipe.preapprovedAt,
-  };
-}
 
 /** Mark an active recipe as explicitly pre-approved for action-mode scheduling. This does not bypass
  * consent by itself; it only gates creation of scheduled `act` goals from a recipe. */
@@ -40,6 +22,6 @@ export const method = defineMethod({
     });
     const selected = next.find((recipe) => recipe.id === params.id);
     if (selected === undefined) throw new RpcInvalidParams(`unknown recipe: ${params.id}`);
-    return { preapproved: selected.preapprovedAt !== null, recipe: summary(selected) };
+    return { preapproved: selected.preapprovedAt !== null, recipe: recipeSummary(selected) };
   },
 });
