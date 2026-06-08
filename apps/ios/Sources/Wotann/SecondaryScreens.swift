@@ -18,14 +18,25 @@ struct ScreenHeader: View {
 struct ActivityView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ActivityItem] = []
+    @State private var browserItems: [BrowserHistoryItem] = []
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Activity")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if items.isEmpty {
+                    if items.isEmpty && browserItems.isEmpty {
                         EmptyNote(text: "Nothing yet. What your agent does will show up here.")
+                    }
+                    if !browserItems.isEmpty {
+                        sectionTitle("Browser")
+                        ForEach(browserItems.prefix(12)) { item in
+                            BrowserHistoryCard(item: item)
+                                .padding(.horizontal, 18).padding(.bottom, 10)
+                        }
+                    }
+                    if !items.isEmpty {
+                        sectionTitle("All activity")
                     }
                     ForEach(items) { item in
                         HStack(alignment: .top, spacing: 11) {
@@ -53,8 +64,23 @@ struct ActivityView: View {
     }
 
     private func load() async {
-        guard let result = try? await app.link.rpc("activity.recent", ["limit": 60]) else { return }
-        items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+        async let activityResult = try? app.link.rpc("activity.recent", ["limit": 60])
+        async let browserResult = try? app.link.rpc("browser.history", ["limit": 50])
+        if let result = await activityResult {
+            items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+        }
+        if let result = await browserResult {
+            browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
+        }
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Ink.ink3)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
     }
 }
 

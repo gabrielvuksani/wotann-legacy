@@ -223,6 +223,14 @@ actor DaemonClient {
         return raw.compactMap { ActivityEntry(json: $0) }
     }
 
+    // Browser-only review history, separated from the generic Activity feed so web plans have a
+    // dedicated trust surface instead of requiring a full conversation replay.
+    func browserHistory(limit: Int = 50) async throws -> [BrowserHistoryEntry] {
+        let r = try await rpc("browser.history", ["limit": limit])
+        let raw = r["history"] as? [[String: Any]] ?? []
+        return raw.compactMap { BrowserHistoryEntry(json: $0) }
+    }
+
     // What the agent remembers about you, most recent first, for the Memory tab.
     func listMemories(limit: Int = 300) async throws -> [Memory] {
         let r = try await rpc("memory.list", ["limit": limit])

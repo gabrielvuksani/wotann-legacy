@@ -4,6 +4,7 @@ import SwiftUI
 // daemon's activity.recent. Each row opens the conversation it happened in.
 struct ActivityView: View {
     let entries: [ActivityEntry]
+    let browserHistory: [BrowserHistoryEntry]
     let onOpen: (String) -> Void
     let onRefresh: () -> Void
 
@@ -14,19 +15,37 @@ struct ActivityView: View {
                     .font(.largeTitle.weight(.semibold))
                     .foregroundStyle(Theme.ink)
 
-                if entries.isEmpty {
+                if entries.isEmpty && browserHistory.isEmpty {
                     ComingSoon(title: "Nothing yet",
                                note: "What Wotann does across your conversations will show up here.")
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            ActivityRow(entry: entry, showDivider: index < entries.count - 1) {
-                                onOpen(entry.sessionId)
+                    if !browserHistory.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Browser history")
+                                .font(.headline)
+                                .foregroundStyle(Theme.ink)
+                            VStack(spacing: 0) {
+                                ForEach(Array(browserHistory.prefix(12).enumerated()), id: \.element.id) { index, entry in
+                                    BrowserHistoryRow(entry: entry, showDivider: index < min(browserHistory.count, 12) - 1) {
+                                        onOpen(entry.sessionId)
+                                    }
+                                }
                             }
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
                         }
                     }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+                    if !entries.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                ActivityRow(entry: entry, showDivider: index < entries.count - 1) {
+                                    onOpen(entry.sessionId)
+                                }
+                            }
+                        }
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+                    }
                 }
             }
             .padding(.horizontal, 40)

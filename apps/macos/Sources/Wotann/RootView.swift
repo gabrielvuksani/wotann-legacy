@@ -92,8 +92,12 @@ struct RootView: View {
             case .activity:
                 ActivityView(
                     entries: app.activity,
+                    browserHistory: app.browserHistory,
                     onOpen: { app.openSession(id: $0) },
-                    onRefresh: { app.refreshActivity() }
+                    onRefresh: {
+                        app.refreshActivity()
+                        app.refreshBrowserHistory()
+                    }
                 )
             case .settings:
                 SettingsView(app: app)

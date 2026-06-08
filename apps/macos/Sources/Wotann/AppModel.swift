@@ -37,6 +37,7 @@ final class AppModel {
     var pendingApprovals: [ApprovalRequest] = []
     var pendingQuestions: [PendingQuestion] = []
     var activity: [ActivityEntry] = []
+    var browserHistory: [BrowserHistoryEntry] = []
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
     /// readiness onto AppChrome so the title-bar New conversation button can hide during onboarding.
     var auth: AuthStatus? {
@@ -818,6 +819,7 @@ final class AppModel {
         refreshApprovals()
         refreshQuestions()
         refreshActivity()
+        refreshBrowserHistory()
     }
 
     func refreshActivity() {
@@ -827,6 +829,15 @@ final class AppModel {
             guard let self else { return }
             let list = (try? await client.recentActivity()) ?? []
             self.activity = list
+        }
+    }
+
+    func refreshBrowserHistory() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.browserHistory = (try? await client.browserHistory()) ?? []
         }
     }
 

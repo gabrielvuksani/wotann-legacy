@@ -66,6 +66,7 @@ describe("rpc/dispatch (generated router)", () => {
       "auth.status",
       "autonomy.settings",
       "autonomy.updateSettings",
+      "browser.history",
       "chat.answer",
       "chat.approve",
       "chat.cancel",
