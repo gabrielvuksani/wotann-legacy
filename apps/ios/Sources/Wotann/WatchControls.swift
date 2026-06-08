@@ -6,20 +6,51 @@ import SwiftUI
 struct WatchControlStrip: View {
     let onSteer: () -> Void
     let onStop: () -> Void
+    let elapsed: TimeInterval
+    let currentStep: String?
+    let stepCount: Int
+
+    init(
+        onSteer: @escaping () -> Void,
+        onStop: @escaping () -> Void,
+        elapsed: TimeInterval = 0,
+        currentStep: String? = nil,
+        stepCount: Int = 0
+    ) {
+        self.onSteer = onSteer
+        self.onStop = onStop
+        self.elapsed = elapsed
+        self.currentStep = currentStep
+        self.stepCount = stepCount
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                PulseDot()
-                Text("Watching live")
+        HStack(spacing: 9) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    PulseDot()
+                    Text("LIVE")
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .tracking(0.8)
+                        .foregroundStyle(Ink.clay)
+                    WatchElapsedChip(elapsed: elapsed, compact: true)
+                    if stepCount > 0 {
+                        Text("Step \(stepCount)")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                }
+                Text(stepText)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Ink.ink2)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .allowsTightening(true)
             }
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
             Button(action: onSteer) {
                 HStack(spacing: 5) {
-                    Image(systemName: "keyboard")
+                    Image(systemName: "steeringwheel")
                         .font(.system(size: 10.5, weight: .semibold))
                     Text("Steer")
                         .font(.system(size: 11.5, weight: .bold))
@@ -42,11 +73,41 @@ struct WatchControlStrip: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Stop Wotann")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 11)
         .padding(.vertical, 8)
         .background(Ink.raised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
+
+    private var stepText: String {
+        let clean = currentStep?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return clean.isEmpty ? "Watching your Mac work" : clean
+    }
+}
+
+struct WatchElapsedChip: View {
+    let elapsed: TimeInterval
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: compact ? 3 : 4) {
+            Image(systemName: "timer")
+                .font(.system(size: compact ? 8.5 : 9.5, weight: .bold))
+            Text(watchClock(elapsed))
+                .font(.system(size: compact ? 10 : 10.5, weight: .semibold))
+                .monospacedDigit()
+        }
+        .foregroundStyle(Ink.ink3)
+        .padding(.horizontal, compact ? 6 : 8)
+        .padding(.vertical, compact ? 2.5 : 4)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private func watchClock(_ elapsed: TimeInterval) -> String {
+    let total = max(0, Int(elapsed))
+    return String(format: "%d:%02d", total / 60, total % 60)
 }
 struct ComposerRunButton: View {
     let running: Bool

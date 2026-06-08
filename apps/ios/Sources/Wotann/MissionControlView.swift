@@ -464,6 +464,7 @@ struct WorkingHero: View {
                 PulseDot()
                 Text("WORKING NOW").font(.system(size: 10, weight: .heavy)).tracking(1.2).foregroundStyle(Ink.clay)
                 Spacer()
+                WatchElapsedChip(elapsed: live.elapsed)
             }
             .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, 8)
 
@@ -583,9 +584,12 @@ struct RunningTile: View {
                     Text(live.action).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(2)
                 }
                 Spacer(minLength: 6)
-                HStack(spacing: 4) {
-                    PulseDot()
-                    Text("LIVE").font(.system(size: 8.5, weight: .heavy)).tracking(0.5).foregroundStyle(Ink.clay)
+                VStack(alignment: .trailing, spacing: 5) {
+                    HStack(spacing: 4) {
+                        PulseDot()
+                        Text("LIVE").font(.system(size: 8.5, weight: .heavy)).tracking(0.5).foregroundStyle(Ink.clay)
+                    }
+                    WatchElapsedChip(elapsed: live.elapsed, compact: true)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 10)

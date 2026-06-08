@@ -420,7 +420,13 @@ struct StagePane: View {
                         elapsed: turn.elapsed,
                         compact: true
                     )
-                    WatchControlStrip(onSteer: onSteer, onStop: onStop)
+                    WatchControlStrip(
+                        onSteer: onSteer,
+                        onStop: onStop,
+                        elapsed: turn.elapsed,
+                        currentStep: pocketStep,
+                        stepCount: actionStepCount
+                    )
                 }
                 .lift()
             }
@@ -430,6 +436,21 @@ struct StagePane: View {
         .background(Ink.paper)
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .top)
         .animation(.easeOut(duration: 0.28), value: active)
+    }
+
+    private var pocketStep: String? {
+        if let step = turn.steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return step.text
+        }
+        let thinking = turn.thinking.trimmingCharacters(in: .whitespacesAndNewlines)
+        return thinking.isEmpty ? nil : thinking
+    }
+
+    private var actionStepCount: Int {
+        turn.steps.reduce(0) { count, step in
+            if case .action = step.kind { return count + 1 }
+            return count
+        }
     }
 }
 
