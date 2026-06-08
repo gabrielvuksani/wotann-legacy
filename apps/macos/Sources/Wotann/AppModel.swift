@@ -416,6 +416,16 @@ final class AppModel {
         }
     }
 
+    // Forget every memory learned from one source conversation/run, then refresh the current list.
+    func forgetMemorySource(_ source: String, query: String = "") {
+        let cleanSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSource.isEmpty, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.forgetMemorySource(cleanSource)
+            self?.refreshMemories(query: query)
+        }
+    }
+
     // Load the artifacts library, for the artifacts page.
     func refreshArtifacts() {
         connectIfNeeded()

@@ -65,6 +65,8 @@ struct MemoryView: View {
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
     @State private var activeThread: ThreadModel?
+    @State private var forgetCandidate: MemoryItem?
+    @State private var forgetSourceCandidate: MemoryItem?
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
@@ -112,7 +114,12 @@ struct MemoryView: View {
                                             Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
                                         }.buttonStyle(.plain)
                                     }
-                                    Button { Task { await forget(item) } } label: {
+                                    if !item.source.isEmpty {
+                                        Button { forgetSourceCandidate = item } label: {
+                                            Image(systemName: "rectangle.stack").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
+                                        }.buttonStyle(.plain)
+                                    }
+                                    Button { forgetCandidate = item } label: {
                                         Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
                                     }.buttonStyle(.plain)
                                 }
@@ -157,6 +164,38 @@ struct MemoryView: View {
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await load() } }) { model in
             ThreadView(model: model)
         }
+        .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
+            if let item = forgetCandidate {
+                Button("Forget memory", role: .destructive) {
+                    Task { await forget(item) }
+                }
+            }
+            Button("Cancel", role: .cancel) { forgetCandidate = nil }
+        } message: {
+            if let item = forgetCandidate {
+                Text(item.text)
+            }
+        }
+        .confirmationDialog("Forget this source?", isPresented: forgetSourceDialogOpen, titleVisibility: .visible) {
+            if let item = forgetSourceCandidate {
+                Button("Forget source", role: .destructive) {
+                    Task { await forgetSource(item) }
+                }
+            }
+            Button("Cancel", role: .cancel) { forgetSourceCandidate = nil }
+        } message: {
+            if let item = forgetSourceCandidate {
+                Text("Remove every memory learned from \(item.sourceLabel).")
+            }
+        }
+    }
+
+    private var forgetDialogOpen: Binding<Bool> {
+        Binding(get: { forgetCandidate != nil }, set: { if !$0 { forgetCandidate = nil } })
+    }
+
+    private var forgetSourceDialogOpen: Binding<Bool> {
+        Binding(get: { forgetSourceCandidate != nil }, set: { if !$0 { forgetSourceCandidate = nil } })
     }
 
     private var memorySearchField: some View {
@@ -208,6 +247,15 @@ struct MemoryView: View {
     private func forget(_ item: MemoryItem) async {
         _ = try? await app.link.rpc("memory.forget", ["id": item.id])
         items.removeAll { $0.id == item.id }
+        forgetCandidate = nil
+    }
+
+    private func forgetSource(_ item: MemoryItem) async {
+        let cleanSource = item.source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSource.isEmpty else { return }
+        _ = try? await app.link.rpc("memory.forgetSource", ["source": cleanSource])
+        items.removeAll { $0.source == item.source }
+        forgetSourceCandidate = nil
     }
 
     private func runRecipe(_ recipe: RecipeSummary) {

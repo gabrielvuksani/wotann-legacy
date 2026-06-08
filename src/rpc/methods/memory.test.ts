@@ -144,6 +144,18 @@ describe("rpc/memory methods", () => {
     expect(memories.find((m) => m.id === rec.id)).toBeUndefined();
   });
 
+  test("memory.forgetSource removes all memories from one source", async () => {
+    memory.remember({ kind: "fact", text: "source fact one", source: "source-chat" });
+    memory.remember({ kind: "preference", text: "source preference two", source: "source-chat" });
+    memory.remember({ kind: "fact", text: "other source remains", source: "other-chat" });
+
+    const { forgotten } = (await call("memory.forgetSource", { source: "source-chat" })) as { forgotten: number };
+    expect(forgotten).toBe(2);
+
+    const { memories } = (await call("memory.list", {})) as { memories: WireMemory[] };
+    expect(memories.map((memory) => memory.text)).toEqual(["other source remains"]);
+  });
+
   test("memory.privacy reports the locked local-only default policy", async () => {
     const { privacy } = (await call("memory.privacy", {})) as {
       privacy: { storage: string; sync: string; learning: string; retentionDays: number | null };

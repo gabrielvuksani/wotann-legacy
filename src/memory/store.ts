@@ -142,6 +142,8 @@ export function openMemoryStore(path: string): MemoryStore {
   );
   const exists = db.query<{ one: number }, [string]>("SELECT 1 AS one FROM memories WHERE id = ? LIMIT 1");
   const remove = db.query<Row, [string]>("DELETE FROM memories WHERE id = ?");
+  const countSource = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE source = ?");
+  const removeSource = db.query<Row, [string]>("DELETE FROM memories WHERE source = ?");
   const countPrunable = db.query<{ count: number }, [string]>("SELECT COUNT(*) AS count FROM memories WHERE created_at < ?");
   const pruneOlder = db.query<Row, [string]>("DELETE FROM memories WHERE created_at < ?");
   const searchStmt = db.query<Row, [string, number]>(
@@ -212,6 +214,12 @@ export function openMemoryStore(path: string): MemoryStore {
       if (exists.get(id) === null) return false;
       remove.run(id);
       return true;
+    },
+
+    forgetSource(source: string): number {
+      const count = countSource.get(source)?.count ?? 0;
+      removeSource.run(source);
+      return count;
     },
 
     close(): void {

@@ -104,6 +104,17 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(store.forget("nonexistent")).toBe(false);
   });
 
+  test("forgetSource removes every memory from one provenance source", () => {
+    store.remember({ kind: "fact", text: "source fact one", source: "chat-a" });
+    store.remember({ kind: "preference", text: "source preference two", source: "chat-a" });
+    store.remember({ kind: "fact", text: "other source remains", source: "chat-b" });
+
+    expect(store.forgetSource("chat-a")).toBe(2);
+    expect(store.search("preference").map((m) => m.text)).toEqual([]);
+    expect(store.search("other").map((m) => m.source)).toEqual(["chat-b"]);
+    expect(store.forgetSource("chat-a")).toBe(0);
+  });
+
   test("all() returns every memory regardless of kind, newest first", () => {
     store.remember({ kind: "profile", text: "older", source: "s", createdAt: "2026-01-01T00:00:00.000Z" });
     store.remember({ kind: "episode", text: "newer", source: "s", createdAt: "2026-02-01T00:00:00.000Z" });

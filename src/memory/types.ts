@@ -46,6 +46,8 @@ export interface MemoryStore {
   pruneOlderThan(cutoffIso: string): number;
   /** Delete a memory by id; returns whether something was removed. */
   forget(id: string): boolean;
+  /** Delete every memory from one provenance source; returns how many were removed. */
+  forgetSource(source: string): number;
   /** Release the underlying database handle. */
   close(): void;
 }

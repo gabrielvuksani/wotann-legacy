@@ -244,6 +244,13 @@ actor DaemonClient {
         return r["forgotten"] as? Bool ?? false
     }
 
+    // Forget every memory with one provenance source. Returns how many records were removed.
+    @discardableResult
+    func forgetMemorySource(_ source: String) async throws -> Int {
+        let r = try await rpc("memory.forgetSource", ["source": source])
+        return r["forgotten"] as? Int ?? 0
+    }
+
     // Create or edit an artifact, returning it with its id. Pass a nil id to create (the Canvas does
     // this when you open a draft), or a known id to save an edit (which records a version). projectId
     // groups the artifact under a project when the conversation is in one.

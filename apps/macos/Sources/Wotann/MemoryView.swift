@@ -6,6 +6,8 @@ import SwiftUI
 struct MemoryView: View {
     @Bindable var app: AppModel
     @State private var query = ""
+    @State private var forgetCandidate: Memory?
+    @State private var forgetSourceCandidate: Memory?
 
     private var searchQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -29,7 +31,8 @@ struct MemoryView: View {
                             MemoryRow(
                                 memory: memory,
                                 onOpenSource: memory.sourceSessionId.map { id in { app.openSession(id: id) } },
-                                onForget: { app.forgetMemory(memory.id, query: query) }
+                                onForget: { forgetCandidate = memory },
+                                onForgetSource: memory.source.isEmpty ? nil : { forgetSourceCandidate = memory }
                             )
                         }
                     }
@@ -44,6 +47,40 @@ struct MemoryView: View {
         .background(Theme.paper)
         .onAppear { app.refreshMemories(query: query) }
         .onChange(of: query) { _, value in app.refreshMemories(query: value) }
+        .confirmationDialog("Forget this memory?", isPresented: forgetDialogOpen, titleVisibility: .visible) {
+            if let memory = forgetCandidate {
+                Button("Forget memory", role: .destructive) {
+                    app.forgetMemory(memory.id, query: query)
+                    forgetCandidate = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { forgetCandidate = nil }
+        } message: {
+            if let memory = forgetCandidate {
+                Text(memory.text)
+            }
+        }
+        .confirmationDialog("Forget this source?", isPresented: forgetSourceDialogOpen, titleVisibility: .visible) {
+            if let memory = forgetSourceCandidate {
+                Button("Forget source", role: .destructive) {
+                    app.forgetMemorySource(memory.source, query: query)
+                    forgetSourceCandidate = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { forgetSourceCandidate = nil }
+        } message: {
+            if let memory = forgetSourceCandidate {
+                Text("Remove every memory learned from \(memory.sourceLabel).")
+            }
+        }
+    }
+
+    private var forgetDialogOpen: Binding<Bool> {
+        Binding(get: { forgetCandidate != nil }, set: { if !$0 { forgetCandidate = nil } })
+    }
+
+    private var forgetSourceDialogOpen: Binding<Bool> {
+        Binding(get: { forgetSourceCandidate != nil }, set: { if !$0 { forgetSourceCandidate = nil } })
     }
 
     private var header: some View {
@@ -71,6 +108,7 @@ private struct MemoryRow: View {
     let memory: Memory
     let onOpenSource: (() -> Void)?
     let onForget: () -> Void
+    let onForgetSource: (() -> Void)?
     @State private var hover = false
 
     var body: some View {
@@ -99,6 +137,16 @@ private struct MemoryRow: View {
                     .buttonStyle(.plain)
                     .opacity(hover ? 1 : 0)
                     .help("Open source conversation")
+                }
+                if let onForgetSource {
+                    Button(action: onForgetSource) {
+                        Image(systemName: "rectangle.stack")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Forget everything from this source")
                 }
                 Button(action: onForget) {
                     Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.ink3)
