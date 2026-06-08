@@ -11,6 +11,7 @@ import {
   desktopClickPoint,
   desktopType,
   desktopKey,
+  desktopScroll,
 } from "./computer-use";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { showNotification } from "./notifications";
@@ -34,7 +35,7 @@ export function macosTools(): readonly RegisteredTool[] {
     createNote,
     draftEmail,
     // Rung 3: operate any app's native UI through the Accessibility sidecar (read the screen, click,
-    // type, press a key). Each asks first.
+    // type, press a key, scroll). Each asks first.
     desktopRead,
     desktopScreenshot,
     desktopWaitFor,
@@ -42,6 +43,7 @@ export function macosTools(): readonly RegisteredTool[] {
     desktopClickPoint,
     desktopType,
     desktopKey,
+    desktopScroll,
     // Rung-1 conveniences: clipboard read/write (ask first) and reveal-in-Finder (safe).
     clipboardRead,
     clipboardWrite,

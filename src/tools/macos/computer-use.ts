@@ -451,3 +451,31 @@ export const desktopKey = defineTool({
     return { ok: true, content: `Pressed ${args.key}.` };
   },
 });
+
+export const desktopScroll = defineTool({
+  name: "desktop_scroll",
+  description:
+    "Scroll the frontmost Mac app up, down, left, or right. Optionally pass `app` to verify that named " +
+    "app is already frontmost; Wotann will not bring a background app forward just to scroll it. Use this " +
+    "after desktop_read when more of a native view needs to be revealed. Asks first.",
+  risk: "caution",
+  schema: z.object({
+    app: z.string().max(120).optional(),
+    direction: z.enum(["up", "down", "left", "right"]).optional(),
+    amount: z.number().int().min(1).max(20).optional(),
+  }),
+  async run(args, ctx: ToolContext) {
+    const direction = args.direction ?? "down";
+    const amount = args.amount ?? 5;
+    const result = await runCu({ cmd: "scroll", app: args.app, direction, amount });
+    if (!result.ok) return failure(result, "Could not scroll the screen");
+    const app = result.app ?? args.app ?? "the frontmost app";
+    ctx.onStage?.(
+      desktopStageFrame(app, [], {
+        verb: "scroll",
+        intent: `Scrolling ${direction} in ${app}`,
+      }),
+    );
+    return { ok: true, content: `Scrolled ${direction} in ${app}.`, data: { app, direction, amount } };
+  },
+});

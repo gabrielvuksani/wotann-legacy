@@ -18,6 +18,7 @@ import Foundation
 //   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"type","text":"hello"}'
 //   wotann-cu '{"cmd":"key","key":"return"}'
+//   wotann-cu '{"cmd":"scroll","direction":"down","amount":5}'
 
 func emit(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object),
@@ -50,6 +51,8 @@ case "type":
     emit(typeString(command["text"] as? String ?? ""))
 case "key":
     emit(pressKey(command["key"] as? String ?? ""))
+case "scroll":
+    emit(scrollWheel(command: command))
 case "ax_prompt":
     // Ask macOS for Accessibility permission (shows the system grant dialog if not yet trusted).
     emit(["ok": true, "trusted": accessibilityTrusted(prompt: true)])

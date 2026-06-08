@@ -23,6 +23,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "desktop_click_point",
   "desktop_type",
   "desktop_key",
+  "desktop_scroll",
   "clipboard_read",
   "clipboard_write",
 ]);
@@ -33,6 +34,7 @@ const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_click_point",
   "desktop_type",
   "desktop_key",
+  "desktop_scroll",
   "clipboard_write",
 ]);
 
@@ -174,6 +176,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "typed on the screen";
     case "desktop_key":
       return `pressed ${s("key")} on screen`;
+    case "desktop_scroll":
+      return `scrolled ${s("direction") || "down"} on screen`;
     case "clipboard_read":
       return "read the clipboard";
     case "clipboard_write":

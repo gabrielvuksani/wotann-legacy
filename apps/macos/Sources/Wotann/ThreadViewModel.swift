@@ -754,6 +754,7 @@ private func stepLabel(for tool: String) -> String {
     case "desktop_wait_for": return "Waiting for the screen"
     case "desktop_click", "desktop_click_point": return "Clicking on the screen"
     case "desktop_type", "desktop_key": return "Typing on the screen"
+    case "desktop_scroll": return "Scrolling the screen"
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
     case "reveal_in_finder": return "Showing it in Finder"
@@ -807,6 +808,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Type on the screen"
     case "desktop_key":
         return "Press the \(text("key") ?? "a") key"
+    case "desktop_scroll":
+        return "Scroll \(text("direction") ?? "down") on the screen"
     case "clipboard_read":
         return "Read your clipboard"
     case "clipboard_write":

@@ -138,6 +138,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)
     case "desktop_key":
         return ("keyboard", "Pressed the \(s("key") ?? "a") key", nil)
+    case "desktop_scroll":
+        return ("arrow.up.arrow.down", "Scrolled \(s("direction") ?? "down") on the screen", nil)
     case "clipboard_read":
         return ("doc.on.clipboard", "Read your clipboard", nil)
     case "clipboard_write":

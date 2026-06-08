@@ -699,6 +699,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         }
         if name == "desktop_type" { return "Type on the screen" }
         if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
+        if name == "desktop_scroll" { return "Scroll \((args["direction"] as? String) ?? "down") on the screen" }
         if name == "clipboard_read" { return "Read your clipboard" }
         if name == "clipboard_write" { return "Copy to your clipboard" }
         if name == "browse_click" {

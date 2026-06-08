@@ -76,6 +76,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_click_point: { label: "Click a screen point", description: "Click a point chosen from the latest screen image, including app-window geometry when provided." },
   desktop_type: { label: "Type on the screen", description: "Type into the field that is focused in a Mac app." },
   desktop_key: { label: "Press a key", description: "Press a single key on the screen, like Return or Tab." },
+  desktop_scroll: { label: "Scroll the screen", description: "Scroll the frontmost Mac app to reveal more content." },
   clipboard_read: { label: "Read your clipboard", description: "Read the text you last copied to the clipboard." },
   clipboard_write: { label: "Copy to your clipboard", description: "Put text on your clipboard so you can paste it." },
   reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },

@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import CoreGraphics
 import ApplicationServices
 
@@ -50,4 +51,51 @@ func pressKey(_ key: String) -> [String: Any] {
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
     return ["ok": true, "pressed": key]
+}
+
+func scrollWheel(command: [String: Any]) -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to scroll.", "needsPermission": "accessibility"]
+    }
+
+    let direction = ((command["direction"] as? String) ?? "down").lowercased()
+    let rawAmount = (command["amount"] as? NSNumber)?.intValue ?? (command["amount"] as? Int) ?? 5
+    let amount = min(max(rawAmount, 1), 20)
+    var appName = NSWorkspace.shared.frontmostApplication?.localizedName ?? "the frontmost app"
+
+    if let requested = command["app"] as? String, !requested.isEmpty {
+        guard let (pid, name) = targetApplication(requested) else {
+            return ["ok": false, "error": "That app is not running: \(requested)"]
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            return ["ok": false, "error": "Scrolling \(name) requires it to be the frontmost app. Bring it forward first, then try again."]
+        }
+        appName = name
+    }
+
+    let vertical: Int32
+    let horizontal: Int32
+    switch direction {
+    case "up":
+        vertical = Int32(amount)
+        horizontal = 0
+    case "down":
+        vertical = -Int32(amount)
+        horizontal = 0
+    case "left":
+        vertical = 0
+        horizontal = Int32(amount)
+    case "right":
+        vertical = 0
+        horizontal = -Int32(amount)
+    default:
+        return ["ok": false, "error": "Unknown scroll direction: \(direction). Known: up, down, left, right."]
+    }
+
+    let source = CGEventSource(stateID: .hidSystemState)
+    guard let event = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2, wheel1: vertical, wheel2: horizontal, wheel3: 0) else {
+        return ["ok": false, "error": "Could not create a scroll event."]
+    }
+    event.post(tap: .cghidEventTap)
+    return ["ok": true, "acted": "scrolled", "app": appName, "direction": direction, "amount": amount]
 }

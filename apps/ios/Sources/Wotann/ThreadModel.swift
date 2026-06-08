@@ -813,7 +813,7 @@ func symbolFor(_ tool: String) -> String {
     case "browse_click", "desktop_click", "desktop_click_point": return "hand.tap"
     case "browse_type", "browse_fill_form", "browse_press", "desktop_type": return "keyboard"
     case "browse_execute": return "checklist"
-    case "browse_scroll": return "arrow.up.arrow.down"
+    case "browse_scroll", "desktop_scroll": return "arrow.up.arrow.down"
     case "browse_back", "browse_undo": return "arrow.uturn.backward"
     case "open_item": return "arrow.up.forward.app"
     case "add_reminder": return "checklist"
@@ -867,6 +867,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "desktop_click_point": return "Clicking a visual point"
     case "desktop_type": return "Typing on the screen"
     case "desktop_key": return "Pressing the \(s("key") ?? "a") key"
+    case "desktop_scroll": return "Scrolling \(s("direction") ?? "down")"
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
     case "remember", "recall", "forget": return "Updating its memory"
@@ -919,7 +920,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
     case "browse_execute": return "Ran"
-    case "browse_scroll": return "Scrolled"
+    case "browse_scroll", "desktop_scroll": return "Scrolled"
     case "open_website": return "Opened"
     case "files_write": return "Wrote"
     case "add_reminder": return "Added"
@@ -963,6 +964,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_click": return s("title") ?? s("role") ?? ""
     case "desktop_read": return s("app") ?? ""
     case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
+    case "desktop_scroll": return s("direction") ?? "down"
     default: return ""
     }
 }

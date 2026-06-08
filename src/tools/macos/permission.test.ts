@@ -6,6 +6,7 @@ import {
   desktopClick,
   desktopClickPoint,
   desktopElementMatches,
+  desktopScroll,
   desktopScreenshot,
   desktopWaitFor,
   requestDesktopPermission,
@@ -250,6 +251,60 @@ esac
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_scroll reports unavailable cleanly when the sidecar is not installed", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    process.env["AGENT_CU_BIN"] = "/nonexistent/wotann-cu-not-here";
+    try {
+      const scroll = await desktopScroll.invoke({ direction: "down" }, { root: "/tmp" });
+      expect(scroll.ok).toBe(false);
+      expect(scroll.content).toContain("helper is not installed");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+
+  test("desktop_scroll forwards the target app, direction, and amount to the sidecar", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-scroll-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+case "$1" in
+  *'"cmd":"scroll"'*'"app":"Notes"'*'"direction":"down"'*'"amount":7'*)
+    printf '%s\\n' '{"ok":true,"app":"Notes","direction":"down","amount":7}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"wrong scroll command"}'
+    ;;
+esac
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    let captured: StageFrame | undefined;
+    try {
+      const scroll = await desktopScroll.invoke({
+        app: "Notes",
+        direction: "down",
+        amount: 7,
+      }, {
+        root: "/tmp",
+        onStage: (frame) => {
+          captured = frame;
+        },
+      });
+
+      expect(scroll.ok).toBe(true);
+      expect(scroll.content).toBe("Scrolled down in Notes.");
+      expect(scroll.data).toEqual({ app: "Notes", direction: "down", amount: 7 });
+      expect(captured?.verb).toBe("scroll");
+      expect(captured?.intent).toBe("Scrolling down in Notes");
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
     }
   });
 
