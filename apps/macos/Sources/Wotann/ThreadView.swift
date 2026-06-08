@@ -381,9 +381,19 @@ private struct AgentTurnView: View {
         return (t.isEmpty || t == "New conversation") ? "Document" : t
     }
 
-    private var structuredKind: String { turn.artifactType == "comparison" ? "Comparison" : "Document" }
+    private var structuredKind: String {
+        switch turn.artifactType {
+        case "comparison": return "Comparison"
+        case "admin_case": return "Admin case"
+        default: return "Document"
+        }
+    }
     private var structuredDetail: String {
-        turn.artifactType == "comparison" ? "A side-by-side table you can open" : "Open it in the Canvas"
+        switch turn.artifactType {
+        case "comparison": return "A side-by-side table you can open"
+        case "admin_case": return "Facts, evidence, escalation, and next actions"
+        default: return "Open it in the Canvas"
+        }
     }
 
     private func open() {

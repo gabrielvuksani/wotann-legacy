@@ -123,6 +123,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("brain", "Forgot a memory", nil)
     case "update_artifact":
         return ("square.and.pencil", "Revised the document", nil)
+    case "make_admin_case":
+        return ("doc.text.magnifyingglass", "Built an admin case", nil)
     case "make_comparison":
         return ("tablecells", "Built a comparison", nil)
     case "open_item":

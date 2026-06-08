@@ -868,9 +868,9 @@ private struct ArtifactLibraryRow: View {
 
     var body: some View {
         libraryRow(
-            symbol: artifact.type == "comparison" ? "tablecells" : "doc.text",
+            symbol: artifact.symbol,
             title: artifact.title,
-            detail: artifact.preview.isEmpty ? "Document" : artifact.preview,
+            detail: artifact.preview.isEmpty ? artifact.kindLabel : artifact.preview,
             foot: artifactFoot,
             primary: open,
             trailing: delete,

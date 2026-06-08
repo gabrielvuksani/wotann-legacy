@@ -112,6 +112,13 @@ private struct ArtifactRow: View {
     let onOpen: () -> Void
     let onForget: () -> Void
     @State private var hover = false
+    private var symbol: String {
+        switch item.type {
+        case "comparison": return "tablecells"
+        case "admin_case": return "doc.text.magnifyingglass"
+        default: return "doc.text"
+        }
+    }
 
     var body: some View {
         // The whole card opens the artifact via a tap gesture, not a Button, so the trash Button can
@@ -119,7 +126,7 @@ private struct ArtifactRow: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xEFE7DC))
-                Image(systemName: "doc.text").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent)
+                Image(systemName: symbol).font(.system(size: 16, weight: .light)).foregroundStyle(Theme.accent)
             }
             .frame(width: 40, height: 40)
 

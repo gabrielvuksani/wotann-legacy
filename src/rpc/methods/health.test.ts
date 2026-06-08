@@ -8,6 +8,7 @@ import type { RpcContext } from "../method";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
 import { createRegistry, defaultTools } from "../../tools/index";
+import { makeAdminCase } from "../../tools/builtins/admin-case";
 import { browserTools } from "../../browser";
 import { ENGINE_PROTOCOL_VERSION } from "./health";
 
@@ -26,7 +27,7 @@ describe("rpc/health", () => {
     return {
       services: {
         provider: scriptedProvider([]),
-        registry: createRegistry([...defaultTools(), ...browserTools()]),
+        registry: createRegistry([...defaultTools(), makeAdminCase, ...browserTools()]),
         rpcMethodNames: methodNames(),
         sessionsDir: join(tmpdir(), "agentic-health-sessions"),
         workspaceRoot: tmpdir(),
@@ -97,6 +98,7 @@ describe("rpc/health", () => {
     expect(r.toolNames).toContain("browse_hover");
     expect(r.toolNames).toContain("browse_upload_file");
     expect(r.toolNames).toContain("browse_download_file");
+    expect(r.toolNames).toContain("make_admin_case");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_double_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_right_click_point");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_drag_point");

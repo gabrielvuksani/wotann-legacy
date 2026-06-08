@@ -110,6 +110,10 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   ask_question: { label: "Ask you a question", description: "Ask you a short question when it needs a decision to continue." },
   update_artifact: { label: "Edit the open document", description: "Rewrite the document you have open in the Canvas." },
   make_comparison: { label: "Build a comparison", description: "Make a side-by-side comparison table to review in the Canvas." },
+  make_admin_case: {
+    label: "Build an admin case",
+    description: "Create a case file for refunds, cancellations, disputes, billing issues, account support, or tickets.",
+  },
 };
 
 /** Turn a raw tool name into a readable label when it is missing from the copy table (fallback only). */

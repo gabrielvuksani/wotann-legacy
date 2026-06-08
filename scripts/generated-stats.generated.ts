@@ -2,7 +2,7 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 65,
+  engineProtocol: 66,
   rpcMethodCount: 67,
   rpcMethods: [
     "activity.recent",
@@ -73,7 +73,7 @@ export const GENERATED_STATS = {
     "sessions.list",
     "tools.list",
   ],
-  toolCount: 58,
+  toolCount: 59,
   tools: [
     "add_calendar_event",
     "add_reminder",
@@ -124,6 +124,7 @@ export const GENERATED_STATS = {
     "files_search",
     "files_write",
     "forget",
+    "make_admin_case",
     "make_comparison",
     "music_control",
     "open_item",

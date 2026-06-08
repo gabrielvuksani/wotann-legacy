@@ -765,6 +765,7 @@ private func stepLabel(for tool: String) -> String {
     case "browse_back", "browse_undo": return "Going back"
     case "remember", "recall", "forget": return "Updating its memory"
     case "update_artifact": return "Revising the document"
+    case "make_admin_case": return "Building an admin case"
     case "open_item": return "Opening it on your Mac"
     case "add_reminder": return "Adding a reminder"
     case "add_calendar_event": return "Adding a calendar event"

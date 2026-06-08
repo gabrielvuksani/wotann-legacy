@@ -285,6 +285,10 @@ struct Artifact: Identifiable, Sendable, Equatable {
     }
 
     var isComparison: Bool { type == "comparison" }
+    var isAdminCase: Bool { type == "admin_case" }
+    var kindLabel: String {
+        isComparison ? "Comparison" : (isAdminCase ? "Admin case" : "Document")
+    }
 }
 
 // A lightweight artifact row for the iOS library. The full content is fetched only when the user opens
@@ -298,6 +302,15 @@ struct ArtifactSummary: Identifiable, Sendable {
     let projectId: String?
     let updatedAt: String
     let versionCount: Int
+
+    var isComparison: Bool { type == "comparison" }
+    var isAdminCase: Bool { type == "admin_case" }
+    var kindLabel: String {
+        isComparison ? "Comparison" : (isAdminCase ? "Admin case" : "Document")
+    }
+    var symbol: String {
+        isComparison ? "tablecells" : (isAdminCase ? "doc.text.magnifyingglass" : "doc.text")
+    }
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }

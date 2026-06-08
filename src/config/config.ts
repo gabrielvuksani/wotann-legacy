@@ -129,7 +129,12 @@ export const DEFAULT_SYSTEM_PROMPT =
   "and read or write the clipboard with clipboard_read / clipboard_write (these ask first, since the " +
   "clipboard can hold private text). " +
   "When you compare a few options for the user (laptops, plans, flights), call make_comparison with the " +
-  "columns and rows instead of writing a wall of prose, so it renders as a clean table they can scan.";
+  "columns and rows instead of writing a wall of prose, so it renders as a clean table they can scan. " +
+  "When the user asks you to cancel something, get a refund, dispute a charge, fight a ticket, fix billing, " +
+  "or handle an account-support chore, start with make_admin_case so the facts, evidence, questions, " +
+  "deadline, escalation path, and next actions become a reviewable Canvas case file. Never claim an admin " +
+  "case succeeded until you verify an official receipt/reference, and ask before any external submission, " +
+  "cancellation, dispute, payment, booking, deletion, or legal/financial statement.";
 
 /**
  * Provider selection lives here, not in core - this file may name providers.

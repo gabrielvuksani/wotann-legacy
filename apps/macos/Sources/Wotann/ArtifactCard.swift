@@ -8,13 +8,16 @@ struct ArtifactCard: View {
     let detail: String
     let onOpen: () -> Void
     @State private var hover = false
+    private var symbol: String {
+        kind == "Admin case" ? "doc.text.magnifyingglass" : "doc.text"
+    }
 
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 0) {
                 ZStack {
                     Color(hex: 0xEFE7DC)
-                    Image(systemName: "doc.text")
+                    Image(systemName: symbol)
                         .font(.system(size: 22, weight: .light))
                         .foregroundStyle(Theme.accent)
                 }

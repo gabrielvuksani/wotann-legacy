@@ -851,6 +851,7 @@ func symbolFor(_ tool: String) -> String {
     case "desktop_key", "desktop_shortcut": return "command"
     case "clipboard_read", "clipboard_write": return "doc.on.clipboard"
     case "remember", "recall", "forget": return "brain"
+    case "make_admin_case": return "doc.text.magnifyingglass"
     default: return "circle.dotted"
     }
 }
@@ -913,6 +914,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
     case "remember", "recall", "forget": return "Updating its memory"
+    case "make_admin_case": return "Building an admin case"
     default: return "Working"
     }
 }

@@ -9,6 +9,7 @@ import type { ToolInfo } from "./tools-list";
 import { createTurnHub } from "../turns";
 import { scriptedProvider } from "../../providers/scripted";
 import { createRegistry, defaultTools } from "../../tools/index";
+import { makeAdminCase } from "../../tools/builtins/admin-case";
 import { browserTools } from "../../browser";
 
 // tools.list enumerates the agent's abilities for a paired client (the "what can Wotann do" surface).
@@ -30,7 +31,7 @@ describe("rpc/tools.list", () => {
     return {
       services: {
         provider: scriptedProvider([]),
-        registry: createRegistry([...defaultTools(), ...browserTools()]),
+        registry: createRegistry([...defaultTools(), makeAdminCase, ...browserTools()]),
         sessionsDir: join(tmpdir(), "agentic-tools-list-sessions"),
         workspaceRoot: tmpdir(),
       },
@@ -89,7 +90,7 @@ describe("rpc/tools.list", () => {
   test("the catalog matches the registry one-for-one (no tool left undescribed)", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();
-    const registryNames = [...createRegistry([...defaultTools(), ...browserTools()]).list().map((t) => t.name)].sort();
+    const registryNames = [...createRegistry([...defaultTools(), makeAdminCase, ...browserTools()]).list().map((t) => t.name)].sort();
     const catalogNames = [...tools.map((t) => t.name)].sort();
     expect(catalogNames).toEqual(registryNames);
   });
@@ -177,6 +178,18 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(drag?.description).toContain("Drag between two points");
+  });
+
+  test("describes admin case files as a plain-language Canvas ability", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const admin = (await list()).find((t) => t.name === "make_admin_case");
+    expect(admin).toMatchObject({
+      label: "Build an admin case",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+    expect(admin?.description).toContain("refunds");
   });
 
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {

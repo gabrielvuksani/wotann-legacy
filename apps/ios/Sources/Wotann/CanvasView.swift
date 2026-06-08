@@ -59,7 +59,7 @@ struct CanvasView: View {
                         Text("Revising\u{2026}").font(.system(size: 11)).foregroundStyle(Ink.clay)
                     }
                 } else {
-                    Text(artifact?.isComparison == true ? "Comparison" : "Document")
+                    Text(artifact?.kindLabel ?? "Document")
                         .font(.system(size: 11)).foregroundStyle(Ink.ink3)
                 }
             }
@@ -122,15 +122,22 @@ struct ArtifactCard: View {
     let type: String
     let onOpen: () -> Void
     private var isComparison: Bool { type == "comparison" }
+    private var isAdminCase: Bool { type == "admin_case" }
+    private var symbol: String {
+        isComparison ? "tablecells" : (isAdminCase ? "doc.text.magnifyingglass" : "doc.richtext")
+    }
+    private var label: String {
+        isComparison ? "Comparison" : (isAdminCase ? "Admin case" : "Document")
+    }
 
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 11) {
-                Image(systemName: isComparison ? "tablecells" : "doc.richtext")
+                Image(systemName: symbol)
                     .font(.system(size: 16)).foregroundStyle(Ink.clay)
                     .frame(width: 34, height: 34).background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isComparison ? "Comparison" : "Document").font(.serif(14)).foregroundStyle(Ink.ink)
+                    Text(label).font(.serif(14)).foregroundStyle(Ink.ink)
                     Text("Open in Canvas").font(.system(size: 11)).foregroundStyle(Ink.ink3)
                 }
                 Spacer(minLength: 6)
