@@ -319,12 +319,7 @@ private struct NewThreadPrimer: View {
                 }
                 .frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Ready on \(macName)")
-                        .font(.serif(20))
-                        .foregroundStyle(Ink.ink)
-                        .lineLimit(nil)
-                        .minimumScaleFactor(0.82)
-                        .fixedSize(horizontal: false, vertical: true)
+                    MacReadyTitle(macName: macName)
                     Text("Your Mac is connected and ready.")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Ink.ink3)

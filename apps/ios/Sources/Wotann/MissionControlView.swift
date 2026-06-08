@@ -524,12 +524,7 @@ struct ReadyDeskHero: View {
             HStack(spacing: 15) {
                 readyRing
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Ready on \(app.macName ?? "your Mac")")
-                        .font(.serif(20))
-                        .foregroundStyle(Ink.ink)
-                        .lineLimit(nil)
-                        .minimumScaleFactor(0.82)
-                        .fixedSize(horizontal: false, vertical: true)
+                    MacReadyTitle(macName: app.macName ?? "your Mac")
                     Text("Awaiting next task")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Ink.ink3)
