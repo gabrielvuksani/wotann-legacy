@@ -203,6 +203,12 @@ final class AppModel {
         return result["shareText"] as? String
     }
 
+    func scheduleRecipe(_ recipe: RecipeSummary) async {
+        guard recipe.isActive else { return }
+        _ = try? await link.rpc("recipes.schedule", ["id": recipe.id, "cadence": "daily", "mode": "prepare"])
+        await loadAutonomyReview()
+    }
+
     func loadAutonomyReview() async {
         if let result = try? await link.rpc("autonomy.settings"),
            let json = result["settings"] as? [String: Any],

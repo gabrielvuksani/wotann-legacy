@@ -6,6 +6,7 @@ import type { SessionEvent } from "../sessions/types";
 import type { Recipe, RecipeShare } from "./types";
 
 const MAX_STEP = 220;
+const MAX_SCHEDULED_PROMPT = 3900;
 
 function rec(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -108,4 +109,12 @@ export function recipeFromShare(
     runCount: 0,
     lastRunAt: null,
   };
+}
+
+export function scheduledRecipePrompt(recipe: Recipe): string {
+  const prompt =
+    `Run this scheduled recipe for the user: ${recipe.name}.\n\n` +
+    `${recipe.prompt}`;
+  if (prompt.length <= MAX_SCHEDULED_PROMPT) return prompt;
+  return `${prompt.slice(0, MAX_SCHEDULED_PROMPT - 32).trimEnd()}\n...[recipe prompt truncated]`;
 }

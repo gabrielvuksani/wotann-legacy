@@ -33,6 +33,7 @@ struct RecipesView: View {
                                 recipe: recipe,
                                 onRun: { app.runRecipe(recipe) },
                                 onActivate: { app.activateRecipe(recipe.id) },
+                                onSchedule: { app.scheduleRecipe(recipe) },
                                 onShare: { app.copyRecipeShare(recipe) },
                                 onDelete: { app.deleteRecipe(recipe.id) },
                                 onOpenSource: recipe.sourceSessionId.isEmpty ? nil : { app.openSession(id: recipe.sourceSessionId) }
@@ -76,6 +77,7 @@ private struct RecipeRow: View {
     let recipe: RecipeSummary
     let onRun: () -> Void
     let onActivate: () -> Void
+    let onSchedule: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
     let onOpenSource: (() -> Void)?
@@ -123,6 +125,15 @@ private struct RecipeRow: View {
                     .buttonStyle(.plain)
                     .opacity(hover ? 1 : 0)
                     .help("Activate draft")
+                }
+
+                if recipe.isActive {
+                    Button(action: onSchedule) {
+                        Image(systemName: "calendar.badge.clock").font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(hover ? 1 : 0)
+                    .help("Schedule daily")
                 }
 
                 Button(action: onShare) {

@@ -48,6 +48,7 @@ import { method as recipesGet } from "./methods/recipes-get";
 import { method as recipesImport } from "./methods/recipes-import";
 import { method as recipesList } from "./methods/recipes-list";
 import { method as recipesRun } from "./methods/recipes-run";
+import { method as recipesSchedule } from "./methods/recipes-schedule";
 import { method as sessionAccess } from "./methods/session-access";
 import { method as sessionAssign } from "./methods/session-assign";
 import { method as sessionFork } from "./methods/session-fork";
@@ -104,6 +105,7 @@ export const methods: readonly RegisteredMethod[] = [
   recipesImport,
   recipesList,
   recipesRun,
+  recipesSchedule,
   sessionAccess,
   sessionAssign,
   sessionFork,

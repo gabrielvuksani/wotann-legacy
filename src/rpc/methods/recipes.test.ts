@@ -15,11 +15,13 @@ describe("rpc recipes", () => {
   let dir: string;
   let ws: string;
   let recipesPath: string;
+  let autonomyPath: string;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "agentic-rpc-recipes-"));
     ws = await mkdtemp(join(tmpdir(), "agentic-rpc-recipes-ws-"));
     recipesPath = join(dir, "recipes.json");
+    autonomyPath = join(dir, "autonomy.json");
     await appendEvent(dir, "demo", { kind: "user_message", data: { text: "Prepare my weekly summary" } });
     await appendEvent(dir, "demo", { kind: "tool_call", data: { id: "x", name: "files_write", arguments: { path: "summary.md" } } });
     await appendEvent(dir, "demo", { kind: "assistant_message", data: { text: "Summary ready." } });
@@ -38,6 +40,7 @@ describe("rpc recipes", () => {
         sessionsDir: dir,
         workspaceRoot: ws,
         recipesPath,
+        autonomyPath,
       },
       turns: createTurnHub(),
     };
@@ -109,6 +112,59 @@ describe("rpc recipes", () => {
     expect(recipe.id).toStartWith("rcp_");
     expect(recipe.sourceSessionId).toBe("");
     expect(recipe.status).toBe("active");
+  });
+
+  test("recipes.schedule creates a prepare-mode standing goal from an active recipe", async () => {
+    const c = ctx();
+    const id = await createRecipe(c);
+
+    const scheduled = await dispatch({
+      id: 11,
+      method: "recipes.schedule",
+      params: { id, cadence: "weekdays" },
+    }, c);
+
+    expect(scheduled.ok).toBe(true);
+    if (!scheduled.ok) throw new Error("unreachable");
+    const result = scheduled.result as { goal: { title: string; prompt: string; cadence: string; mode: string }; recipeId: string };
+    expect(result.recipeId).toBe(id);
+    expect(result.goal.title).toBe("Weekly summary");
+    expect(result.goal.cadence).toBe("weekdays");
+    expect(result.goal.mode).toBe("prepare");
+    expect(result.goal.prompt).toContain("Run this scheduled recipe");
+    expect(result.goal.prompt).toContain("Repeat this saved recipe");
+
+    const goals = await dispatch({ id: 12, method: "goals.list", params: {} }, c);
+    expect(goals.ok).toBe(true);
+    if (!goals.ok) throw new Error("unreachable");
+    expect((goals.result as { goals: Array<{ title: string; cadence: string; mode: string }> }).goals[0]).toMatchObject({
+      title: "Weekly summary",
+      cadence: "weekdays",
+      mode: "prepare",
+    });
+  });
+
+  test("recipes.schedule refuses draft recipes", async () => {
+    const c = ctx();
+    await writeRecipes(recipesPath, [{
+      id: "draft",
+      name: "Draft recipe",
+      description: "",
+      status: "draft",
+      sourceSessionId: "demo",
+      prompt: "Do the draft.",
+      steps: ["Draft step"],
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      runCount: 0,
+      lastRunAt: null,
+    }]);
+
+    const res = await dispatch({ id: 13, method: "recipes.schedule", params: { id: "draft" } }, c);
+
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
   });
 
   test("recipes.run starts a normal turn in a new session", async () => {

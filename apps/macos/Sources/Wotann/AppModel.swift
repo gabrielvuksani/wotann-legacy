@@ -463,6 +463,14 @@ final class AppModel {
         }
     }
 
+    func scheduleRecipe(_ recipe: RecipeSummary) {
+        guard recipe.isActive, let client else { return }
+        Task { [weak self] in
+            _ = try? await client.scheduleRecipe(id: recipe.id)
+            self?.refreshAutonomyReview()
+        }
+    }
+
     func deleteRecipe(_ id: String) {
         guard let client else { return }
         Task { [weak self] in
