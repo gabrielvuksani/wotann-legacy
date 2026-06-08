@@ -861,6 +861,7 @@ private struct RecipeLibraryRow: View {
                         .disabled(cleanWatchPath.isEmpty)
                         Menu {
                             Button("Calendar meeting") { watchPath = "Calendar: meeting starts" }
+                            Button("Reminder due") { watchPath = "Reminders: reminder due" }
                             Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                             Button("Leave here") { fillCurrentLocationTrigger(.exit) }
                         } label: {
