@@ -215,3 +215,8 @@ export { loadOrCreateToken } from "./daemon/token";
 export { loadConfig } from "./config/config";
 export { createProvider } from "./providers/factory";
 export { defaultRegistry } from "./tools/index";
+export {
+  TRACKED_UPSTREAM_REPOS,
+  fetchTrackedRepoRows,
+  renderRepoMonitorMarkdown,
+} from "./upstreams/repo-monitor";

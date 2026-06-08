@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "verify": "bun run gen && bun run typecheck && bun run check && bun test",
+    "monitor:repos": "bun run scripts/monitor-repos.ts",
     "cli": "bun run src/cli/chat.ts",
     "cli:remote": "bun run src/cli/remote.ts",
     "daemon": "bun run src/daemon/main.ts"
