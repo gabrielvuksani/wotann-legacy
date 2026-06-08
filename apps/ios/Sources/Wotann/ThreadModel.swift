@@ -18,6 +18,28 @@ struct ChatImageAttachment: Identifiable, Equatable {
     }
 }
 
+struct ChatFileAttachment: Identifiable, Equatable {
+    let id = UUID()
+    let name: String
+    let mimeType: String?
+    let text: String
+
+    var label: String {
+        let clean = name.isEmpty ? "File" : name
+        return clean.count > 28 ? "\(clean.prefix(24))..." : clean
+    }
+
+    var detail: String {
+        "\(text.count) chars"
+    }
+
+    var rpcValue: [String: Any] {
+        var value: [String: Any] = ["name": name, "text": text]
+        if let mimeType { value["mimeType"] = mimeType }
+        return value
+    }
+}
+
 // The conversation with your Mac, as one thread. It subscribes to the session's live event stream and
 // folds every frame into an ordered list of turns: your message, then the agent's response (the work it
 // does, what it perceives while operating your computer, and its answer). The Mac holds the brain; this
@@ -62,15 +84,17 @@ final class Turn: Identifiable {
     var artifactId: String?        // a document this turn produced (a comparison) or was promoted into
     var artifactType: String?      // its kind (e.g. "comparison"), so the card and Canvas read right
     let userImageCount: Int
+    let userAttachmentCount: Int
     var running: Bool
     var finished = false
     var failure: String?
     let startedAt = Date()
     var elapsed: TimeInterval = 0
 
-    init(userText: String?, imageCount: Int = 0, userSeq: Int? = nil, running: Bool) {
+    init(userText: String?, imageCount: Int = 0, attachmentCount: Int = 0, userSeq: Int? = nil, running: Bool) {
         self.userText = userText
         self.userImageCount = imageCount
+        self.userAttachmentCount = attachmentCount
         self.userSeq = userSeq
         self.running = running
     }
@@ -212,14 +236,14 @@ final class ThreadModel: Identifiable {
     // Send a message: starts a new turn and dispatches it on the session. This is the one entry point for
     // everything the user types: the first task, a reply, a clarification, or steering mid-task; the agent
     // has the whole thread as context, so there is no separate "reply" or "steer" path anymore.
-    func send(_ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = []) {
+    func send(_ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if turns.isEmpty, isNew { title = shortTitle(trimmed) }
-        let turn = Turn(userText: trimmed, imageCount: images.count, running: true)
+        let turn = Turn(userText: trimmed, imageCount: images.count, attachmentCount: attachments.count, running: true)
         turns.append(turn)
         if ticker == nil { startTicker() }
-        Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId, images: images) }
+        Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId, images: images, attachments: attachments) }
     }
 
     // Stop the running turn; the daemon unwinds it and emits a final done frame, which clears running.
@@ -386,13 +410,14 @@ final class ThreadModel: Identifiable {
         return name
     }
 
-    private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = []) async {
+    private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) async {
         await awaitReady()
         await persistInitialConfig()
         do {
             var params: [String: Any] = ["sessionId": sessionId, "text": text]
             if let artifactId { params["artifactId"] = artifactId } // revise the open Canvas doc in place
             if !images.isEmpty { params["images"] = images.map(\.rpcValue) }
+            if !attachments.isEmpty { params["attachments"] = attachments.map(\.rpcValue) }
             let result = try await link.rpc("chat.send", params)
             // Tag this turn with the daemon's id so its frames route to it, and replay any frames that
             // already arrived under that id before this response did (the send/stream race). (#142)
@@ -639,7 +664,13 @@ final class ThreadModel: Identifiable {
             switch kind {
             case "user_message":
                 guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let turn = Turn(userText: text, imageCount: data["imageCount"] as? Int ?? 0, userSeq: event["seq"] as? Int, running: false)
+                let turn = Turn(
+                    userText: text,
+                    imageCount: data["imageCount"] as? Int ?? 0,
+                    attachmentCount: data["attachmentCount"] as? Int ?? 0,
+                    userSeq: event["seq"] as? Int,
+                    running: false
+                )
                 built.append(turn)
                 current = turn
             case "assistant_message":

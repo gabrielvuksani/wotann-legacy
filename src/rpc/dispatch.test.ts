@@ -183,6 +183,39 @@ describe("rpc/dispatch (generated router)", () => {
     });
   });
 
+  test("chat.send accepts text file attachments and feeds bounded text to the provider", async () => {
+    const provider = scriptedProvider([{ content: "read", toolCalls: [] }]);
+    const c = ctx(provider);
+    const done = new Promise<void>((resolve, reject) => {
+      c.turns.subscribe("s-file", {
+        send: (event, data) => {
+          if (event === "done") resolve();
+          if (event === "error") reject(new Error((data as { message?: string }).message ?? "turn error"));
+        },
+        close: () => {},
+      });
+    });
+    const res = await dispatch(
+      {
+        id: "file",
+        method: "chat.send",
+        params: {
+          sessionId: "s-file",
+          text: "summarize",
+          attachments: [{ name: "notes.txt", mimeType: "text/plain", text: "buy milk" }],
+        },
+      },
+      c,
+    );
+    expect(res.ok).toBe(true);
+    await done;
+    expect(provider.calls[0]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: "summarize",
+      attachments: [{ name: "notes.txt", mimeType: "text/plain", text: "buy milk" }],
+    });
+  });
+
   test("questions.pending lists parked questions and chat.answer resumes them", async () => {
     const c = ctx(scriptedProvider([]));
     const turn = c.turns.begin("s-question", "t-question");
@@ -290,6 +323,20 @@ describe("rpc/dispatch (generated router)", () => {
         id: 1,
         method: "chat.send",
         params: { sessionId: "s", text: "x", images: [{ imageUrl: "http://example.test/image.png" }] },
+      },
+      ctx(scriptedProvider([])),
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) throw new Error("unreachable");
+    expect(res.error.code).toBe("invalid_params");
+  });
+
+  test("chat.send rejects oversized text file attachments", async () => {
+    const res = await dispatch(
+      {
+        id: 1,
+        method: "chat.send",
+        params: { sessionId: "s", text: "x", attachments: [{ name: "huge.txt", text: "x".repeat(40_001) }] },
       },
       ctx(scriptedProvider([])),
     );

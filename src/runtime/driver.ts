@@ -3,7 +3,7 @@ import { reduce } from "../core/loop";
 import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
-import type { ImageInput, ModelResponse, Risk, ToolCall } from "../core/types";
+import type { ImageInput, ModelResponse, Risk, TextAttachment, ToolCall } from "../core/types";
 import type { AgentState } from "../core/state";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
@@ -150,6 +150,7 @@ export async function runTurn(
   userText: string,
   activeArtifactId?: string,
   userImages: readonly ImageInput[] = [],
+  userAttachments: readonly TextAttachment[] = [],
 ): Promise<TurnResult> {
   const maxModelCalls = services.maxModelCalls ?? DEFAULT_MAX_MODEL_CALLS;
   // Read the session's log up front: it drives the conversation replay, the project context, AND
@@ -312,11 +313,21 @@ export async function runTurn(
   const userMessageData: Json = {
     text: userText,
     ...(userImages.length > 0 ? { imageCount: userImages.length } : {}),
+    ...(userAttachments.length > 0
+      ? {
+          attachmentCount: userAttachments.length,
+          attachments: userAttachments.map((attachment) => ({
+            name: attachment.name,
+            ...(attachment.mimeType !== undefined ? { mimeType: attachment.mimeType } : {}),
+            charCount: attachment.text.length,
+          })),
+        }
+      : {}),
   };
   const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: userMessageData });
   services.onEvent?.("user_message", { ...userMessageData, seq: userEvent.seq });
 
-  let transition = reduce(state, { type: "user_message", text: userText, images: userImages });
+  let transition = reduce(state, { type: "user_message", text: userText, images: userImages, attachments: userAttachments });
   state = transition.state;
   let next: NextStep = transition.next;
 

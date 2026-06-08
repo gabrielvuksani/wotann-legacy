@@ -1,6 +1,8 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import UniformTypeIdentifiers
+import PDFKit
 
 // The thread: conversation first, live work directly above the composer while a turn is running. That puts
 // the Watch card next to the place you steer from, without leaving a large idle panel between the header
@@ -63,7 +65,7 @@ struct ThreadView: View {
                     autoFocus: model.isNew,
                     setAccess: { model.setAccess($0) },
                     setModel: { id, effort in model.setModel(id, effort: effort) },
-                    onSend: { text, images in model.send(text, images: images) }
+                    onSend: { text, images, attachments in model.send(text, images: images, attachments: attachments) }
                 )
             }
         }
@@ -390,6 +392,7 @@ struct TurnBubbles: View {
                 UserBubble(
                     text: user,
                     imageCount: turn.userImageCount,
+                    attachmentCount: turn.userAttachmentCount,
                     seq: turn.userSeq,
                     forkFrom: forkFrom,
                     editFrom: editFrom
@@ -434,6 +437,7 @@ struct TurnBubbles: View {
 struct UserBubble: View {
     let text: String
     var imageCount: Int = 0
+    var attachmentCount: Int = 0
     var seq: Int?
     let forkFrom: (Int) async -> Void
     let editFrom: (Int, String) async -> Void
@@ -449,6 +453,15 @@ struct UserBubble: View {
                         Image(systemName: "photo")
                             .font(.system(size: 11, weight: .semibold))
                         Text("\(imageCount) image\(imageCount == 1 ? "" : "s")")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Ink.clay)
+                }
+                if attachmentCount > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("\(attachmentCount) file\(attachmentCount == 1 ? "" : "s")")
                             .font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundStyle(Ink.clay)
@@ -703,8 +716,8 @@ struct FailureNote: View {
 // The composer: the locked "Console" layout (Gabriel's pick). One integrated card - the field on top, then
 // a single control row: add, the access shield, then on the right the model+effort in a PILL, a mic, and a
 // clay send. Access and the model set the conversation on the daemon (mid-thread or before the first
-// message), so the phone is never stuck on the Mac's defaults. Attach (+) and the mic are placeholders for
-// the features they belong to (#36 attachments, #52 voice); they read quiet until those land.
+// message), so the phone is never stuck on the Mac's defaults. Attach (+) carries files/photos; the mic
+// remains quiet until voice lands (#52).
 struct ConsoleComposer: View {
     let running: Bool
     let accessLevel: String
@@ -717,17 +730,21 @@ struct ConsoleComposer: View {
     let autoFocus: Bool
     let setAccess: (String) -> Void
     let setModel: (String, String?) -> Void
-    let onSend: (String, [ChatImageAttachment]) -> Void
+    let onSend: (String, [ChatImageAttachment], [ChatFileAttachment]) -> Void
     @State private var text = ""
     @State private var images: [ChatImageAttachment] = []
+    @State private var files: [ChatFileAttachment] = []
     @State private var photoItem: PhotosPickerItem?
     @State private var attachmentError: String?
     @State private var showPhotoPicker = false
     @State private var showCamera = false
+    @State private var showFileImporter = false
     @State private var seeded = false
     @FocusState private var focused: Bool
 
-    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty }
+    private var canSend: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty || !files.isEmpty
+    }
     private var accessTint: Color {
         switch accessLevel {
         case "read": return Ink.ok
@@ -743,12 +760,17 @@ struct ConsoleComposer: View {
                 .focused($focused)
                 .padding(.horizontal, 4).padding(.top, 2)
 
-            if !images.isEmpty || attachmentError != nil {
+            if !images.isEmpty || !files.isEmpty || attachmentError != nil {
                 attachmentStrip
             }
 
             HStack(spacing: 12) {
                 Menu {
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        Label("Files", systemImage: "doc.text")
+                    }
                     Button {
                         showPhotoPicker = true
                     } label: {
@@ -779,6 +801,9 @@ struct ConsoleComposer: View {
                     CameraAttachmentPicker { image in
                         addCameraImage(image)
                     }
+                }
+                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                    addFiles(result)
                 }
                 Menu {
                     accessItem("Ask first", "ask")
@@ -862,14 +887,23 @@ struct ConsoleComposer: View {
 
     private func send() {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty || !images.isEmpty else { return }
+        guard !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
         let outboundImages = images
-        let outbound = clean.isEmpty ? "Please look at the attached image\(outboundImages.count == 1 ? "" : "s")." : clean
+        let outboundFiles = files
+        let outbound: String
+        if clean.isEmpty, !outboundFiles.isEmpty, outboundImages.isEmpty {
+            outbound = "Please use the attached file\(outboundFiles.count == 1 ? "" : "s")."
+        } else if clean.isEmpty {
+            outbound = "Please look at the attached image\(outboundImages.count == 1 ? "" : "s")."
+        } else {
+            outbound = clean
+        }
         text = ""
         images = []
+        files = []
         attachmentError = nil
         draft = nil
-        onSend(outbound, outboundImages)
+        onSend(outbound, outboundImages, outboundFiles)
     }
 
     private var attachmentStrip: some View {
@@ -896,6 +930,33 @@ struct ConsoleComposer: View {
                     .background(Ink.sunk, in: Capsule())
                     .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
                 }
+                ForEach(files) { file in
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 11, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(file.label)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .lineLimit(1)
+                            Text(file.detail)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(Ink.ink3)
+                                .lineLimit(1)
+                        }
+                        Button {
+                            files.removeAll { $0.id == file.id }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Ink.ink3)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(Ink.ink2)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+                }
                 if let attachmentError {
                     Text(attachmentError)
                         .font(.system(size: 11.5, weight: .semibold))
@@ -905,6 +966,58 @@ struct ConsoleComposer: View {
                 }
             }
             .padding(.horizontal, 2)
+        }
+    }
+
+    private func addFiles(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else {
+            attachmentError = "Couldn't attach files"
+            return
+        }
+        guard !urls.isEmpty else { return }
+        var addedFiles: [ChatFileAttachment] = []
+        var addedImages: [ChatImageAttachment] = []
+        var skipped = 0
+        var limitHit = false
+
+        for url in urls {
+            do {
+                switch try FileAttachmentEncoder.attachment(from: url) {
+                case .file(let file):
+                    if files.count + addedFiles.count >= FileAttachmentEncoder.maxFiles {
+                        limitHit = true
+                    } else {
+                        let used = files.reduce(0) { $0 + $1.text.count } + addedFiles.reduce(0) { $0 + $1.text.count }
+                        let remaining = FileAttachmentEncoder.maxTotalTextChars - used
+                        if remaining <= 0 {
+                            limitHit = true
+                        } else if file.text.count > remaining {
+                            addedFiles.append(ChatFileAttachment(name: file.name, mimeType: file.mimeType, text: String(file.text.prefix(remaining))))
+                            limitHit = true
+                        } else {
+                            addedFiles.append(file)
+                        }
+                    }
+                case .image(let image):
+                    if images.count + addedImages.count >= 4 {
+                        limitHit = true
+                    } else {
+                        addedImages.append(image)
+                    }
+                }
+            } catch {
+                skipped += 1
+            }
+        }
+
+        files.append(contentsOf: addedFiles)
+        images.append(contentsOf: addedImages)
+        if limitHit {
+            attachmentError = "Up to 6 files and 4 images"
+        } else if skipped > 0 {
+            attachmentError = "Some files couldn't be read"
+        } else {
+            attachmentError = nil
         }
     }
 
@@ -1003,6 +1116,82 @@ private enum ImageAttachmentEncoder {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
+}
+
+private enum ImportedAttachment {
+    case file(ChatFileAttachment)
+    case image(ChatImageAttachment)
+}
+
+private enum FileAttachmentEncoder {
+    static let maxFiles = 6
+    static let maxTotalTextChars = 120_000
+    private static let maxTextChars = 40_000
+    private static let maxBytes = 12 * 1024 * 1024
+
+    static func attachment(from url: URL) throws -> ImportedAttachment {
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+        }
+
+        let values = try url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey])
+        if let size = values.fileSize, size > maxBytes {
+            throw AttachmentImportError.tooLarge
+        }
+        let type = values.contentType ?? UTType(filenameExtension: url.pathExtension)
+        let data = try Data(contentsOf: url)
+        if let type, type.conforms(to: .image), let image = ImageAttachmentEncoder.attachment(from: data) {
+            return .image(image)
+        }
+
+        let text: String?
+        if let type, type.conforms(to: .pdf) {
+            text = pdfText(from: url)
+        } else {
+            text = decodedText(from: data)
+        }
+        guard let clean = text?.trimmingCharacters(in: .whitespacesAndNewlines), !clean.isEmpty else {
+            throw AttachmentImportError.unreadable
+        }
+        let clipped = String(clean.prefix(maxTextChars))
+        let mimeType = type?.preferredMIMEType
+        return .file(ChatFileAttachment(name: url.lastPathComponent, mimeType: mimeType, text: clipped))
+    }
+
+    private static func decodedText(from data: Data) -> String? {
+        for encoding in [String.Encoding.utf8, .utf16, .utf16LittleEndian, .utf16BigEndian, .isoLatin1, .ascii] {
+            if let text = String(data: data, encoding: encoding), mostlyText(text) {
+                return text
+            }
+        }
+        return nil
+    }
+
+    private static func pdfText(from url: URL) -> String? {
+        guard let document = PDFDocument(url: url) else { return nil }
+        var parts: [String] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index), let text = page.string, !text.isEmpty else { continue }
+            parts.append(text)
+            if parts.joined(separator: "\n\n").count >= maxTextChars { break }
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    private static func mostlyText(_ text: String) -> Bool {
+        let sample = text.prefix(512)
+        guard !sample.isEmpty else { return false }
+        let bad = sample.filter { scalar in
+            scalar.unicodeScalars.contains { $0.value < 9 || ($0.value > 13 && $0.value < 32) }
+        }
+        return Double(bad.count) / Double(sample.count) < 0.08
+    }
+}
+
+private enum AttachmentImportError: Error {
+    case tooLarge
+    case unreadable
 }
 
 private struct CameraAttachmentPicker: UIViewControllerRepresentable {

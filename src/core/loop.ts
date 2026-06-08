@@ -46,6 +46,7 @@ export function reduce(state: AgentState, event: AgentEvent): Transition {
           role: "user",
           content: event.text,
           ...(event.images !== undefined && event.images.length > 0 ? { images: event.images } : {}),
+          ...(event.attachments !== undefined && event.attachments.length > 0 ? { attachments: event.attachments } : {}),
         },
       ];
       return {

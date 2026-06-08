@@ -1,4 +1,4 @@
-import type { ImageInput, ModelResponse, Risk } from "./types";
+import type { ImageInput, ModelResponse, Risk, TextAttachment } from "./types";
 
 /**
  * Inputs to the reducer - things that have happened, that the loop must react to.
@@ -9,7 +9,12 @@ import type { ImageInput, ModelResponse, Risk } from "./types";
  * without ever importing the registry.
  */
 export type AgentEvent =
-  | { readonly type: "user_message"; readonly text: string; readonly images?: readonly ImageInput[] }
+  | {
+      readonly type: "user_message";
+      readonly text: string;
+      readonly images?: readonly ImageInput[];
+      readonly attachments?: readonly TextAttachment[];
+    }
   | {
       readonly type: "model_response";
       readonly response: ModelResponse;

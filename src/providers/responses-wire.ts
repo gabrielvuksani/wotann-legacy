@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { Json } from "../shared/json";
 import type { ImageInput, Message, ModelResponse, ToolCall, UserMessage } from "../core/types";
+import { renderTextWithAttachments } from "../core/attachments";
 import type { ToolSchema } from "./types";
 import { formatToolOutput } from "./tool-output";
 
 function toResponsesUserContent(message: UserMessage): Json[] {
-  const content: Json[] = message.content.length > 0
-    ? [{ type: "input_text", text: message.content }]
+  const text = renderTextWithAttachments(message.content, message.attachments);
+  const content: Json[] = text.length > 0
+    ? [{ type: "input_text", text }]
     : [];
   for (const image of message.images ?? []) {
     content.push(toResponsesImage(image));

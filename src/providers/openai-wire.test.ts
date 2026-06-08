@@ -29,6 +29,19 @@ describe("providers/openai-wire", () => {
     });
   });
 
+  test("maps user text file attachments to chat-completions text", () => {
+    expect(
+      toWireMessage({
+        role: "user",
+        content: "summarize",
+        attachments: [{ name: "notes.txt", mimeType: "text/plain", text: "buy milk" }],
+      }),
+    ).toEqual({
+      role: "user",
+      content: "summarize\n\nAttached files:\n\n[notes.txt | text/plain]\nbuy milk",
+    });
+  });
+
   test("maps an assistant message with tool calls, stringifying arguments", () => {
     expect(
       toWireMessage({

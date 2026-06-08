@@ -1,5 +1,5 @@
 import { runTurn } from "../runtime/driver";
-import type { ImageInput } from "../core/types";
+import type { ImageInput, TextAttachment } from "../core/types";
 import type { RpcContext } from "./method";
 
 /**
@@ -13,6 +13,7 @@ export function startTurn(
   turnId?: string,
   artifactId?: string,
   images?: readonly ImageInput[],
+  attachments?: readonly TextAttachment[],
 ): string {
   const turn = ctx.turns.begin(sessionId, turnId);
   void runTurn(
@@ -28,6 +29,7 @@ export function startTurn(
     text,
     artifactId,
     images,
+    attachments,
   )
     .then((result) => ctx.turns.publish(sessionId, "done", { turnId: turn.turnId, ...result }))
     .catch((err) =>
@@ -39,7 +41,7 @@ export function startTurn(
     .finally(() => {
       ctx.turns.end(sessionId);
       const next = ctx.turns.dequeue(sessionId);
-      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId, next.images);
+      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId, next.images, next.attachments);
     });
   return turn.turnId;
 }

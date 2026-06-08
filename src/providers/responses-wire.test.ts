@@ -48,6 +48,26 @@ describe("providers/responses-wire", () => {
     });
   });
 
+  test("maps user text file attachments to bounded Responses input_text", () => {
+    const { input } = toResponsesInput([
+      {
+        role: "user",
+        content: "summarize",
+        attachments: [{ name: "notes.txt", mimeType: "text/plain", text: "buy milk" }],
+      },
+    ]);
+    expect(input[0]).toEqual({
+      type: "message",
+      role: "user",
+      content: [
+        {
+          type: "input_text",
+          text: "summarize\n\nAttached files:\n\n[notes.txt | text/plain]\nbuy milk",
+        },
+      ],
+    });
+  });
+
   test("tools are flat function definitions", () => {
     expect(toResponsesTool({ name: "x", description: "d", parameters: { type: "object" } })).toEqual({
       type: "function",

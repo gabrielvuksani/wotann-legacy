@@ -1,13 +1,15 @@
 import { z } from "zod";
 import type { Json } from "../shared/json";
 import type { ImageInput, Message, ModelResponse, ToolCall, UserMessage } from "../core/types";
+import { renderTextWithAttachments } from "../core/attachments";
 import type { ToolSchema } from "./types";
 import { formatToolOutput } from "./tool-output";
 
 function toChatUserContent(message: UserMessage): Json {
-  if ((message.images ?? []).length === 0) return message.content;
-  const content: Json[] = message.content.length > 0
-    ? [{ type: "text", text: message.content }]
+  const text = renderTextWithAttachments(message.content, message.attachments);
+  if ((message.images ?? []).length === 0) return text;
+  const content: Json[] = text.length > 0
+    ? [{ type: "text", text }]
     : [];
   for (const image of message.images ?? []) {
     content.push(toChatImage(image));

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ImageInput, Risk, ToolCall } from "../core/types";
+import type { ImageInput, Risk, TextAttachment, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 import { highStakesHumanLoopReason } from "../access/human-loop";
 
@@ -98,11 +98,23 @@ export interface TurnHub {
   isActive(sessionId: string): boolean;
   /** Queue a message to run after the current turn (chat-like); returns its (stable) turnId. An open
    * Canvas document id rides along so a revision queued while busy still edits the open document. */
-  enqueue(sessionId: string, text: string, artifactId?: string, images?: readonly ImageInput[]): string;
+  enqueue(
+    sessionId: string,
+    text: string,
+    artifactId?: string,
+    images?: readonly ImageInput[],
+    attachments?: readonly TextAttachment[],
+  ): string;
   /** Pull the next queued message for a session, or null if none. */
   dequeue(
     sessionId: string,
-  ): { readonly turnId: string; readonly text: string; readonly artifactId?: string; readonly images?: readonly ImageInput[] } | null;
+  ): {
+    readonly turnId: string;
+    readonly text: string;
+    readonly artifactId?: string;
+    readonly images?: readonly ImageInput[];
+    readonly attachments?: readonly TextAttachment[];
+  } | null;
   /** Release a session's active-turn slot once the turn has settled. */
   end(sessionId: string): void;
 }
@@ -146,7 +158,16 @@ export function createTurnHub(opts?: {
   const pendingQuestion = new Map<string, (answer: string | null) => void>();
   const pendingQuestionInfo = new Map<string, QuestionInfo>();
   const active = new Map<string, AbortController>();
-  const queues = new Map<string, Array<{ turnId: string; text: string; artifactId?: string; images?: readonly ImageInput[] }>>();
+  const queues = new Map<
+    string,
+    Array<{
+      turnId: string;
+      text: string;
+      artifactId?: string;
+      images?: readonly ImageInput[];
+      attachments?: readonly TextAttachment[];
+    }>
+  >();
   // Per-session replay state: a monotonic seq and a bounded ring of recent frames. The Map is itself
   // bounded (LRU) - re-inserting on publish keeps active sessions at the end, so the oldest idle one
   // is evicted first when over budget.
@@ -313,7 +334,13 @@ export function createTurnHub(opts?: {
 
   const isActive = (sessionId: string): boolean => active.has(sessionId);
 
-  const enqueue = (sessionId: string, text: string, artifactId?: string, images?: readonly ImageInput[]): string => {
+  const enqueue = (
+    sessionId: string,
+    text: string,
+    artifactId?: string,
+    images?: readonly ImageInput[],
+    attachments?: readonly TextAttachment[],
+  ): string => {
     const turnId = randomUUID();
     const q = queues.get(sessionId) ?? [];
     q.push({
@@ -321,6 +348,7 @@ export function createTurnHub(opts?: {
       text,
       ...(artifactId !== undefined ? { artifactId } : {}),
       ...(images !== undefined && images.length > 0 ? { images } : {}),
+      ...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),
     });
     queues.set(sessionId, q);
     return turnId;
@@ -328,7 +356,13 @@ export function createTurnHub(opts?: {
 
   const dequeue = (
     sessionId: string,
-  ): { readonly turnId: string; readonly text: string; readonly artifactId?: string; readonly images?: readonly ImageInput[] } | null => {
+  ): {
+    readonly turnId: string;
+    readonly text: string;
+    readonly artifactId?: string;
+    readonly images?: readonly ImageInput[];
+    readonly attachments?: readonly TextAttachment[];
+  } | null => {
     const q = queues.get(sessionId);
     const next = q?.shift() ?? null;
     if (q && q.length === 0) queues.delete(sessionId);

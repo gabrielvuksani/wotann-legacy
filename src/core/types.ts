@@ -30,10 +30,17 @@ export interface ImageInput {
   readonly detail?: ImageDetail;
 }
 
+export interface TextAttachment {
+  readonly name: string;
+  readonly mimeType?: string;
+  readonly text: string;
+}
+
 export interface UserMessage {
   readonly role: "user";
   readonly content: string;
   readonly images?: readonly ImageInput[];
+  readonly attachments?: readonly TextAttachment[];
 }
 
 export interface AssistantMessage {
