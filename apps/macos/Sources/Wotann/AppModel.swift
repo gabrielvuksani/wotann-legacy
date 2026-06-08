@@ -60,18 +60,22 @@ final class AppModel {
     var computerControlReady: Bool?
     /// Whether the Mac has granted Screen Recording, needed for visual fallback screenshots.
     var screenRecordingReady: Bool?
+    /// Whether macOS Automation / Apple Events prompts have been granted for the Apple app tools.
+    var appAutomationReady: Bool?
+    var appAutomationItems: [AutomationPermissionItem] = []
     /// Whether onboarding already asked for Mac permissions. Missing grants can still be offered later,
     /// but first-run onboarding should not trap someone who chooses to continue.
     var permissionsOnboardingDone = UserDefaults.standard.bool(forKey: AppModel.permissionsOnboardingDoneKey)
     /// True while the grant dialog is up and we are polling for the user to allow it.
     var requestingComputerControl = false
     var requestingScreenRecording = false
+    var requestingAppAutomation = false
 
     private static let permissionsOnboardingDoneKey = "wotann.permissionsOnboardingDone"
 
     var needsPermissionsOnboarding: Bool {
         guard auth?.ready == true, !permissionsOnboardingDone else { return false }
-        return computerControlReady != true || screenRecordingReady != true
+        return computerControlReady != true || screenRecordingReady != true || appAutomationReady != true
     }
 
     // Connect to a locally running daemon. For now the token is read from a path (set
@@ -206,9 +210,20 @@ final class AppModel {
         }
     }
 
+    func checkAppAutomation() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let result = try? await client.automationPermission(prompt: false) else { return }
+            self.appAutomationReady = result.available ? result.trusted : nil
+            self.appAutomationItems = result.items
+        }
+    }
+
     func checkMacPermissions() {
         checkComputerControl()
         checkScreenRecording()
+        checkAppAutomation()
     }
 
     // Ask macOS for the grant: this shows the system dialog (with its own "Open System Settings" button),
@@ -247,9 +262,23 @@ final class AppModel {
         }
     }
 
+    func requestAppAutomation() {
+        guard let client, !requestingAppAutomation else { return }
+        requestingAppAutomation = true
+        Task { [weak self] in
+            guard let self else { return }
+            if let result = try? await client.automationPermission(prompt: true) {
+                self.appAutomationReady = result.available ? result.trusted : nil
+                self.appAutomationItems = result.items
+            }
+            self.requestingAppAutomation = false
+        }
+    }
+
     func requestAllMacPermissionsFromOnboarding() {
         requestComputerControl()
         requestScreenRecording()
+        requestAppAutomation()
     }
 
     func finishPermissionsOnboarding() {

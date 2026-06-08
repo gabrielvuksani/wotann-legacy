@@ -20,7 +20,7 @@ struct OnboardingView: View {
                             .tracking(-0.4)
                             .foregroundStyle(Theme.ink)
                         Text(app.auth?.ready == true
-                             ? "Allow Wotann to control apps and see pixels when it needs visual help."
+                             ? "Allow Wotann to control apps, see pixels, and prepare app actions up front."
                              : "Your AI that lives on your Mac and gets things done. Sign in with the plan you already have.")
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.ink2)
@@ -75,10 +75,16 @@ struct OnboardingView: View {
                     ready: app.screenRecordingReady == true,
                     requesting: app.requestingScreenRecording
                 )
+                PermissionLine(
+                    title: "App actions",
+                    note: appAutomationNote,
+                    ready: app.appAutomationReady == true,
+                    requesting: app.requestingAppAutomation
+                )
             }
             .frame(maxWidth: 390)
 
-            if app.requestingComputerControl || app.requestingScreenRecording {
+            if app.requestingComputerControl || app.requestingScreenRecording || app.requestingAppAutomation {
                 progressPermissions
                 Button("Continue") { app.finishPermissionsOnboarding() }
                     .buttonStyle(.plain)
@@ -111,6 +117,17 @@ struct OnboardingView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
         }
+    }
+
+    private var appAutomationNote: String {
+        let items = app.appAutomationItems
+        guard !items.isEmpty else { return "Calendar, Reminders, Notes, Mail, Music" }
+        let denied = items.filter { $0.status == "denied" }.map(\.name)
+        if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
+        let allowedCount = items.filter(\.ready).count
+        if allowedCount == items.count { return "Calendar, Reminders, Notes, Mail, Music" }
+        if allowedCount > 0 { return "\(allowedCount) of \(items.count) Apple apps allowed" }
+        return "Calendar, Reminders, Notes, Mail, Music"
     }
 
     private var signInButton: some View {
@@ -193,6 +210,8 @@ private struct PermissionLine: View {
                 Text(note)
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.ink3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Text(ready ? "Allowed" : (requesting ? "Waiting" : "Needed"))

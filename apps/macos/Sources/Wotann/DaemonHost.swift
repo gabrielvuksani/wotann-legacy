@@ -83,6 +83,9 @@ enum Workspace {
         "approvals.pending",
         "questions.pending",
         "chat.answer",
+        "cu.automationPermission",
+        "cu.permission",
+        "cu.screenPermission",
         "goals.create",
         "goals.delete",
         "goals.list",
@@ -111,7 +114,7 @@ enum Workspace {
 
     // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
     // methods, such as a tool keeping its name while gaining new behavior.
-    static let requiredEngineProtocol = 22
+    static let requiredEngineProtocol = 23
 
     // Required core tool capabilities for this native app build. Browser and shell tools have user/env
     // kill-switches, so they are not adoption blockers here.

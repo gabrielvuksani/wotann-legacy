@@ -41,6 +41,36 @@ struct SignInStart: Sendable {
     let reason: String?
 }
 
+struct AutomationPermissionItem: Identifiable, Sendable {
+    let id: String
+    let name: String
+    let status: String
+
+    init(json: [String: Any]) {
+        id = json["id"] as? String ?? UUID().uuidString
+        name = json["name"] as? String ?? id
+        status = json["status"] as? String ?? "failed"
+    }
+
+    var ready: Bool { status == "allowed" }
+    var label: String {
+        switch status {
+        case "allowed": return "Allowed"
+        case "not_checked": return "Ready to ask"
+        case "denied": return "Denied"
+        case "timed_out": return "Timed out"
+        default: return "Needs review"
+        }
+    }
+}
+
+struct AutomationPermissionResult: Sendable {
+    let available: Bool
+    let trusted: Bool
+    let prompted: Bool
+    let items: [AutomationPermissionItem]
+}
+
 // One past event from a session's log. Sendable so it can cross from the client actor to the main
 // actor: a raw decoded data dictionary cannot, so the data is carried as JSON text and decoded lazily
 // on the main actor (the same idiom as SSEFrame). This lets a reopened thread rebuild its full
@@ -171,6 +201,19 @@ actor DaemonClient {
     func screenPermission(prompt: Bool) async throws -> (available: Bool, trusted: Bool) {
         let r = try await rpc("cu.screenPermission", ["prompt": prompt])
         return (r["available"] as? Bool ?? false, r["trusted"] as? Bool ?? false)
+    }
+
+    // Ask macOS for Automation / Apple Events consent for the Apple app actions. The daemon uses the
+    // same read-only osascript path as the real tools, so onboarding does not mutate user data.
+    func automationPermission(prompt: Bool) async throws -> AutomationPermissionResult {
+        let r = try await rpc("cu.automationPermission", ["prompt": prompt])
+        let raw = r["items"] as? [[String: Any]] ?? []
+        return AutomationPermissionResult(
+            available: r["available"] as? Bool ?? false,
+            trusted: r["trusted"] as? Bool ?? false,
+            prompted: r["prompted"] as? Bool ?? false,
+            items: raw.map { AutomationPermissionItem(json: $0) }
+        )
     }
 
     // The most recent things the agent did across sessions, for the Activity tab and Today.

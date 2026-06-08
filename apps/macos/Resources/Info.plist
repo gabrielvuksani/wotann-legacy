@@ -30,5 +30,7 @@
 	<string>NSApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Wotann uses your local network to connect directly and securely to your paired phone, so you can watch and direct it from another device on the same network.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Wotann uses Apple Events only when you approve app actions such as reminders, calendar events, notes, mail drafts, and Music controls.</string>
 </dict>
 </plist>

@@ -71,6 +71,7 @@ describe("rpc/dispatch (generated router)", () => {
       "chat.cancel",
       "chat.edit",
       "chat.send",
+      "cu.automationPermission",
       "cu.permission",
       "cu.screenPermission",
       "goals.create",

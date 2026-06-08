@@ -8,6 +8,7 @@ import {
   requestScreenPermission,
   scaleScreenshotPoint,
 } from "./computer-use";
+import { requestAutomationPermission } from "./automation-permission";
 import type { StageFrame } from "../../stage/frame";
 
 describe("requestDesktopPermission", () => {
@@ -36,6 +37,27 @@ describe("requestScreenPermission", () => {
     } finally {
       if (previous === undefined) delete process.env["AGENT_CU_BIN"];
       else process.env["AGENT_CU_BIN"] = previous;
+    }
+  });
+});
+
+describe("requestAutomationPermission", () => {
+  test("does not launch or prompt target apps during status checks", async () => {
+    const result = await requestAutomationPermission(false);
+    expect(result.prompted).toBe(false);
+    if (process.platform === "darwin") {
+      expect(result.available).toBe(true);
+      expect(result.trusted).toBe(false);
+      expect(result.items.map((item) => item.status)).toEqual([
+        "not_checked",
+        "not_checked",
+        "not_checked",
+        "not_checked",
+        "not_checked",
+      ]);
+    } else {
+      expect(result.available).toBe(false);
+      expect(result.items).toEqual([]);
     }
   });
 });
