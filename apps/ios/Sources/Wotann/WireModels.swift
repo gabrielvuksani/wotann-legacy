@@ -586,6 +586,17 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_key" { return "Press \((args["key"] as? String) ?? "a key")" }
         if name == "clipboard_read" { return "Read your clipboard" }
         if name == "clipboard_write" { return "Copy to your clipboard" }
+        if name == "browse_click" {
+            return "Click \((args["name"] as? String) ?? (args["role"] as? String) ?? "an element") on the page"
+        }
+        if name == "browse_type" {
+            return "Type into \((args["name"] as? String) ?? (args["role"] as? String) ?? "a field") on the page"
+        }
+        if name == "browse_fill_form" {
+            let count = (args["fields"] as? [[String: Any]])?.count ?? 0
+            return "Fill \(count) web \(count == 1 ? "field" : "fields")"
+        }
+        if name == "browse_press" { return "Press \((args["key"] as? String) ?? "a key") on the page" }
         if let path = args["path"] as? String { return "\(name): \(path)" }
         return name.replacingOccurrences(of: "_", with: " ")
     }

@@ -81,6 +81,13 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("hand.tap", "Clicked \(quoted(s("name") ?? s("role") ?? "an element"))", nil)
     case "browse_type", "browse_press":
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Filled in a field", nil)
+    case "browse_fill_form":
+        let fields = args["fields"] as? [[String: Any]] ?? []
+        if let first = fields.first, let name = first["name"] as? String, !name.isEmpty {
+            let extra = fields.count > 1 ? " +\(fields.count - 1)" : ""
+            return ("keyboard", "Filled \(quoted(name))\(extra)", nil)
+        }
+        return ("keyboard", fields.isEmpty ? "Filled a form" : "Filled \(fields.count) fields", nil)
     case "browse_scroll":
         return ("arrow.down", "Scrolled the page", nil)
     case "browse_back", "browse_undo":

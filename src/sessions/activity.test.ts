@@ -73,6 +73,27 @@ describe("sessions/activity summarizeActivity", () => {
     const evs = [ev(1, "tool_call", { id: "x", name: "remember", arguments: { text: "I like tea" } })];
     expect(summarizeActivity(evs).memories).toBe(1);
   });
+
+  test("audits multi-field browser form fills as web actions", () => {
+    const evs = [
+      ev(1, "tool_call", {
+        id: "f",
+        name: "browse_fill_form",
+        arguments: {
+          fields: [
+            { role: "textbox", name: "First name", text: "Ada" },
+            { role: "textbox", name: "Last name", text: "Lovelace" },
+          ],
+        },
+      }),
+      ev(2, "tool_result", { id: "f", ok: true, content: "Filled 2 form fields", data: null }),
+    ];
+    const out = formatActivity(evs);
+    expect(out).toContain("filled 2 form fields - ok");
+    const line = out.split("\n").find((l) => l.includes("filled 2 form fields")) ?? "";
+    expect(line.trimStart().startsWith("*")).toBe(true);
+    expect(summarizeActivity(evs).webActions).toBe(1);
+  });
 });
 
 describe("sessions/activity native-app actions are audited", () => {

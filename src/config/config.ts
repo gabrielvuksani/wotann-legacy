@@ -90,7 +90,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "plain-language `purpose` (what you are doing and why); the user sees the purpose first and confirms, so " +
   "keep it honest and prefer a dedicated tool when one exists. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline and Page state; to act on a page, " +
-  "target elements by the exact role and name from that outline using browse_click and browse_type, and pass " +
+  "target elements by the exact role and name from that outline using browse_click, browse_type, and browse_fill_form, and pass " +
   "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +
   "changed, read it again and re-plan instead of reusing the stale target. Use " +
   "browse_get_text for just the page copy, browse_wait_for after asynchronous loads, browse_extract for " +
@@ -98,7 +98,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "browse_blocked_requests when missing content may be from the default-deny egress guard. If the page's " +
   "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; the " +
   "image will be shown to you in the next model call. To submit a " +
-  "search or form that has no button, use browse_type to fill the field then browse_press with key Enter; " +
+  "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
   "Click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +
   "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +

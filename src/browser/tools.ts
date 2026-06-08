@@ -147,6 +147,60 @@ export const browseType = defineTool({
   },
 });
 
+const formFieldSchema = z.object({
+  role: z.string().min(1),
+  name: z.string().min(1),
+  text: z.string(),
+  replace: z.boolean().optional().describe("Select existing field contents first, then type the new text. Defaults to true."),
+});
+
+/**
+ * `browse_fill_form` - fill several fields on the current page as one confirmed action.
+ * Unlike repeated `browse_type` calls, it checks the page state once and then carries the
+ * full form intent through as one audited action.
+ */
+export const browseFillForm = defineTool({
+  name: "browse_fill_form",
+  description:
+    "Fill multiple fields on the page the browser currently has open, identified by accessibility role " +
+    "and name from the latest outline. Each field replaces existing text by default; set replace false " +
+    "for a field only when you intentionally want to append. Returns the page afterward. Requires " +
+    "confirmation. Pass pageState exactly from the latest browser read/extract output; read again if " +
+    "the page state changed.",
+  risk: "caution",
+  schema: z.object({
+    fields: z.array(formFieldSchema).min(1).max(12),
+    pageState: pageStateField,
+  }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const fresh = await requireFreshPageState(ctx, args.pageState);
+    if (!fresh.ok) return fresh;
+
+    let view: PageView | undefined;
+    for (const field of args.fields) {
+      const replace = field.replace !== false;
+      view = await ctx.browser.type({ role: field.role, name: field.name }, field.text, { replace });
+    }
+
+    if (view === undefined) return { ok: false, content: "No fields were provided." };
+    const names = args.fields.map((field) => `${field.role} "${field.name}"`);
+    emitStage(ctx, view, {
+      verb: "type",
+      intent: `Filling ${args.fields.length} form ${args.fields.length === 1 ? "field" : "fields"}`,
+    });
+    return {
+      ok: true,
+      content: `Filled ${args.fields.length} form ${args.fields.length === 1 ? "field" : "fields"}: ${names.join(", ")}. Now on ${view.url}\n\n${formatPage(view)}`,
+      data: {
+        url: view.url,
+        pageState: view.state,
+        fields: args.fields.map((field) => ({ role: field.role, name: field.name, replace: field.replace !== false })),
+      },
+    };
+  },
+});
+
 /**
  * `browse_press` - press a single key on the current page. The everyday use is Enter to
  * submit a search or form after `browse_type` (many forms have no clickable button). Also
@@ -245,6 +299,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseScreenshot,
     browseClick,
     browseType,
+    browseFillForm,
     browsePress,
     browseScroll,
     browseBack,

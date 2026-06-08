@@ -10,6 +10,10 @@ function describeCall(call: ToolCall): string {
   if (call.name === "browse_type") {
     return `${a["replace"] === true ? "replace text in" : "type into"} the ${String(a["role"])} "${String(a["name"])}" on the page`;
   }
+  if (call.name === "browse_fill_form") {
+    const fields = Array.isArray(a["fields"]) ? a["fields"] : [];
+    return `fill ${fields.length} ${fields.length === 1 ? "field" : "fields"} on the page`;
+  }
   if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
@@ -31,6 +35,18 @@ function previewCall(call: ToolCall): void {
   if (call.name === "browse_type" && typeof text === "string") {
     const label = a["replace"] === true ? "replacement text" : "text to type";
     console.log(`   ┌─ ${label} ─\n   │ ${text.slice(0, 200)}\n   └─`);
+  }
+  if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
+    console.log("   ┌─ fields ─");
+    for (const field of a["fields"].slice(0, 8)) {
+      if (typeof field !== "object" || field === null) continue;
+      const rec = field as Record<string, unknown>;
+      const name = String(rec["name"] ?? "field");
+      const value = String(rec["text"] ?? "");
+      console.log(`   │ ${name}: ${value.slice(0, 120)}`);
+    }
+    if (a["fields"].length > 8) console.log(`   │ ...(+${a["fields"].length - 8} more fields)`);
+    console.log("   └─");
   }
 }
 

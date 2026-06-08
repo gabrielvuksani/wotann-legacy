@@ -2,7 +2,7 @@ import { test, expect, describe, beforeEach } from "bun:test";
 
 import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
-import { browseRead, browseClick, browseType, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
+import { browseRead, browseClick, browseType, browseFillForm, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserTypeOptions } from "./typing";
 import { isAllowed } from "./allowlist";
@@ -10,6 +10,7 @@ import { isAllowed } from "./allowlist";
 const currentState = "page-current";
 const readState = "page-read";
 let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
+let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -64,6 +65,7 @@ const fakeBrowser: BrowserSession = {
   },
   async type(target, text, options) {
     lastType = { target, text, options };
+    typeCalls.push(lastType);
     return { url: "https://example.com/typed", title: "Typed", state: "page-typed", snapshot: `typed into ${target.name}`, text: `wrote ${text}` };
   },
   async press(key) {
@@ -88,9 +90,10 @@ const fakeBrowser: BrowserSession = {
 describe("browser/tools", () => {
   beforeEach(() => {
     lastType = undefined;
+    typeCalls = [];
   });
 
-  test("registered: read/scroll/back (safe) + click/type/press (caution behind the consent gate)", () => {
+  test("registered: read/scroll/back (safe) + click/type/form/press (caution behind the consent gate)", () => {
     expect(browseRead.risk).toBe("safe");
     expect(browseScroll.risk).toBe("safe");
     expect(browseBack.risk).toBe("safe");
@@ -104,6 +107,7 @@ describe("browser/tools", () => {
     expect(browseScreenshot.risk).toBe("safe");
     expect(browseClick.risk).toBe("caution");
     expect(browseType.risk).toBe("caution");
+    expect(browseFillForm.risk).toBe("caution");
     expect(browsePress.risk).toBe("caution");
     expect(browserTools().map((t) => t.name)).toEqual([
       "browse_read",
@@ -116,6 +120,7 @@ describe("browser/tools", () => {
       "browse_screenshot",
       "browse_click",
       "browse_type",
+      "browse_fill_form",
       "browse_press",
       "browse_scroll",
       "browse_back",
@@ -204,6 +209,42 @@ describe("browser/tools", () => {
     expect(lastType).toEqual({ target: { role: "textbox", name: "Search" }, text: "gpt-5.5", options: { replace: true } });
   });
 
+  test("browse_fill_form fills multiple fields as one fresh-state action", async () => {
+    const res = await browseFillForm.invoke(
+      {
+        pageState: currentState,
+        fields: [
+          { role: "textbox", name: "First name", text: "Ada" },
+          { role: "textbox", name: "Bio", text: "Computing", replace: false },
+        ],
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("Filled 2 form fields");
+    expect(res.data).toMatchObject({
+      pageState: "page-typed",
+      fields: [
+        { role: "textbox", name: "First name", replace: true },
+        { role: "textbox", name: "Bio", replace: false },
+      ],
+    });
+    expect(typeCalls).toEqual([
+      { target: { role: "textbox", name: "First name" }, text: "Ada", options: { replace: true } },
+      { target: { role: "textbox", name: "Bio" }, text: "Computing", options: { replace: false } },
+    ]);
+  });
+
+  test("browse_fill_form refuses stale page state before typing anything", async () => {
+    const res = await browseFillForm.invoke(
+      { pageState: "page-old", fields: [{ role: "textbox", name: "First name", text: "Ada" }] },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("page changed");
+    expect(typeCalls).toEqual([]);
+  });
+
   test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {
     const res = await browsePress.invoke({ key: "Enter", pageState: currentState }, { root: "/", browser: fakeBrowser });
     expect(res.ok).toBe(true);
@@ -237,6 +278,7 @@ describe("browser/tools", () => {
   test("the action tools fail as a value when no browser is wired", async () => {
     expect((await browseClick.invoke({ role: "button", name: "x", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseType.invoke({ role: "textbox", name: "x", text: "y", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
+    expect((await browseFillForm.invoke({ fields: [{ role: "textbox", name: "x", text: "y" }], pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browsePress.invoke({ key: "Enter", pageState: "page-x" }, { root: "/" })).ok).toBe(false);
     expect((await browseScroll.invoke({}, { root: "/" })).ok).toBe(false);
     expect((await browseBack.invoke({}, { root: "/" })).ok).toBe(false);
