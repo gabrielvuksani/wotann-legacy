@@ -6,7 +6,7 @@ import { formatPage } from "./tool-format";
 export const pageStateField = z
   .string()
   .min(1)
-  .describe("Exact Page state token from the latest browse_read/browse_get_text/browse_wait_for/browse_extract output.");
+  .describe("Exact Page state token from the latest browse_read/browse_get_text/browse_find_text/browse_wait_for/browse_extract output.");
 
 export async function requireFreshPageState(ctx: { browser?: { currentPage(): Promise<PageView> } }, pageState: string) {
   if (ctx.browser === undefined) return { ok: false as const, content: "The browser isn't available right now." };

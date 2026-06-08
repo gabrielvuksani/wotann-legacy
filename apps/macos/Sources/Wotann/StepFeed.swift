@@ -81,6 +81,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("arrow.uturn.backward", "Undid a change", nil)
     case "browse_read":
         return ("globe", "Read \(hostPath(s("url") ?? "a page"))", nil)
+    case "browse_find_text":
+        return ("text.magnifyingglass", "Found \(quoted(s("query") ?? "page text"))", nil)
     case "browse_hover":
         return ("cursorarrow.rays", "Hovered over \(quoted(s("name") ?? s("role") ?? "an element"))", nil)
     case "browse_click":

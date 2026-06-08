@@ -9,6 +9,7 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
   const session: BrowserSession = {
     read: async () => view,
     currentPage: async () => view,
+    findText: async () => ({ view, matches: [] }),
     waitFor: async () => view,
     extract: async (kind) => ({ kind, items: [] }),
     screenshot: async () => ({ url: "", title: "", pageState: "page-empty", imageUrl: "data:image/png;base64,abc", width: 1, height: 1 }),

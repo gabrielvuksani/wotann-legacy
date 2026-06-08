@@ -52,12 +52,29 @@ export interface BrowserDownload {
   readonly bytes: number;
 }
 
+export interface BrowserTextMatch {
+  readonly index: number;
+  readonly excerpt: string;
+}
+
 export interface BrowserWaitTarget {
   readonly text?: string;
   readonly role?: string;
   readonly name?: string;
   readonly absent?: boolean;
   readonly timeoutMs?: number;
+}
+
+export interface BrowserFindTextOptions {
+  readonly limit?: number;
+  readonly contextChars?: number;
+  readonly scrollTo?: number;
+}
+
+export interface BrowserFindTextResult {
+  readonly view: PageView;
+  readonly matches: readonly BrowserTextMatch[];
+  readonly scrolledTo?: number;
 }
 
 /** Which way `scroll` moves the page. */
@@ -69,6 +86,8 @@ export interface BrowserSession {
   read(url: string): Promise<PageView>;
   /** Read the current page without navigating. */
   currentPage(): Promise<PageView>;
+  /** Find visible text in the current page and optionally scroll/select a specific match. */
+  findText(query: string, options?: BrowserFindTextOptions): Promise<BrowserFindTextResult>;
   /** Wait until text or an accessible element appears or disappears on the current page. */
   waitFor(target: BrowserWaitTarget): Promise<PageView>;
   /** Extract structured, deterministic page data from the current DOM. */

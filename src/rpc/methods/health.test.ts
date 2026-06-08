@@ -92,6 +92,7 @@ describe("rpc/health", () => {
   test("reports tool names exposed by this daemon build", async () => {
     const r = await health();
     expect(r.toolNames).toContain("files_read");
+    expect(r.toolNames).toContain("browse_find_text");
     expect(r.toolNames).toContain("browse_hover");
     expect(r.toolNames).toContain("browse_upload_file");
     expect(r.toolNames).toContain("browse_download_file");

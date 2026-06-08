@@ -7,6 +7,7 @@ import { webHost, normalizeUrl } from "./allowlist";
 import {
   browseBlockedRequests,
   browseExtract,
+  browseFindText,
   browseGetText,
   browseScreenshot,
   browseSwitchTab,
@@ -766,6 +767,7 @@ export function browserTools(): readonly RegisteredTool[] {
   return [
     browseRead,
     browseGetText,
+    browseFindText,
     browseWaitFor,
     browseExtract,
     browseTabs,

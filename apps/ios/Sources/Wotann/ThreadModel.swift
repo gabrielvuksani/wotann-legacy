@@ -810,6 +810,7 @@ func symbolFor(_ tool: String) -> String {
     case "files_write": return "square.and.pencil"
     case "files_list": return "folder"
     case "browse_read", "open_website": return "globe"
+    case "browse_find_text": return "text.magnifyingglass"
     case "browse_hover": return "cursorarrow.rays"
     case "browse_click", "desktop_click", "desktop_click_point", "desktop_double_click_point": return "hand.tap"
     case "desktop_right_click_point": return "contextualmenu.and.cursorarrow"
@@ -851,6 +852,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "files_write": return "Writing \(s("path").map(baseName) ?? "a file")"
     case "files_list": return "Listing the folder"
     case "browse_read": return "Reading \(s("url").map(hostOf) ?? "the page")"
+    case "browse_find_text": return "Finding \(s("query") ?? "text")"
     case "browse_hover": return "Hovering over \(s("name") ?? s("role") ?? "an element")"
     case "browse_click": return "Clicking \(s("name") ?? s("role") ?? "an element")"
     case "browse_type", "browse_press": return "Filling in a field"
@@ -930,7 +932,7 @@ private func hostOf(_ url: String) -> String {
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.
 func ledgerVerb(_ tool: String) -> String {
     switch tool {
-    case "browse_read", "files_read", "files_read_many", "files_search": return "Read"
+    case "browse_read", "browse_find_text", "files_read", "files_read_many", "files_search": return "Read"
     case "browse_hover": return "Hovered"
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
@@ -967,6 +969,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     }
     switch tool {
     case "browse_read": return s("url").map(hostOf) ?? frame?.host ?? "the page"
+    case "browse_find_text": return s("query").map(shortArg) ?? "page text"
     case "open_website": return s("host") ?? frame?.host ?? "a site"
     case "browse_hover": return s("name") ?? s("role") ?? ""
     case "browse_click": return s("name") ?? s("role") ?? ""

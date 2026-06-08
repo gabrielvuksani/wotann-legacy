@@ -37,6 +37,48 @@ export const browseGetText = defineTool({
   },
 });
 
+export const browseFindText = defineTool({
+  name: "browse_find_text",
+  description:
+    "Find visible text on the currently open browser page, returning bounded snippets and the current " +
+    "page state. Optionally scroll to one match by 1-based number so a long page is positioned around it. Read-only.",
+  risk: "safe",
+  schema: z.object({
+    query: z.string().min(1).max(200),
+    limit: z.number().int().min(1).max(50).optional(),
+    contextChars: z.number().int().min(20).max(240).optional(),
+    scrollTo: z.number().int().min(1).max(50).optional().describe("1-based match number to scroll/select on the page."),
+  }),
+  async run(args, ctx) {
+    if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const result = await ctx.browser.findText(args.query, args);
+    const { view, matches } = result;
+    emitStage(ctx, view, { verb: "find", intent: `Finding "${args.query}" on the page` });
+    const lines = matches.map((match, index) => `${index + 1}. ${match.excerpt}`);
+    const found = matches.length > 0;
+    const prefix = found
+      ? `Found ${matches.length} visible ${matches.length === 1 ? "match" : "matches"} for "${args.query}".`
+      : `No visible text matching "${args.query}" was found on this page.`;
+    const scrolled = result.scrolledTo !== undefined ? ` Scrolled to match ${result.scrolledTo}.` : "";
+    return {
+      ok: true,
+      content:
+        `${prefix}${scrolled}\n\n` +
+        `Page state: ${view.state}` +
+        (lines.length > 0 ? `\n\n${lines.join("\n")}` : ""),
+      data: {
+        url: view.url,
+        title: view.title,
+        pageState: view.state,
+        query: args.query,
+        matchCount: matches.length,
+        matches: matches.map((match, index) => ({ number: index + 1, index: match.index, excerpt: match.excerpt })),
+        ...(result.scrolledTo !== undefined ? { scrolledTo: result.scrolledTo } : {}),
+      },
+    };
+  },
+});
+
 export const browseWaitFor = defineTool({
   name: "browse_wait_for",
   description:

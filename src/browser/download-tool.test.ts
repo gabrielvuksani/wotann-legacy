@@ -18,6 +18,7 @@ function fakeBrowser(downloadPath: string, calls: Array<{ role: string; name: st
   return {
     read: async () => current,
     currentPage: async () => current,
+    findText: async () => ({ view: current, matches: [] }),
     waitFor: async () => current,
     extract: async (kind) => ({ kind, items: [] }),
     screenshot: async () => ({ url: current.url, title: current.title, pageState: current.state, imageUrl: "data:image/png;base64,abc", width: 1, height: 1 }),

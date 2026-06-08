@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
+import { browseExtract, browseFindText, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
 import { browseScreenshot } from "./perception-tools";
 import { browseRead, browseHover, browseClick, browseType, browseSelect, browseUploadFile, browseDownloadFile, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
@@ -37,6 +37,16 @@ const fakeBrowser: BrowserSession = {
   },
   async currentPage() {
     return { url: "https://example.com/current", title: "Current", state: currentState, snapshot: '- RootWebArea "Current"', text: "current text" };
+  },
+  async findText(query, options) {
+    return {
+      view: { url: "https://example.com/current", title: "Current", state: currentState, snapshot: '- RootWebArea "Current"', text: "current text target current" },
+      matches: [
+        { index: 13, excerpt: `current text ${query}` },
+        { index: 28, excerpt: `${query} current` },
+      ],
+      ...(options?.scrollTo !== undefined ? { scrolledTo: options.scrollTo } : {}),
+    };
   },
   async screenshot(options) {
     lastScreenshotOptions = options;
@@ -172,6 +182,7 @@ describe("browser/tools", () => {
     expect(browseBack.risk).toBe("safe");
     expect(browseUndo.risk).toBe("safe");
     expect(browseGetText.risk).toBe("safe");
+    expect(browseFindText.risk).toBe("safe");
     expect(browseWaitFor.risk).toBe("safe");
     expect(browseExtract.risk).toBe("safe");
     expect(browseTabs.risk).toBe("safe");
@@ -190,6 +201,7 @@ describe("browser/tools", () => {
     expect(browserTools().map((t) => t.name)).toEqual([
       "browse_read",
       "browse_get_text",
+      "browse_find_text",
       "browse_wait_for",
       "browse_extract",
       "browse_tabs",
@@ -247,6 +259,15 @@ describe("browser/tools", () => {
     expect(res.content).toContain("Current");
     expect(res.content).toContain(currentState);
     expect(res.content).toContain("current text");
+  });
+
+  test("browse_find_text returns snippets and can scroll to a match", async () => {
+    const res = await browseFindText.invoke({ query: "target", scrollTo: 2 }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain('Found 2 visible matches for "target"');
+    expect(res.content).toContain("Scrolled to match 2");
+    expect(res.content).toContain("1. current text target");
+    expect(res.data).toMatchObject({ pageState: currentState, query: "target", matchCount: 2, scrolledTo: 2 });
   });
 
   test("browse_wait_for waits for text or an element and returns the resulting page", async () => {

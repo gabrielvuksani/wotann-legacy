@@ -10,6 +10,7 @@ const COMPACTABLE_TOOLS: ReadonlySet<string> = new Set([
   "files_read_many",
   "browse_read",
   "browse_get_text",
+  "browse_find_text",
   "browse_wait_for",
   "browse_extract",
   "browse_tabs",

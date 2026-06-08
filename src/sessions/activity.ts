@@ -79,6 +79,7 @@ const WEB_ACTIONS: ReadonlySet<string> = new Set([
 const BROWSER_READS: ReadonlySet<string> = new Set([
   "browse_read",
   "browse_get_text",
+  "browse_find_text",
   "browse_wait_for",
   "browse_extract",
   "browse_tabs",
@@ -126,6 +127,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `read ${s("url")}`;
     case "browse_get_text":
       return "read the current page text";
+    case "browse_find_text":
+      return `found "${s("query")}" on the current page`;
     case "browse_wait_for":
       return args["text"] ? `waited for "${s("text")}"` : `waited for ${s("role") || "element"} "${s("name")}"`;
     case "browse_extract":

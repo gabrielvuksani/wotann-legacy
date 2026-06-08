@@ -106,6 +106,18 @@ describe("rpc/tools.list", () => {
     expect(hover?.description).toContain("reveal menus");
   });
 
+  test("describes browser text finding as a plain-language page read", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const find = (await list()).find((t) => t.name === "browse_find_text");
+    expect(find).toMatchObject({
+      label: "Find page text",
+      category: "browser",
+      risk: "safe",
+      available: true,
+    });
+    expect(find?.description).toContain("scroll to a match");
+  });
+
   test("describes browser upload as a plain-language page action", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const upload = (await list()).find((t) => t.name === "browse_upload_file");

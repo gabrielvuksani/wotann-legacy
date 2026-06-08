@@ -13,11 +13,15 @@ import { keyStroke, SUPPORTED_KEYS } from "./keys";
 import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screenshot";
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
+import { findTextMatches } from "./find-text";
+import { textMatchScrollExpression } from "./text-scroll";
 import { selectNativeOption } from "./select";
 import { hoverElement } from "./hover";
 import type {
   BlockedRequest,
   BrowserDownload,
+  BrowserFindTextOptions,
+  BrowserFindTextResult,
   BrowserOptions,
   BrowserScreenshot,
   BrowserSession,
@@ -28,19 +32,7 @@ import type {
   ScrollDirection,
 } from "./session-types";
 
-export type {
-  BlockedRequest,
-  BrowserDownload,
-  BrowserOptions,
-  BrowserScreenshot,
-  BrowserSession,
-  BrowserTab,
-  BrowserWaitTarget,
-  ElementTarget,
-  PageView,
-  ScrollDirection,
-} from "./session-types";
-
+export type { BlockedRequest, BrowserDownload, BrowserFindTextOptions, BrowserFindTextResult, BrowserOptions, BrowserScreenshot, BrowserSession, BrowserTab, BrowserWaitTarget, ElementTarget, PageView, ScrollDirection } from "./session-types";
 const CHROME_CANDIDATES: readonly string[] = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
@@ -50,7 +42,6 @@ const CHROME_CANDIDATES: readonly string[] = [
   "/usr/bin/chromium-browser",
 ];
 
-/** Locate a Chrome/Chromium binary; an explicit override wins. */
 export function findChrome(override?: string): string | null {
   if (override !== undefined && override.length > 0 && existsSync(override)) return override;
   return CHROME_CANDIDATES.find((p) => existsSync(p)) ?? null;
@@ -533,6 +524,23 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       const { c } = await ensure();
       await waitForNetworkIdle(250, 1000);
       return snapshot(c);
+    },
+
+    async findText(query: string, options: BrowserFindTextOptions = {}): Promise<BrowserFindTextResult> {
+      const { c, sess } = await ensure();
+      await waitForNetworkIdle(250, 1000);
+      let view = await snapshot(c);
+      const matches = findTextMatches(view.text, query, options);
+      let scrolledTo: number | undefined;
+      if (options.scrollTo !== undefined && matches.length > 0) {
+        const wanted = Math.max(1, Math.min(matches.length, Math.trunc(options.scrollTo)));
+        if (await evalJson<boolean>(c, sess, textMatchScrollExpression(query, wanted))) {
+          scrolledTo = wanted;
+          await sleep(150);
+          view = await snapshot(c);
+        }
+      }
+      return { view, matches, ...(scrolledTo !== undefined ? { scrolledTo } : {}) };
     },
 
     async waitFor(target: BrowserWaitTarget): Promise<PageView> {

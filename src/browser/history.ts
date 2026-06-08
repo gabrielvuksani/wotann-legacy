@@ -12,6 +12,7 @@ const MAX_TEXT = 120;
 const BROWSER_TOOLS: ReadonlySet<string> = new Set([
   "browse_read",
   "browse_get_text",
+  "browse_find_text",
   "browse_wait_for",
   "browse_extract",
   "browse_tabs",
