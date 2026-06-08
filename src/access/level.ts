@@ -1,6 +1,7 @@
 import type { Json } from "../shared/json";
 import type { Risk, ToolCall } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
+import { FULL_ACCESS_HUMAN_LOOP_NOTE } from "./human-loop";
 
 /**
  * How much a conversation may do on its own:
@@ -101,7 +102,7 @@ export function renderAccessNote(level: AccessLevel): string | null {
       "This conversation has full access: act without asking each time, including opening apps and " +
       "websites and running commands. The structural sandbox still applies (a dedicated browser profile, " +
       "path confinement, the local-only daemon). The user chose this, so move efficiently; still confirm " +
-      "in plain language before anything genuinely high-stakes or hard to undo."
+      `in plain language before anything genuinely high-stakes or hard to undo. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   return null;

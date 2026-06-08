@@ -101,6 +101,7 @@ describe("access/level", () => {
       expect(renderAccessNote("ask")).toBeNull();
       expect(renderAccessNote("read")).toContain("read-only");
       expect(renderAccessNote("full")).toContain("full access");
+      expect(renderAccessNote("full")).toContain("session-level approval");
     });
   });
 });

@@ -14,6 +14,7 @@ import {
   checkAlwaysPromptPolicy,
   checkRpcMethodWiring,
   checkCiRequiredChecks,
+  checkHumanLoopPolicy,
   allChecks,
 } from "./lib/checks";
 
@@ -82,6 +83,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("CI exposes the branch-protection required check contract", () => {
     expect(checkCiRequiredChecks().violations).toEqual([]);
+  });
+
+  test("every tool has a human-loop policy class", () => {
+    expect(checkHumanLoopPolicy().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { DISPATCHER_FILE, PROJECT_ROOT, renderDispatcher } from "./dispatcher";
-import { GENERATED_STATS_FILE, renderGeneratedStats } from "./generated-stats";
+import { GENERATED_STATS_FILE, generatedStats, renderGeneratedStats } from "./generated-stats";
+import { unclassifiedToolNames } from "../../src/access/human-loop";
 
 const SRC = join(PROJECT_ROOT, "src");
 const SCRIPTS = join(PROJECT_ROOT, "scripts");
@@ -319,6 +320,15 @@ export function checkCiRequiredChecks(): CheckResult {
   return { name: "ci-required-checks", violations };
 }
 
+/** D12: every tool must have an explicit human-loop/write-safety class. */
+export function checkHumanLoopPolicy(): CheckResult {
+  const missing = unclassifiedToolNames(generatedStats().tools);
+  return {
+    name: "human-loop-policy",
+    violations: missing.map((name) => `src/access/human-loop.ts: classify tool ${name}`),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -336,6 +346,7 @@ export function allChecks(): CheckResult[] {
     checkAlwaysPromptPolicy(),
     checkRpcMethodWiring(),
     checkCiRequiredChecks(),
+    checkHumanLoopPolicy(),
   ];
 }
 
