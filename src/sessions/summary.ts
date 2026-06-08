@@ -58,11 +58,12 @@ function stripPromptPrefix(text: string): string {
 /** Short, whole-word title for native lists. The full first message stays available as preview. */
 function sessionTitle(text: string): string {
   const firstSentence = oneLine(text).split(/[.!?]/)[0]?.trim() ?? "";
-  const words = stripPromptPrefix(firstSentence).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
+  let words = stripPromptPrefix(firstSentence).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
+  if (words.length === 0) words = firstSentence.split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
   while (words.length > 1 && words.join(" ").length > TITLE_MAX_LEN) words.pop();
   while (words.length > 1 && TRAILING_TITLE_WORDS.has(words[words.length - 1]!.toLowerCase())) words.pop();
   const title = words.join(" ");
-  return title === "" ? "(untitled)" : title[0]!.toUpperCase() + title.slice(1);
+  return title === "" ? "Conversation" : title[0]!.toUpperCase() + title.slice(1);
 }
 
 /**
@@ -86,10 +87,11 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
       preview = text;
     }
   }
+  if (title === "" && preview === "") return null;
   const selection = modelOfSession(events);
   return {
     id,
-    title: sessionTitle(title),
+    title: sessionTitle(title || preview),
     preview: oneLine(preview),
     messageCount,
     lastActivity: events[events.length - 1]!.at,

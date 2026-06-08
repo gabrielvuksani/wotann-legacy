@@ -214,8 +214,12 @@ struct SessionSummary: Identifiable, Sendable {
         guard let id = json["id"] as? String else { return nil }
         self.id = id
         let rawTitle = json["title"] as? String ?? ""
-        self.title = rawTitle.isEmpty ? "Untitled" : rawTitle
-        self.preview = json["preview"] as? String ?? ""
+        let rawPreview = json["preview"] as? String ?? ""
+        if isPlaceholderSessionTitle(rawTitle), rawPreview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
+        self.preview = rawPreview
+        self.title = repairedSessionTitle(rawTitle, preview: self.preview)
         self.messageCount = json["messageCount"] as? Int ?? 0
         self.lastActivity = json["lastActivity"] as? String ?? ""
         self.accessLevel = json["accessLevel"] as? String ?? "ask"
@@ -224,6 +228,20 @@ struct SessionSummary: Identifiable, Sendable {
         self.running = json["running"] as? Bool ?? false
         self.projectId = json["projectId"] as? String
     }
+}
+
+private func isPlaceholderSessionTitle(_ rawTitle: String) -> Bool {
+    let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return trimmed.isEmpty || trimmed == "untitled" || trimmed == "(untitled)"
+}
+
+private func repairedSessionTitle(_ rawTitle: String, preview: String) -> String {
+    let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !isPlaceholderSessionTitle(trimmed) {
+        return trimmed
+    }
+    let fallback = shortTitle(preview)
+    return fallback == "New" ? "Conversation" : fallback
 }
 
 // A project (a context) as projects.list returns it: a name and a distinguishing color. The phone uses it

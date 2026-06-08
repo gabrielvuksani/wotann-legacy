@@ -91,6 +91,20 @@ describe("sessions/summary", () => {
       expect(s?.preview).toBe("Handle this: Can you please review the exported bank statement and explain anything unusual");
     });
 
+    test("does not surface a config-only session as untitled work", () => {
+      const s = summarizeEvents("s1", [
+        ev(1, "t1", "model_set", { model: "gpt-5.5-codex", effort: "low" }),
+        ev(2, "t2", "project_assigned", { projectId: "prj_1" }),
+      ]);
+      expect(s).toBeNull();
+    });
+
+    test("falls back to the assistant preview when a log has no user prompt", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "assistant_message", { text: "Morning briefing is ready for review." })]);
+      expect(s?.title).toBe("Morning briefing is ready");
+      expect(s?.preview).toBe("Morning briefing is ready for review.");
+    });
+
     test("a session with only a user message previews that message", () => {
       const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "hello" })]);
       expect(s?.preview).toBe("hello");

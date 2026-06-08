@@ -650,8 +650,12 @@ struct SessionSummary: Identifiable, Sendable {
         guard let id = json["id"] as? String else { return nil }
         self.id = id
         let rawTitle = json["title"] as? String ?? ""
-        self.title = rawTitle.isEmpty ? "(untitled)" : rawTitle
-        self.preview = json["preview"] as? String ?? ""
+        let rawPreview = json["preview"] as? String ?? ""
+        if isPlaceholderSessionTitle(rawTitle), rawPreview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
+        self.preview = rawPreview
+        self.title = repairedSessionTitle(rawTitle, preview: self.preview)
         self.messageCount = json["messageCount"] as? Int ?? 0
         self.lastActivity = json["lastActivity"] as? String ?? ""
         self.projectId = json["projectId"] as? String
@@ -659,4 +663,18 @@ struct SessionSummary: Identifiable, Sendable {
         self.model = json["model"] as? String
         self.effort = json["effort"] as? String
     }
+}
+
+private func isPlaceholderSessionTitle(_ rawTitle: String) -> Bool {
+    let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return trimmed.isEmpty || trimmed == "untitled" || trimmed == "(untitled)"
+}
+
+private func repairedSessionTitle(_ rawTitle: String, preview: String) -> String {
+    let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !isPlaceholderSessionTitle(trimmed) {
+        return trimmed
+    }
+    let fallback = shortTitle(preview)
+    return fallback == "New" ? "Conversation" : fallback
 }
