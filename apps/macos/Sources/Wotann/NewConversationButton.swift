@@ -35,7 +35,7 @@ struct NewConversationButton: View {
                 Text("New conversation").fontWeight(.medium)
             }
             .font(.system(size: 13))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onInk)
             .padding(.horizontal, 13)
             .padding(.vertical, 8.5)
             .background(Theme.ink.opacity(hover ? 0.88 : 1), in: RoundedRectangle(cornerRadius: 9))

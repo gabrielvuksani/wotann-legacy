@@ -18,6 +18,11 @@ struct WotannApp: App {
 // So the user just opens Wotann; the engine starts itself underneath.
 struct RootContainer: View {
     @State private var host = DaemonHost.shared
+    @AppStorage(MacAppearance.storageKey) private var appearanceRaw = MacAppearance.defaultRaw
+
+    private var appearance: MacAppearance {
+        MacAppearance(rawValue: appearanceRaw) ?? .dark
+    }
 
     var body: some View {
         ZStack {
@@ -32,8 +37,12 @@ struct RootContainer: View {
                 }
             }
         }
-        .preferredColorScheme(.light) // match the pinned Aqua appearance (warm-paper design is light-only)
-        .task { await host.start() }
+        .preferredColorScheme(appearance.scheme)
+        .onChange(of: appearanceRaw) { _, raw in MacAppearance.apply(rawValue: raw) }
+        .task {
+            MacAppearance.apply(rawValue: appearanceRaw)
+            await host.start()
+        }
     }
 }
 
@@ -46,34 +55,22 @@ struct RootContainer: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        // Wotann's design is a single warm, paper-and-ink light aesthetic. Pin the whole app to the
-        // light (Aqua) appearance so it renders as designed even when the system is in dark mode -
-        // otherwise the AppKit sidebar material goes dark while the content stays light, and the
-        // dark ink text on the now-dark sidebar becomes unreadable. A real dark palette is a separate
-        // design pass, not yet specced. This covers the AppKit chrome; the views also ask for light.
-        NSApp.appearance = NSAppearance(named: .aqua)
+        MacAppearance.apply()
         NSApp.activate(ignoringOtherApps: true)
         print("Wotann is running. Close the window to quit.")
     }
-
-    // The warm paper that the design's content sits on, so any exposed window chrome matches it.
-    private static let paper = NSColor(srgbRed: 0xED / 255.0, green: 0xEA / 255.0, blue: 0xE3 / 255.0, alpha: 1.0)
 
     // Keep the window chrome on-brand: the brand title (always shown), a transparent title bar over a
     // paper background, a full-size content view, and no separator hairline.
     // Idempotent; re-run on activation because SwiftUI rebuilds window state.
     func configure(_ window: NSWindow) {
         window.title = "Wotann"
-        // Pin the WINDOW (titlebar + toolbar + content) to the light Aqua appearance, not just the
-        // app. The app-level pin alone lets the toolbar's material resolve against a dark system on
-        // some redraws, so it flips black when you click into the content. Pinning the window closes
-        // that escape hatch, so the toolbar stays paper.
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = MacAppearance.current.nsAppearance
         window.titleVisibility = .visible
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isOpaque = true
-        window.backgroundColor = AppDelegate.paper
+        window.backgroundColor = Theme.paperNSColor
         window.styleMask.insert(.fullSizeContentView)
         addNewConversationAccessory(to: window)
     }

@@ -10,6 +10,7 @@ private let goalCadenceChoices: [(value: String, title: String)] = [
 
 struct SettingsView: View {
     @Bindable var app: AppModel
+    @AppStorage(MacAppearance.storageKey) private var appearanceRaw = MacAppearance.defaultRaw
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
@@ -21,6 +22,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                appearanceControls
                 memoryPrivacyControls
                 autonomyControls
                 goalsSection
@@ -81,6 +83,28 @@ struct SettingsView: View {
             }
             .settingsCard()
         }
+    }
+
+    private var appearanceControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Appearance")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "circle.lefthalf.filled", title: "Theme", value: selectedAppearance.title)
+                HStack(spacing: 8) {
+                    ForEach(MacAppearance.allCases) { option in
+                        ModeButton(title: option.title, active: selectedAppearance == option) {
+                            appearanceRaw = option.rawValue
+                            MacAppearance.apply(rawValue: option.rawValue)
+                        }
+                    }
+                }
+            }
+            .settingsCard()
+        }
+    }
+
+    private var selectedAppearance: MacAppearance {
+        MacAppearance(rawValue: appearanceRaw) ?? .dark
     }
 
     private var memoryPrivacyControls: some View {
@@ -360,7 +384,7 @@ private struct ModeButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(active ? Color.white : Theme.ink2)
+                .foregroundStyle(active ? Theme.onInk : Theme.ink2)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background(active ? Theme.ink : Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))

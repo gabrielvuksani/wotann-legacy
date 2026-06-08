@@ -1,14 +1,13 @@
 import SwiftUI
+import AppKit
 
 extension Color {
     init(hex: UInt32, opacity: Double = 1) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xff) / 255,
-            green: Double((hex >> 8) & 0xff) / 255,
-            blue: Double(hex & 0xff) / 255,
-            opacity: opacity
-        )
+        self.init(nsColor: NSColor(hex: hex, opacity: opacity))
+    }
+
+    init(light: UInt32, dark: UInt32, opacity: Double = 1) {
+        self.init(nsColor: NSColor.adaptive(light: light, dark: dark, opacity: opacity))
     }
 
     // Parse a "#RRGGBB" string the daemon sends for a project color, falling back to clay.
@@ -18,24 +17,94 @@ extension Color {
     }
 }
 
-// The restrained, warm, native palette chosen in the concept review: warm paper, ink
-// type, hairlines, a single muted clay accent, solid ink buttons. Deliberately not the
-// AI-concept look (no gradients, no glow). Light only for now; dark comes later.
+extension NSColor {
+    convenience init(hex: UInt32, opacity: Double = 1) {
+        self.init(
+            srgbRed: Double((hex >> 16) & 0xff) / 255,
+            green: Double((hex >> 8) & 0xff) / 255,
+            blue: Double(hex & 0xff) / 255,
+            alpha: opacity
+        )
+    }
+
+    static func adaptive(light: UInt32, dark: UInt32, opacity: Double = 1) -> NSColor {
+        NSColor(name: nil) { appearance in
+            NSColor(hex: appearance.isDark ? dark : light, opacity: opacity)
+        }
+    }
+}
+
+extension NSAppearance {
+    var isDark: Bool {
+        bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+}
+
+enum MacAppearance: String, CaseIterable, Identifiable {
+    case dark, light, system
+
+    static let storageKey = "wotann.appearance"
+    static let defaultRaw = MacAppearance.dark.rawValue
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .dark: return "Dark"
+        case .light: return "Light"
+        case .system: return "Auto"
+        }
+    }
+    var scheme: ColorScheme? {
+        switch self {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
+        }
+    }
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .dark: return NSAppearance(named: .darkAqua)
+        case .light: return NSAppearance(named: .aqua)
+        case .system: return nil
+        }
+    }
+
+    static var current: MacAppearance {
+        MacAppearance(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .dark
+    }
+
+    @MainActor
+    static func apply(rawValue: String? = nil) {
+        let selected = MacAppearance(rawValue: rawValue ?? "") ?? current
+        NSApp.appearance = selected.nsAppearance
+        for window in NSApp.windows {
+            window.appearance = selected.nsAppearance
+            window.backgroundColor = Theme.paperNSColor
+        }
+    }
+}
+
+// The restrained, warm, native palette chosen in the concept review: warm paper, ink type, hairlines,
+// a single muted clay accent, and solid ink buttons. The dark variant keeps the same clay/graphite
+// language instead of flipping into a generic blue-black desktop theme.
 enum Theme {
-    static let paper = Color(hex: 0xEDEAE3)
-    static let surface = Color(hex: 0xFFFFFF)
-    static let surface2 = Color(hex: 0xFAF8F4)
-    static let ink = Color(hex: 0x1C1916)
-    static let ink2 = Color(hex: 0x6F6760)
-    static let ink3 = Color(hex: 0xA8A096)
-    static let hair = Color(hex: 0x1C1610, opacity: 0.10)
-    static let hair2 = Color(hex: 0x1C1610, opacity: 0.16)
-    static let accent = Color(hex: 0xB0552F)
-    static let accentSoft = Color(hex: 0xB0552F, opacity: 0.10)
-    static let working = Color(hex: 0xC2823A)
-    static let ok = Color(hex: 0x3F7D52)
+    static let paper = Color(light: 0xEDEAE3, dark: 0x171412)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x211D19)
+    static let surface2 = Color(light: 0xFAF8F4, dark: 0x2B251F)
+    static let ink = Color(light: 0x1C1916, dark: 0xF2EDE4)
+    static let ink2 = Color(light: 0x6F6760, dark: 0xC7BAAC)
+    static let ink3 = Color(light: 0xA8A096, dark: 0x8F8377)
+    static let onInk = Color(light: 0xFFFFFF, dark: 0x171412)
+    static let hair = Color(light: 0x1C1610, dark: 0xF6E8D9, opacity: 0.12)
+    static let hair2 = Color(light: 0x1C1610, dark: 0xF6E8D9, opacity: 0.18)
+    static let accent = Color(light: 0xB0552F, dark: 0xD88A59)
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x171412)
+    static let accentSoft = Color(light: 0xB0552F, dark: 0xD88A59, opacity: 0.14)
+    static let working = Color(light: 0xC2823A, dark: 0xDCA85A)
+    static let ok = Color(light: 0x3F7D52, dark: 0x70B27E)
     // A muted brick red for a failed step in the work feed, kept in the warm family (not a bright system red).
-    static let danger = Color(hex: 0xB23A2F)
+    static let danger = Color(light: 0xB23A2F, dark: 0xE06C61)
+    static let paperNSColor = NSColor.adaptive(light: 0xEDEAE3, dark: 0x171412)
 
     enum Radius {
         static let card: CGFloat = 12
@@ -47,7 +116,7 @@ struct InkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onInk)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.Radius.button))

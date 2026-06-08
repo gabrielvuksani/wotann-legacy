@@ -242,7 +242,8 @@ private struct RecipeRow: View {
                 .help("Delete this recipe")
 
                 Button(action: recipe.isActive ? onRun : onActivate) {
-                    Image(systemName: "play.fill").font(.system(size: 11)).foregroundStyle(.white)
+                    Image(systemName: "play.fill").font(.system(size: 11))
+                        .foregroundStyle(recipe.isActive ? Theme.onInk : Theme.onAccent)
                         .frame(width: 26, height: 24)
                         .background(recipe.isActive ? Theme.ink : Theme.accent, in: RoundedRectangle(cornerRadius: 7))
                 }

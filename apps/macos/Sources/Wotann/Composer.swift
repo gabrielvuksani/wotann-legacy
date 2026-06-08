@@ -215,14 +215,13 @@ struct Composer: View {
         return "\(cleanBase) \(transcript)"
     }
 
-    // A round send button that reads as intentional in both states: a clean light circle with a
-    // hairline and a quiet ink glyph when there's nothing to send, a solid ink circle with a white
-    // glyph and a soft shadow when ready - never the washed white-on-grey that looked broken.
+    // A round send button that reads as intentional in both states: a quiet idle circle with a hairline,
+    // then a solid ink circle with contrast-correct glyph and a soft shadow when ready.
     private func sendCircle<Glyph: View>(active: Bool, @ViewBuilder _ glyph: () -> Glyph) -> some View {
         ZStack {
             Circle().fill(active ? Theme.ink : Theme.ink.opacity(0.05))
             if !active { Circle().strokeBorder(Theme.hair2, lineWidth: 0.5) }
-            glyph().foregroundStyle(active ? Color.white : Theme.ink3)
+            glyph().foregroundStyle(active ? Theme.onInk : Theme.ink3)
         }
         .frame(width: 28, height: 28)
         .shadow(color: .black.opacity(active ? 0.22 : 0), radius: 4, y: 1.5)

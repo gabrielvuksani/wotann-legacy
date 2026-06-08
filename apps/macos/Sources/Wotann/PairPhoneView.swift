@@ -36,7 +36,7 @@ struct PairPhoneView: View {
             }
 
             Button { dismiss() } label: {
-                Text("Done").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text("Done").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onInk)
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                     .background(Theme.ink, in: RoundedRectangle(cornerRadius: 10))
             }

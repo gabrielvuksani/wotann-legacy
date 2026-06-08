@@ -186,7 +186,7 @@ private struct SidebarFooter: View {
                         Circle().fill(pairSelected || pairHover ? Theme.accent : Theme.ink)
                         Image(systemName: "iphone")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(pairSelected || pairHover ? Theme.onAccent : Theme.onInk)
                     }
                     .frame(width: 22, height: 22)
                     Text("Pair").font(.system(size: 12.5, weight: .medium))
