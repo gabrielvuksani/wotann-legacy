@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import { webHost, normalizeUrl } from "./allowlist";
@@ -214,22 +215,127 @@ function stepIntent(step: ExecuteStep): string {
   return "Running browser step";
 }
 
-async function runExecuteStep(browser: BrowserSession, step: ExecuteStep): Promise<PageView> {
+type PlanRollbackReceipt = {
+  readonly attempted: boolean;
+  readonly actionCount: number;
+  readonly undoneCount: number;
+  readonly ok: boolean;
+  readonly url: string | null;
+  readonly pageState: string | null;
+  readonly error: string | null;
+};
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function rollbackBrowserPlan(
+  browser: BrowserSession,
+  actionCount: number,
+): Promise<{ readonly receipt: PlanRollbackReceipt; readonly view?: PageView }> {
+  if (actionCount <= 0) {
+    return { receipt: { attempted: false, actionCount: 0, undoneCount: 0, ok: true, url: null, pageState: null, error: null } };
+  }
+
+  let view: PageView | undefined;
+  for (let undone = 0; undone < actionCount; undone++) {
+    try {
+      view = await browser.undo();
+    } catch (err) {
+      return {
+        receipt: {
+          attempted: true,
+          actionCount,
+          undoneCount: undone,
+          ok: false,
+          url: null,
+          pageState: null,
+          error: errorText(err),
+        },
+      };
+    }
+  }
+
+  return {
+    receipt: {
+      attempted: true,
+      actionCount,
+      undoneCount: actionCount,
+      ok: true,
+      url: view?.url ?? null,
+      pageState: view?.state ?? null,
+      error: null,
+    },
+    ...(view !== undefined ? { view } : {}),
+  };
+}
+
+function rollbackSummary(receipt: PlanRollbackReceipt): string {
+  if (!receipt.attempted) return "Rollback: no browser action had completed yet.";
+  if (receipt.ok) {
+    return `Rollback: undid ${receipt.undoneCount}/${receipt.actionCount} browser actions and returned to page state ${receipt.pageState ?? "unknown"}.`;
+  }
+  return `Rollback failed after undoing ${receipt.undoneCount}/${receipt.actionCount} browser actions: ${receipt.error ?? "unknown error"}.`;
+}
+
+function planReceiptData(input: {
+  readonly verified: boolean;
+  readonly url: string;
+  readonly pageState: string;
+  readonly startPageState: string;
+  readonly completedActions: number;
+  readonly failedUrl: string | null;
+  readonly failedPageState: string | null;
+  readonly checks: readonly string[];
+  readonly rollback: PlanRollbackReceipt;
+}): Json {
+  return {
+    verified: input.verified,
+    url: input.url,
+    pageState: input.pageState,
+    startPageState: input.startPageState,
+    completedActions: input.completedActions,
+    failedUrl: input.failedUrl,
+    failedPageState: input.failedPageState,
+    checks: [...input.checks],
+    rollback: {
+      attempted: input.rollback.attempted,
+      actionCount: input.rollback.actionCount,
+      undoneCount: input.rollback.undoneCount,
+      ok: input.rollback.ok,
+      url: input.rollback.url,
+      pageState: input.rollback.pageState,
+      error: input.rollback.error,
+    },
+  };
+}
+
+async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMutation: () => void): Promise<PageView> {
   switch (step.action) {
-    case "click":
-      return browser.click({ role: step.role, name: step.name });
-    case "type":
-      return browser.type({ role: step.role, name: step.name }, step.text, { replace: step.replace === true });
+    case "click": {
+      const view = await browser.click({ role: step.role, name: step.name });
+      onMutation();
+      return view;
+    }
+    case "type": {
+      const view = await browser.type({ role: step.role, name: step.name }, step.text, { replace: step.replace === true });
+      onMutation();
+      return view;
+    }
     case "fill_form": {
       let view: PageView | undefined;
       for (const field of step.fields) {
         view = await browser.type({ role: field.role, name: field.name }, field.text, { replace: field.replace !== false });
+        onMutation();
       }
       if (view === undefined) throw new Error("No fields were provided.");
       return view;
     }
-    case "press":
-      return browser.press(step.key);
+    case "press": {
+      const view = await browser.press(step.key);
+      onMutation();
+      return view;
+    }
     case "wait_for": {
       if (step.text === undefined && (step.role === undefined || step.name === undefined)) {
         throw new Error("wait_for needs text or both role and name");
@@ -331,7 +437,8 @@ export const browseFillForm = defineTool({
 export const browseExecute = defineTool({
   name: "browse_execute",
   description:
-    "Execute a short browser plan on the current page, then verify the result. Use this when a task needs " +
+    "Execute a short browser plan on the current page, then verify the result and try to roll it back if " +
+    "verification fails. Use this when a task needs " +
     "several page actions that should be confirmed together, such as filling fields, pressing Enter, and " +
     "waiting for a result. Requires confirmation, a plain-language intent, a fresh pageState from the " +
     "latest page read/extract output, and at least one expected final text, URL substring, or element.",
@@ -350,15 +457,57 @@ export const browseExecute = defineTool({
     if (!fresh.ok) return fresh;
 
     let view = fresh.view;
+    let completedActions = 0;
     for (const step of args.steps) {
-      view = await runExecuteStep(ctx.browser, step);
+      try {
+        view = await runExecuteStep(ctx.browser, step, () => {
+          completedActions += 1;
+        });
+      } catch (err) {
+        const rollback = await rollbackBrowserPlan(ctx.browser, completedActions);
+        if (rollback.view !== undefined) emitStage(ctx, rollback.view, { verb: "undo", intent: "Rolling back the browser plan" });
+        const finalView = rollback.view ?? view;
+        return {
+          ok: false,
+          content:
+            `Browser plan failed during ${step.action}: ${errorText(err)}\n` +
+            `${rollbackSummary(rollback.receipt)}\n\n` +
+            `${formatPage(finalView)}`,
+          data: planReceiptData({
+            verified: false,
+            url: finalView.url,
+            pageState: finalView.state,
+            startPageState: fresh.view.state,
+            completedActions,
+            failedUrl: view.url,
+            failedPageState: view.state,
+            checks: [],
+            rollback: rollback.receipt,
+          }),
+        };
+      }
       if (view.url.startsWith("chrome-error")) {
+        const failedView = view;
+        const rollback = await rollbackBrowserPlan(ctx.browser, completedActions);
+        if (rollback.view !== undefined) emitStage(ctx, rollback.view, { verb: "undo", intent: "Rolling back the browser plan" });
+        const finalView = rollback.view ?? failedView;
         return {
           ok: false,
           content:
             `The browser plan started, but the ${step.action} step tried to navigate to a site that is not on the ` +
-            `allowed-sites list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
-          data: { verified: false, url: view.url, pageState: view.state, checks: [] },
+            `allowed-sites list, so the navigation was blocked. ${rollbackSummary(rollback.receipt)}\n\n` +
+            `${formatPage(finalView)}`,
+          data: planReceiptData({
+            verified: false,
+            url: finalView.url,
+            pageState: finalView.state,
+            startPageState: fresh.view.state,
+            completedActions,
+            failedUrl: failedView.url,
+            failedPageState: failedView.state,
+            checks: [],
+            rollback: rollback.receipt,
+          }),
         };
       }
       const target = stepTarget(step);
@@ -371,13 +520,48 @@ export const browseExecute = defineTool({
 
     const verified = verifyPage(view, args.expect);
     const summary = verified.ok ? "Verification passed" : "Verification failed";
+    if (!verified.ok) {
+      const failedView = view;
+      const rollback = await rollbackBrowserPlan(ctx.browser, completedActions);
+      if (rollback.view !== undefined) emitStage(ctx, rollback.view, { verb: "undo", intent: "Rolling back the browser plan" });
+      const finalView = rollback.view ?? failedView;
+      return {
+        ok: false,
+        content:
+          `${summary} after browser plan: ${args.intent}\n` +
+          `${verified.lines.map((line) => `- ${line}`).join("\n")}\n` +
+          `${rollbackSummary(rollback.receipt)}\n\n` +
+          `${formatPage(finalView)}`,
+        data: planReceiptData({
+          verified: false,
+          url: finalView.url,
+          pageState: finalView.state,
+          startPageState: fresh.view.state,
+          completedActions,
+          failedUrl: failedView.url,
+          failedPageState: failedView.state,
+          checks: [...verified.lines],
+          rollback: rollback.receipt,
+        }),
+      };
+    }
     return {
-      ok: verified.ok,
+      ok: true,
       content:
         `${summary} after browser plan: ${args.intent}\n` +
         `${verified.lines.map((line) => `- ${line}`).join("\n")}\n\n` +
         `${formatPage(view)}`,
-      data: { verified: verified.ok, url: view.url, pageState: view.state, checks: [...verified.lines] },
+      data: planReceiptData({
+        verified: true,
+        url: view.url,
+        pageState: view.state,
+        startPageState: fresh.view.state,
+        completedActions,
+        failedUrl: null,
+        failedPageState: null,
+        checks: [...verified.lines],
+        rollback: { attempted: false, actionCount: completedActions, undoneCount: 0, ok: true, url: null, pageState: null, error: null },
+      }),
     };
   },
 });

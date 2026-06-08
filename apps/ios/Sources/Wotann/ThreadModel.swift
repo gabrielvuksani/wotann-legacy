@@ -672,7 +672,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "browse_fill_form":
         if let fields = args["fields"] as? [[String: Any]], fields.count > 1 { return "Filling \(fields.count) fields" }
         return "Filling a form"
-    case "browse_execute": return s("intent").map { "Running \(shortArg($0))" } ?? "Running a web plan"
+    case "browse_execute": return s("intent").map { "Verifying \(shortArg($0))" } ?? "Running and verifying a web plan"
     case "browse_scroll": return "Scrolling"
     case "browse_back", "browse_undo": return "Going back"
     case "open_website": return "Opening \(s("host") ?? "a site")"

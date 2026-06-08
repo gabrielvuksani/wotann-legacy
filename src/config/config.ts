@@ -99,7 +99,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; the " +
   "image will be shown to you in the next model call. To submit a " +
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
-  "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies; " +
+  "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies and rolls back if verification fails; " +
   "when changing a field that already has text, call browse_type with replace: true instead of appending. " +
   "Click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +
   "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +

@@ -14,7 +14,7 @@ function describeCall(call: ToolCall): string {
     const fields = Array.isArray(a["fields"]) ? a["fields"] : [];
     return `fill ${fields.length} ${fields.length === 1 ? "field" : "fields"} on the page`;
   }
-  if (call.name === "browse_execute") return `run a browser plan: ${String(a["intent"] ?? "untitled plan")}`;
+  if (call.name === "browse_execute") return `run and verify a browser plan: ${String(a["intent"] ?? "untitled plan")}`;
   if (call.name === "browse_press") return `press the ${String(a["key"])} key on the page`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
@@ -66,6 +66,7 @@ function previewCall(call: ToolCall): void {
       const checks = ["text", "urlIncludes", "role", "name"].flatMap((key) => (rec[key] === undefined ? [] : [`${key}: ${String(rec[key]).slice(0, 80)}`]));
       if (checks.length > 0) console.log(`   │ verify ${checks.join("; ")}`);
     }
+    console.log("   │ rollback if verification fails");
     console.log("   └─");
   }
 }

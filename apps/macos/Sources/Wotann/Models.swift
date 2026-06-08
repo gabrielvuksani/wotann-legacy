@@ -187,6 +187,7 @@ struct ApprovalRequest: Identifiable, Sendable {
     private static func describe(name: String, args: [String: Any]) -> String {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
         if name == "open_item" { return "Open \(openTarget(args))" }
+        if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
         if let native = nativeActionSummary(name, args) { return native }
         if let path = args["path"] as? String { return "\(verb(name)): \(path)" }
         return verb(name)

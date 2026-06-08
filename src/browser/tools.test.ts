@@ -12,6 +12,8 @@ const readState = "page-read";
 let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
 let clickCalls: { role: string; name: string }[] = [];
+let undoCalls = 0;
+let typeFailureName: string | undefined;
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -66,6 +68,7 @@ const fakeBrowser: BrowserSession = {
     return { url: "https://example.com/clicked", title: "Clicked", state: "page-clicked", snapshot: `did ${target.role} ${target.name}`, text: "after click" };
   },
   async type(target, text, options) {
+    if (target.name === typeFailureName) throw new Error(`field ${target.name} was not editable`);
     lastType = { target, text, options };
     typeCalls.push(lastType);
     return { url: "https://example.com/typed", title: "Typed", state: "page-typed", snapshot: `typed into ${target.name}`, text: `wrote ${text}` };
@@ -80,6 +83,7 @@ const fakeBrowser: BrowserSession = {
     return { url: "https://example.com/prev", title: "Prev", state: "page-back", snapshot: "previous page", text: "back content" };
   },
   async undo() {
+    undoCalls += 1;
     return { url: "https://example.com/before", title: "Before", state: "page-undo", snapshot: "before the action", text: "undone content" };
   },
   allows(url) {
@@ -94,6 +98,8 @@ describe("browser/tools", () => {
     lastType = undefined;
     typeCalls = [];
     clickCalls = [];
+    undoCalls = 0;
+    typeFailureName = undefined;
   });
 
   test("registered: read/scroll/back (safe) + click/type/form/press (caution behind the consent gate)", () => {
@@ -268,8 +274,9 @@ describe("browser/tools", () => {
     expect(res.content).toContain("Verification passed");
     expect(res.content).toContain("- ok text \"found ready\"");
     expect(res.content).toContain("- ok URL contains \"/waited\"");
-    expect(res.data).toMatchObject({ verified: true, pageState: "page-waited" });
+    expect(res.data).toMatchObject({ verified: true, pageState: "page-waited", completedActions: 2, rollback: { attempted: false } });
     expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Search" }, text: "ready", options: { replace: true } }]);
+    expect(undoCalls).toBe(0);
   });
 
   test("browse_execute refuses stale page state before any plan step runs", async () => {
@@ -287,7 +294,7 @@ describe("browser/tools", () => {
     expect(clickCalls).toEqual([]);
   });
 
-  test("browse_execute reports failed verification as a tool failure value", async () => {
+  test("browse_execute rolls back when final verification fails", async () => {
     const res = await browseExecute.invoke(
       {
         intent: "Click sign in",
@@ -300,7 +307,47 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(false);
     expect(res.content).toContain("Verification failed");
     expect(res.content).toContain("- missing text \"welcome back\"");
-    expect(res.data).toMatchObject({ verified: false, pageState: "page-clicked" });
+    expect(res.content).toContain("Rollback: undid 1/1 browser actions");
+    expect(res.content).toContain("undone content");
+    expect(res.data).toMatchObject({
+      verified: false,
+      pageState: "page-undo",
+      failedPageState: "page-clicked",
+      rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1, pageState: "page-undo" },
+    });
+    expect(undoCalls).toBe(1);
+  });
+
+  test("browse_execute rolls back earlier mutations when a later step fails", async () => {
+    typeFailureName = "Last name";
+    const res = await browseExecute.invoke(
+      {
+        intent: "Fill profile fields",
+        pageState: currentState,
+        steps: [
+          {
+            action: "fill_form",
+            fields: [
+              { role: "textbox", name: "First name", text: "Ada" },
+              { role: "textbox", name: "Last name", text: "Lovelace" },
+            ],
+          },
+        ],
+        expect: { text: "saved" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("Browser plan failed during fill_form");
+    expect(res.content).toContain("field Last name was not editable");
+    expect(res.content).toContain("Rollback: undid 1/1 browser actions");
+    expect(res.data).toMatchObject({
+      verified: false,
+      pageState: "page-undo",
+      rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1 },
+    });
+    expect(typeCalls).toEqual([{ target: { role: "textbox", name: "First name" }, text: "Ada", options: { replace: true } }]);
+    expect(undoCalls).toBe(1);
   });
 
   test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {

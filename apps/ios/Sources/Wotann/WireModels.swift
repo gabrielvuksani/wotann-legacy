@@ -618,7 +618,7 @@ struct ApprovalRequest: Identifiable, Sendable {
             let count = (args["fields"] as? [[String: Any]])?.count ?? 0
             return "Fill \(count) web \(count == 1 ? "field" : "fields")"
         }
-        if name == "browse_execute" { return "Run a web plan: \((args["intent"] as? String) ?? "browser task")" }
+        if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
         if name == "browse_press" { return "Press \((args["key"] as? String) ?? "a key") on the page" }
         if let path = args["path"] as? String { return "\(name): \(path)" }
         return name.replacingOccurrences(of: "_", with: " ")
