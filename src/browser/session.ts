@@ -10,6 +10,7 @@ import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { egressGuardScript } from "./egress-guard";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
+import { screenshotCapturePlan, type BrowserScreenshotOptions } from "./screenshot";
 import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 
 /** What `browse_read` returns: the page, perceived structurally + as text. */
@@ -59,6 +60,8 @@ export interface BrowserScreenshot {
   readonly imageUrl: string;
   readonly width: number;
   readonly height: number;
+  readonly scale?: number;
+  readonly cropped?: boolean;
 }
 
 export interface BrowserWaitTarget {
@@ -82,7 +85,7 @@ export interface BrowserSession {
   /** Extract structured, deterministic page data from the current DOM. */
   extract(kind: BrowserExtractKind, limit: number): Promise<BrowserExtract>;
   /** Capture the current browser viewport as an image for visual fallback. */
-  screenshot(): Promise<BrowserScreenshot>;
+  screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshot>;
   /** List open browser tabs. */
   tabs(): Promise<readonly BrowserTab[]>;
   /** Switch the current working tab, by 1-based index from `tabs()`. */
@@ -616,7 +619,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       return { kind, items: await evalJson<Record<string, string>[]>(c, sess, expression) };
     },
 
-    async screenshot(): Promise<BrowserScreenshot> {
+    async screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshot> {
       const { c, sess } = await ensure();
       await waitForNetworkIdle(250, 1000);
       const view = await snapshot(c);
@@ -625,9 +628,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         sess,
         `({ width: window.innerWidth, height: window.innerHeight })`,
       );
+      const plan = screenshotCapturePlan(viewport, options);
       const captured = await c.send<{ data?: string }>(
         "Page.captureScreenshot",
-        { format: "png", fromSurface: true },
+        plan.params,
         sess,
       );
       if (captured.data === undefined || captured.data.length === 0) throw new Error("Chrome did not return a screenshot image.");
@@ -636,8 +640,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         title: view.title,
         pageState: view.state,
         imageUrl: `data:image/png;base64,${captured.data}`,
-        width: Math.max(1, Math.round(viewport.width ?? 0)),
-        height: Math.max(1, Math.round(viewport.height ?? 0)),
+        width: plan.width,
+        height: plan.height,
+        scale: plan.scale,
+        cropped: plan.cropped,
       };
     },
 

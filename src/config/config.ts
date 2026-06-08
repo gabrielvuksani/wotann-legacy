@@ -96,7 +96,8 @@ export const DEFAULT_SYSTEM_PROMPT =
   "browse_get_text for just the page copy, browse_wait_for after asynchronous loads, browse_extract for " +
   "links/headings/buttons/fields, browse_tabs/browse_switch_tab for multiple tabs, and " +
   "browse_blocked_requests when missing content may be from the default-deny egress guard. If the page's " +
-  "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; the " +
+  "visual layout or image content matters and the text/outline is not enough, use browse_screenshot; pass " +
+  "clip {x,y,width,height} and scale 1-3 when you need a zoomed region instead of the full viewport. The " +
   "image will be shown to you in the next model call. To submit a " +
   "search or form that has no button, use browse_fill_form for multiple fields or browse_type for one field, then browse_press with key Enter; " +
   "when several browser actions should happen as one audited task, use browse_execute with an intent, short steps, and an expected final text/URL/element so the result self-verifies, returns per-step before/after receipts, and rolls back if verification fails; " +

@@ -4,6 +4,7 @@ import { browseExtract, browseGetText, browseSwitchTab, browseTabs, browseWaitFo
 import { browseScreenshot } from "./perception-tools";
 import { browseRead, browseClick, browseType, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
+import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
 import { isAllowed } from "./allowlist";
 
@@ -14,6 +15,7 @@ let typeCalls: { target: { role: string; name: string }; text: string; options?:
 let clickCalls: { role: string; name: string }[] = [];
 let undoCalls = 0;
 let typeFailureName: string | undefined;
+let lastScreenshotOptions: BrowserScreenshotOptions | undefined;
 
 const fakeBrowser: BrowserSession = {
   async read(url) {
@@ -29,14 +31,17 @@ const fakeBrowser: BrowserSession = {
   async currentPage() {
     return { url: "https://example.com/current", title: "Current", state: currentState, snapshot: '- RootWebArea "Current"', text: "current text" };
   },
-  async screenshot() {
+  async screenshot(options) {
+    lastScreenshotOptions = options;
     return {
       url: "https://example.com/current",
       title: "Current",
       pageState: currentState,
       imageUrl: "data:image/png;base64,abc",
-      width: 1200,
-      height: 800,
+      width: options?.clip ? 600 : 1200,
+      height: options?.clip ? 400 : 800,
+      scale: options?.scale ?? 1,
+      cropped: options?.clip !== undefined,
     };
   },
   async waitFor(target) {
@@ -198,7 +203,17 @@ describe("browser/tools", () => {
     expect(res.content).toContain("Captured the current browser viewport");
     expect(res.content).toContain("1200x800");
     expect(res.images).toEqual([{ imageUrl: "data:image/png;base64,abc", detail: "high" }]);
-    expect(res.data).toMatchObject({ url: "https://example.com/current", title: "Current", pageState: currentState, width: 1200, height: 800 });
+    expect(res.data).toMatchObject({ url: "https://example.com/current", title: "Current", pageState: currentState, width: 1200, height: 800, cropped: false, scale: 1 });
+  });
+
+  test("browse_screenshot can crop and zoom a page region", async () => {
+    const clip = { x: 100, y: 50, width: 300, height: 200 };
+    const res = await browseScreenshot.invoke({ clip, scale: 2 }, { root: "/", browser: fakeBrowser });
+    expect(res.ok).toBe(true);
+    expect(res.content).toContain("browser page region");
+    expect(res.content).toContain("600x400");
+    expect(lastScreenshotOptions).toEqual({ clip, scale: 2 });
+    expect(res.data).toMatchObject({ cropped: true, scale: 2, width: 600, height: 400 });
   });
 
   test("browse_type passes the text through to the session", async () => {

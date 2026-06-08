@@ -84,17 +84,28 @@ export const browseScreenshot = defineTool({
   name: "browse_screenshot",
   description:
     "Capture the current browser viewport as an image for visual fallback when the accessibility outline " +
-    "or visible text is not enough. Read-only. The screenshot is fed into the next model call as an image, " +
-    "not stored in the session log.",
+    "or visible text is not enough. Optionally pass a CSS-pixel clip rectangle and scale 1-3 to zoom into " +
+    "a region. Read-only. The screenshot is fed into the next model call as an image, not stored in the session log.",
   risk: "safe",
-  schema: z.object({}),
-  async run(_args, ctx) {
+  schema: z.object({
+    clip: z
+      .object({
+        x: z.number().min(0),
+        y: z.number().min(0),
+        width: z.number().positive(),
+        height: z.number().positive(),
+      })
+      .strict()
+      .optional(),
+    scale: z.number().min(1).max(3).optional(),
+  }),
+  async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
-    const shot = await ctx.browser.screenshot();
+    const shot = await ctx.browser.screenshot(args);
     return {
       ok: true,
       content:
-        `Captured the current browser viewport (${shot.width}x${shot.height}). ` +
+        `Captured ${shot.cropped === true ? "a browser page region" : "the current browser viewport"} (${shot.width}x${shot.height}). ` +
         `Use this image only as evidence for the current page. Page state: ${shot.pageState}`,
       images: [{ imageUrl: shot.imageUrl, detail: "high" }],
       data: {
@@ -103,6 +114,8 @@ export const browseScreenshot = defineTool({
         pageState: shot.pageState,
         width: shot.width,
         height: shot.height,
+        cropped: shot.cropped === true,
+        scale: shot.scale ?? 1,
       },
     };
   },
