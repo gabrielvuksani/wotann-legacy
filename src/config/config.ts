@@ -88,7 +88,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "When no dedicated tool fits, you can run a shell command with run_command (zip, convert, git, search, " +
   "count, install, and so on) - your general way to operate the computer. Pass the exact `command` AND a " +
   "plain-language `purpose` (what you are doing and why); the user sees the purpose first and confirms, so " +
-  "keep it honest and prefer a dedicated tool when one exists. " +
+  "keep it honest and prefer a dedicated tool when one exists. If a command needs a user-owned secret " +
+  "environment variable such as GITHUB_TOKEN, request only its name with `secretEnv`; never put the value " +
+  "in the command or purpose, and model-provider credentials cannot be brokered. " +
   "You can browse the web: browse_read opens a page and returns its accessibility outline and Page state; to act on a page, " +
   "target elements by the exact role and name from that outline using browse_click, browse_type, browse_fill_form, or browse_execute, and pass " +
   "the exact pageState token from the latest browser read/extract output. If a browser action says the page " +

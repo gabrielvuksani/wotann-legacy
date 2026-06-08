@@ -152,6 +152,46 @@ describe("runShell environment containment", () => {
     expect(r.output).toContain("reaches-the-command");
   });
 
+  test.skipIf(!onUnix)("an explicitly brokered user secret reaches the command but is redacted from output", async () => {
+    const r = await runShell("test \"$GITHUB_TOKEN\" = ghp-super-secret && echo \"used $GITHUB_TOKEN\"", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", GITHUB_TOKEN: "ghp-super-secret" },
+      secretEnv: ["GITHUB_TOKEN"],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("used [secret env GITHUB_TOKEN hidden]");
+    expect(r.output).not.toContain("ghp-super-secret");
+  });
+
+  test.skipIf(!onUnix)("a brokered user secret is redacted from stderr too", async () => {
+    const r = await runShell("echo \"stderr $GITHUB_TOKEN\" >&2", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", GITHUB_TOKEN: "ghp-stderr-secret" },
+      secretEnv: ["GITHUB_TOKEN"],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("stderr [secret env GITHUB_TOKEN hidden]");
+    expect(r.output).not.toContain("ghp-stderr-secret");
+  });
+
+  test.skipIf(!onUnix)("agent-owned credentials cannot be brokered into a command", async () => {
+    const r = await runShell("printenv OPENAI_API_KEY || echo ABSENT", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", OPENAI_API_KEY: "sk-must-not-reach-command" },
+      secretEnv: ["OPENAI_API_KEY"],
+    });
+    expect(r.ok).toBe(false);
+    expect(r.output).toContain("agent-owned");
+    expect(r.output).not.toContain("sk-must-not-reach-command");
+  });
+
+  test.skipIf(!onUnix)("non-secret environment names cannot be requested through the broker", async () => {
+    const r = await runShell("printenv MY_VAR", "/tmp", {
+      sourceEnv: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", MY_VAR: "ordinary-value" },
+      secretEnv: ["MY_VAR"],
+    });
+    expect(r.ok).toBe(false);
+    expect(r.output).toContain("not a brokered user secret");
+    expect(r.output).not.toContain("ordinary-value");
+  });
+
   test.skipIf(!onUnix)("a spawned command cannot read obvious user secret env vars", async () => {
     const r = await runShell("printenv GITHUB_TOKEN AWS_SECRET_ACCESS_KEY DATABASE_URL || echo ABSENT", "/tmp", {
       sourceEnv: {
@@ -179,6 +219,28 @@ describe("runShell environment containment", () => {
     } finally {
       if (prev === undefined) delete process.env["OPENAI_API_KEY"];
       else process.env["OPENAI_API_KEY"] = prev;
+    }
+  });
+
+  test.skipIf(!onUnix)("run_command can request a named user secret without revealing its value", async () => {
+    const prev = process.env["GITHUB_TOKEN"];
+    process.env["GITHUB_TOKEN"] = "ghp-tool-broker-secret";
+    try {
+      const r = await runCommand.invoke(
+        {
+          command: "test \"$GITHUB_TOKEN\" = ghp-tool-broker-secret && echo \"ok $GITHUB_TOKEN\"",
+          purpose: "Use the GitHub token for this command",
+          secretEnv: ["GITHUB_TOKEN"],
+        },
+        { root: "/tmp" },
+      );
+      expect(r.ok).toBe(true);
+      expect(r.content).toContain("ok [secret env GITHUB_TOKEN hidden]");
+      expect(r.content).not.toContain("ghp-tool-broker-secret");
+      expect(r.data).toEqual({ exitCode: 0, timedOut: false, secretEnv: ["GITHUB_TOKEN"] });
+    } finally {
+      if (prev === undefined) delete process.env["GITHUB_TOKEN"];
+      else process.env["GITHUB_TOKEN"] = prev;
     }
   });
 });

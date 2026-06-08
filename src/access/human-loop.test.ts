@@ -53,6 +53,18 @@ describe("access/human-loop policy", () => {
     );
   });
 
+  test("detects brokered credential environment use as high-stakes", () => {
+    expect(
+      highStakesHumanLoopReason(
+        call("run_command", {
+          command: "gh repo view",
+          purpose: "Use your GitHub token for this command",
+          secretEnv: ["GITHUB_TOKEN"],
+        }),
+      ),
+    ).toBe("credential environment use");
+  });
+
   test("does not classify routine full-access work as high-stakes", () => {
     expect(highStakesHumanLoopReason(call("files_write", { path: "notes/todo.md", content: "ship it" }))).toBeNull();
     expect(

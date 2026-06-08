@@ -88,6 +88,10 @@ function asArray(value: Json | undefined): readonly Json[] {
   return Array.isArray(value) ? value : [];
 }
 
+function hasStringArrayItem(value: Json | undefined): boolean {
+  return asArray(value).some((item) => typeof item === "string" && item.trim().length > 0);
+}
+
 function stringField(object: JsonObject, key: string): string {
   const value = object[key];
   return typeof value === "string" ? value : "";
@@ -170,6 +174,7 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
     return "external browser commit";
   }
 
+  if (call.name === "run_command" && hasStringArrayItem(args["secretEnv"])) return "credential environment use";
   if (call.name === "run_command" && hardToUndoShellPattern.test(shellText(args))) return "hard-to-undo shell command";
 
   if (

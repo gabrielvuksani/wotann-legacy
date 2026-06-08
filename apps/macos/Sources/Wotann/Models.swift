@@ -217,6 +217,7 @@ func humanLoopReasonLabel(_ reason: String) -> String {
     case "private browser value": return "Private browser value"
     case "external browser commit": return "External browser commit"
     case "hard-to-undo shell command": return "Hard-to-undo command"
+    case "credential environment use": return "Credential environment use"
     case "credential file operation": return "Credential file operation"
     case "credential memory": return "Credential memory"
     default: return reason

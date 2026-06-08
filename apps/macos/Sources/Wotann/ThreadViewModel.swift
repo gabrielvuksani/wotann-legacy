@@ -773,7 +773,10 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Draft an email to \(to)"
     case "run_command":
         // The plain-language intent the agent must supply; the exact command shows underneath on the card.
-        return text("purpose") ?? "Run a command"
+        let purpose = text("purpose") ?? "Run a command"
+        let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+        guard !secretEnv.isEmpty else { return purpose }
+        return "\(purpose) using env \(secretEnv.joined(separator: ", "))"
     case "desktop_read":
         if let app = text("app") { return "Read what is on your screen in \(app)" }
         return "Read what is on your screen"
@@ -835,7 +838,11 @@ private func approvalSummary(_ data: [String: Any]) -> String {
 private func approvalDetail(_ data: [String: Any]) -> String? {
     let name = data["name"] as? String ?? ""
     let args = data["arguments"] as? [String: Any] ?? [:]
-    if name == "run_command", let command = args["command"] as? String, !command.isEmpty { return command }
+    if name == "run_command", let command = args["command"] as? String, !command.isEmpty {
+        let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+        guard !secretEnv.isEmpty else { return command }
+        return "\(command)\nEnv: \(secretEnv.joined(separator: ", "))"
+    }
     return nil
 }
 

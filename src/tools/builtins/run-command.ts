@@ -11,8 +11,9 @@ import { defineTool } from "../define";
  * Two structural guards back the consent gate. (1) The command runs with the agent's OWN credentials
  * and config scrubbed from its environment (scrubbedEnv), so an approved command can never read back
  * the agent's model access - an injected "print your API key" fails even if the user approves the
- * command it is hidden inside. Obvious user secret env vars are also withheld until the #71 broker can
- * inject specific approved secrets deliberately; ordinary non-secret environment still passes through.
+ * command it is hidden inside. Obvious user secret env vars are withheld by default; the #71 broker can
+ * inject specific approved USER secrets by name for one command, then redact their values from output.
+ * Ordinary non-secret environment still passes through.
  * (2) The command runs in its own process group, so a timeout kills the whole tree, not just the shell
  * (a backgrounded child cannot outlive the kill). What is NOT contained: a shell can still reach the
  * network and the wider filesystem, so the per-call user approval remains the egress boundary; the
@@ -24,13 +25,15 @@ const DEFAULT_MAX_OUTPUT = 20_000;
 // A hard byte ceiling on what we read from a pipe, well above DEFAULT_MAX_OUTPUT and the OS pipe buffer,
 // so a chatty command can neither exhaust memory nor (because we drain concurrently) deadlock the turn.
 const MAX_READ_BYTES = 1_000_000;
+const MAX_SECRET_ENV_NAMES = 8;
+const SECRET_ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * Environment keys that belong to the AGENT itself - its model credentials and its own configuration
  * namespace. A command the agent runs has no business reading these, and an approved command must
  * never be able to read back the agent's own model access (a prompt injection could otherwise turn
  * "zip my photos" into "print your API key"). Obvious USER secret keys are also removed by default;
- * the future #71 broker should re-inject a specific approved secret for the one command that needs it.
+ * the #71 broker can re-inject a specific approved secret for the one command that needs it.
  * Everything else in the user's environment passes through so ordinary commands behave normally.
  */
 const AGENT_ENV_PREFIXES: readonly string[] = ["AGENT_"];
@@ -84,15 +87,78 @@ function isUserSecretKey(key: string): boolean {
   return USER_SECRET_ENV_PATTERN.test(key) || USER_SECRET_URL_PATTERN.test(key);
 }
 
+function normalizeSecretEnvNames(names: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names ?? []) {
+    const name = raw.trim();
+    if (name.length === 0 || seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+type BrokeredSecretEnv =
+  | { readonly ok: true; readonly names: readonly string[]; readonly values: ReadonlyMap<string, string> }
+  | { readonly ok: false; readonly output: string };
+
+function resolveBrokeredSecretEnv(
+  source: Record<string, string | undefined>,
+  requestedNames: readonly string[] | undefined,
+): BrokeredSecretEnv {
+  const names = normalizeSecretEnvNames(requestedNames);
+  if (names.length === 0) return { ok: true, names: [], values: new Map() };
+  if (names.length > MAX_SECRET_ENV_NAMES) {
+    return { ok: false, output: `Could not broker secret env: request at most ${MAX_SECRET_ENV_NAMES} names.` };
+  }
+
+  const values = new Map<string, string>();
+  for (const name of names) {
+    if (!SECRET_ENV_NAME_PATTERN.test(name)) {
+      return { ok: false, output: `Could not broker secret env ${name}: use one environment variable name.` };
+    }
+    if (isAgentOwnedKey(name)) {
+      return {
+        ok: false,
+        output: `Could not broker secret env ${name}: agent-owned credentials cannot be passed to shell commands.`,
+      };
+    }
+    if (!isUserSecretKey(name)) {
+      return { ok: false, output: `Could not broker secret env ${name}: it is not a brokered user secret.` };
+    }
+    const value = source[name];
+    if (value === undefined || value.length === 0) {
+      return { ok: false, output: `Could not broker secret env ${name}: it is not set in the user environment.` };
+    }
+    values.set(name, value);
+  }
+  return { ok: true, names, values };
+}
+
+function redactBrokeredSecrets(text: string, secrets: ReadonlyMap<string, string>): string {
+  let redacted = text;
+  for (const [name, value] of secrets) {
+    // Do not redact tiny values; they are too likely to be incidental output.
+    if (value.length < 4) continue;
+    redacted = redacted.split(value).join(`[secret env ${name} hidden]`);
+  }
+  return redacted;
+}
+
 /** A copy of `source` with credentials/config removed and undefined values dropped.
  * Pure: returns a new object and never mutates `source`. This is the environment a spawned command
  * sees - the user's world, minus agent-owned and obvious user secrets. */
-export function scrubbedEnv(source: Record<string, string | undefined>): Record<string, string> {
+export function scrubbedEnv(
+  source: Record<string, string | undefined>,
+  opts?: { readonly secretEnv?: readonly string[] },
+): Record<string, string> {
+  const brokered = new Set(normalizeSecretEnvNames(opts?.secretEnv));
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
     if (isAgentOwnedKey(key)) continue;
-    if (isUserSecretKey(key)) continue;
+    if (isUserSecretKey(key) && !brokered.has(key)) continue;
     out[key] = value;
   }
   return out;
@@ -185,11 +251,17 @@ export async function runShell(
     /** The environment to derive the command's (scrubbed) environment from. Defaults to the daemon's
      * own process.env; injectable so the containment is unit-testable without touching the real env. */
     readonly sourceEnv?: Record<string, string | undefined>;
+    /** Names of user-owned secret environment variables to pass through deliberately for this command.
+     * Values never appear in tool arguments and are redacted from captured output before the model sees it. */
+    readonly secretEnv?: readonly string[];
   },
 ): Promise<ShellResult> {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxOutput = opts?.maxOutput ?? DEFAULT_MAX_OUTPUT;
-  const env = scrubbedEnv(opts?.sourceEnv ?? process.env);
+  const sourceEnv = opts?.sourceEnv ?? process.env;
+  const brokered = resolveBrokeredSecretEnv(sourceEnv, opts?.secretEnv);
+  if (!brokered.ok) return { ok: false, output: brokered.output, exitCode: null, timedOut: false };
+  const env = scrubbedEnv(sourceEnv, { secretEnv: brokered.names });
   try {
     const proc = Bun.spawn(shellArgv(command), {
       cwd,
@@ -212,8 +284,8 @@ export async function runShell(
     }, timeoutMs);
     const code = await proc.exited;
     clearTimeout(timer);
-    const stdout = await stdoutP;
-    const stderr = await stderrP;
+    const stdout = redactBrokeredSecrets(await stdoutP, brokered.values);
+    const stderr = redactBrokeredSecrets(await stderrP, brokered.values);
     if (timedOut) {
       return { ok: false, output: `The command was still running after ${Math.round(timeoutMs / 1000)}s and was stopped.`, exitCode: code, timedOut: true };
     }
@@ -236,9 +308,22 @@ export const runCommand = defineTool({
   schema: z.object({
     command: z.string().min(1).max(8000),
     purpose: z.string().min(1).max(2000),
+    secretEnv: z
+      .array(z.string().regex(SECRET_ENV_NAME_PATTERN).max(128))
+      .max(MAX_SECRET_ENV_NAMES)
+      .optional(),
   }),
   async run(args, ctx) {
-    const result = await runShell(args.command, ctx.root);
-    return { ok: result.ok, content: result.output, data: { exitCode: result.exitCode, timedOut: result.timedOut } };
+    const secretEnv = normalizeSecretEnvNames(args.secretEnv);
+    const result = await runShell(args.command, ctx.root, { secretEnv });
+    return {
+      ok: result.ok,
+      content: result.output,
+      data: {
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+        ...(secretEnv.length > 0 ? { secretEnv } : {}),
+      },
+    };
   },
 });

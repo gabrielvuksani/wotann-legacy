@@ -642,7 +642,11 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
         if name == "draft_email", let to = args["to"] as? String { return "Draft an email to \(to)" }
         if name == "add_reminder", let text = args["text"] as? String { return "Add a reminder: \(text)" }
-        if name == "run_command", let purpose = args["purpose"] as? String { return purpose }
+        if name == "run_command", let purpose = args["purpose"] as? String {
+            let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+            guard !secretEnv.isEmpty else { return purpose }
+            return "\(purpose) using env \(secretEnv.joined(separator: ", "))"
+        }
         if name == "desktop_read" {
             return "Read what is on your screen" + ((args["app"] as? String).map { " in \($0)" } ?? "")
         }
@@ -678,6 +682,7 @@ func humanLoopReasonLabel(_ reason: String) -> String {
     case "private browser value": return "Private browser value"
     case "external browser commit": return "External browser commit"
     case "hard-to-undo shell command": return "Hard-to-undo command"
+    case "credential environment use": return "Credential environment use"
     case "credential file operation": return "Credential file operation"
     case "credential memory": return "Credential memory"
     default: return reason
