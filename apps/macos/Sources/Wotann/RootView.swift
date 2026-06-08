@@ -9,6 +9,7 @@ import SwiftUI
 struct RootView: View {
     @State private var section: SidebarSection = .today
     @State private var app = AppModel()
+    @State private var bridge = BridgeHost.shared
     @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
@@ -21,7 +22,7 @@ struct RootView: View {
                 connecting
             } else if !(app.auth?.ready ?? true) {
                 OnboardingView(app: app)
-            } else if app.needsPermissionsOnboarding {
+            } else if app.needsPermissionsOnboarding || needsPhoneLinkOnboarding {
                 OnboardingView(app: app)
             } else {
                 mainShell
@@ -37,6 +38,13 @@ struct RootView: View {
     }
 
     private var canvasOpen: Bool { app.openThread?.openArtifact != nil }
+
+    private var needsPhoneLinkOnboarding: Bool {
+        app.auth?.ready == true &&
+            !app.permissionsOnboardingDone &&
+            bridge.nodeID == nil &&
+            bridge.unavailable == nil
+    }
 
     private var mainShell: some View {
         NavigationSplitView(columnVisibility: $columns) {

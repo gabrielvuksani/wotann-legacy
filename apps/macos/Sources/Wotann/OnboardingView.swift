@@ -7,6 +7,7 @@ import SwiftUI
 struct OnboardingView: View {
     let app: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var bridge = BridgeHost.shared
 
     var body: some View {
         ZStack {
@@ -103,6 +104,12 @@ struct OnboardingView: View {
                     ready: app.voiceInputReady == true,
                     requesting: app.requestingVoiceInput
                 )
+                PermissionLine(
+                    title: "Phone link",
+                    note: phoneLinkNote,
+                    ready: bridge.nodeID != nil,
+                    requesting: phoneLinkWaiting
+                )
             }
             .frame(maxWidth: 390)
 
@@ -117,6 +124,7 @@ struct OnboardingView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.ink3)
             } else {
+                if phoneLinkWaiting { progressPermissions }
                 Button(action: { app.requestAllMacPermissionsFromOnboarding() }) {
                     Text("Allow Mac permissions")
                 }
@@ -154,6 +162,16 @@ struct OnboardingView: View {
         if allowedCount == items.count { return "Calendar triggers, Reminders, Notes, Mail, Music" }
         if allowedCount > 0 { return "\(allowedCount) of \(items.count) Apple apps allowed" }
         return "Calendar triggers, Reminders, Notes, Mail, Music"
+    }
+
+    private var phoneLinkWaiting: Bool {
+        bridge.nodeID == nil && bridge.unavailable == nil
+    }
+
+    private var phoneLinkNote: String {
+        if bridge.nodeID != nil { return "Local Network" }
+        if let unavailable = bridge.unavailable, !unavailable.isEmpty { return unavailable }
+        return "Local Network"
     }
 
     private var signInButton: some View {

@@ -247,6 +247,7 @@ final class AppModel {
     }
 
     func checkMacPermissions() {
+        BridgeHost.shared.start()
         checkComputerControl()
         checkScreenRecording()
         checkAppAutomation()
@@ -331,6 +332,7 @@ final class AppModel {
     }
 
     func requestAllMacPermissionsFromOnboarding() {
+        BridgeHost.shared.start()
         requestComputerControl()
         requestScreenRecording()
         requestAppAutomation()
