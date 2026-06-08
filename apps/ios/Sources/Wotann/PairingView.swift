@@ -10,6 +10,7 @@ import UserNotifications
 // Mac is unreachable. Warm and plain: no keys, no account, no terminal - the out-of-the-box promise.
 struct PairingView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppLock.self) private var appLock
     @Environment(\.scenePhase) private var scenePhase
     @State private var entered = ""
     @State private var enteredCode = ""
@@ -185,7 +186,7 @@ struct PairingView: View {
         guard !requestingPermissions else { return }
         requestingPermissions = true
         Task {
-            let updated = await IPhonePermissionSummary.requestAll(location: app.locationTriggers)
+            let updated = await IPhonePermissionSummary.requestAll(location: app.locationTriggers, appLock: appLock)
             await MainActor.run {
                 permissions = updated
                 requestingPermissions = false
@@ -194,7 +195,7 @@ struct PairingView: View {
     }
 
     private func refreshPermissions() async {
-        let current = await IPhonePermissionSummary.current()
+        let current = await IPhonePermissionSummary.current(appLock: appLock)
         await MainActor.run { permissions = current }
     }
 
@@ -224,26 +225,47 @@ private struct IPhonePermissionSummary {
     let location: CLAuthorizationStatus
     let notifications: IPhoneNotificationPermissionState
     let voice: VoicePermissionSummary
+    let deviceAuthTitle: String
+    let deviceAuthReady: Bool
+    let deviceAuthStatus: String
+    let deviceAuthNeedsPrompt: Bool
     let localNetworkPrimed: Bool
 
     static var placeholder: IPhonePermissionSummary {
-        IPhonePermissionSummary(
+        return IPhonePermissionSummary(
             camera: AVCaptureDevice.authorizationStatus(for: .video),
             photos: PHPhotoLibrary.authorizationStatus(for: .readWrite),
             location: CLLocationManager().authorizationStatus,
             notifications: .unknown,
             voice: .current,
+            deviceAuthTitle: "Face ID",
+            deviceAuthReady: false,
+            deviceAuthStatus: "Checking",
+            deviceAuthNeedsPrompt: false,
             localNetworkPrimed: LocalNetworkPermissionPrimer.primed
         )
     }
 
-    static func current() async -> IPhonePermissionSummary {
-        IPhonePermissionSummary(
+    static func current(appLock: AppLock) async -> IPhonePermissionSummary {
+        await MainActor.run { appLock.refreshAvailability() }
+        let auth = await MainActor.run {
+            (
+                title: appLock.availability.methodTitle,
+                ready: appLock.onboardingReady,
+                status: appLock.onboardingStatus,
+                needsPrompt: appLock.onboardingNeedsPrompt
+            )
+        }
+        return IPhonePermissionSummary(
             camera: AVCaptureDevice.authorizationStatus(for: .video),
             photos: PHPhotoLibrary.authorizationStatus(for: .readWrite),
             location: CLLocationManager().authorizationStatus,
             notifications: await IPhoneNotificationPermissionState.current(),
             voice: .current,
+            deviceAuthTitle: auth.title,
+            deviceAuthReady: auth.ready,
+            deviceAuthStatus: auth.status,
+            deviceAuthNeedsPrompt: auth.needsPrompt,
             localNetworkPrimed: LocalNetworkPermissionPrimer.primed
         )
     }
@@ -253,7 +275,9 @@ private struct IPhonePermissionSummary {
     var locationReady: Bool { location == .authorizedAlways }
     var notificationsReady: Bool { notifications.ready }
     var voiceReady: Bool { voice.ready }
-    var allReady: Bool { cameraReady && photosReady && locationReady && notificationsReady && voiceReady && localNetworkPrimed }
+    var allReady: Bool {
+        cameraReady && photosReady && locationReady && notificationsReady && voiceReady && deviceAuthReady && localNetworkPrimed
+    }
     var needsPrompt: Bool {
         camera == .notDetermined ||
         photos == .notDetermined ||
@@ -261,10 +285,11 @@ private struct IPhonePermissionSummary {
         location == .authorizedWhenInUse ||
         notifications.needsPrompt ||
         voice.needsPrompt ||
+        deviceAuthNeedsPrompt ||
         !localNetworkPrimed
     }
 
-    static func requestAll(location: LocationTriggerCoordinator) async -> IPhonePermissionSummary {
+    static func requestAll(location: LocationTriggerCoordinator, appLock: AppLock) async -> IPhonePermissionSummary {
         _ = await LocalNetworkPermissionPrimer.request()
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
             _ = await withCheckedContinuation { continuation in
@@ -283,7 +308,8 @@ private struct IPhonePermissionSummary {
         await requestLocationAuthorization(location)
         _ = await IPhoneNotificationPermissionState.request()
         await VoicePermissionSummary.requestAll()
-        return await current()
+        await appLock.primeOnboardingAuthentication()
+        return await current(appLock: appLock)
     }
 
     private static func requestLocationAuthorization(_ location: LocationTriggerCoordinator) async {
@@ -383,6 +409,7 @@ private struct IPhonePermissionCard: View {
                 IPhonePermissionLine(title: "Location", ready: summary.locationReady, status: status(summary.location))
                 IPhonePermissionLine(title: "Notifications", ready: summary.notificationsReady, status: summary.notifications.status)
                 IPhonePermissionLine(title: "Voice", ready: summary.voiceReady, status: summary.voice.status)
+                IPhonePermissionLine(title: summary.deviceAuthTitle, ready: summary.deviceAuthReady, status: summary.deviceAuthStatus)
                 IPhonePermissionLine(title: "Mac link", ready: summary.localNetworkPrimed, status: summary.localNetworkPrimed ? "Asked" : "Needed")
             }
 

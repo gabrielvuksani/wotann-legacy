@@ -13,9 +13,11 @@ final class AppLock {
 
     private let defaults: UserDefaults
     private let enabledKey = "wotann.appLock.enabled"
+    private let onboardingPrimedKey = "wotann.appLock.onboardingPrimed"
 
     private(set) var isEnabled: Bool
     private(set) var isUnlocked: Bool
+    private(set) var onboardingPrimed: Bool
     private(set) var isAuthenticating = false
     private(set) var availability = Availability(
         canAuthenticate: false,
@@ -29,11 +31,21 @@ final class AppLock {
         let stored = defaults.bool(forKey: enabledKey)
         self.isEnabled = stored
         self.isUnlocked = !stored
+        self.onboardingPrimed = defaults.bool(forKey: onboardingPrimedKey)
         refreshAvailability()
     }
 
     var isBlocking: Bool { isEnabled && !isUnlocked }
     var canEnable: Bool { availability.canAuthenticate }
+    var onboardingReady: Bool { onboardingPrimed }
+    var onboardingNeedsPrompt: Bool { availability.canAuthenticate && !onboardingPrimed }
+
+    var onboardingStatus: String {
+        if isAuthenticating { return "Checking" }
+        if onboardingPrimed { return "Asked" }
+        if availability.canAuthenticate { return "Needed" }
+        return availability.detail
+    }
 
     var statusTitle: String {
         guard isEnabled else { return "Off" }
@@ -73,9 +85,28 @@ final class AppLock {
 
         if await authenticate(reason: "Unlock Wotann") {
             defaults.set(true, forKey: enabledKey)
+            defaults.set(true, forKey: onboardingPrimedKey)
             isEnabled = true
             isUnlocked = true
+            onboardingPrimed = true
         }
+    }
+
+    @discardableResult
+    func primeOnboardingAuthentication() async -> Bool {
+        lastError = nil
+        refreshAvailability()
+        guard !onboardingPrimed else { return true }
+        guard availability.canAuthenticate else {
+            lastError = availability.detail
+            return false
+        }
+        if await authenticate(reason: "Allow Wotann to use \(availability.methodTitle)") {
+            defaults.set(true, forKey: onboardingPrimedKey)
+            onboardingPrimed = true
+            return true
+        }
+        return false
     }
 
     func lockForBackground() {
