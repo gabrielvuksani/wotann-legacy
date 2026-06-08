@@ -159,7 +159,7 @@ struct StageCursorPoint: Sendable, Hashable {
 
 // One frame of the Work Stage: the page the agent is on, what it is doing, in plain language, and the
 // elements it perceives with the acted-on target marked. A semantic re-render, never a screenshot.
-struct StageFrame: Sendable {
+struct StageFrame: Sendable, Hashable {
     let url: String
     let title: String
     let verb: String       // "read" | "click" | "type" | ...

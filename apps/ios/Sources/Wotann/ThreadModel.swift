@@ -90,6 +90,10 @@ final class Turn: Identifiable {
     var failure: String?
     let startedAt = Date()
     var elapsed: TimeInterval = 0
+    @ObservationIgnored var pendingAnswerDelta = ""
+    @ObservationIgnored var answerFlushTask: Task<Void, Never>?
+    @ObservationIgnored var pendingStageFrame: StageFrame?
+    @ObservationIgnored var stageFlushTask: Task<Void, Never>?
 
     init(userText: String?, imageCount: Int = 0, attachmentCount: Int = 0, userSeq: Int? = nil, running: Bool) {
         self.userText = userText
@@ -456,7 +460,7 @@ final class ThreadModel: Identifiable {
             resumeReady()
         case "delta":
             guard let turn = route(turnId, frame) else { return }
-            if let text = data["text"] as? String { turn.answer += text }
+            if let text = data["text"] as? String { enqueueAnswerDelta(text, for: turn) }
         case "event":
             guard let turn = route(turnId, frame) else { return }
             handleStep(turn, data)
@@ -473,6 +477,8 @@ final class ThreadModel: Identifiable {
         case "done":
             question = nil // any question this turn asked is moot once it settles
             guard let turn = route(turnId, frame) else { return }
+            Self.flushAnswerDelta(for: turn)
+            Self.flushStageFrame(for: turn)
             turn.running = false
             turn.finished = true
             turn.thinking = ""
@@ -485,6 +491,8 @@ final class ThreadModel: Identifiable {
         case "error":
             question = nil
             if let turn = turnFor(turnId) {
+                Self.flushAnswerDelta(for: turn)
+                Self.flushStageFrame(for: turn)
                 turn.failure = data["message"] as? String ?? "Something went wrong."
                 turn.running = false
             }
@@ -531,6 +539,52 @@ final class ThreadModel: Identifiable {
         for frame in frames { handle(frame) }
     }
 
+    // Streaming can deliver answer deltas and Stage perception frames much faster than a phone should
+    // redraw a complex SwiftUI tree. Coalesce those hot paths so typing, keyboard movement, and scrolling
+    // stay fluid while the content still feels live.
+    private func enqueueAnswerDelta(_ text: String, for turn: Turn) {
+        guard !text.isEmpty else { return }
+        turn.pendingAnswerDelta += text
+        guard turn.answerFlushTask == nil else { return }
+        turn.answerFlushTask = Task { @MainActor [weak turn] in
+            try? await Task.sleep(nanoseconds: 55_000_000)
+            guard let turn else { return }
+            Self.flushAnswerDelta(for: turn)
+        }
+    }
+
+    private static func flushAnswerDelta(for turn: Turn) {
+        turn.answerFlushTask?.cancel()
+        turn.answerFlushTask = nil
+        let pending = turn.pendingAnswerDelta
+        turn.pendingAnswerDelta = ""
+        guard !pending.isEmpty else { return }
+        turn.answer += pending
+    }
+
+    private func enqueueStageFrame(_ frame: StageFrame, for turn: Turn) {
+        guard turn.frame != frame else {
+            if !frame.intent.isEmpty, turn.thinking != frame.intent { turn.thinking = frame.intent }
+            return
+        }
+        turn.pendingStageFrame = frame
+        guard turn.stageFlushTask == nil else { return }
+        turn.stageFlushTask = Task { @MainActor [weak turn] in
+            try? await Task.sleep(nanoseconds: 110_000_000)
+            guard let turn else { return }
+            Self.flushStageFrame(for: turn)
+        }
+    }
+
+    private static func flushStageFrame(for turn: Turn) {
+        turn.stageFlushTask?.cancel()
+        turn.stageFlushTask = nil
+        guard let frame = turn.pendingStageFrame else { return }
+        turn.pendingStageFrame = nil
+        if turn.frame != frame { turn.frame = frame }
+        if !frame.intent.isEmpty, turn.thinking != frame.intent { turn.thinking = frame.intent }
+    }
+
     // Fold one streamed step into its turn: the agent's thinking before it acts (a transient caption AND a
     // recorded thought step), a tool call (a feed line plus a typeset ledger entry), or a note. Mirrors
     // the Mac's work feed, now routed to the specific turn rather than always the latest. (#142)
@@ -546,6 +600,7 @@ final class ThreadModel: Identifiable {
             // the live caption AND record it as a thought step, so a finished turn can show its thinking
             // distinct from its actions. (#142)
             guard !calls.isEmpty, !content.isEmpty else { return }
+            Self.flushAnswerDelta(for: turn)
             let thought = content.count > 160 ? String(content.prefix(160)) + "\u{2026}" : content
             turn.thinking = thought
             if !turn.answer.isEmpty { turn.answer = "" }
@@ -587,8 +642,7 @@ final class ThreadModel: Identifiable {
             // folded HERE, not at the top level. Routing it to the wrong level is why the semantic
             // perception never actually rendered in the watch window before.
             if let f = StageFrame(json: payload) {
-                turn.frame = f
-                if !f.intent.isEmpty { turn.thinking = f.intent }
+                enqueueStageFrame(f, for: turn)
             }
         case "verification":
             let grade = payload["evidenceGrade"] as? String
