@@ -152,6 +152,10 @@ struct MissionControlView: View {
     private func openPendingShareIfNeeded() {
         guard activeThread == nil, let item = app.nextSharedIntake else { return }
         guard let shared = app.consumeSharedIntake(id: item.id) else { return }
+        if shared.source == SharedIntakeSource.recipeShortcut {
+            Task { await openShortcutRecipe(named: shared.prompt) }
+            return
+        }
         activeThread = ThreadModel(
             sessionId: app.newSessionID(),
             title: "New",
@@ -161,6 +165,31 @@ struct MissionControlView: View {
             effort: "low",
             projectId: app.selectedProjectId,
             isNew: true
+        )
+    }
+
+    private func openShortcutRecipe(named name: String) async {
+        let target = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard activeThread == nil, !target.isEmpty else { return }
+        await app.loadRecipes()
+        guard activeThread == nil else { return }
+        let normalized = target.lowercased()
+        let match = app.recipes.first { recipe in
+            recipe.isActive && recipe.name.lowercased() == normalized
+        } ?? app.recipes.first { recipe in
+            recipe.isActive && recipe.name.lowercased().contains(normalized)
+        }
+        guard let recipe = match,
+              let sessionId = await app.runRecipe(recipe) else {
+            openNew(seed: "Run my saved Wotann recipe named \(target)")
+            return
+        }
+        activeThread = ThreadModel(
+            sessionId: sessionId,
+            title: recipe.name,
+            link: app.link,
+            projectId: app.selectedProjectId,
+            isNew: false
         )
     }
 

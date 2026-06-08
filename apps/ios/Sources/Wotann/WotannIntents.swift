@@ -88,7 +88,32 @@ struct AskWotannIntent: AppIntent {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .result() }
         WotannIntentStore.route(to: .workspace)
-        SharedIntakeStore.enqueue(SharedIntakeItem(prompt: trimmed, source: "Shortcuts"))
+        SharedIntakeStore.enqueue(SharedIntakeItem(prompt: trimmed, source: SharedIntakeSource.shortcuts))
+        return .result()
+    }
+}
+
+struct RunWotannRecipeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Run Wotann Recipe"
+    static var description = IntentDescription("Run a saved Wotann recipe by name.")
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Recipe", requestValueDialog: "Which Wotann recipe should run?")
+    var recipeName: String
+
+    init() {
+        recipeName = ""
+    }
+
+    init(recipeName: String) {
+        self.recipeName = recipeName
+    }
+
+    func perform() async throws -> some IntentResult {
+        let trimmed = recipeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .result() }
+        WotannIntentStore.route(to: .workspace)
+        SharedIntakeStore.enqueue(SharedIntakeItem(prompt: trimmed, source: SharedIntakeSource.recipeShortcut))
         return .result()
     }
 }
@@ -125,6 +150,26 @@ struct WotannShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Memory",
             systemImageName: "bookmark"
+        )
+
+        AppShortcut(
+            intent: OpenWotannIntent(destination: .artifacts),
+            phrases: [
+                "Open \(.applicationName) artifacts",
+                "Show \(.applicationName) artifacts"
+            ],
+            shortTitle: "Open Artifacts",
+            systemImageName: "doc.text"
+        )
+
+        AppShortcut(
+            intent: RunWotannRecipeIntent(),
+            phrases: [
+                "Run a recipe in \(.applicationName)",
+                "Run my \(.applicationName) recipe"
+            ],
+            shortTitle: "Run Recipe",
+            systemImageName: "arrow.triangle.2.circlepath"
         )
     }
 }

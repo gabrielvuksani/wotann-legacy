@@ -14,6 +14,12 @@ struct SharedIntakeItem: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+enum SharedIntakeSource {
+    static let shareSheet = "Share sheet"
+    static let shortcuts = "Shortcuts"
+    static let recipeShortcut = "Recipe Shortcut"
+}
+
 enum SharedIntakeStore {
     static let appGroup = "group.com.wotann.shared"
     private static let key = "wotann.pendingSharedIntake.v1"
