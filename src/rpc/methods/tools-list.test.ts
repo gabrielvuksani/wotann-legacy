@@ -264,6 +264,7 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(admin?.description).toContain("refunds");
+    expect(admin?.description).toContain("submission plan");
   });
 
   test("describes local skills as safe chat abilities", async () => {

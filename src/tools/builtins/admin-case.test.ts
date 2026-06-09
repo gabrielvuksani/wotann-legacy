@@ -19,6 +19,16 @@ describe("tools/make_admin_case", () => {
         questions: ["Which card did they use?"],
         deadlines: ["Refund window ends June 14"],
         escalationPath: ["Acme support chat", "Email supervisor"],
+        officialPath: "https://support.acme.example/refunds",
+        draftMessage: "I was charged twice for one checked bag and would like the duplicate fee refunded.",
+        externalActions: [
+          {
+            kind: "submit_form",
+            label: "Submit refund request",
+            officialPath: "Acme refund portal",
+            reviewBefore: "Confirm refund amount and no private card numbers are included.",
+          },
+        ],
       },
       {
         root: "/tmp",
@@ -35,6 +45,10 @@ describe("tools/make_admin_case", () => {
     expect(captured?.content).toContain("## Known Facts");
     expect(captured?.content).toContain("- Charged twice on May 3");
     expect(captured?.content).toContain("- [ ] Card statement");
+    expect(captured?.content).toContain("## External Submission Plan");
+    expect(captured?.content).toContain("**Official path:** https://support.acme.example/refunds");
+    expect(captured?.content).toContain("Submit form: Submit refund request via Acme refund portal.");
+    expect(captured?.content).toContain("> I was charged twice for one checked bag");
     expect(captured?.content).toContain("Ask again before any external submission");
     expect(result.data).toEqual({
       artifactId: "case-1",
@@ -64,6 +78,8 @@ describe("tools/make_admin_case", () => {
 
     expect(content).toContain("Find the official cancellation path");
     expect(content).toContain("Ask before submitting the cancellation");
+    expect(content).toContain("Find the official portal, email address, or support channel before acting.");
+    expect(content).toContain("> Not drafted yet.");
   });
 
   test("fails honestly when the artifact store is unavailable", async () => {

@@ -3,8 +3,27 @@ import { defineTool } from "../define";
 
 const caseTypeSchema = z.enum(["cancel", "refund", "dispute", "ticket", "billing", "account", "other"]);
 const lineSchema = z.string().trim().min(1).max(240);
+const draftSchema = z.string().trim().min(1).max(4000);
+const externalActionKindSchema = z.enum([
+  "submit_form",
+  "send_email",
+  "cancel_subscription",
+  "open_dispute",
+  "pay_ticket",
+  "call_support",
+  "upload_document",
+  "other",
+]);
 
 type CaseType = z.infer<typeof caseTypeSchema>;
+type ExternalActionKind = z.infer<typeof externalActionKindSchema>;
+
+interface ExternalAction {
+  readonly kind: ExternalActionKind;
+  readonly label: string;
+  readonly officialPath?: string;
+  readonly reviewBefore?: string;
+}
 
 const CASE_LABELS: Record<CaseType, string> = {
   cancel: "Cancellation",
@@ -54,6 +73,17 @@ const DEFAULT_STEPS: Record<CaseType, readonly string[]> = {
   ],
 };
 
+const ACTION_LABELS: Record<ExternalActionKind, string> = {
+  submit_form: "Submit form",
+  send_email: "Send email",
+  cancel_subscription: "Cancel subscription",
+  open_dispute: "Open dispute",
+  pay_ticket: "Pay ticket",
+  call_support: "Call support",
+  upload_document: "Upload document",
+  other: "External action",
+};
+
 function bulletList(items: readonly string[]): string {
   if (items.length === 0) return "- None yet";
   return items.map((item) => `- ${item}`).join("\n");
@@ -64,10 +94,31 @@ function checklist(items: readonly string[]): string {
   return items.map((item) => `- [ ] ${item}`).join("\n");
 }
 
+function quoteBlock(text: string | undefined): string {
+  const trimmed = text?.trim();
+  if (!trimmed) return "> Not drafted yet.";
+  return trimmed.split("\n").map((line) => `> ${line}`).join("\n");
+}
+
 function titleFor(company: string, problemType: CaseType, requestedTitle?: string): string {
   const explicit = requestedTitle?.trim();
   if (explicit) return explicit;
   return `${CASE_LABELS[problemType]} case: ${company}`;
+}
+
+function externalActionLines(actions: readonly ExternalAction[]): readonly string[] {
+  if (actions.length === 0) {
+    return [
+      "Find the official portal, email address, or support channel before acting.",
+      "Draft the request locally in this case file.",
+      "Ask the user for explicit confirmation immediately before any external submit/send/cancel/dispute/pay action.",
+    ];
+  }
+  return actions.map((action) => {
+    const path = action.officialPath ? ` via ${action.officialPath}` : "";
+    const review = action.reviewBefore ? ` Review first: ${action.reviewBefore}` : "";
+    return `${ACTION_LABELS[action.kind]}: ${action.label}${path}.${review}`;
+  });
 }
 
 function renderCase(args: {
@@ -81,8 +132,12 @@ function renderCase(args: {
   deadlines: readonly string[];
   escalationPath: readonly string[];
   nextSteps: readonly string[];
+  officialPath?: string;
+  externalActions: readonly ExternalAction[];
+  draftMessage?: string;
 }): string {
   const steps = args.nextSteps.length > 0 ? args.nextSteps : DEFAULT_STEPS[args.problemType];
+  const officialPath = args.officialPath?.trim() || "Unknown yet";
   return [
     `# ${args.title}`,
     "",
@@ -107,6 +162,14 @@ function renderCase(args: {
     "## Escalation Path",
     checklist(args.escalationPath.length > 0 ? args.escalationPath : ["Official support", "Supervisor or escalation queue"]),
     "",
+    "## External Submission Plan",
+    `**Official path:** ${officialPath}`,
+    "",
+    checklist(externalActionLines(args.externalActions)),
+    "",
+    "## Submission Draft",
+    quoteBlock(args.draftMessage),
+    "",
     "## Next Actions",
     checklist(steps),
     "",
@@ -130,8 +193,9 @@ export const makeAdminCase = defineTool({
   description:
     "Create a structured admin case file in the Canvas for cancellations, refunds, disputes, billing " +
     "problems, account support, or tickets. Use it before operating a support portal so the facts, " +
-    "evidence, questions, escalation path, and next actions are explicit and reviewable. Do not put " +
-    "passwords, one-time codes, payment numbers, SSNs, or private keys in the case file.",
+    "evidence, questions, submission draft, external action plan, escalation path, and next actions are " +
+    "explicit and reviewable. Do not put passwords, one-time codes, payment numbers, SSNs, or private keys " +
+    "in the case file.",
   risk: "safe",
   schema: z.object({
     title: z.string().trim().min(1).max(120).optional(),
@@ -144,6 +208,17 @@ export const makeAdminCase = defineTool({
     deadlines: z.array(lineSchema).max(6).default([]),
     escalationPath: z.array(lineSchema).max(8).default([]),
     nextSteps: z.array(lineSchema).max(10).default([]),
+    officialPath: lineSchema.optional(),
+    draftMessage: draftSchema.optional(),
+    externalActions: z
+      .array(z.object({
+        kind: externalActionKindSchema,
+        label: lineSchema,
+        officialPath: lineSchema.optional(),
+        reviewBefore: lineSchema.optional(),
+      }))
+      .max(8)
+      .default([]),
   }),
   async run(args, ctx) {
     if (!ctx.createArtifact) {
@@ -155,6 +230,7 @@ export const makeAdminCase = defineTool({
     const deadlines = args.deadlines ?? [];
     const escalationPath = args.escalationPath ?? [];
     const nextSteps = args.nextSteps ?? [];
+    const externalActions = args.externalActions ?? [];
     const title = titleFor(args.company, problemType, args.title);
     const content = renderCase({
       title,
@@ -167,6 +243,9 @@ export const makeAdminCase = defineTool({
       deadlines,
       escalationPath,
       nextSteps,
+      officialPath: args.officialPath,
+      externalActions,
+      draftMessage: args.draftMessage,
     });
     const created = await ctx.createArtifact({ type: "admin_case", title, content });
     if (!created) {
