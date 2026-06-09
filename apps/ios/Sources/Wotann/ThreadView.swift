@@ -489,15 +489,12 @@ private struct LiveStageSnapshot: Equatable {
     init(turn: Turn) {
         self.frame = turn.frame
         self.thinking = turn.thinking
-        self.steps = turn.steps
+        self.steps = Array(turn.steps.suffix(6))
         self.elapsed = turn.elapsed
         self.pocketStep = Self.pocketStep(steps: turn.steps, thinking: turn.thinking)
         self.pocketSymbol = Self.pocketSymbol(steps: turn.steps)
         self.pocketPlace = Self.pocketPlace(frame: turn.frame)
-        self.actionStepCount = turn.steps.reduce(0) { count, step in
-            if case .action = step.kind { return count + 1 }
-            return count
-        }
+        self.actionStepCount = turn.actionStepCount
     }
 
     private static func pocketStep(steps: [TurnStep], thinking: String) -> String? {

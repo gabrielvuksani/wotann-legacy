@@ -16,7 +16,11 @@ struct ContextBar: View {
                 HStack(spacing: 6) {
                     PulseDot()
                     Text("on \(app.macName ?? "your Mac")")
-                        .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.ink3).lineLimit(1)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text("Wotann").font(.serif(21)).foregroundStyle(Ink.ink)

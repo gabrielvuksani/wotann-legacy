@@ -68,8 +68,8 @@ private enum StreamCadence {
     // Keep live output feeling immediate while preventing token/frame bursts from driving SwiftUI at
     // display-refresh speed on device. The user still sees several updates per second; the conversation
     // tree does much less repeated layout work.
-    static let answerFlushNs: UInt64 = 90_000_000
-    static let stageFlushNs: UInt64 = 160_000_000
+    static let answerFlushNs: UInt64 = 130_000_000
+    static let stageFlushNs: UInt64 = 220_000_000
 }
 
 // One exchange: your message and the agent's response to it. A class so streamed deltas mutate in place
@@ -89,6 +89,7 @@ final class Turn: Identifiable {
     var answer = ""                // the streamed reply, rendered as markdown
     var frame: StageFrame?         // a live perception frame: the inline Work Stage (computer-use)
     var ledger: [LedgerLine] = []  // the typeset actions, the trust receipt
+    var actionStepCount = 0
     var artifactId: String?        // a document this turn produced (a comparison) or was promoted into
     var artifactType: String?      // its kind (e.g. "comparison"), so the card and Canvas read right
     let userImageCount: Int
@@ -654,6 +655,7 @@ final class ThreadModel: Identifiable {
             let callId = payload["callId"] as? String ?? UUID().uuidString
             turn.steps.append(TurnStep(id: callId, symbol: symbolFor(name), text: stepCaption(name, args),
                                        running: true, kind: .action, toolName: name))
+            turn.actionStepCount += 1
             turn.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, turn.frame)))
             turn.thinking = "" // the action supersedes the thought it narrated
         case "tool_result":
