@@ -475,6 +475,26 @@ actor DaemonClient {
         return parsed
     }
 
+    func browserAllowlist() async throws -> BrowserAllowlistSettings {
+        let r = try await rpc("browser.allowlist", [:])
+        guard let allowlist = r["allowlist"] as? [String: Any],
+              let parsed = BrowserAllowlistSettings(json: allowlist)
+        else { return BrowserAllowlistSettings() }
+        return parsed
+    }
+
+    @discardableResult
+    func updateBrowserAllowlist(add: [String] = [], remove: [String] = []) async throws -> BrowserAllowlistSettings {
+        var params: [String: Any] = [:]
+        if !add.isEmpty { params["add"] = add }
+        if !remove.isEmpty { params["remove"] = remove }
+        let r = try await rpc("browser.updateAllowlist", params)
+        guard let allowlist = r["allowlist"] as? [String: Any],
+              let parsed = BrowserAllowlistSettings(json: allowlist)
+        else { return BrowserAllowlistSettings() }
+        return parsed
+    }
+
     @discardableResult
     func updateMemoryPrivacy(learning: String? = nil, retentionDays: Int? = nil, keepForever: Bool = false, captureKinds: [String]? = nil) async throws -> MemoryPrivacySettings {
         var params: [String: Any] = [:]

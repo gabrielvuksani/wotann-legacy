@@ -727,6 +727,33 @@ struct MemoryPrivacySettings: Sendable, Equatable {
     }
 }
 
+struct BrowserAllowlistSettings: Sendable, Equatable {
+    var configured: [String]
+    var user: [String]
+    var effective: [String]
+
+    init(configured: [String] = [], user: [String] = [], effective: [String] = []) {
+        self.configured = configured
+        self.user = user
+        self.effective = effective
+    }
+
+    init?(json: [String: Any]) {
+        self.configured = json["configured"] as? [String] ?? []
+        self.user = json["user"] as? [String] ?? []
+        self.effective = json["effective"] as? [String] ?? []
+    }
+
+    var summaryTitle: String {
+        if effective.isEmpty { return "No sites" }
+        return "\(effective.count) site\(effective.count == 1 ? "" : "s")"
+    }
+
+    var configuredTitle: String {
+        configured.isEmpty ? "None" : configured.joined(separator: ", ")
+    }
+}
+
 // A standing goal is a recurring instruction the local autonomy scheduler may prepare or run. The daemon
 // owns execution and safety gates; the app only reviews and edits the durable record.
 struct AutonomyGoal: Identifiable, Sendable, Equatable {

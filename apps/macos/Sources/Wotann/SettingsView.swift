@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var goalCadence = "daily"
     @State private var goalTriggerKind = "schedule"
     @State private var goalTriggerPath = ""
+    @State private var browserHost = ""
 
     var body: some View {
         ScrollView {
@@ -24,6 +25,7 @@ struct SettingsView: View {
                 header
                 appearanceControls
                 permissionsSection
+                browserAllowlistControls
                 memoryPrivacyControls
                 autonomyControls
                 goalsSection
@@ -220,6 +222,51 @@ struct SettingsView: View {
                     ask: { app.requestVoiceInput() },
                     openSettings: { app.openMacPermissionSettings(.voiceInput) }
                 )
+            }
+            .settingsCard()
+        }
+    }
+
+    private var browserAllowlistControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Browser access")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "safari", title: "Allowed sites", value: app.browserAllowlist.summaryTitle)
+                if !app.browserAllowlist.configured.isEmpty {
+                    BrowserAccessNote(symbol: "lock.shield", title: "Built in", text: app.browserAllowlist.configuredTitle)
+                }
+                HStack(spacing: 8) {
+                    TextField("example.com or https://example.com", text: $browserHost)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(addBrowserHost)
+                    Button(action: addBrowserHost) {
+                        Image(systemName: "plus")
+                            .frame(width: 34)
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    .disabled(browserHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if let status = app.browserAllowlistStatus {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(status.hasPrefix("Could") ? Theme.danger : Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Divider().overlay(Theme.hair)
+                if app.browserAllowlist.user.isEmpty {
+                    Text("No added sites.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.ink3)
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(app.browserAllowlist.user, id: \.self) { host in
+                            BrowserHostRow(host: host) {
+                                app.removeBrowserAllowlistHost(host)
+                            }
+                        }
+                    }
+                }
             }
             .settingsCard()
         }
@@ -450,6 +497,13 @@ struct SettingsView: View {
         return hasTitle && hasPrompt && hasTriggerPath
     }
 
+    private func addBrowserHost() {
+        let clean = browserHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        app.addBrowserAllowlistHost(clean)
+        browserHost = ""
+    }
+
     private func resetGoalComposer() {
         goalTitle = ""
         goalPrompt = ""
@@ -578,6 +632,58 @@ private struct MacPermissionRepairRow: View {
         if ready { return "Allowed" }
         if requesting { return "Waiting" }
         return "Needed"
+    }
+}
+
+private struct BrowserAccessNote: View {
+    let symbol: String
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.ink2)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Theme.ink2)
+                Text(text)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct BrowserHostRow: View {
+    let host: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "globe")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.ink2)
+                .frame(width: 18)
+            Text(host)
+                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(role: .destructive, action: remove) {
+                Image(systemName: "trash")
+                    .frame(width: 30)
+            }
+            .buttonStyle(OutlineButtonStyle())
+        }
+        .padding(10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 

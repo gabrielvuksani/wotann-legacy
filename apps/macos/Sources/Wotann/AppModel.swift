@@ -82,6 +82,8 @@ final class AppModel {
     var autonomySettings = AutonomySettings()
     var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
+    var browserAllowlist = BrowserAllowlistSettings()
+    var browserAllowlistStatus: String?
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -832,6 +834,7 @@ final class AppModel {
             )
                 self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
                 self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
+            self.browserAllowlist = (try? await client.browserAllowlist()) ?? BrowserAllowlistSettings()
             self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
             self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []
@@ -871,6 +874,41 @@ final class AppModel {
                 captureKinds: captureKinds
             ) {
                 self?.memoryPrivacy = privacy
+            }
+        }
+    }
+
+    func refreshBrowserAllowlist() {
+        guard let client else { return }
+        Task { [weak self] in
+            if let allowlist = try? await client.browserAllowlist() {
+                self?.browserAllowlist = allowlist
+                self?.browserAllowlistStatus = nil
+            }
+        }
+    }
+
+    func addBrowserAllowlistHost(_ host: String) {
+        let clean = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let client else { return }
+        Task { [weak self] in
+            do {
+                self?.browserAllowlist = try await client.updateBrowserAllowlist(add: [clean])
+                self?.browserAllowlistStatus = "Added \(clean)"
+            } catch {
+                self?.browserAllowlistStatus = "Could not add that site"
+            }
+        }
+    }
+
+    func removeBrowserAllowlistHost(_ host: String) {
+        guard let client else { return }
+        Task { [weak self] in
+            do {
+                self?.browserAllowlist = try await client.updateBrowserAllowlist(remove: [host])
+                self?.browserAllowlistStatus = "Removed \(host)"
+            } catch {
+                self?.browserAllowlistStatus = "Could not remove that site"
             }
         }
     }

@@ -29,6 +29,8 @@ final class AppModel {
     var autonomySettings = AutonomySettings()
     var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
+    var browserAllowlist = BrowserAllowlistSettings()
+    var browserAllowlistStatus: String?
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -413,6 +415,12 @@ final class AppModel {
            let privacy = MemoryPrivacySettings(json: json) {
             memoryPrivacy = privacy
         }
+        if let result = try? await link.rpc("browser.allowlist"),
+           let json = result["allowlist"] as? [String: Any],
+           let allowlist = BrowserAllowlistSettings(json: json) {
+            browserAllowlist = allowlist
+            browserAllowlistStatus = nil
+        }
         if let result = try? await link.rpc("goals.list") {
             autonomyGoals = (result["goals"] as? [[String: Any]] ?? []).compactMap { AutonomyGoal(json: $0) }
         }
@@ -569,6 +577,34 @@ final class AppModel {
            let json = result["privacy"] as? [String: Any],
            let privacy = MemoryPrivacySettings(json: json) {
             memoryPrivacy = privacy
+        }
+    }
+
+    func addBrowserAllowlistHost(_ host: String) async {
+        let clean = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        do {
+            let result = try await link.rpc("browser.updateAllowlist", ["add": [clean]])
+            if let json = result["allowlist"] as? [String: Any],
+               let allowlist = BrowserAllowlistSettings(json: json) {
+                browserAllowlist = allowlist
+                browserAllowlistStatus = "Added \(clean)"
+            }
+        } catch {
+            browserAllowlistStatus = "Could not add that site"
+        }
+    }
+
+    func removeBrowserAllowlistHost(_ host: String) async {
+        do {
+            let result = try await link.rpc("browser.updateAllowlist", ["remove": [host]])
+            if let json = result["allowlist"] as? [String: Any],
+               let allowlist = BrowserAllowlistSettings(json: json) {
+                browserAllowlist = allowlist
+                browserAllowlistStatus = "Removed \(host)"
+            }
+        } catch {
+            browserAllowlistStatus = "Could not remove that site"
         }
     }
 

@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var goalCadence = "daily"
     @State private var goalTriggerKind = "schedule"
     @State private var goalTriggerPath = ""
+    @State private var browserHost = ""
     @State private var activeThread: ThreadModel?
 
     var body: some View {
@@ -26,6 +27,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
                     appLockControl
+                    browserAllowlistControl
                     memoryPrivacyControl
                     autonomyMode
                     StepperRow(
@@ -181,6 +183,56 @@ struct SettingsView: View {
         }
         .settingCard()
         .task { appLock.refreshAvailability() }
+    }
+
+    private var browserAllowlistControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "safari", title: "Browser access", value: app.browserAllowlist.summaryTitle)
+            if !app.browserAllowlist.configured.isEmpty {
+                BrowserAccessNote(symbol: "lock.shield", title: "Built in", text: app.browserAllowlist.configuredTitle)
+            }
+            HStack(spacing: 7) {
+                TextField("example.com", text: $browserHost)
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                    .onSubmit(addBrowserHost)
+                Button(action: addBrowserHost) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Ink.onInk)
+                        .frame(width: 38, height: 38)
+                        .background(Ink.ink, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .disabled(browserHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .opacity(browserHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.42 : 1)
+            }
+            if let status = app.browserAllowlistStatus {
+                Text(status)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(status.hasPrefix("Could") ? Ink.clayInk : Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider().overlay(Ink.hair)
+            if app.browserAllowlist.user.isEmpty {
+                Text("No added sites.")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+            } else {
+                VStack(spacing: 7) {
+                    ForEach(app.browserAllowlist.user, id: \.self) { host in
+                        BrowserHostRow(host: host) {
+                            Task { await app.removeBrowserAllowlistHost(host) }
+                        }
+                    }
+                }
+            }
+        }
+        .settingCard()
     }
 
     private var autonomyBriefingCard: some View {
@@ -379,6 +431,13 @@ struct SettingsView: View {
         return hasTitle && hasPrompt && hasTriggerPath
     }
 
+    private func addBrowserHost() {
+        let clean = browserHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        browserHost = ""
+        Task { await app.addBrowserAllowlistHost(clean) }
+    }
+
     private func resetGoalComposer() {
         goalTitle = ""
         goalPrompt = ""
@@ -482,6 +541,61 @@ struct SettingsView: View {
             guard let sessionId = await app.resumeAutonomyGoalRun(run) else { return }
             activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
         }
+    }
+}
+
+private struct BrowserAccessNote: View {
+    let symbol: String
+    let title: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13))
+                .foregroundStyle(Ink.ink2)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                Text(text)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct BrowserHostRow: View {
+    let host: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "globe")
+                .font(.system(size: 13))
+                .foregroundStyle(Ink.ink2)
+                .frame(width: 20)
+            Text(host)
+                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(Ink.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: remove) {
+                Image(systemName: "trash")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Ink.clayInk)
+                    .frame(width: 32, height: 32)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 9))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 
