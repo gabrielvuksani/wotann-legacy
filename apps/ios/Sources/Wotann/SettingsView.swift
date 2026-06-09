@@ -371,7 +371,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SettingTitle(symbol: "checklist.checked", title: "Autopilot queue", value: app.autonomyBriefing.queueTitle)
             HStack(spacing: 8) {
-                BriefingMetric(title: "Step cap", value: app.autonomyBriefing.budgetTitle)
+                BriefingMetric(title: "Runs left", value: app.autonomyBriefing.runsLeftTitle)
                 BriefingMetric(title: "Goals", value: "\(app.autonomyBriefing.activeGoalCount)")
                 BriefingMetric(title: "Act", value: "\(app.autonomyBriefing.activeActGoalCount)")
             }

@@ -614,9 +614,9 @@ struct AutonomyBriefing: Sendable, Equatable {
         return "Clear"
     }
 
-    var budgetTitle: String {
-        guard mode == "autopilot", let autopilotRunsRemaining else { return "Cap inactive" }
-        return "\(autopilotRunsRemaining) of \(autopilotDailyLimit)"
+    var runsLeftTitle: String {
+        guard mode == "autopilot", let autopilotRunsRemaining else { return "Off" }
+        return "\(autopilotRunsRemaining) left"
     }
 
     var hasWork: Bool {
