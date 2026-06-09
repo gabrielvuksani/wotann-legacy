@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { readEvents } from "../sessions/store";
+import { summarizeEvents } from "../sessions/summary";
+import {
+  importConversationFile,
+  previewConversationImportFromText,
+  previewConversationImportFile,
+} from "./jsonl";
+
+function jsonl(records: readonly unknown[]): string {
+  return records.map((record) => JSON.stringify(record)).join("\n") + "\n";
+}
+
+describe("session JSONL imports", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "agentic-imports-"));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("previews Codex rollout JSONL and skips non-chat records", () => {
+    const preview = previewConversationImportFromText(jsonl([
+      { timestamp: "2026-06-01T10:00:00.000Z", type: "session_meta", payload: { id: "019d-codex" } },
+      { timestamp: "2026-06-01T10:00:01.000Z", type: "response_item", payload: { type: "message", role: "developer", content: [{ type: "input_text", text: "rules" }] } },
+      { timestamp: "2026-06-01T10:00:02.000Z", type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "Plan my morning" }] } },
+      { timestamp: "2026-06-01T10:00:03.000Z", type: "response_item", payload: { type: "function_call", name: "files_read" } },
+      { timestamp: "2026-06-01T10:00:04.000Z", type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Start with coffee." }] } },
+    ]));
+
+    expect(preview).toMatchObject({
+      source: "codex",
+      originalId: "019d-codex",
+      messageCount: 2,
+      userMessageCount: 1,
+      assistantMessageCount: 1,
+      firstUserText: "Plan my morning",
+      lastMessageText: "Start with coffee.",
+      lastActivity: "2026-06-01T10:00:04.000Z",
+    });
+    expect(preview.sessionId).toStartWith("import-codex-");
+  });
+
+  test("imports Claude Code JSONL into the append-only session store", async () => {
+    const path = join(dir, "claude.jsonl");
+    await writeFile(path, jsonl([
+      { type: "last-prompt", sessionId: "688a8eaf-claude" },
+      { type: "user", sessionId: "688a8eaf-claude", timestamp: "2026-06-02T12:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "Fix the onboarding" }] } },
+      { type: "assistant", sessionId: "688a8eaf-claude", timestamp: "2026-06-02T12:00:01.000Z", message: { role: "assistant", content: [{ type: "text", text: "I'll inspect it." }] } },
+      { type: "attachment", sessionId: "688a8eaf-claude", attachment: { type: "hook_success", content: "ignore hook output" } },
+    ]), "utf8");
+
+    const result = await importConversationFile(dir, path);
+    expect(result.imported).toBe(true);
+    expect(result.skippedReason).toBe(null);
+    expect(result.source).toBe("claude");
+
+    const events = await readEvents(dir, result.sessionId);
+    expect(events.map((event) => event.kind)).toEqual(["session_imported", "user_message", "assistant_message"]);
+    expect(events[1]!.data).toMatchObject({ text: "Fix the onboarding" });
+    expect(events[2]!.data).toMatchObject({ text: "I'll inspect it." });
+    expect(summarizeEvents(result.sessionId, events)).toMatchObject({
+      title: "Fix the onboarding",
+      preview: "I'll inspect it.",
+      messageCount: 1,
+    });
+  });
+
+  test("imports generic role/content JSONL and is idempotent", async () => {
+    const path = join(dir, "generic.jsonl");
+    await writeFile(path, jsonl([
+      { id: "m1", role: "user", content: "Research browser agents", createdAt: "2026-06-03T08:00:00.000Z" },
+      { id: "m2", role: "assistant", content: [{ type: "text", text: "Here are the notes." }], createdAt: "2026-06-03T08:01:00.000Z" },
+    ]), "utf8");
+
+    const preview = await previewConversationImportFile(path, { source: "generic" });
+    expect(preview.messageCount).toBe(2);
+    expect(preview.firstUserText).toBe("Research browser agents");
+
+    const first = await importConversationFile(dir, path, { source: "generic" });
+    const second = await importConversationFile(dir, path, { source: "generic" });
+    expect(first.imported).toBe(true);
+    expect(second.imported).toBe(false);
+    expect(second.skippedReason).toBe("already_imported");
+    expect(first.sessionId).toBe(second.sessionId);
+    expect(await readEvents(dir, first.sessionId)).toHaveLength(3);
+  });
+
+  test("reports no_messages for metadata-only logs without writing a session", async () => {
+    const path = join(dir, "empty.jsonl");
+    await writeFile(path, jsonl([{ type: "session_meta", payload: { id: "empty" } }]), "utf8");
+
+    const result = await importConversationFile(dir, path);
+    expect(result.imported).toBe(false);
+    expect(result.skippedReason).toBe("no_messages");
+    expect(await readEvents(dir, result.sessionId)).toEqual([]);
+  });
+});

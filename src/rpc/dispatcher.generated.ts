@@ -34,6 +34,8 @@ import { method as goalsRuns } from "./methods/goals-runs";
 import { method as goalsTriggerEvent } from "./methods/goals-trigger-event";
 import { method as goalsUpdate } from "./methods/goals-update";
 import { method as health } from "./methods/health";
+import { method as importsPreview } from "./methods/imports-preview";
+import { method as importsRun } from "./methods/imports-run";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
 import { method as memoryActivity } from "./methods/memory-activity";
@@ -111,6 +113,8 @@ export const methods: readonly RegisteredMethod[] = [
   goalsTriggerEvent,
   goalsUpdate,
   health,
+  importsPreview,
+  importsRun,
   improvementsLatest,
   journalLatest,
   memoryActivity,
