@@ -1137,7 +1137,7 @@ private struct RecipeLibraryRow: View {
                             Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                             Button("Leave here") { fillCurrentLocationTrigger(.exit) }
                         } label: {
-                            Image(systemName: LocationTriggerEvent.parse(cleanWatchPath) == nil ? "location.circle" : "location.circle.fill")
+                            Image(systemName: LocationTriggerEvent.parse(cleanWatchPath) == nil ? "app.badge" : "location.circle.fill")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(Ink.clayInk)
                                 .frame(width: 34, height: 34)
@@ -1147,6 +1147,15 @@ private struct RecipeLibraryRow: View {
                         if recipe.isPreapproved {
                             Button { scheduleFile(cleanWatchPath, true) } label: {
                                 Image(systemName: "bolt.badge.clock")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.ok)
+                                    .frame(width: 34, height: 34)
+                                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(cleanWatchPath.isEmpty)
+                            Button { scheduleEvent(cleanWatchPath, true) } label: {
+                                Image(systemName: "bolt.circle")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(cleanWatchPath.isEmpty ? Ink.ink3 : Ink.ok)
                                     .frame(width: 34, height: 34)

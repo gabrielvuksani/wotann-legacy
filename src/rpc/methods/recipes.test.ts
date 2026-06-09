@@ -256,6 +256,19 @@ describe("rpc recipes", () => {
       trigger: { kind: "file_change", path: "inbox.md", settleSeconds: 1 },
     });
 
+    const appTriggered = await dispatch({
+      id: 162,
+      method: "recipes.schedule",
+      params: { id, mode: "act", trigger: { kind: "app_event", event: "Mail: unread message" } },
+    }, c);
+    expect(appTriggered.ok).toBe(true);
+    if (!appTriggered.ok) throw new Error("unreachable");
+    expect((appTriggered.result as { goal: { mode: string; cadence: string; trigger: unknown } }).goal).toMatchObject({
+      mode: "act",
+      cadence: "manual",
+      trigger: { kind: "app_event", event: "Mail: unread message" },
+    });
+
     const cleared = await dispatch({ id: 17, method: "recipes.preapprove", params: { id, enabled: false } }, c);
     expect(cleared.ok).toBe(true);
     if (!cleared.ok) throw new Error("unreachable");

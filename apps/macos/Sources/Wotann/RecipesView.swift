@@ -158,6 +158,19 @@ private struct RecipeRow: View {
                         .buttonStyle(.plain)
                         .disabled(cleanWatchPath.isEmpty)
                         .help("Run when an app event is observed")
+                        Menu {
+                            Button("Calendar meeting") { watchPath = "Calendar: meeting starts" }
+                            Button("Reminder due") { watchPath = "Reminders: reminder due" }
+                            Button("Unread mail") { watchPath = "Mail: unread message" }
+                            Button("Note changed") { watchPath = "Notes: note changed" }
+                        } label: {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.ink3)
+                        }
+                        .buttonStyle(.plain)
+                        .menuStyle(.borderlessButton)
+                        .help("Choose a native app event")
                         if recipe.isPreapproved {
                             Button(action: { onScheduleFile(cleanWatchPath, true) }) {
                                 Image(systemName: "bolt.badge.clock")
@@ -167,6 +180,14 @@ private struct RecipeRow: View {
                             .buttonStyle(.plain)
                             .disabled(cleanWatchPath.isEmpty)
                             .help("Run action mode when the file changes")
+                            Button(action: { onScheduleEvent(cleanWatchPath, true) }) {
+                                Image(systemName: "bolt.circle")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(cleanWatchPath.isEmpty ? Theme.ink3 : Theme.ok)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(cleanWatchPath.isEmpty)
+                            .help("Run action mode when the app event is observed")
                         }
                     }
                 }
