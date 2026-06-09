@@ -2,8 +2,8 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 83,
-  rpcMethodCount: 79,
+  engineProtocol: 84,
+  rpcMethodCount: 81,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -39,7 +39,9 @@ export const GENERATED_STATS = {
     "goals.update",
     "health",
     "imports.preview",
+    "imports.previewDirectory",
     "imports.run",
+    "imports.runDirectory",
     "improvements.latest",
     "journal.latest",
     "mcp.server",

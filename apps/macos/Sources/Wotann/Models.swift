@@ -1208,6 +1208,68 @@ struct ChatImportResult: Sendable {
     }
 }
 
+struct ChatImportDirectoryPreview: Sendable {
+    let path: String
+    let fileCount: Int
+    let importableCount: Int
+    let messageCount: Int
+    let userMessageCount: Int
+    let assistantMessageCount: Int
+    let previews: [ChatImportPreview]
+    let skippedFileCount: Int
+    let truncated: Bool
+
+    init?(json: [String: Any]) {
+        guard let path = json["path"] as? String else { return nil }
+        self.path = path
+        self.fileCount = json["fileCount"] as? Int ?? 0
+        self.importableCount = json["importableCount"] as? Int ?? 0
+        self.messageCount = json["messageCount"] as? Int ?? 0
+        self.userMessageCount = json["userMessageCount"] as? Int ?? 0
+        self.assistantMessageCount = json["assistantMessageCount"] as? Int ?? 0
+        self.previews = (json["previews"] as? [[String: Any]] ?? []).compactMap(ChatImportPreview.init(json:))
+        self.skippedFileCount = json["skippedFileCount"] as? Int ?? 0
+        self.truncated = json["truncated"] as? Bool ?? false
+    }
+
+    var statusTitle: String {
+        if fileCount == 0 { return "No JSONL files" }
+        if importableCount == 0 { return "No importable chats" }
+        return "\(importableCount) chats · \(messageCount) messages"
+    }
+
+    var detailTitle: String {
+        var parts = ["\(fileCount) JSONL files"]
+        if skippedFileCount > 0 { parts.append("\(skippedFileCount) unreadable") }
+        if truncated { parts.append("first 200 files") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct ChatImportDirectoryResult: Sendable {
+    let preview: ChatImportDirectoryPreview
+    let importedCount: Int
+    let alreadyImportedCount: Int
+    let noMessagesCount: Int
+    let results: [ChatImportResult]
+
+    init?(json: [String: Any]) {
+        guard let preview = ChatImportDirectoryPreview(json: json) else { return nil }
+        self.preview = preview
+        self.importedCount = json["importedCount"] as? Int ?? 0
+        self.alreadyImportedCount = json["alreadyImportedCount"] as? Int ?? 0
+        self.noMessagesCount = json["noMessagesCount"] as? Int ?? 0
+        self.results = (json["results"] as? [[String: Any]] ?? []).compactMap(ChatImportResult.init(json:))
+    }
+
+    var statusTitle: String {
+        if importedCount > 0 { return "Imported \(importedCount)" }
+        if alreadyImportedCount > 0 { return "Already imported" }
+        if noMessagesCount > 0 { return "No messages found" }
+        return "Import skipped"
+    }
+}
+
 // A past conversation, as the daemon's sessions.list returns it.
 struct SessionSummary: Identifiable, Sendable {
     let id: String

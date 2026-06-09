@@ -398,6 +398,37 @@ struct SettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                Divider().overlay(Theme.hair)
+                SettingTitle(symbol: "folder.badge.plus", title: "Folder import", value: app.chatImportDirectoryPreview?.statusTitle ?? "Choose folder")
+                HStack(spacing: 8) {
+                    Button(action: chooseChatImportFolder) {
+                        Label(app.chatImportDirectoryPath == nil ? "Choose folder" : "Change folder", systemImage: "folder")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                    Button(action: { app.runChatImportDirectory() }) {
+                        Label(app.chatImportDirectoryBusy ? "Working" : "Import all", systemImage: app.chatImportDirectoryBusy ? "clock" : "square.stack.3d.down.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    .disabled(app.chatImportDirectoryBusy || (app.chatImportDirectoryPreview?.importableCount ?? 0) == 0)
+                    .opacity((app.chatImportDirectoryPreview?.importableCount ?? 0) == 0 ? 0.55 : 1)
+                }
+                if let path = app.chatImportDirectoryPath {
+                    BrowserAccessNote(symbol: "folder", title: "Selected folder", text: URL(fileURLWithPath: path).lastPathComponent)
+                }
+                if let preview = app.chatImportDirectoryPreview {
+                    ChatImportDirectoryPreviewRow(preview: preview)
+                }
+                if let status = app.chatImportDirectoryStatus {
+                    HStack(spacing: 8) {
+                        if app.chatImportDirectoryBusy { ProgressView().controlSize(.small) }
+                        Text(status)
+                            .font(.caption)
+                            .foregroundStyle(importStatusIsProblem(status) ? Theme.danger : Theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .settingsCard()
         }
@@ -600,9 +631,21 @@ struct SettingsView: View {
         }
     }
 
+    private func chooseChatImportFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Pick a folder of Codex, Claude Code, or role/content JSONL conversations"
+        if panel.runModal() == .OK, let url = panel.url {
+            app.previewChatImportDirectory(path: url.path)
+        }
+    }
+
     private func importStatusIsProblem(_ status: String) -> Bool {
         let lower = status.lowercased()
-        return lower.hasPrefix("could not") || lower.hasPrefix("no messages")
+        return lower.hasPrefix("could not") || lower.hasPrefix("no messages") || lower.hasPrefix("no importable")
     }
 
     private func resetGoalComposer() {
@@ -885,6 +928,56 @@ private struct ChatImportPreviewRow: View {
             if !rel.isEmpty { parts.append(rel) }
         }
         return parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+private struct ChatImportDirectoryPreviewRow: View {
+    let preview: ChatImportDirectoryPreview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(preview.importableCount > 0 ? Theme.accentSoft : Theme.surface2)
+                    Image(systemName: preview.importableCount > 0 ? "folder.badge.gearshape" : "exclamationmark.triangle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(preview.importableCount > 0 ? Theme.accent : Theme.ink3)
+                }
+                .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(preview.statusTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(preview.detailTitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            ForEach(Array(preview.previews.prefix(3).enumerated()), id: \.element.sessionId) { _, item in
+                HStack(spacing: 8) {
+                    Image(systemName: item.messageCount > 0 ? "bubble.left.and.bubble.right" : "circle.slash")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(item.messageCount > 0 ? Theme.accent : Theme.ink3)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.firstPromptPreview)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Theme.ink2)
+                            .lineLimit(2)
+                        Text(item.detailTitle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 

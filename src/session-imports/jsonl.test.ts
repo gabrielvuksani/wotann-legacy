@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readEvents } from "../sessions/store";
 import { summarizeEvents } from "../sessions/summary";
+import {
+  importConversationDirectory,
+  previewConversationImportDirectory,
+} from "./directory";
 import {
   importConversationFile,
   previewConversationImportFromText,
@@ -101,5 +105,42 @@ describe("session JSONL imports", () => {
     expect(result.imported).toBe(false);
     expect(result.skippedReason).toBe("no_messages");
     expect(await readEvents(dir, result.sessionId)).toEqual([]);
+  });
+
+  test("previews and imports a directory of JSONL conversations", async () => {
+    const sourceDir = join(dir, "export");
+    const sessionsDir = join(dir, "sessions");
+    await mkdir(sourceDir);
+    await writeFile(join(sourceDir, "a.jsonl"), jsonl([
+      { role: "user", content: "One", createdAt: "2026-06-01T10:00:00.000Z" },
+      { role: "assistant", content: "First answer", createdAt: "2026-06-01T10:01:00.000Z" },
+    ]), "utf8");
+    await writeFile(join(sourceDir, "b.jsonl"), jsonl([
+      { role: "user", content: "Two", createdAt: "2026-06-01T11:00:00.000Z" },
+      { role: "assistant", content: "Second answer", createdAt: "2026-06-01T11:01:00.000Z" },
+    ]), "utf8");
+    await writeFile(join(sourceDir, "empty.jsonl"), jsonl([{ type: "session_meta", payload: { id: "empty" } }]), "utf8");
+    await writeFile(join(sourceDir, "bad.jsonl"), "{", "utf8");
+    await writeFile(join(sourceDir, "notes.txt"), "ignored", "utf8");
+
+    const preview = await previewConversationImportDirectory(sourceDir);
+    expect(preview).toMatchObject({
+      fileCount: 4,
+      importableCount: 2,
+      messageCount: 4,
+      userMessageCount: 2,
+      assistantMessageCount: 2,
+      skippedFileCount: 1,
+      truncated: false,
+    });
+    expect(preview.previews).toHaveLength(3);
+
+    const first = await importConversationDirectory(sessionsDir, sourceDir);
+    const second = await importConversationDirectory(sessionsDir, sourceDir);
+    expect(first.importedCount).toBe(2);
+    expect(first.alreadyImportedCount).toBe(0);
+    expect(first.noMessagesCount).toBe(1);
+    expect(second.importedCount).toBe(0);
+    expect(second.alreadyImportedCount).toBe(2);
   });
 });

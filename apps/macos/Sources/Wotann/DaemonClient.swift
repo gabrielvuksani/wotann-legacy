@@ -644,6 +644,14 @@ actor DaemonClient {
         ChatImportResult(json: try await rpc("imports.run", ["path": path]))
     }
 
+    func previewChatImportDirectory(path: String) async throws -> ChatImportDirectoryPreview? {
+        ChatImportDirectoryPreview(json: try await rpc("imports.previewDirectory", ["path": path]))
+    }
+
+    func runChatImportDirectory(path: String) async throws -> ChatImportDirectoryResult? {
+        ChatImportDirectoryResult(json: try await rpc("imports.runDirectory", ["path": path]))
+    }
+
     // The user's projects, ascending by sidebar order, for the projects-first sidebar.
     func listProjects() async throws -> [Project] {
         let r = try await rpc("projects.list", [:])
