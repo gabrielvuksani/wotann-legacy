@@ -502,10 +502,11 @@ actor DaemonClient {
         return probe
     }
 
-    func installMcpServer(name: String, command: String?, url: String?, args: [String]) async throws {
+    func installMcpServer(name: String, command: String?, url: String?, args: [String], env: [String: String]) async throws {
         var params: [String: Any] = ["name": name, "args": args]
         if let command { params["command"] = command }
         if let url { params["url"] = url }
+        if !env.isEmpty { params["env"] = env }
         _ = try await rpc("mcp.server.install", params)
     }
 

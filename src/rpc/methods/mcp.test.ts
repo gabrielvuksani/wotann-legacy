@@ -147,19 +147,27 @@ describe("rpc/mcp review methods", () => {
     const installed = await dispatch({
       id: "m",
       method: "mcp.server.install",
-      params: { name: "linear", url: "https://mcp.example.test/sse", args: ["--team", "ops"] },
+      params: { name: "linear", url: "https://mcp.example.test/sse", args: ["--team", "ops"], env: { LINEAR_API_KEY: "lin_secret" } },
     }, c);
     if (!installed.ok) throw new Error(installed.error.message);
     expect(installed.result).toMatchObject({
       server: { id: "user/wotann-install/linear", name: "linear", created: true, disabled: false },
     });
     const raw = JSON.parse(await readFile(installPath, "utf8")) as { mcpServers: Record<string, unknown> };
-    expect(raw.mcpServers["linear"]).toMatchObject({ url: "https://mcp.example.test/sse", transport: "http", args: ["--team", "ops"] });
+    expect(raw.mcpServers["linear"]).toMatchObject({
+      url: "https://mcp.example.test/sse",
+      transport: "http",
+      args: ["--team", "ops"],
+      env: { LINEAR_API_KEY: "lin_secret" },
+    });
 
     const listed = await dispatch({ id: "m", method: "mcp.servers", params: { scope: "user" } }, c);
     if (!listed.ok) throw new Error(listed.error.message);
-    const servers = (listed.result as { servers: Array<{ id: string; name: string; transport: string }> }).servers;
-    expect(servers).toContainEqual(expect.objectContaining({ id: "user/wotann-install/linear", name: "linear", transport: "http" }));
+    expect(JSON.stringify(listed.result)).not.toContain("lin_secret");
+    const servers = (listed.result as { servers: Array<{ id: string; name: string; transport: string; envKeys: string[] }> }).servers;
+    expect(servers).toContainEqual(
+      expect.objectContaining({ id: "user/wotann-install/linear", name: "linear", transport: "http", envKeys: ["LINEAR_API_KEY"] }),
+    );
   });
 
   test("mcp.server.install validates name and transport input", async () => {

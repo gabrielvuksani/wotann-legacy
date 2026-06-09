@@ -12,6 +12,7 @@ export const method = defineMethod({
     command: z.string().min(1).max(500).optional(),
     url: z.string().min(1).max(1_000).optional(),
     args: z.array(z.string().max(500)).max(40).optional(),
+    env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(4_000)).optional(),
     disabled: z.boolean().optional(),
   }).strict(),
   async handle(params) {

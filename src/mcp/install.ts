@@ -7,6 +7,7 @@ export interface McpInstallInput {
   readonly command?: string;
   readonly url?: string;
   readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
   readonly disabled?: boolean;
 }
 
@@ -19,6 +20,7 @@ export interface McpInstallResult {
 }
 
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 function installPath(): string {
   return resolve(process.env["WOTANN_MCP_INSTALL_CONFIG"] ?? join(homedir(), ".wotann", "mcp.json"));
@@ -49,9 +51,15 @@ export async function installMcpServer(input: McpInstallInput): Promise<McpInsta
   const config = await readConfig(path);
   const servers = isObject(config["mcpServers"]) ? { ...config["mcpServers"] } : {};
   const created = !isObject(servers[name]);
+  const env = input.env ?? {};
+  for (const [key, value] of Object.entries(env)) {
+    if (!ENV_KEY_RE.test(key)) throw new Error("Environment keys must look like shell variable names.");
+    if (value.length > 4_000) throw new Error(`Environment value for ${key} is too long.`);
+  }
   const entry: Record<string, unknown> = {
     ...(command !== undefined ? { command } : { url, transport: "http" }),
     args: [...(input.args ?? [])],
+    ...(Object.keys(env).length > 0 ? { env } : {}),
     disabled: input.disabled ?? false,
   };
   servers[name] = entry;

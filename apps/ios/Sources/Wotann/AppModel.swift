@@ -658,13 +658,31 @@ final class AppModel {
         mcpProbeStatusByServer[server.id] = probe.summaryTitle
     }
 
-    func installMcpServer(name: String, command: String?, url: String?, argsText: String) async {
+    private func parseMcpEnv(_ text: String) -> [String: String]? {
+        var env: [String: String] = [:]
+        for line in text.components(separatedBy: .newlines) {
+            let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if clean.isEmpty { continue }
+            let parts = clean.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return nil }
+            let key = String(parts[0]).trimmingCharacters(in: .whitespaces)
+            guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]{0,127}$"#, options: .regularExpression) != nil else { return nil }
+            env[key] = String(parts[1])
+        }
+        return env
+    }
+
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String) async {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanCommand = commandValue.isEmpty ? nil : commandValue
         let cleanUrl = urlValue.isEmpty ? nil : urlValue
         let args = argsText.split(separator: " ").map(String.init)
+        guard let env = parseMcpEnv(envText) else {
+            mcpInstallStatus = "Environment lines must be KEY=value."
+            return
+        }
         guard !cleanName.isEmpty, (cleanCommand == nil) != (cleanUrl == nil) else {
             mcpInstallStatus = "Enter a name and either a command or a URL."
             return
@@ -673,6 +691,7 @@ final class AppModel {
         var params: [String: Any] = ["name": cleanName, "args": args]
         if let cleanCommand { params["command"] = cleanCommand }
         if let cleanUrl { params["url"] = cleanUrl }
+        if !env.isEmpty { params["env"] = env }
         guard (try? await link.rpc("mcp.server.install", params)) != nil else {
             mcpInstallStatus = "Could not add \(cleanName)."
             return

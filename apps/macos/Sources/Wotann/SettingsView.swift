@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var mcpAddCommand = ""
     @State private var mcpAddUrl = ""
     @State private var mcpAddArgs = ""
+    @State private var mcpAddEnv = ""
 
     var body: some View {
         ScrollView {
@@ -62,14 +63,16 @@ struct SettingsView: View {
                 name: $mcpAddName,
                 command: $mcpAddCommand,
                 url: $mcpAddUrl,
-                args: $mcpAddArgs
+                args: $mcpAddArgs,
+                env: $mcpAddEnv
             ) {
-                app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs)
+                app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs, envText: mcpAddEnv)
                 mcpAddPresented = false
                 mcpAddName = ""
                 mcpAddCommand = ""
                 mcpAddUrl = ""
                 mcpAddArgs = ""
+                mcpAddEnv = ""
             }
         }
     }
@@ -879,6 +882,7 @@ private struct McpAddServerSheet: View {
     @Binding var command: String
     @Binding var url: String
     @Binding var args: String
+    @Binding var env: String
     let onSave: () -> Void
 
     private var canSave: Bool {
@@ -907,7 +911,11 @@ private struct McpAddServerSheet: View {
                 .textFieldStyle(.roundedBorder)
             TextField("Args, space-separated", text: $args)
                 .textFieldStyle(.roundedBorder)
-            Text("Use either Command or URL. Wotann writes only its own MCP config, then you can check tools before using it.")
+            TextEditor(text: $env)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(minHeight: 74)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.hair, lineWidth: 0.5))
+            Text("Env lines are KEY=value. Wotann writes only its own MCP config, redacts env values in review, then you can check tools before using it.")
                 .font(.caption)
                 .foregroundStyle(Theme.ink3)
                 .fixedSize(horizontal: false, vertical: true)

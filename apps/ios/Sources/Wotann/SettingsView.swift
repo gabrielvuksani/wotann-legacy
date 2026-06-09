@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var mcpAddCommand = ""
     @State private var mcpAddUrl = ""
     @State private var mcpAddArgs = ""
+    @State private var mcpAddEnv = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -85,15 +86,17 @@ struct SettingsView: View {
                 name: $mcpAddName,
                 command: $mcpAddCommand,
                 url: $mcpAddUrl,
-                args: $mcpAddArgs
+                args: $mcpAddArgs,
+                env: $mcpAddEnv
             ) {
                 Task {
-                    await app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs)
+                    await app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs, envText: mcpAddEnv)
                     mcpAddPresented = false
                     mcpAddName = ""
                     mcpAddCommand = ""
                     mcpAddUrl = ""
                     mcpAddArgs = ""
+                    mcpAddEnv = ""
                 }
             }
         }
@@ -816,6 +819,7 @@ private struct McpAddServerSheet: View {
     @Binding var command: String
     @Binding var url: String
     @Binding var args: String
+    @Binding var env: String
     let onSave: () -> Void
 
     private var canSave: Bool {
@@ -852,7 +856,13 @@ private struct McpAddServerSheet: View {
                     .font(.system(size: 14, design: .monospaced))
                     .padding(11)
                     .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
-                Text("Use either Command or URL. Wotann writes only its own MCP config, then you can check tools before using it.")
+                TextEditor(text: $env)
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(minHeight: 76)
+                    .padding(7)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.hair, lineWidth: 0.5))
+                Text("Env lines are KEY=value. Wotann writes only its own MCP config, redacts env values in review, then you can check tools before using it.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Ink.ink3)
                     .fixedSize(horizontal: false, vertical: true)

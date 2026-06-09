@@ -1057,13 +1057,31 @@ final class AppModel {
         }
     }
 
-    func installMcpServer(name: String, command: String?, url: String?, argsText: String) {
+    private func parseMcpEnv(_ text: String) -> [String: String]? {
+        var env: [String: String] = [:]
+        for line in text.components(separatedBy: .newlines) {
+            let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if clean.isEmpty { continue }
+            let parts = clean.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return nil }
+            let key = String(parts[0]).trimmingCharacters(in: .whitespaces)
+            guard key.range(of: #"^[A-Za-z_][A-Za-z0-9_]{0,127}$"#, options: .regularExpression) != nil else { return nil }
+            env[key] = String(parts[1])
+        }
+        return env
+    }
+
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String) {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanCommand = commandValue.isEmpty ? nil : commandValue
         let cleanUrl = urlValue.isEmpty ? nil : urlValue
         let args = argsText.split(separator: " ").map(String.init)
+        guard let env = parseMcpEnv(envText) else {
+            mcpInstallStatus = "Environment lines must be KEY=value."
+            return
+        }
         guard let client, !cleanName.isEmpty, (cleanCommand == nil) != (cleanUrl == nil) else {
             mcpInstallStatus = "Enter a name and either a command or a URL."
             return
@@ -1071,7 +1089,7 @@ final class AppModel {
         mcpInstallStatus = "Adding \(cleanName)..."
         Task { [weak self] in
             do {
-                try await client.installMcpServer(name: cleanName, command: cleanCommand, url: cleanUrl, args: args)
+                try await client.installMcpServer(name: cleanName, command: cleanCommand, url: cleanUrl, args: args, env: env)
                 self?.mcpServers = (try? await client.mcpServers()) ?? []
                 self?.mcpInstallStatus = "Added \(cleanName). Check tools before using it."
             } catch {
