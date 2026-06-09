@@ -430,6 +430,16 @@ final class AppModel {
             autonomyGoalRuns = []
         }
         locationTriggers.sync(goals: autonomyGoals)
+        await loadLatestJournal()
+        await loadLatestSelfImprovement()
+    }
+
+    func loadHomeProactiveSnapshot() async {
+        await loadAutonomyBriefing()
+        await loadLatestJournal()
+    }
+
+    private func loadLatestJournal() async {
         if let result = try? await link.rpc("journal.latest") {
             if let json = result["journal"] as? [String: Any] {
                 latestJournal = JournalRecord(json: json)
@@ -437,6 +447,9 @@ final class AppModel {
                 latestJournal = nil
             }
         }
+    }
+
+    private func loadLatestSelfImprovement() async {
         if let result = try? await link.rpc("improvements.latest") {
             if let json = result["improvement"] as? [String: Any] {
                 latestSelfImprovement = SelfImprovementRecord(json: json)
@@ -518,11 +531,19 @@ final class AppModel {
     }
 
     func runAutonomyGoal(_ goal: AutonomyGoal) async -> String? {
-        guard goal.isActive,
-              let result = try? await link.rpc("goals.run", ["id": goal.id]),
+        guard goal.isActive else { return nil }
+        return await runAutonomyGoal(id: goal.id, refreshReview: true)
+    }
+
+    func runAutonomyGoal(id: String, refreshReview: Bool = false) async -> String? {
+        guard let result = try? await link.rpc("goals.run", ["id": id]),
               let sessionId = result["sessionId"] as? String else { return nil }
         await refresh()
-        await loadAutonomyReview()
+        if refreshReview {
+            await loadAutonomyReview()
+        } else {
+            await loadHomeProactiveSnapshot()
+        }
         return sessionId
     }
 

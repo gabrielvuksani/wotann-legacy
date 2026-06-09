@@ -15,6 +15,8 @@ struct MissionControlView: View {
     @State private var activeThread: ThreadModel?
     @State private var menuOpen = false
     @State private var showNewProject = false
+    @State private var loadedProactiveSnapshot = false
+    @State private var lastProactiveRefresh = Date.distantPast
 
     // The home is scoped to the selected context; "All" shows everything. This is what the chip switches.
     private var visible: [SessionSummary] {
@@ -45,6 +47,16 @@ struct MissionControlView: View {
                             )
                             .padding(.top, 2)
                             .padding(.bottom, 13)
+
+                            if ProactiveDesk.shouldShow(briefing: app.autonomyBriefing, journal: app.latestJournal) {
+                                ProactiveDesk(
+                                    briefing: app.autonomyBriefing,
+                                    journal: app.latestJournal,
+                                    runGoal: { runBriefingGoal($0) },
+                                    openRun: { openBriefingRun($0) }
+                                )
+                                .padding(.bottom, 13)
+                            }
 
                             if !app.approvals.isEmpty || !app.questions.isEmpty {
                                 SectionLabel("Needs you")
@@ -115,25 +127,36 @@ struct MissionControlView: View {
             }
             .ignoresSafeArea()
         )
-        .refreshable { await app.refresh() }
+        .refreshable { await refreshHome(forceProactive: true) }
         // Keep the home live: refresh running/recent on a gentle cadence while on screen and no thread is
         // open, so the live hero appears and clears on its own.
         .task {
             openPendingShareIfNeeded()
             while !Task.isCancelled {
-                if activeThread == nil { await app.refresh() }
+                if activeThread == nil {
+                    await refreshHome(forceProactive: !loadedProactiveSnapshot)
+                }
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
             }
         }
         .onChange(of: app.nextSharedIntake?.id) { _, _ in
             openPendingShareIfNeeded()
         }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.refresh() } }) { model in
+        .fullScreenCover(item: $activeThread, onDismiss: { Task { await refreshHome(forceProactive: true) } }) { model in
             ThreadView(model: model) { sessionId, title in
                 activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
             }
         }
         .sheet(isPresented: $showNewProject) { NewProjectSheet() }
+    }
+
+    private func refreshHome(forceProactive: Bool = false) async {
+        await app.refresh()
+        let now = Date()
+        guard forceProactive || now.timeIntervalSince(lastProactiveRefresh) > 60 else { return }
+        await app.loadHomeProactiveSnapshot()
+        loadedProactiveSnapshot = true
+        lastProactiveRefresh = now
     }
 
     private func openNew(seed: String = "") {
@@ -220,5 +243,16 @@ struct MissionControlView: View {
             pendingQuestion: question,
             isNew: false
         )
+    }
+
+    private func runBriefingGoal(_ goal: AutonomyBriefingGoal) {
+        Task {
+            guard let sessionId = await app.runAutonomyGoal(id: goal.id) else { return }
+            activeThread = ThreadModel(sessionId: sessionId, title: goal.title, link: app.link, projectId: app.selectedProjectId, isNew: false)
+        }
+    }
+
+    private func openBriefingRun(_ run: AutonomyBriefingRun) {
+        activeThread = ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, projectId: app.selectedProjectId, isNew: false)
     }
 }
