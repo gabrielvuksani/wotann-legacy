@@ -61,14 +61,27 @@ struct BrowserHistoryEntry: Identifiable, Sendable {
     }
 }
 
+struct BrowserScreenshotReview: Identifiable {
+    let current: BrowserHistoryEntry
+    let previous: BrowserHistoryEntry?
+
+    var id: String { current.id }
+}
+
 struct BrowserHistoryRow: View {
     let entry: BrowserHistoryEntry
     let showDivider: Bool
     let onOpen: () -> Void
+    let onReviewScreenshot: (() -> Void)?
     @State private var hover = false
 
+    private var primaryAction: () -> Void {
+        if entry.screenshot != nil, let onReviewScreenshot { return onReviewScreenshot }
+        return onOpen
+    }
+
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: primaryAction) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: entry.kind == "action" ? "safari.fill" : "safari")
                     .font(.system(size: 12, weight: .semibold))
@@ -111,6 +124,14 @@ struct BrowserHistoryRow: View {
                             .font(.caption2)
                             .foregroundStyle(entry.rollbackOk == true ? Theme.ink3 : Theme.danger)
                     }
+                    if entry.screenshot != nil, onReviewScreenshot != nil {
+                        Label("Review", systemImage: "rectangle.on.rectangle")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.working)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Theme.working.opacity(0.10), in: Capsule())
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -127,6 +148,163 @@ struct BrowserHistoryRow: View {
         .onHover { isOn in
             withAnimation(.easeOut(duration: 0.14)) { hover = isOn }
         }
+    }
+}
+
+struct BrowserScreenshotReviewSheet: View {
+    let review: BrowserScreenshotReview
+    let onOpenConversation: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                comparison
+                metadata
+            }
+            .padding(22)
+            .frame(minWidth: 620, maxWidth: 820, alignment: .leading)
+        }
+        .background(Theme.paper)
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "rectangle.on.rectangle")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.working)
+                .frame(width: 28, height: 28)
+                .background(Theme.working.opacity(0.10), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Screenshot Review")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(review.current.route)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(shortRelative(review.current.at))
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+            }
+            Spacer(minLength: 12)
+            Button {
+                onOpenConversation()
+                dismiss()
+            } label: {
+                Label("Open Conversation", systemImage: "arrow.up.right")
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder private var comparison: some View {
+        if let current = review.current.screenshot {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(review.previous?.screenshot == nil ? "Current Preview" : "Before / Current")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                HStack(alignment: .top, spacing: 12) {
+                    if let previous = review.previous, let receipt = previous.screenshot {
+                        BrowserScreenshotReviewPanel(label: "Previous", entry: previous, receipt: receipt)
+                    } else {
+                        BrowserScreenshotMissingPanel()
+                    }
+                    BrowserScreenshotReviewPanel(label: "Current", entry: review.current, receipt: current)
+                }
+            }
+        }
+    }
+
+    private var metadata: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Browser state")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            HStack(spacing: 8) {
+                BrowserHistoryReceiptChip(symbol: "camera.viewfinder", text: review.current.screenshot?.captureLabel ?? "Screenshot", color: Theme.working)
+                BrowserHistoryReceiptChip(symbol: "rectangle.dashed", text: review.current.screenshot?.previewSizeLabel ?? review.current.screenshot?.sizeLabel ?? "Preview", color: Theme.ink2)
+                if let transition = browserScreenshotStateTransition(review) {
+                    BrowserHistoryReceiptChip(symbol: "arrow.left.and.right", text: transition, color: Theme.ink3)
+                }
+            }
+            if let title = review.current.screenshot?.title, !title.isEmpty {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let previous = review.previous {
+                Text("\(browserHistoryHostPath(previous.url ?? "")) -> \(browserHistoryHostPath(review.current.url ?? ""))")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserScreenshotReviewPanel: View {
+    let label: String
+    let entry: BrowserHistoryEntry
+    let receipt: BrowserScreenshotReceipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(label)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.ink2)
+                Spacer(minLength: 8)
+                Text(shortRelative(entry.at))
+                    .font(.caption2)
+                    .foregroundStyle(Theme.ink3)
+            }
+            if let image = browserHistoryPreviewImage(receipt.previewImageUrl) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, minHeight: 180, maxHeight: 280)
+                    .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
+            } else {
+                BrowserScreenshotMissingPanel()
+            }
+            Text(entry.route)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            if let state = receipt.stateLabel {
+                Text(state)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Theme.ink3)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserScreenshotMissingPanel: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Theme.ink3)
+            Text("No earlier preview")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.ink2)
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 
@@ -341,11 +519,25 @@ private struct BrowserHistoryReceiptChip: View {
     }
 }
 
-private func browserHistoryHostPath(_ raw: String) -> String {
+func browserHistoryHostPath(_ raw: String) -> String {
     var text = raw
     for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text = String(text.dropFirst(prefix.count)) }
     if text.hasSuffix("/") { text = String(text.dropLast()) }
     return text
+}
+
+func browserHistoryHostKey(_ raw: String?) -> String {
+    guard let raw, !raw.isEmpty else { return "" }
+    if let url = URL(string: raw), let host = url.host { return host.lowercased() }
+    return browserHistoryHostPath(raw).split(separator: "/").first.map { String($0).lowercased() } ?? ""
+}
+
+private func browserScreenshotStateTransition(_ review: BrowserScreenshotReview) -> String? {
+    let previous = review.previous?.screenshot?.stateLabel?.replacingOccurrences(of: "state ", with: "")
+    let current = review.current.screenshot?.stateLabel?.replacingOccurrences(of: "state ", with: "")
+    guard let current else { return nil }
+    guard let previous, previous != current else { return "state \(current)" }
+    return "\(previous) -> \(current)"
 }
 
 private func browserHistoryStateTransition(_ receipt: BrowserPlanReceipt) -> String? {

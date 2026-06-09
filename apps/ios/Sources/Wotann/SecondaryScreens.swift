@@ -94,6 +94,7 @@ struct ActivityView: View {
     @State private var browserItems: [BrowserHistoryItem] = []
     @State private var browserScope: BrowserReviewScope = .all
     @State private var browserQuery = ""
+    @State private var browserScreenshotReview: BrowserScreenshotReview?
 
     private var browserSearchQuery: String {
         browserQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -122,7 +123,12 @@ struct ActivityView: View {
                             EmptyNote(text: "No browser work matches this filter.")
                         } else {
                             ForEach(browserItems.prefix(16)) { item in
-                                BrowserHistoryCard(item: item)
+                                BrowserHistoryCard(item: item) {
+                                    browserScreenshotReview = BrowserScreenshotReview(
+                                        current: item,
+                                        previous: previousScreenshot(before: item)
+                                    )
+                                }
                                     .padding(.horizontal, 18).padding(.bottom, 10)
                             }
                         }
@@ -154,6 +160,9 @@ struct ActivityView: View {
         .background(Ink.paper)
         .task { await loadActivity() }
         .task(id: browserLoadToken) { await loadBrowserDebounced() }
+        .sheet(item: $browserScreenshotReview) { review in
+            BrowserScreenshotReviewSheet(review: review)
+        }
         .refreshable {
             await loadActivity()
             await loadBrowser()
@@ -233,6 +242,17 @@ struct ActivityView: View {
         if let rollback = browserScope.rollbackParam { params["rollback"] = rollback }
         guard let result = try? await app.link.rpc("browser.history", params) else { return }
         browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
+    }
+
+    private func previousScreenshot(before item: BrowserHistoryItem) -> BrowserHistoryItem? {
+        guard let index = browserItems.firstIndex(where: { $0.id == item.id }) else { return nil }
+        let currentHost = browserHistoryHostKey(item.url)
+        return browserItems.dropFirst(index + 1).first { candidate in
+            guard candidate.screenshot?.previewImageUrl != nil else { return false }
+            if !item.sessionId.isEmpty, candidate.sessionId != item.sessionId { return false }
+            let candidateHost = browserHistoryHostKey(candidate.url)
+            return currentHost.isEmpty || candidateHost.isEmpty || currentHost == candidateHost
+        }
     }
 
     private func sectionTitle(_ text: String) -> some View {

@@ -41,6 +41,7 @@ struct ActivityView: View {
     let onRefreshBrowser: (_ kind: String?, _ query: String?, _ ok: Bool?, _ verified: Bool?, _ rollback: String?) -> Void
     @State private var browserScope: BrowserReviewScope = .all
     @State private var browserQuery = ""
+    @State private var browserScreenshotReview: BrowserScreenshotReview?
 
     private var browserSearchQuery: String {
         browserQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -90,6 +91,11 @@ struct ActivityView: View {
         .background(Theme.paper)
         .onAppear(perform: onRefreshActivity)
         .task(id: browserLoadToken) { await refreshBrowserHistory() }
+        .sheet(item: $browserScreenshotReview) { review in
+            BrowserScreenshotReviewSheet(review: review) {
+                onOpen(review.current.sessionId)
+            }
+        }
     }
 
     private var browserHistorySection: some View {
@@ -116,6 +122,11 @@ struct ActivityView: View {
                     ForEach(Array(browserHistory.prefix(16).enumerated()), id: \.element.id) { index, entry in
                         BrowserHistoryRow(entry: entry, showDivider: index < min(browserHistory.count, 16) - 1) {
                             onOpen(entry.sessionId)
+                        } onReviewScreenshot: {
+                            browserScreenshotReview = BrowserScreenshotReview(
+                                current: entry,
+                                previous: previousScreenshot(before: entry)
+                            )
                         }
                     }
                 }
@@ -155,6 +166,17 @@ struct ActivityView: View {
             browserScope.verifiedParam,
             browserScope.rollbackParam
         )
+    }
+
+    private func previousScreenshot(before entry: BrowserHistoryEntry) -> BrowserHistoryEntry? {
+        guard let index = browserHistory.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        let currentHost = browserHistoryHostKey(entry.url)
+        return browserHistory.dropFirst(index + 1).first { candidate in
+            guard candidate.screenshot?.previewImageUrl != nil else { return false }
+            if !entry.sessionId.isEmpty, candidate.sessionId != entry.sessionId { return false }
+            let candidateHost = browserHistoryHostKey(candidate.url)
+            return currentHost.isEmpty || candidateHost.isEmpty || currentHost == candidateHost
+        }
     }
 }
 
