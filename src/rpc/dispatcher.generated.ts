@@ -38,6 +38,8 @@ import { method as importsPreview } from "./methods/imports-preview";
 import { method as importsRun } from "./methods/imports-run";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
+import { method as mcpServer } from "./methods/mcp-server";
+import { method as mcpServers } from "./methods/mcp-servers";
 import { method as memoryActivity } from "./methods/memory-activity";
 import { method as memoryApproveSuggestion } from "./methods/memory-approve-suggestion";
 import { method as memoryCreate } from "./methods/memory-create";
@@ -117,6 +119,8 @@ export const methods: readonly RegisteredMethod[] = [
   importsRun,
   improvementsLatest,
   journalLatest,
+  mcpServer,
+  mcpServers,
   memoryActivity,
   memoryApproveSuggestion,
   memoryCreate,

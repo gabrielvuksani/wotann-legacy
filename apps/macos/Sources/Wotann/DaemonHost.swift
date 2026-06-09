@@ -119,6 +119,8 @@ enum Workspace {
         "memory.suggestions",
         "memory.update",
         "memory.updatePrivacy",
+        "mcp.server",
+        "mcp.servers",
         "imports.preview",
         "imports.run",
         "recipes.list",
@@ -135,7 +137,7 @@ enum Workspace {
 
     // Engine protocol covers source-level daemon/client contracts that are not visible as new RPC
     // methods, such as a tool keeping its name while gaining new behavior.
-    static let requiredEngineProtocol = 82
+    static let requiredEngineProtocol = 83
 
     // Required core tool capabilities for this native app build. Browser and shell tools have user/env
     // kill-switches, so they are not adoption blockers here.

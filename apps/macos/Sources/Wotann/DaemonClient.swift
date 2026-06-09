@@ -489,6 +489,11 @@ actor DaemonClient {
         return parsed
     }
 
+    func mcpServers() async throws -> [McpServerInfo] {
+        let r = try await rpc("mcp.servers", [:])
+        return (r["servers"] as? [[String: Any]] ?? []).compactMap { McpServerInfo(json: $0) }
+    }
+
     @discardableResult
     func updateBrowserAllowlist(add: [String] = [], remove: [String] = []) async throws -> BrowserAllowlistSettings {
         var params: [String: Any] = [:]

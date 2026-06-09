@@ -92,6 +92,8 @@ describe("rpc/dispatch (generated router)", () => {
       "imports.run",
       "improvements.latest",
       "journal.latest",
+      "mcp.server",
+      "mcp.servers",
       "memory.activity",
       "memory.approveSuggestion",
       "memory.create",

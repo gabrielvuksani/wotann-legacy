@@ -85,6 +85,7 @@ final class AppModel {
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
+    var mcpServers: [McpServerInfo] = []
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -899,9 +900,10 @@ final class AppModel {
                 nightBudget: self.autonomySettings.nightBudget,
                 autopilotDailyLimit: self.autonomySettings.autopilotDailyLimit
             )
-                self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
-                self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
+            self.memoryPrivacy = (try? await client.memoryPrivacy()) ?? MemoryPrivacySettings()
+            self.memorySuggestions = (try? await client.listMemorySuggestions()) ?? []
             self.browserAllowlist = (try? await client.browserAllowlist()) ?? BrowserAllowlistSettings()
+            self.mcpServers = (try? await client.mcpServers()) ?? []
             self.memoryOverview = (try? await client.memoryOverview()) ?? MemoryOverview()
             self.autonomyGoals = (try? await client.listGoals()) ?? []
             self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []

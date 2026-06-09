@@ -28,6 +28,7 @@ struct SettingsView: View {
                     appearanceControl
                     appLockControl
                     browserAllowlistControl
+                    mcpServersControl
                     memoryPrivacyControl
                     autonomyMode
                     StepperRow(
@@ -233,6 +234,30 @@ struct SettingsView: View {
             }
         }
         .settingCard()
+    }
+
+    private var mcpServersControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+            if app.mcpServers.isEmpty {
+                Text("No configured MCP servers found.")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 7) {
+                    ForEach(app.mcpServers) { server in
+                        McpServerRow(server: server)
+                    }
+                }
+            }
+        }
+        .settingCard()
+    }
+
+    private var mcpServersValue: String {
+        if app.mcpServers.isEmpty { return "None" }
+        return "\(app.mcpServers.count) configured"
     }
 
     private var autonomyBriefingCard: some View {
@@ -603,6 +628,51 @@ private struct BrowserHostRow: View {
                     .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 9))
             }
             .buttonStyle(.plain)
+        }
+        .padding(10)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct McpServerRow: View {
+    let server: McpServerInfo
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: server.disabled ? "pause.circle" : "puzzlepiece.extension")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(server.disabled ? Ink.ink3 : Ink.ink2)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(server.name)
+                        .font(.system(size: 13.2, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(server.statusTitle.uppercased())
+                        .font(.system(size: 8.8, weight: .bold))
+                        .foregroundStyle(server.disabled ? Ink.ink3 : Ink.ink2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Ink.paper, in: Capsule())
+                }
+                Text(server.targetTitle)
+                    .font(.system(size: 11.7, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Ink.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(server.sourceTitle)
+                    .font(.system(size: 10.8, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !server.envKeys.isEmpty {
+                    Text("\(server.envKeys.joined(separator: ", ")) values redacted")
+                        .font(.system(size: 10.8, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
         }
         .padding(10)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))

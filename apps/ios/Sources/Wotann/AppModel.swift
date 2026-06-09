@@ -31,6 +31,7 @@ final class AppModel {
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
+    var mcpServers: [McpServerInfo] = []
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -420,6 +421,11 @@ final class AppModel {
            let allowlist = BrowserAllowlistSettings(json: json) {
             browserAllowlist = allowlist
             browserAllowlistStatus = nil
+        }
+        if let result = try? await link.rpc("mcp.servers") {
+            mcpServers = (result["servers"] as? [[String: Any]] ?? []).compactMap { McpServerInfo(json: $0) }
+        } else {
+            mcpServers = []
         }
         if let result = try? await link.rpc("goals.list") {
             autonomyGoals = (result["goals"] as? [[String: Any]] ?? []).compactMap { AutonomyGoal(json: $0) }

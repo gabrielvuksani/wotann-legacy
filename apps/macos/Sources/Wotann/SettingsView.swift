@@ -28,6 +28,7 @@ struct SettingsView: View {
                 appearanceControls
                 permissionsSection
                 browserAllowlistControls
+                mcpServersSection
                 memoryPrivacyControls
                 chatImportControls
                 autonomyControls
@@ -273,6 +274,33 @@ struct SettingsView: View {
             }
             .settingsCard()
         }
+    }
+
+    private var mcpServersSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Extensions")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+                if app.mcpServers.isEmpty {
+                    Text("No configured MCP servers found.")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(app.mcpServers) { server in
+                            McpServerRow(server: server)
+                        }
+                    }
+                }
+            }
+            .settingsCard()
+        }
+    }
+
+    private var mcpServersValue: String {
+        if app.mcpServers.isEmpty { return "None" }
+        return "\(app.mcpServers.count) configured"
     }
 
     private var memoryPrivacyControls: some View {
@@ -753,6 +781,51 @@ private struct BrowserHostRow: View {
                     .frame(width: 30)
             }
             .buttonStyle(OutlineButtonStyle())
+        }
+        .padding(10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct McpServerRow: View {
+    let server: McpServerInfo
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: server.disabled ? "pause.circle" : "puzzlepiece.extension")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(server.disabled ? Theme.ink3 : Theme.ink2)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(server.name)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(server.statusTitle.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(server.disabled ? Theme.ink3 : Theme.ink2)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Theme.surface, in: Capsule())
+                }
+                Text(server.targetTitle)
+                    .font(.system(size: 12.2, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(server.sourceTitle)
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !server.envKeys.isEmpty {
+                    Text("\(server.envKeys.joined(separator: ", ")) values redacted")
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
         }
         .padding(10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
