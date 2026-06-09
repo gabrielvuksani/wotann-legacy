@@ -622,7 +622,7 @@ struct SettingsView: View {
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Pick a Codex, Claude Code, or role/content JSONL conversation"
+        panel.message = "Pick a Codex, Claude Code, Hermes, OpenClaw, or role/content JSONL conversation"
         if let jsonl = UTType(filenameExtension: "jsonl") {
             panel.allowedContentTypes = [jsonl]
         }
@@ -637,7 +637,7 @@ struct SettingsView: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Pick a folder of Codex, Claude Code, or role/content JSONL conversations"
+        panel.message = "Pick a folder of Codex, Claude Code, Hermes, OpenClaw, or role/content JSONL conversations"
         if panel.runModal() == .OK, let url = panel.url {
             app.previewChatImportDirectory(path: url.path)
         }

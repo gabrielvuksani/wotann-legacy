@@ -1163,6 +1163,8 @@ struct ChatImportPreview: Sendable, Equatable {
         switch source {
         case "codex": return "Codex"
         case "claude": return "Claude Code"
+        case "openclaw": return "OpenClaw"
+        case "hermes": return "Hermes Agent"
         default: return "Generic JSONL"
         }
     }

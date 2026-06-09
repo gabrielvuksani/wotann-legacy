@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { Json } from "../shared/json";
 import { appendEvent, sessionPath } from "../sessions/store";
 
-export const IMPORT_SOURCES = ["codex", "claude", "generic"] as const;
+export const IMPORT_SOURCES = ["codex", "claude", "openclaw", "hermes", "generic"] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 export interface ImportedMessage {
@@ -55,8 +55,15 @@ function field(record: Record<string, unknown> | undefined, key: string): unknow
 }
 
 function asIsoTimestamp(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const millis = value > 10_000_000_000 ? value : value * 1_000;
+    return new Date(millis).toISOString();
+  }
   if (typeof value !== "string" || value.trim() === "") return undefined;
-  const time = Date.parse(value);
+  const numeric = Number(value);
+  const time = Number.isFinite(numeric)
+    ? (numeric > 10_000_000_000 ? numeric : numeric * 1_000)
+    : Date.parse(value);
   return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
 }
 
@@ -96,8 +103,8 @@ function textFromContent(value: unknown): string | null {
 }
 
 function messageKind(role: string | null): "user_message" | "assistant_message" | null {
-  if (role === "user") return "user_message";
-  if (role === "assistant") return "assistant_message";
+  if (role === "user" || role === "human") return "user_message";
+  if (role === "assistant" || role === "gpt") return "assistant_message";
   return null;
 }
 
@@ -113,6 +120,11 @@ function originalIdFromLine(line: JsonLine, source: ImportSource): string | null
     return stringField(payload, "id");
   }
   if (source === "claude") return stringField(record, "sessionId");
+  if (source === "openclaw") {
+    const metadata = isRecord(field(record, "metadata")) ? field(record, "metadata") as Record<string, unknown> : undefined;
+    return stringField(record, "sessionId") ?? stringField(record, "sessionKey") ?? stringField(metadata ?? {}, "sessionId") ?? stringField(metadata ?? {}, "sessionKey");
+  }
+  if (source === "hermes") return stringField(record, "id") ?? stringField(record, "trajectoryId");
   return stringField(record, "sessionId") ?? stringField(record, "id") ?? stringField(record, "conversationId");
 }
 
@@ -131,6 +143,13 @@ function detectSource(lines: readonly JsonLine[]): ImportSource {
     const message = field(record, "message");
     if (isRecord(message) && messageKind(stringField(message, "role")) !== null && typeof field(record, "sessionId") === "string") {
       return "claude";
+    }
+    if (Array.isArray(field(record, "conversations"))) return "hermes";
+    if (
+      messageKind(stringField(record, "role")) !== null &&
+      (typeof field(record, "parentId") === "string" || isRecord(field(record, "metadata")) || typeof field(record, "timestamp") === "number")
+    ) {
+      return "openclaw";
     }
   }
   return "generic";
@@ -180,9 +199,42 @@ function parseGenericMessages(lines: readonly JsonLine[]): ImportedMessage[] {
   return messages;
 }
 
+function parseOpenClawMessages(lines: readonly JsonLine[]): ImportedMessage[] {
+  const messages: ImportedMessage[] = [];
+  for (const line of lines) {
+    if (!isRecord(line.value)) continue;
+    const record = line.value;
+    const kind = messageKind(stringField(record, "role"));
+    if (kind === null) continue;
+    const text = textFromContent(field(record, "content") ?? field(record, "text") ?? field(record, "message"));
+    if (text === null) continue;
+    messages.push({ kind, text, at: recordTimestamp(record), line: line.line });
+  }
+  return messages;
+}
+
+function parseHermesMessages(lines: readonly JsonLine[]): ImportedMessage[] {
+  const messages: ImportedMessage[] = [];
+  for (const line of lines) {
+    if (!isRecord(line.value) || !Array.isArray(field(line.value, "conversations"))) continue;
+    const at = recordTimestamp(line.value);
+    for (const item of field(line.value, "conversations") as unknown[]) {
+      if (!isRecord(item)) continue;
+      const kind = messageKind(stringField(item, "from") ?? stringField(item, "role"));
+      if (kind === null) continue;
+      const text = textFromContent(field(item, "value") ?? field(item, "content") ?? field(item, "text"));
+      if (text === null) continue;
+      messages.push({ kind, text, at, line: line.line });
+    }
+  }
+  return messages;
+}
+
 function messagesFor(source: ImportSource, lines: readonly JsonLine[]): ImportedMessage[] {
   if (source === "codex") return parseCodexMessages(lines);
   if (source === "claude") return parseClaudeMessages(lines);
+  if (source === "openclaw") return parseOpenClawMessages(lines);
+  if (source === "hermes") return parseHermesMessages(lines);
   return parseGenericMessages(lines);
 }
 

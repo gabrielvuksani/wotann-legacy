@@ -264,7 +264,7 @@ struct SettingsView: View {
 
     private var chatImportControl: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingTitle(symbol: "tray.and.arrow.down", title: "Chat history import", value: app.chatImportPreview?.statusTitle ?? "Mac JSONL")
+            SettingTitle(symbol: "tray.and.arrow.down", title: "Chat history import", value: app.chatImportPreview?.statusTitle ?? "Agent JSONL")
             TextField("/Users/you/path/conversation.jsonl", text: $chatImportPath)
                 .font(.system(size: 12.5, design: .monospaced))
                 .textInputAutocapitalization(.never)
@@ -295,7 +295,7 @@ struct SettingsView: View {
                 .disabled(app.chatImportBusy || (app.chatImportPreview?.messageCount ?? 0) == 0)
                 .opacity((app.chatImportPreview?.messageCount ?? 0) == 0 ? 0.45 : 1)
             }
-            BrowserAccessNote(symbol: "desktopcomputer", title: "Mac path", text: "The file is read on your paired Mac.")
+            BrowserAccessNote(symbol: "desktopcomputer", title: "Mac path", text: "Codex, Claude Code, Hermes, OpenClaw, or role/content JSONL is read on your paired Mac.")
             if let preview = app.chatImportPreview {
                 ChatImportPreviewRow(preview: preview)
             }

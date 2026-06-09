@@ -97,6 +97,64 @@ describe("session JSONL imports", () => {
     expect(await readEvents(dir, first.sessionId)).toHaveLength(3);
   });
 
+  test("previews OpenClaw session JSONL with numeric timestamps", () => {
+    const preview = previewConversationImportFromText(jsonl([
+      {
+        id: "msg_001",
+        parentId: null,
+        role: "user",
+        content: "Hello",
+        timestamp: 1710400000,
+        metadata: { userId: "user_123", platform: "telegram", channelType: "dm" },
+      },
+      {
+        id: "msg_002",
+        parentId: "msg_001",
+        role: "assistant",
+        content: "Hello! How can I help you?",
+        timestamp: 1710400002,
+        metadata: { model: "claude-sonnet-4-20250514" },
+      },
+    ]));
+
+    expect(preview).toMatchObject({
+      source: "openclaw",
+      messageCount: 2,
+      userMessageCount: 1,
+      assistantMessageCount: 1,
+      firstUserText: "Hello",
+      lastMessageText: "Hello! How can I help you?",
+      lastActivity: "2024-03-14T07:06:42.000Z",
+    });
+  });
+
+  test("previews Hermes ShareGPT-compatible trajectories", () => {
+    const preview = previewConversationImportFromText(jsonl([
+      {
+        conversations: [
+          { from: "system", value: "You are a function calling AI model." },
+          { from: "human", value: "What Python version is installed?" },
+          { from: "gpt", value: "<think>\nI should run python3 --version.\n</think>\n<tool_call>{}</tool_call>" },
+          { from: "tool", value: "<tool_response>Python 3.11.6</tool_response>" },
+          { from: "gpt", value: "<think>\nGot the version.\n</think>\nPython 3.11.6 is installed on this system." },
+        ],
+        timestamp: "2026-03-30T14:22:31.456789",
+        model: "anthropic/claude-sonnet-4.6",
+        completed: true,
+      },
+    ]));
+
+    expect(preview).toMatchObject({
+      source: "hermes",
+      messageCount: 3,
+      userMessageCount: 1,
+      assistantMessageCount: 2,
+      firstUserText: "What Python version is installed?",
+      lastMessageText: "<think>\nGot the version.\n</think>\nPython 3.11.6 is installed on this system.",
+      lastActivity: "2026-03-30T14:22:31.456Z",
+    });
+  });
+
   test("reports no_messages for metadata-only logs without writing a session", async () => {
     const path = join(dir, "empty.jsonl");
     await writeFile(path, jsonl([{ type: "session_meta", payload: { id: "empty" } }]), "utf8");
