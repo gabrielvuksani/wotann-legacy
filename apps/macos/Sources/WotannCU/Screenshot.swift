@@ -53,7 +53,7 @@ private func screenshotTarget(command: [String: Any]) -> (bounds: CGRect, app: S
             ]
         )
     }
-    guard let target = frontWindowFrame(app: requestedApp) else {
+    guard let target = frontWindowFrame(app: requestedApp) ?? cgFrontWindowFrame(app: requestedApp) else {
         return (
             displayBounds,
             nil,
@@ -75,6 +75,29 @@ private func screenshotTarget(command: [String: Any]) -> (bounds: CGRect, app: S
         )
     }
     return (bounds, target.app, nil)
+}
+
+private func cgFrontWindowFrame(app requestedApp: String) -> (app: String, frame: CGRect)? {
+    guard let (pid, name) = targetApplication(requestedApp) else { return nil }
+    guard let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        return nil
+    }
+    let candidates = raw.compactMap { info -> CGRect? in
+        guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid else { return nil }
+        let layer = (info[kCGWindowLayer as String] as? Int) ?? 0
+        guard layer == 0 else { return nil }
+        let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1
+        guard alpha > 0 else { return nil }
+        guard let bounds = info[kCGWindowBounds as String] as? [String: Any] else { return nil }
+        let x = finiteNumber(bounds["X"]) ?? finiteNumber(bounds["x"])
+        let y = finiteNumber(bounds["Y"]) ?? finiteNumber(bounds["y"])
+        let width = finiteNumber(bounds["Width"]) ?? finiteNumber(bounds["width"])
+        let height = finiteNumber(bounds["Height"]) ?? finiteNumber(bounds["height"])
+        guard let x, let y, let width, let height, width > 0, height > 0 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+    guard let frame = candidates.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
+    return (name, frame)
 }
 
 @available(macOS 15.2, *)

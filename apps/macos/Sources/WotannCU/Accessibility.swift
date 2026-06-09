@@ -53,7 +53,30 @@ private func label(of element: AXUIElement) -> String {
 }
 
 private func childElements(of element: AXUIElement) -> [AXUIElement] {
-    (attribute(element, kAXChildrenAttribute as String) as? [AXUIElement]) ?? []
+    var out: [AXUIElement] = []
+    var seen = Set<CFHashCode>()
+    func append(_ value: CFTypeRef?) {
+        if let list = value as? [AXUIElement] {
+            for child in list {
+                let identity = CFHash(child)
+                if !seen.contains(identity) {
+                    seen.insert(identity)
+                    out.append(child)
+                }
+            }
+        } else if let value, CFGetTypeID(value) == AXUIElementGetTypeID() {
+            let child = value as! AXUIElement
+            let identity = CFHash(child)
+            if !seen.contains(identity) {
+                seen.insert(identity)
+                out.append(child)
+            }
+        }
+    }
+    append(attribute(element, kAXChildrenAttribute as String))
+    append(attribute(element, kAXVisibleChildrenAttribute as String))
+    append(attribute(element, kAXContentsAttribute as String))
+    return out
 }
 
 private func frame(of element: AXUIElement) -> CGRect? {
@@ -64,6 +87,11 @@ private func frame(of element: AXUIElement) -> CGRect? {
     AXValueGetValue(positionValue as! AXValue, .cgPoint, &point)
     AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
     return CGRect(origin: point, size: size)
+}
+
+private func traversalRoots(appElement: AXUIElement) -> [AXUIElement] {
+    let windows = (attribute(appElement, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+    return windows + [appElement]
 }
 
 func frontWindowFrame(app named: String?) -> (app: String, frame: CGRect)? {
@@ -208,14 +236,21 @@ func readTree(app named: String?) -> [String: Any] {
     guard let (pid, name) = targetApplication(named) else {
         return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app."]
     }
-    let root = AXUIElementCreateApplication(pid)
+    let appElement = AXUIElementCreateApplication(pid)
     var elements: [[String: Any]] = []
-    walk(root, depth: 0, into: &elements)
+    var seen = Set<CFHashCode>()
+    for root in traversalRoots(appElement: appElement) {
+        walk(root, depth: 0, seen: &seen, into: &elements)
+        if elements.count >= maxNodes { break }
+    }
     return ["ok": true, "app": name, "elements": elements]
 }
 
-private func walk(_ element: AXUIElement, depth: Int, into elements: inout [[String: Any]]) {
+private func walk(_ element: AXUIElement, depth: Int, seen: inout Set<CFHashCode>, into elements: inout [[String: Any]]) {
     if elements.count >= maxNodes || depth > maxDepth { return }
+    let identity = CFHash(element)
+    if seen.contains(identity) { return }
+    seen.insert(identity)
     let elementRole = role(of: element)
     let elementLabel = label(of: element)
     // Keep elements that carry meaning (a label) or are interactive; skip pure structural noise.
@@ -228,7 +263,7 @@ private func walk(_ element: AXUIElement, depth: Int, into elements: inout [[Str
     }
     for child in childElements(of: element) {
         if elements.count >= maxNodes { break }
-        walk(child, depth: depth + 1, into: &elements)
+        walk(child, depth: depth + 1, seen: &seen, into: &elements)
     }
 }
 
@@ -257,9 +292,13 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?, app name
     guard let (pid, name) = targetApplication(named) else {
         return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app to act on."]
     }
-    let root = AXUIElementCreateApplication(pid)
+    let appElement = AXUIElementCreateApplication(pid)
     var matches: [AXUIElement] = []
-    findAll(root, role: wantedRole, title: wantedTitle, depth: 0, into: &matches)
+    var seen = Set<CFHashCode>()
+    for root in traversalRoots(appElement: appElement) {
+        findAll(root, role: wantedRole, title: wantedTitle, depth: 0, seen: &seen, into: &matches)
+        if matches.count >= 12 { break }
+    }
     if matches.isEmpty {
         return ["ok": false, "error": "Could not find that element in \(name)."]
     }
@@ -306,9 +345,13 @@ func setElementValue(role wantedRole: String?, title wantedTitle: String?, value
     guard let (pid, name) = targetApplication(named) else {
         return ["ok": false, "error": named.map { "That app is not running: \($0)" } ?? "There is no frontmost app to act on."]
     }
-    let root = AXUIElementCreateApplication(pid)
+    let appElement = AXUIElementCreateApplication(pid)
     var matches: [AXUIElement] = []
-    findAll(root, role: wantedRole, title: wantedTitle, depth: 0, into: &matches)
+    var seen = Set<CFHashCode>()
+    for root in traversalRoots(appElement: appElement) {
+        findAll(root, role: wantedRole, title: wantedTitle, depth: 0, seen: &seen, into: &matches)
+        if matches.count >= 12 { break }
+    }
     if matches.isEmpty {
         return ["ok": false, "error": "Could not find that field in \(name)."]
     }
@@ -337,9 +380,13 @@ func setElementValue(role wantedRole: String?, title wantedTitle: String?, value
 // own inner label do not count as two; this is what makes the ambiguity count meaningful.
 private func findAll(
     _ element: AXUIElement, role wantedRole: String?, title wantedTitle: String?, depth: Int,
+    seen: inout Set<CFHashCode>,
     into matches: inout [AXUIElement]
 ) {
     if depth > maxDepth || matches.count >= 12 { return }
+    let identity = CFHash(element)
+    if seen.contains(identity) { return }
+    seen.insert(identity)
     let roleOk = wantedRole == nil || role(of: element).caseInsensitiveCompare(wantedRole!) == .orderedSame
     let titleOk = wantedTitle == nil || label(of: element).range(of: wantedTitle!, options: .caseInsensitive) != nil
     if roleOk && titleOk && (wantedRole != nil || wantedTitle != nil) {
@@ -347,6 +394,6 @@ private func findAll(
         return
     }
     for child in childElements(of: element) {
-        findAll(child, role: wantedRole, title: wantedTitle, depth: depth + 1, into: &matches)
+        findAll(child, role: wantedRole, title: wantedTitle, depth: depth + 1, seen: &seen, into: &matches)
     }
 }

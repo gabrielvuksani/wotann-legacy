@@ -16,7 +16,8 @@
     "cli:remote": "bun run src/cli/remote.ts",
     "daemon": "bun run src/daemon/main.ts",
     "dogfood:browser": "bun run scripts/manual/browser-plan-dogfood.ts",
-    "dogfood:browser:real": "bun run scripts/manual/browser-real-site-dogfood.ts"
+    "dogfood:browser:real": "bun run scripts/manual/browser-real-site-dogfood.ts",
+    "dogfood:desktop:window": "bun run scripts/manual/desktop-window-screenshot-dogfood.ts"
   },
   "dependencies": {
     "zod": "^3.23.8",
