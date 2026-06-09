@@ -481,6 +481,8 @@ private struct LiveStageSnapshot: Equatable {
     let steps: [TurnStep]
     let elapsed: TimeInterval
     let pocketStep: String?
+    let pocketSymbol: String
+    let pocketPlace: String?
     let actionStepCount: Int
 
     @MainActor
@@ -490,6 +492,8 @@ private struct LiveStageSnapshot: Equatable {
         self.steps = turn.steps
         self.elapsed = turn.elapsed
         self.pocketStep = Self.pocketStep(steps: turn.steps, thinking: turn.thinking)
+        self.pocketSymbol = Self.pocketSymbol(steps: turn.steps)
+        self.pocketPlace = Self.pocketPlace(frame: turn.frame)
         self.actionStepCount = turn.steps.reduce(0) { count, step in
             if case .action = step.kind { return count + 1 }
             return count
@@ -502,6 +506,24 @@ private struct LiveStageSnapshot: Equatable {
         }
         let clean = thinking.trimmingCharacters(in: .whitespacesAndNewlines)
         return clean.isEmpty ? nil : clean
+    }
+
+    private static func pocketSymbol(steps: [TurnStep]) -> String {
+        guard let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            return "sparkles"
+        }
+        return step.symbol.isEmpty ? "sparkles" : step.symbol
+    }
+
+    private static func pocketPlace(frame: StageFrame?) -> String? {
+        guard let frame else { return nil }
+        let candidates = [frame.host, frame.title, frame.url]
+        for raw in candidates {
+            let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if clean.isEmpty { continue }
+            return clean
+        }
+        return nil
     }
 }
 
@@ -530,6 +552,8 @@ private struct StagePane: View, Equatable {
                     onStop: onStop,
                     elapsed: snapshot.elapsed,
                     currentStep: snapshot.pocketStep,
+                    currentSymbol: snapshot.pocketSymbol,
+                    placeText: snapshot.pocketPlace,
                     stepCount: snapshot.actionStepCount
                 )
             }

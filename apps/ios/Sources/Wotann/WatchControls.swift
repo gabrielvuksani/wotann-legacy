@@ -8,6 +8,8 @@ struct WatchControlStrip: View {
     let onStop: () -> Void
     let elapsed: TimeInterval
     let currentStep: String?
+    let currentSymbol: String
+    let placeText: String?
     let stepCount: Int
 
     init(
@@ -15,12 +17,16 @@ struct WatchControlStrip: View {
         onStop: @escaping () -> Void,
         elapsed: TimeInterval = 0,
         currentStep: String? = nil,
+        currentSymbol: String = "sparkles",
+        placeText: String? = nil,
         stepCount: Int = 0
     ) {
         self.onSteer = onSteer
         self.onStop = onStop
         self.elapsed = elapsed
         self.currentStep = currentStep
+        self.currentSymbol = currentSymbol.isEmpty ? "sparkles" : currentSymbol
+        self.placeText = placeText
         self.stepCount = stepCount
     }
 
@@ -35,17 +41,24 @@ struct WatchControlStrip: View {
                         .foregroundStyle(Ink.clay)
                     WatchElapsedChip(elapsed: elapsed, compact: true)
                     if stepCount > 0 {
-                        Text("Step \(stepCount)")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(Ink.ink3)
+                        WatchMetaPill(symbol: "checklist", text: "\(stepCount) steps")
+                    }
+                    if let place = cleanPlaceText {
+                        WatchMetaPill(symbol: "macwindow", text: place)
                     }
                 }
-                Text(stepText)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(Ink.ink2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                    .allowsTightening(true)
+                HStack(spacing: 5) {
+                    Image(systemName: currentSymbol)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(Ink.clay)
+                        .frame(width: 13)
+                    Text(stepText)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                        .allowsTightening(true)
+                }
             }
             Spacer(minLength: 4)
             Button(action: onSteer) {
@@ -82,6 +95,34 @@ struct WatchControlStrip: View {
     private var stepText: String {
         let clean = currentStep?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return clean.isEmpty ? "Watching your Mac work" : clean
+    }
+
+    private var cleanPlaceText: String? {
+        let clean = placeText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return clean.isEmpty ? nil : clean
+    }
+}
+
+private struct WatchMetaPill: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(size: 8.5, weight: .bold))
+            Text(text)
+                .font(.system(size: 9.5, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .allowsTightening(true)
+        }
+        .foregroundStyle(Ink.ink3)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2.5)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
