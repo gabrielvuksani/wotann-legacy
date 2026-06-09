@@ -63,6 +63,27 @@ type WireMemoryRecall = {
   memories: WireRecalledMemory[];
 };
 
+type WireMemoryActivity = {
+  id: string;
+  sessionId: string;
+  title: string;
+  at: string;
+  action: "saved" | "suggested" | "scanned" | "recalled";
+  memoryId?: string;
+  memoryKind?: string;
+  text?: string;
+  scannedTurns?: number;
+  capturedCount?: number;
+  suggestedCount?: number;
+  skippedKindCount?: number;
+  extractionErrorCount?: number;
+  skippedReason?: string;
+  profileCount?: number;
+  relevantCount?: number;
+  totalCount?: number;
+  omittedCount?: number;
+};
+
 describe("rpc/memory methods", () => {
   let home: string;
   let memory: MemoryStore;
@@ -278,6 +299,105 @@ describe("rpc/memory methods", () => {
   test("memory.recentRecall is empty before any session logs exist", async () => {
     const { recall } = (await call("memory.recentRecall", {})) as { recall: WireMemoryRecall[] };
     expect(recall).toEqual([]);
+  });
+
+  test("memory.activity shows saved, suggested, scan, and recall receipts", async () => {
+    await appendEvent(join(home, "sessions"), "learning-chat", {
+      kind: "user_message",
+      data: { text: "Remember that I prefer morning calls" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "learning-chat", {
+      kind: "memory_captured",
+      data: { id: "mem-1", kind: "preference", text: "Gabriel prefers morning calls." },
+      at: "2026-06-01T10:01:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "learning-chat", {
+      kind: "memory_suggested",
+      data: { id: "sug-1", kind: "fact", text: "Gabriel is testing memory review." },
+      at: "2026-06-01T10:02:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "learning-chat", {
+      kind: "memory_scan",
+      data: {
+        scannedTurns: 2,
+        capturedCount: 1,
+        suggestedCount: 1,
+        skippedKindCount: 3,
+        extractionErrorCount: 1,
+        skippedReason: "capture_kinds_empty",
+      },
+      at: "2026-06-01T10:03:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "learning-chat", {
+      kind: "memory_recalled",
+      data: { profileCount: 1, relevantCount: 1, totalCount: 2, omittedCount: 1 },
+      at: "2026-06-01T10:04:00.000Z",
+    });
+
+    const { activity } = (await call("memory.activity", { limit: 10 })) as { activity: WireMemoryActivity[] };
+
+    expect(activity.map((entry) => entry.action)).toEqual(["recalled", "scanned", "suggested", "saved"]);
+    expect(activity[0]).toMatchObject({
+      id: "learning-chat-5",
+      sessionId: "learning-chat",
+      title: "Remember that I prefer",
+      profileCount: 1,
+      relevantCount: 1,
+      totalCount: 2,
+      omittedCount: 1,
+    });
+    expect(activity[1]).toMatchObject({
+      action: "scanned",
+      scannedTurns: 2,
+      capturedCount: 1,
+      suggestedCount: 1,
+      skippedKindCount: 3,
+      extractionErrorCount: 1,
+      skippedReason: "capture_kinds_empty",
+    });
+    expect(activity[2]).toMatchObject({
+      action: "suggested",
+      memoryId: "sug-1",
+      memoryKind: "fact",
+      text: "Gabriel is testing memory review.",
+    });
+    expect(activity[3]).toMatchObject({
+      action: "saved",
+      memoryId: "mem-1",
+      memoryKind: "preference",
+      text: "Gabriel prefers morning calls.",
+    });
+  });
+
+  test("memory.activity can be scoped to one session", async () => {
+    await appendEvent(join(home, "sessions"), "older-chat", {
+      kind: "user_message",
+      data: { text: "Remember older" },
+      at: "2026-06-01T09:00:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "older-chat", {
+      kind: "memory_captured",
+      data: { id: "older", kind: "fact", text: "Older fact." },
+      at: "2026-06-01T09:01:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "newer-chat", {
+      kind: "user_message",
+      data: { text: "Remember newer" },
+      at: "2026-06-01T10:00:00.000Z",
+    });
+    await appendEvent(join(home, "sessions"), "newer-chat", {
+      kind: "memory_captured",
+      data: { id: "newer", kind: "fact", text: "Newer fact." },
+      at: "2026-06-01T10:01:00.000Z",
+    });
+
+    const { activity } = (await call("memory.activity", { sessionId: "older-chat", limit: 10 })) as {
+      activity: WireMemoryActivity[];
+    };
+
+    expect(activity.map((entry) => entry.sessionId)).toEqual(["older-chat"]);
+    expect(activity[0]?.text).toBe("Older fact.");
   });
 
   test("memory.list filters review memory by kind and source kind", async () => {

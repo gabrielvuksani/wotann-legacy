@@ -309,6 +309,12 @@ actor DaemonClient {
         return raw.compactMap { MemoryRecall(json: $0) }
     }
 
+    func memoryActivity(limit: Int = 60) async throws -> [MemoryActivity] {
+        let r = try await rpc("memory.activity", ["limit": limit])
+        let raw = r["activity"] as? [[String: Any]] ?? []
+        return raw.compactMap { MemoryActivity(json: $0) }
+    }
+
     func scanSessionMemories(sessionId: String) async throws -> MemoryScanResult {
         MemoryScanResult(json: try await rpc("memory.scanSession", ["sessionId": sessionId]))
     }

@@ -188,6 +188,104 @@ struct MemoryRecall: Identifiable, Sendable {
     }
 }
 
+struct MemoryActivity: Identifiable, Sendable {
+    let id: String
+    let sessionId: String
+    let title: String
+    let at: String
+    let action: String
+    let memoryId: String?
+    let memoryKind: String
+    let text: String?
+    let scannedTurns: Int
+    let capturedCount: Int
+    let suggestedCount: Int
+    let skippedKindCount: Int
+    let extractionErrorCount: Int
+    let skippedReason: String?
+    let profileCount: Int
+    let relevantCount: Int
+    let totalCount: Int
+    let omittedCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let sessionId = json["sessionId"] as? String else { return nil }
+        self.id = id
+        self.sessionId = sessionId
+        self.title = json["title"] as? String ?? "Conversation"
+        self.at = json["at"] as? String ?? ""
+        self.action = json["action"] as? String ?? "scanned"
+        self.memoryId = json["memoryId"] as? String
+        self.memoryKind = json["memoryKind"] as? String ?? "fact"
+        self.text = json["text"] as? String
+        self.scannedTurns = json["scannedTurns"] as? Int ?? 0
+        self.capturedCount = json["capturedCount"] as? Int ?? 0
+        self.suggestedCount = json["suggestedCount"] as? Int ?? 0
+        self.skippedKindCount = json["skippedKindCount"] as? Int ?? 0
+        self.extractionErrorCount = json["extractionErrorCount"] as? Int ?? 0
+        self.skippedReason = json["skippedReason"] as? String
+        self.profileCount = json["profileCount"] as? Int ?? 0
+        self.relevantCount = json["relevantCount"] as? Int ?? 0
+        self.totalCount = json["totalCount"] as? Int ?? 0
+        self.omittedCount = json["omittedCount"] as? Int ?? 0
+    }
+
+    var actionLabel: String {
+        switch action {
+        case "saved": return "Saved"
+        case "suggested": return "For review"
+        case "recalled": return "Used"
+        default: return "Scanned"
+        }
+    }
+
+    var symbol: String {
+        switch action {
+        case "saved": return "bookmark.fill"
+        case "suggested": return "checklist"
+        case "recalled": return "arrow.triangle.2.circlepath"
+        default: return "magnifyingglass"
+        }
+    }
+
+    var detailLabel: String {
+        switch action {
+        case "saved":
+            return kindLabel(memoryKind)
+        case "suggested":
+            return "\(kindLabel(memoryKind)) waiting for review"
+        case "recalled":
+            let noun = totalCount == 1 ? "memory" : "memories"
+            return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) hidden" : "\(totalCount) \(noun) used"
+        default:
+            var parts = ["\(scannedTurns) turns"]
+            if capturedCount > 0 { parts.append("\(capturedCount) saved") }
+            if suggestedCount > 0 { parts.append("\(suggestedCount) for review") }
+            if skippedKindCount > 0 { parts.append("\(skippedKindCount) skipped") }
+            if extractionErrorCount > 0 { parts.append("\(extractionErrorCount) extractor errors") }
+            if let skippedReason, !skippedReason.isEmpty { parts.append(skippedReasonLabel(skippedReason)) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    private func kindLabel(_ kind: String) -> String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+
+    private func skippedReasonLabel(_ reason: String) -> String {
+        switch reason {
+        case "learning_paused": return "learning paused"
+        case "capture_kinds_empty": return "no capture types enabled"
+        default: return reason.replacingOccurrences(of: "_", with: " ")
+        }
+    }
+}
+
 struct MemoryOverviewCount: Identifiable, Sendable, Equatable {
     let id: String
     let label: String

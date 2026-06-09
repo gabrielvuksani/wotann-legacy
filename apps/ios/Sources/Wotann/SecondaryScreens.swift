@@ -271,6 +271,7 @@ struct MemoryView: View {
     @State private var items: [MemoryItem] = []
     @State private var suggestions: [MemoryItem] = []
     @State private var recalls: [MemoryRecallItem] = []
+    @State private var activities: [MemoryActivityItem] = []
     @State private var overview = MemoryOverview()
     @State private var mode: MemoryMode = .memory
     @State private var query = ""
@@ -289,6 +290,7 @@ struct MemoryView: View {
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
         case used = "Used"
+        case log = "Log"
         case review = "Review"
         case recipes = "Recipes"
         var id: String { rawValue }
@@ -382,6 +384,20 @@ struct MemoryView: View {
                         } else {
                             ForEach(recalls) { item in
                                 MemoryRecallCard(
+                                    item: item,
+                                    sourceScanning: scanningSourceId == item.sessionId,
+                                    openSession: { openSession(item.sessionId, title: item.title) },
+                                    scanSource: { scanSource(item.sessionId) }
+                                )
+                                .padding(.horizontal, 18).padding(.bottom, 10)
+                            }
+                        }
+                    case .log:
+                        if activities.isEmpty {
+                            EmptyNote(text: "No learning activity yet.")
+                        } else {
+                            ForEach(activities) { item in
+                                MemoryActivityCard(
                                     item: item,
                                     sourceScanning: scanningSourceId == item.sessionId,
                                     openSession: { openSession(item.sessionId, title: item.title) },
@@ -635,6 +651,8 @@ struct MemoryView: View {
             await loadMemories()
         case .used:
             await loadRecalls()
+        case .log:
+            await loadActivity()
         case .review:
             await loadSuggestions()
         case .recipes:
@@ -662,6 +680,12 @@ struct MemoryView: View {
     private func loadRecalls() async {
         guard let result = try? await app.link.rpc("memory.recentRecall", ["limit": 40]) else { return }
         recalls = (result["recall"] as? [[String: Any]] ?? []).compactMap { MemoryRecallItem(json: $0) }
+        await loadOverview()
+    }
+
+    private func loadActivity() async {
+        guard let result = try? await app.link.rpc("memory.activity", ["limit": 60]) else { return }
+        activities = (result["activity"] as? [[String: Any]] ?? []).compactMap { MemoryActivityItem(json: $0) }
         await loadOverview()
     }
 
@@ -988,6 +1012,71 @@ private struct MemoryRecallCard: View {
         .padding(13)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryActivityCard: View {
+    let item: MemoryActivityItem
+    let sourceScanning: Bool
+    let openSession: () -> Void
+    let scanSource: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 24, height: 24)
+                    .background(tint.opacity(0.11), in: Circle())
+                Text(item.actionLabel)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Ink.ink)
+                Text(shortRelative(item.at))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Ink.ink3)
+                Spacer(minLength: 8)
+                Button(action: scanSource) {
+                    Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+                .disabled(sourceScanning)
+                Button(action: openSession) {
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+            Text(item.title.isEmpty ? "Conversation" : item.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Ink.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if let text = item.text, !text.isEmpty {
+                Text(text)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Ink.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(item.detailLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(Ink.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    private var tint: Color {
+        switch item.action {
+        case "saved": return Ink.clay
+        case "suggested": return Ink.warm
+        case "recalled": return Color(hex: 0x3F6F8F)
+        default: return Ink.ink3
+        }
     }
 }
 
@@ -1605,5 +1694,103 @@ struct MemoryRecallItem: Identifiable {
     var countLabel: String {
         let noun = totalCount == 1 ? "memory" : "memories"
         return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) not shown" : "\(totalCount) \(noun) used"
+    }
+}
+
+struct MemoryActivityItem: Identifiable {
+    let id: String
+    let sessionId: String
+    let title: String
+    let at: String
+    let action: String
+    let memoryId: String?
+    let memoryKind: String
+    let text: String?
+    let scannedTurns: Int
+    let capturedCount: Int
+    let suggestedCount: Int
+    let skippedKindCount: Int
+    let extractionErrorCount: Int
+    let skippedReason: String?
+    let profileCount: Int
+    let relevantCount: Int
+    let totalCount: Int
+    let omittedCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let sessionId = json["sessionId"] as? String else { return nil }
+        self.id = id
+        self.sessionId = sessionId
+        self.title = json["title"] as? String ?? "Conversation"
+        self.at = json["at"] as? String ?? ""
+        self.action = json["action"] as? String ?? "scanned"
+        self.memoryId = json["memoryId"] as? String
+        self.memoryKind = json["memoryKind"] as? String ?? "fact"
+        self.text = json["text"] as? String
+        self.scannedTurns = json["scannedTurns"] as? Int ?? 0
+        self.capturedCount = json["capturedCount"] as? Int ?? 0
+        self.suggestedCount = json["suggestedCount"] as? Int ?? 0
+        self.skippedKindCount = json["skippedKindCount"] as? Int ?? 0
+        self.extractionErrorCount = json["extractionErrorCount"] as? Int ?? 0
+        self.skippedReason = json["skippedReason"] as? String
+        self.profileCount = json["profileCount"] as? Int ?? 0
+        self.relevantCount = json["relevantCount"] as? Int ?? 0
+        self.totalCount = json["totalCount"] as? Int ?? 0
+        self.omittedCount = json["omittedCount"] as? Int ?? 0
+    }
+
+    var actionLabel: String {
+        switch action {
+        case "saved": return "Saved"
+        case "suggested": return "For review"
+        case "recalled": return "Used"
+        default: return "Scanned"
+        }
+    }
+
+    var symbol: String {
+        switch action {
+        case "saved": return "bookmark.fill"
+        case "suggested": return "checklist"
+        case "recalled": return "arrow.triangle.2.circlepath"
+        default: return "magnifyingglass"
+        }
+    }
+
+    var detailLabel: String {
+        switch action {
+        case "saved":
+            return kindLabel(memoryKind)
+        case "suggested":
+            return "\(kindLabel(memoryKind)) waiting for review"
+        case "recalled":
+            let noun = totalCount == 1 ? "memory" : "memories"
+            return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) hidden" : "\(totalCount) \(noun) used"
+        default:
+            var parts = ["\(scannedTurns) turns"]
+            if capturedCount > 0 { parts.append("\(capturedCount) saved") }
+            if suggestedCount > 0 { parts.append("\(suggestedCount) for review") }
+            if skippedKindCount > 0 { parts.append("\(skippedKindCount) skipped") }
+            if extractionErrorCount > 0 { parts.append("\(extractionErrorCount) extractor errors") }
+            if let skippedReason, !skippedReason.isEmpty { parts.append(skippedReasonLabel(skippedReason)) }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    private func kindLabel(_ kind: String) -> String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+
+    private func skippedReasonLabel(_ reason: String) -> String {
+        switch reason {
+        case "learning_paused": return "learning paused"
+        case "capture_kinds_empty": return "no capture types enabled"
+        default: return reason.replacingOccurrences(of: "_", with: " ")
+        }
     }
 }

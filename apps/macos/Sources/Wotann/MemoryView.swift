@@ -75,6 +75,9 @@ struct MemoryView: View {
                 if !app.memoryRecall.isEmpty {
                     recentRecallSection
                 }
+                if !app.memoryActivity.isEmpty {
+                    learningActivitySection
+                }
                 if !app.memorySuggestions.isEmpty {
                     suggestedSection
                 }
@@ -115,6 +118,7 @@ struct MemoryView: View {
         .onAppear {
             refresh()
             app.refreshMemoryRecall()
+            app.refreshMemoryActivity()
         }
         .onChange(of: query) { _, _ in refresh() }
         .onChange(of: kindFilter) { _, _ in refresh() }
@@ -330,6 +334,28 @@ struct MemoryView: View {
         }
     }
 
+    private var learningActivitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel("Learning log")
+                Spacer()
+                Text("\(app.memoryActivity.count)")
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+            }
+            VStack(spacing: 10) {
+                ForEach(app.memoryActivity.prefix(8)) { item in
+                    MemoryActivityRow(
+                        item: item,
+                        sourceScanning: app.memoryScanningSessionId == item.sessionId,
+                        openSession: { app.openSession(id: item.sessionId) },
+                        scanSource: { scanSource(item.sessionId) }
+                    )
+                }
+            }
+        }
+    }
+
     private func scanStatusPill(_ text: String) -> some View {
         HStack(spacing: 9) {
             Image(systemName: app.memoryScanningSessionId == nil && !app.memoryScanningRecent ? "brain" : "hourglass")
@@ -475,6 +501,80 @@ private struct MemoryRecallRow: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
         .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+}
+
+private struct MemoryActivityRow: View {
+    let item: MemoryActivity
+    let sourceScanning: Bool
+    let openSession: () -> Void
+    let scanSource: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: item.symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 25, height: 25)
+                .background(tint.opacity(0.11), in: Circle())
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.actionLabel)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Theme.ink)
+                    Text(item.title.isEmpty ? "Conversation" : item.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(shortRelative(item.at))
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                }
+                if let text = item.text, !text.isEmpty {
+                    Text(text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                Text(item.detailLabel)
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button(action: scanSource) {
+                Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .disabled(sourceScanning)
+            .opacity(hover || sourceScanning ? 1 : 0.8)
+            .help("Scan source for memories")
+            Button(action: openSession) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .opacity(hover ? 1 : 0.8)
+            .help("Open conversation")
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(hover ? Theme.hair2 : Theme.hair, lineWidth: 0.5))
+        .onHover { isOn in withAnimation(.easeOut(duration: 0.15)) { hover = isOn } }
+    }
+
+    private var tint: Color {
+        switch item.action {
+        case "saved": return Theme.accent
+        case "suggested": return Color(hex: 0xA46A2A)
+        case "recalled": return Color(hex: 0x3F6F8F)
+        default: return Theme.ink2
+        }
     }
 }
 

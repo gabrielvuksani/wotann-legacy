@@ -36,6 +36,7 @@ import { method as goalsUpdate } from "./methods/goals-update";
 import { method as health } from "./methods/health";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
+import { method as memoryActivity } from "./methods/memory-activity";
 import { method as memoryApproveSuggestion } from "./methods/memory-approve-suggestion";
 import { method as memoryCreate } from "./methods/memory-create";
 import { method as memoryDismissSuggestion } from "./methods/memory-dismiss-suggestion";
@@ -112,6 +113,7 @@ export const methods: readonly RegisteredMethod[] = [
   health,
   improvementsLatest,
   journalLatest,
+  memoryActivity,
   memoryApproveSuggestion,
   memoryCreate,
   memoryDismissSuggestion,

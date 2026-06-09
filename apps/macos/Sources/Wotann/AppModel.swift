@@ -72,6 +72,7 @@ final class AppModel {
     var memorySuggestions: [Memory] = []
     var memoryOverview = MemoryOverview()
     var memoryRecall: [MemoryRecall] = []
+    var memoryActivity: [MemoryActivity] = []
     var memoryScanningSessionId: String?
     var memoryScanningRecent = false
     var memoryScanStatus: String?
@@ -584,6 +585,15 @@ final class AppModel {
         }
     }
 
+    func refreshMemoryActivity() {
+        connectIfNeeded()
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.memoryActivity = (try? await client.memoryActivity()) ?? []
+        }
+    }
+
     func scanMemorySource(_ sessionId: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSessionId.isEmpty, memoryScanningSessionId != cleanSessionId, !memoryScanningRecent else { return }
@@ -602,6 +612,7 @@ final class AppModel {
             self.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
             self.refreshMemorySuggestions()
             self.refreshMemoryRecall()
+            self.refreshMemoryActivity()
         }
     }
 
@@ -622,6 +633,7 @@ final class AppModel {
             self.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
             self.refreshMemorySuggestions()
             self.refreshMemoryRecall()
+            self.refreshMemoryActivity()
         }
     }
 

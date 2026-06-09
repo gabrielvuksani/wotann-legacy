@@ -90,6 +90,7 @@ describe("rpc/dispatch (generated router)", () => {
       "health",
       "improvements.latest",
       "journal.latest",
+      "memory.activity",
       "memory.approveSuggestion",
       "memory.create",
       "memory.dismissSuggestion",
