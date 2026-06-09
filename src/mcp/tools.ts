@@ -4,7 +4,7 @@ import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import type { McpServerDocument, McpServerSummary } from "./discovery";
-import { discoverMcpServers, readLaunchableMcpServer, readMcpServer } from "./discovery";
+import { discoverMcpServers, readMcpServer, readRunnableMcpServer } from "./discovery";
 import { callMcpServerTool, probeMcpServerTools, type McpToolCallContent } from "./probe";
 
 const mcpScopeSchema = z.enum(["workspace", "user", "all"]).optional();
@@ -159,7 +159,7 @@ export const mcpServersList = defineTool({
 export const mcpServerToolsProbe = defineTool({
   name: "mcp_server_tools_probe",
   description:
-    "With user approval, start one configured stdio MCP server briefly, run initialize/tools-list, report its advertised tools, then stop it. Does not call MCP tools.",
+    "With user approval, connect to one configured MCP server briefly, run initialize/tools-list, report its advertised tools, then disconnect. Does not call MCP tools.",
   risk: "caution",
   schema: z.object({
     id: z.string().min(1),
@@ -168,13 +168,13 @@ export const mcpServerToolsProbe = defineTool({
     timeoutMs: z.number().int().positive().max(15_000).optional(),
   }),
   async run(args, ctx) {
-    const server = await readLaunchableMcpServer(ctx.root, args.id, { scope: args.scope });
+    const server = await readRunnableMcpServer(ctx.root, args.id, { scope: args.scope });
     if (server === null) {
       return {
         ok: false,
         content:
-          `No enabled stdio MCP server found for ${JSON.stringify(args.id)}. ` +
-          "mcp_server_tools_probe does not start disabled, HTTP, or unknown-transport servers.",
+          `No enabled stdio or HTTP MCP server found for ${JSON.stringify(args.id)}. ` +
+          "mcp_server_tools_probe does not start disabled or unknown-transport servers.",
       };
     }
     const result = await probeMcpServerTools(server, { timeoutMs: args.timeoutMs, cwd: ctx.root });
@@ -199,7 +199,7 @@ export const mcpServerToolsProbe = defineTool({
 export const mcpServerToolCall = defineTool({
   name: "mcp_server_tool_call",
   description:
-    "With user approval, start one configured stdio MCP server, verify a named advertised tool exists, call it once with JSON arguments, return bounded redacted output, then stop the server.",
+    "With user approval, connect to one configured MCP server, verify a named advertised tool exists, call it once with JSON arguments, return bounded redacted output, then disconnect.",
   risk: "caution",
   schema: z.object({
     id: z.string().min(1),
@@ -213,13 +213,13 @@ export const mcpServerToolCall = defineTool({
     timeoutMs: z.number().int().positive().max(20_000).optional(),
   }),
   async run(args, ctx) {
-    const server = await readLaunchableMcpServer(ctx.root, args.id, { scope: args.scope });
+    const server = await readRunnableMcpServer(ctx.root, args.id, { scope: args.scope });
     if (server === null) {
       return {
         ok: false,
         content:
-          `No enabled stdio MCP server found for ${JSON.stringify(args.id)}. ` +
-          "mcp_server_tool_call does not start disabled, HTTP, or unknown-transport servers.",
+          `No enabled stdio or HTTP MCP server found for ${JSON.stringify(args.id)}. ` +
+          "mcp_server_tool_call does not start disabled or unknown-transport servers.",
       };
     }
     const callArgs = jsonArguments(args.arguments ?? {});
@@ -233,7 +233,7 @@ export const mcpServerToolCall = defineTool({
       content: [
         calledToolContent(server.name, result.serverInfo, result.toolName, result.content, result.truncated, result.isError),
         "",
-        "Boundary: Wotann called exactly one advertised MCP tool once, then stopped the server. It did not grant this server ongoing access.",
+        "Boundary: Wotann called exactly one advertised MCP tool once, then disconnected. It did not grant this server ongoing access.",
       ].join("\n"),
       data: {
         server: summaryJson(server),

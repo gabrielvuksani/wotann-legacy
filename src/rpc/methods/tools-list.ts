@@ -121,8 +121,8 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   skills_read: { label: "Read a local skill", description: "Read one reusable workspace or user workflow so Wotann can follow its instructions before acting." },
   mcp_servers_list: { label: "Find MCP servers", description: "List configured MCP servers from workspace and user config files with secrets redacted." },
   mcp_server_read: { label: "Read MCP config", description: "Review one configured MCP server entry safely, without starting it or exposing secret values." },
-  mcp_server_tools_probe: { label: "Check MCP tools", description: "Start one approved stdio MCP server briefly to list its advertised tools, then stop it without calling them." },
-  mcp_server_tool_call: { label: "Call an MCP tool", description: "With approval, start one stdio MCP server, call one advertised tool once with JSON arguments, return bounded redacted output, then stop it." },
+  mcp_server_tools_probe: { label: "Check MCP tools", description: "Connect to one approved MCP server briefly to list its advertised tools, then disconnect without calling them." },
+  mcp_server_tool_call: { label: "Call an MCP tool", description: "With approval, connect to one MCP server, call one advertised tool once with JSON arguments, return bounded redacted output, then disconnect." },
   update_artifact: { label: "Edit the open document", description: "Rewrite the document you have open in the Canvas." },
   make_comparison: { label: "Build a comparison", description: "Make a side-by-side comparison table to review in the Canvas." },
   make_admin_case: {

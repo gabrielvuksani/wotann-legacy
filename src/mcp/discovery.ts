@@ -34,10 +34,19 @@ export interface McpServerDocument extends McpServerSummary {
 }
 
 export interface McpServerLaunchSpec extends McpServerSummary {
+  readonly transport: "stdio";
   readonly command: string;
   readonly rawArgs: readonly string[];
   readonly env: Readonly<Record<string, string>>;
 }
+
+export interface McpHttpServerSpec extends McpServerSummary {
+  readonly transport: "http";
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+export type McpRunnableServer = McpServerLaunchSpec | McpHttpServerSpec;
 
 interface McpSearchSource {
   readonly source: "workspace" | "user";
@@ -401,10 +410,25 @@ function launchSpec(record: McpServerRecord): McpServerLaunchSpec | null {
   );
   return {
     ...publicServer(record),
+    transport: "stdio",
     command: record.command,
     rawArgs: stringArray(record.raw["args"]),
     env,
   };
+}
+
+function headerSpec(record: McpServerRecord): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(stringMap(record.raw["headers"]))
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+}
+
+function runnableSpec(record: McpServerRecord): McpRunnableServer | null {
+  const launched = launchSpec(record);
+  if (launched !== null) return launched;
+  if (record.transport !== "http" || record.url === undefined || record.disabled) return null;
+  return { ...publicServer(record), transport: "http", url: record.url, headers: headerSpec(record) };
 }
 
 async function discoverMcpRecords(root: string, opts: McpDiscoveryOptions = {}): Promise<readonly McpServerRecord[]> {
@@ -463,4 +487,14 @@ export async function readLaunchableMcpServer(
   const servers = await discoverMcpRecords(root, { ...opts, limit: 500 });
   const server = servers.find((candidate) => serverMatchesId(candidate, id));
   return server === undefined ? null : launchSpec(server);
+}
+
+export async function readRunnableMcpServer(
+  root: string,
+  id: string,
+  opts: McpReadOptions = {},
+): Promise<McpRunnableServer | null> {
+  const servers = await discoverMcpRecords(root, { ...opts, limit: 500 });
+  const server = servers.find((candidate) => serverMatchesId(candidate, id));
+  return server === undefined ? null : runnableSpec(server);
 }

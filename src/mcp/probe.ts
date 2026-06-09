@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 import type { Json } from "../shared/json";
-import type { McpServerLaunchSpec } from "./discovery";
+import type { McpHttpServerSpec, McpRunnableServer, McpServerLaunchSpec } from "./discovery";
 
 export interface McpAdvertisedTool {
   readonly name: string;
@@ -37,6 +37,7 @@ export interface McpToolCallResult {
 }
 
 const DEFAULT_TIMEOUT_MS = 5_000;
+const MCP_PROTOCOL_VERSION = "2025-06-18";
 const MAX_TOOLS = 40;
 const MAX_DESCRIPTION = 280;
 const MAX_CALL_CONTENT_ITEMS = 12;
@@ -68,6 +69,13 @@ function clipText(value: string, max: number): { readonly text: string; readonly
 
 function redactionNeedles(server: McpServerLaunchSpec, extra: readonly string[] = []): readonly string[] {
   return [...Object.values(server.env), ...extra]
+    .map((value) => value.trim())
+    .filter((value, index, all) => value.length >= 4 && all.indexOf(value) === index);
+}
+
+function runnableRedactionNeedles(server: McpRunnableServer, extra: readonly string[] = []): readonly string[] {
+  if (server.transport === "stdio") return redactionNeedles(server, extra);
+  return [...Object.values(server.headers), ...extra]
     .map((value) => value.trim())
     .filter((value, index, all) => value.length >= 4 && all.indexOf(value) === index);
 }
@@ -274,12 +282,107 @@ class McpStdioClient {
   }
 }
 
+function parseSseMessages(text: string): readonly unknown[] {
+  const messages: unknown[] = [];
+  for (const frame of text.split(/\n\n+/)) {
+    const data = frame
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n")
+      .trim();
+    if (!data) continue;
+    try {
+      messages.push(JSON.parse(data));
+    } catch {
+      throw new Error("MCP HTTP server sent invalid SSE JSON.");
+    }
+  }
+  return messages;
+}
+
+function responseForId(value: unknown, id: number): unknown | undefined {
+  if (Array.isArray(value)) return value.find((item) => isObject(item) && item["id"] === id);
+  if (isObject(value) && value["id"] === id) return value;
+  return undefined;
+}
+
+function throwIfRpcError(value: unknown, fallback: string): void {
+  if (isObject(value) && isObject(value["error"])) {
+    throw new Error(shortText(value["error"]["message"]) || fallback);
+  }
+}
+
+class McpHttpClient {
+  private nextId = 1;
+  private sessionId: string | null = null;
+
+  constructor(private readonly server: McpHttpServerSpec, private readonly timeoutMs: number) {}
+
+  async request(method: string, params: JsonObject = {}): Promise<unknown> {
+    const id = this.nextId++;
+    const response = await this.post({ jsonrpc: "2.0", id, method, params });
+    const message = responseForId(response, id);
+    if (message === undefined) throw new Error(`MCP HTTP server did not return a response for ${method}.`);
+    throwIfRpcError(message, `MCP HTTP request ${method} failed.`);
+    return message;
+  }
+
+  async notify(method: string, params: JsonObject = {}): Promise<void> {
+    await this.post({ jsonrpc: "2.0", method, params });
+  }
+
+  private async post(payload: JsonObject): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const headers: Record<string, string> = {
+        ...this.server.headers,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+        ...(this.sessionId !== null ? { "Mcp-Session-Id": this.sessionId } : {}),
+      };
+      const response = await fetch(this.server.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const session = response.headers.get("Mcp-Session-Id");
+      if (session !== null && session.length > 0) this.sessionId = session;
+      if (response.status === 202) return null;
+      const text = await response.text();
+      if (!response.ok) throw new Error(`MCP HTTP server returned HTTP ${response.status}: ${shortText(text)}`);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (contentType.includes("text/event-stream")) {
+        const messages = parseSseMessages(text);
+        if (messages.length === 0) throw new Error("MCP HTTP server returned an empty SSE stream.");
+        return messages;
+      }
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error("MCP HTTP server returned invalid JSON.");
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error(`MCP HTTP server did not answer within ${this.timeoutMs}ms.`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export async function callMcpServerTool(
-  server: McpServerLaunchSpec,
+  server: McpRunnableServer,
   toolName: string,
   toolArguments: JsonObject,
   opts: McpToolsProbeOptions = {},
 ): Promise<McpToolCallResult> {
+  if (server.transport === "http") return callMcpHttpServerTool(server, toolName, toolArguments, opts);
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const child = spawn(server.command, server.rawArgs, {
     cwd: opts.cwd ?? process.cwd(),
@@ -323,9 +426,10 @@ export async function callMcpServerTool(
 }
 
 export async function probeMcpServerTools(
-  server: McpServerLaunchSpec,
+  server: McpRunnableServer,
   opts: McpToolsProbeOptions = {},
 ): Promise<McpToolsProbeResult> {
+  if (server.transport === "http") return probeMcpHttpServerTools(server, opts);
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const child = spawn(server.command, server.rawArgs, {
     cwd: opts.cwd ?? process.cwd(),
@@ -357,4 +461,54 @@ export async function probeMcpServerTools(
     if (timer !== undefined) clearTimeout(timer);
     client.close();
   }
+}
+
+async function initializeHttpClient(server: McpHttpServerSpec, timeoutMs: number): Promise<{ readonly client: McpHttpClient; readonly initialized: unknown }> {
+  const client = new McpHttpClient(server, timeoutMs);
+  const initialized = await client.request("initialize", {
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    capabilities: {},
+    clientInfo: { name: "Wotann", version: "0.1" },
+  });
+  await client.notify("notifications/initialized");
+  return { client, initialized };
+}
+
+async function probeMcpHttpServerTools(
+  server: McpHttpServerSpec,
+  opts: McpToolsProbeOptions = {},
+): Promise<McpToolsProbeResult> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const { client, initialized } = await initializeHttpClient(server, timeoutMs);
+  const listed = await client.request("tools/list");
+  const allTools = toolsOf(listed);
+  return {
+    serverName: server.name,
+    serverInfo: serverInfoOf(initialized),
+    tools: allTools.slice(0, MAX_TOOLS),
+    truncated: allTools.length > MAX_TOOLS,
+  };
+}
+
+async function callMcpHttpServerTool(
+  server: McpHttpServerSpec,
+  toolName: string,
+  toolArguments: JsonObject,
+  opts: McpToolsProbeOptions = {},
+): Promise<McpToolCallResult> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const { client, initialized } = await initializeHttpClient(server, timeoutMs);
+  const listed = await client.request("tools/list");
+  const advertised = toolsOf(listed);
+  if (!advertised.some((tool) => tool.name === toolName)) {
+    throw new Error(`MCP server ${server.name} did not advertise tool ${JSON.stringify(toolName)}.`);
+  }
+  const called = await client.request("tools/call", { name: toolName, arguments: toolArguments });
+  const result = toolCallResultOf(called, runnableRedactionNeedles(server, opts.extraRedactions));
+  return {
+    serverName: server.name,
+    serverInfo: serverInfoOf(initialized),
+    toolName,
+    ...result,
+  };
 }

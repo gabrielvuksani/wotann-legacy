@@ -40,7 +40,7 @@ function describeCall(call: ToolCall): string {
     const modifiers = Array.isArray(a["modifiers"]) ? a["modifiers"].join("-") : "";
     return `press the ${modifiers}-${String(a["key"])} shortcut`;
   }
-  if (call.name === "mcp_server_tools_probe") return `start MCP server "${String(a["id"])}" briefly to list its tools`;
+  if (call.name === "mcp_server_tools_probe") return `connect to MCP server "${String(a["id"])}" briefly to list its tools`;
   if (call.name === "mcp_server_tool_call") return `call MCP tool "${String(a["toolName"])}" on server "${String(a["id"])}"`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;

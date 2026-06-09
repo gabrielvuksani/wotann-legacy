@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,6 +8,7 @@ import { discoverMcpServers, readMcpServer } from "./discovery";
 import { mcpServerRead, mcpServerToolCall, mcpServerToolsProbe, mcpServersList, mcpTools } from "./tools";
 
 const roots: string[] = [];
+const servers: Server[] = [];
 
 async function tempRoot(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "wotann-mcp-"));
@@ -16,6 +18,7 @@ async function tempRoot(): Promise<string> {
 
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
 });
 
 const fakeMcpServer = `
@@ -103,6 +106,76 @@ process.stdin.on("data", (chunk) => {
   }
 });
 `;
+
+async function fakeHttpMcpServer(): Promise<{ readonly url: string; readonly seen: () => readonly Record<string, unknown>[] }> {
+  const seen: Record<string, unknown>[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const message = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    seen.push({
+      method: message["method"],
+      session: req.headers["mcp-session-id"],
+      protocol: req.headers["mcp-protocol-version"],
+      auth: req.headers["authorization"],
+    });
+    const id = message["id"];
+    if (message["method"] === "initialize") {
+      res.setHeader("content-type", "application/json");
+      res.setHeader("Mcp-Session-Id", "session-123");
+      res.end(JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "HTTP MCP", version: "2.0.0" },
+        },
+      }));
+      return;
+    }
+    if (message["method"] === "notifications/initialized") {
+      res.statusCode = 202;
+      res.end();
+      return;
+    }
+    if (message["method"] === "tools/list") {
+      res.setHeader("content-type", "text/event-stream");
+      res.end(`event: message\ndata: ${JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          tools: [
+            { name: "http_lookup", description: "Look up through HTTP MCP." },
+            { name: "http_secret_echo", description: "Echo test data." },
+          ],
+        },
+      })}\n\n`);
+      return;
+    }
+    if (message["method"] === "tools/call") {
+      const params = message["params"] as Record<string, unknown>;
+      const args = params["arguments"] as Record<string, unknown>;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: `HTTP result ${args["customerId"]} auth ${req.headers["authorization"]} note ${args["privateNote"]}` }],
+          structuredContent: { privateNote: args["privateNote"], auth: req.headers["authorization"] },
+        },
+      }));
+      return;
+    }
+    res.statusCode = 400;
+    res.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "unknown method" } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  const address = server.address();
+  if (typeof address !== "object" || address === null) throw new Error("no test server address");
+  return { url: `http://127.0.0.1:${address.port}/mcp`, seen: () => seen };
+}
 
 describe("MCP config discovery tools", () => {
   test("discovers workspace MCP servers and redacts env values", async () => {
@@ -328,31 +401,87 @@ describe("MCP config discovery tools", () => {
     expect(called.content).toContain("did not advertise tool");
   });
 
-  test("does not start HTTP MCP servers through the stdio probe", async () => {
+  test("probes and calls a Streamable HTTP MCP server once with bounded redaction", async () => {
+    const http = await fakeHttpMcpServer();
     const root = await tempRoot();
     await writeFile(
       join(root, ".mcp.json"),
-      JSON.stringify({ mcpServers: { browser: { url: "http://127.0.0.1:3333/sse", transport: "sse" } } }),
+      JSON.stringify({
+        mcpServers: {
+          browser: {
+            url: http.url,
+            transport: "http",
+            headers: { Authorization: "Bearer http-secret-token" },
+          },
+        },
+      }),
     );
 
     const probed = await mcpServerToolsProbe.invoke(
       { id: "browser", scope: "workspace", purpose: "Check advertised tools." },
       { root },
     );
-    expect(probed.ok).toBe(false);
-    expect(probed.content).toContain("does not start disabled, HTTP, or unknown-transport servers");
+    expect(probed.ok).toBe(true);
+    expect(probed.content).toContain("http_lookup");
+    expect(probed.content).toContain("did not call any MCP tool");
+
     const called = await mcpServerToolCall.invoke(
       {
         id: "browser",
         scope: "workspace",
-        toolName: "browse",
-        arguments: {},
+        toolName: "http_lookup",
+        arguments: { customerId: "42", privateNote: "private-note-value" },
+        sensitiveArgumentKeys: ["privateNote"],
         purpose: "Try a remote MCP call.",
+        expectedOutcome: "HTTP MCP returns a lookup result.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(true);
+    expect(called.content).toContain("HTTP result 42");
+    expect(called.content).toContain("called exactly one advertised MCP tool once");
+    expect(called.content).not.toContain("http-secret-token");
+    expect(called.content).not.toContain("private-note-value");
+    expect(JSON.stringify(called.data)).not.toContain("http-secret-token");
+    expect(JSON.stringify(called.data)).not.toContain("private-note-value");
+    expect(http.seen().map((event) => event["method"])).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "tools/call",
+    ]);
+    expect(http.seen().filter((event) => event["method"] !== "initialize").every((event) => event["session"] === "session-123")).toBe(true);
+    expect(http.seen().every((event) => event["protocol"] === "2025-06-18")).toBe(true);
+  });
+
+  test("refuses disabled and unknown-transport MCP servers", async () => {
+    const root = await tempRoot();
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { disabled: { command: "node", disabled: true }, unknown: { foo: "bar" } } }),
+    );
+
+    const probed = await mcpServerToolsProbe.invoke(
+      { id: "unknown", scope: "workspace", purpose: "Check advertised tools." },
+      { root },
+    );
+    expect(probed.ok).toBe(false);
+    expect(probed.content).toContain("does not start disabled or unknown-transport servers");
+    const disabled = await mcpServerToolCall.invoke(
+      {
+        id: "disabled",
+        scope: "workspace",
+        toolName: "anything",
+        arguments: {},
+        purpose: "Try a disabled MCP call.",
         expectedOutcome: "The call is refused.",
       },
       { root },
     );
-    expect(called.ok).toBe(false);
-    expect(called.content).toContain("does not start disabled, HTTP, or unknown-transport servers");
+    expect(disabled.ok).toBe(false);
+    expect(disabled.content).toContain("does not start disabled or unknown-transport servers");
   });
 });
