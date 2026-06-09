@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { discoverMcpServers, readMcpServer } from "./discovery";
-import { mcpServerRead, mcpServersList, mcpTools } from "./tools";
+import { mcpServerRead, mcpServerToolsProbe, mcpServersList, mcpTools } from "./tools";
 
 const roots: string[] = [];
 
@@ -17,6 +17,60 @@ async function tempRoot(): Promise<string> {
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
+
+const fakeMcpServer = `
+let buffer = Buffer.alloc(0);
+function frame(payload) {
+  const body = JSON.stringify(payload);
+  return "Content-Length: " + Buffer.byteLength(body) + "\\r\\n\\r\\n" + body;
+}
+function send(payload) {
+  process.stdout.write(frame(payload));
+}
+function handle(message) {
+  if (message.method === "initialize") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "Fake MCP", version: "1.0.0" },
+      },
+    });
+    return;
+  }
+  if (message.method === "tools/list") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        tools: [
+          { name: "lookup_customer", description: "Look up a customer record." },
+          { name: "draft_ticket", description: "Draft a support ticket." },
+          { name: "server_cwd", description: process.cwd() },
+        ],
+      },
+    });
+  }
+}
+process.stdin.on("data", (chunk) => {
+  buffer = Buffer.concat([buffer, chunk]);
+  while (true) {
+    const sep = buffer.indexOf("\\r\\n\\r\\n");
+    if (sep < 0) return;
+    const header = buffer.subarray(0, sep).toString("utf8");
+    const match = header.match(/content-length:\\s*(\\d+)/i);
+    if (!match) return;
+    const start = sep + 4;
+    const end = start + Number(match[1]);
+    if (buffer.length < end) return;
+    const body = buffer.subarray(start, end).toString("utf8");
+    buffer = buffer.subarray(end);
+    handle(JSON.parse(body));
+  }
+});
+`;
 
 describe("MCP config discovery tools", () => {
   test("discovers workspace MCP servers and redacts env values", async () => {
@@ -108,7 +162,7 @@ describe("MCP config discovery tools", () => {
       JSON.stringify({ mcpServers: { browser: { url: "http://127.0.0.1:3333/sse", transport: "sse" } } }),
     );
 
-    expect(mcpTools().map((tool) => tool.name)).toEqual(["mcp_servers_list", "mcp_server_read"]);
+    expect(mcpTools().map((tool) => tool.name)).toEqual(["mcp_servers_list", "mcp_server_read", "mcp_server_tools_probe"]);
     const listed = await mcpServersList.invoke({ query: "browser", scope: "workspace" }, { root });
     expect(listed.ok).toBe(true);
     expect(listed.content).toContain("browser");
@@ -118,5 +172,49 @@ describe("MCP config discovery tools", () => {
     expect(read.ok).toBe(true);
     expect(read.content).toContain("configuration review only");
     expect(read.content).toContain("has not started this MCP server");
+  });
+
+  test("probes an enabled stdio MCP server for advertised tools without exposing env values", async () => {
+    const root = await tempRoot();
+    const serverPath = join(root, "fake-mcp.js");
+    await writeFile(serverPath, fakeMcpServer);
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          support: {
+            command: process.execPath,
+            args: [serverPath],
+            env: { SUPPORT_TOKEN: "top-secret-token" },
+          },
+        },
+      }),
+    );
+
+    const probed = await mcpServerToolsProbe.invoke(
+      { id: "support", scope: "workspace", purpose: "Check whether a support MCP server has ticket tools." },
+      { root },
+    );
+    expect(probed.ok).toBe(true);
+    expect(probed.content).toContain("lookup_customer");
+    expect(probed.content).toContain("draft_ticket");
+    expect(probed.content).toContain(root);
+    expect(probed.content).toContain("did not call any MCP tool");
+    expect(JSON.stringify(probed.data)).not.toContain("top-secret-token");
+  });
+
+  test("does not start HTTP MCP servers through the stdio probe", async () => {
+    const root = await tempRoot();
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { browser: { url: "http://127.0.0.1:3333/sse", transport: "sse" } } }),
+    );
+
+    const probed = await mcpServerToolsProbe.invoke(
+      { id: "browser", scope: "workspace", purpose: "Check advertised tools." },
+      { root },
+    );
+    expect(probed.ok).toBe(false);
+    expect(probed.content).toContain("does not start disabled, HTTP, or unknown-transport servers");
   });
 });

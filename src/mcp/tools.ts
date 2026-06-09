@@ -4,7 +4,8 @@ import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import type { McpServerDocument, McpServerSummary } from "./discovery";
-import { discoverMcpServers, readMcpServer } from "./discovery";
+import { discoverMcpServers, readLaunchableMcpServer, readMcpServer } from "./discovery";
+import { probeMcpServerTools } from "./probe";
 
 const mcpScopeSchema = z.enum(["workspace", "user", "all"]).optional();
 
@@ -50,6 +51,13 @@ function documentJson(server: McpServerDocument): Json {
   };
 }
 
+function probedToolsContent(serverName: string, serverInfo: string | null, tools: readonly { readonly name: string; readonly description: string }[], truncated: boolean): string {
+  const header = serverInfo === null ? `MCP server ${serverName} advertised tools:` : `MCP server ${serverName} (${serverInfo}) advertised tools:`;
+  if (tools.length === 0) return `${header}\nNo tools were advertised.`;
+  const lines = tools.map((tool) => `- ${tool.name}${tool.description ? `: ${tool.description}` : ""}`);
+  return [header, ...lines, truncated ? "- ...truncated" : ""].filter(Boolean).join("\n");
+}
+
 export const mcpServersList = defineTool({
   name: "mcp_servers_list",
   description:
@@ -63,6 +71,46 @@ export const mcpServersList = defineTool({
   async run(args, ctx) {
     const servers = await discoverMcpServers(ctx.root, args);
     return { ok: true, content: listContent(servers), data: { servers: servers.map(summaryJson) } };
+  },
+});
+
+export const mcpServerToolsProbe = defineTool({
+  name: "mcp_server_tools_probe",
+  description:
+    "With user approval, start one configured stdio MCP server briefly, run initialize/tools-list, report its advertised tools, then stop it. Does not call MCP tools.",
+  risk: "caution",
+  schema: z.object({
+    id: z.string().min(1),
+    scope: mcpScopeSchema,
+    purpose: z.string().min(1).max(500).describe("Why listing this MCP server's live tools helps the current task."),
+    timeoutMs: z.number().int().positive().max(15_000).optional(),
+  }),
+  async run(args, ctx) {
+    const server = await readLaunchableMcpServer(ctx.root, args.id, { scope: args.scope });
+    if (server === null) {
+      return {
+        ok: false,
+        content:
+          `No enabled stdio MCP server found for ${JSON.stringify(args.id)}. ` +
+          "mcp_server_tools_probe does not start disabled, HTTP, or unknown-transport servers.",
+      };
+    }
+    const result = await probeMcpServerTools(server, { timeoutMs: args.timeoutMs, cwd: ctx.root });
+    return {
+      ok: true,
+      content: [
+        probedToolsContent(server.name, result.serverInfo, result.tools, result.truncated),
+        "",
+        "Boundary: Wotann only listed advertised MCP tools. It did not call any MCP tool or grant this server ongoing access.",
+      ].join("\n"),
+      data: {
+        server: summaryJson(server),
+        purpose: args.purpose,
+        serverInfo: result.serverInfo,
+        tools: result.tools.map((tool) => ({ name: tool.name, description: tool.description })),
+        truncated: result.truncated,
+      },
+    };
   },
 });
 
@@ -98,5 +146,5 @@ export const mcpServerRead = defineTool({
 });
 
 export function mcpTools(): readonly RegisteredTool[] {
-  return [mcpServersList, mcpServerRead];
+  return [mcpServersList, mcpServerRead, mcpServerToolsProbe];
 }

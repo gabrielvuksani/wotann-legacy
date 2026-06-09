@@ -395,6 +395,11 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
         if name == "open_item" { return "Open \(openTarget(args))" }
         if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
+        if name == "mcp_server_tools_probe" {
+            let id = (args["id"] as? String) ?? "an MCP server"
+            if let purpose = args["purpose"] as? String { return "Check MCP tools for \(id): \(purpose)" }
+            return "Check MCP tools for \(id)"
+        }
         if name == "browse_upload_file" {
             let count = (args["paths"] as? [String])?.count ?? 0
             return "Upload \(count) web \(count == 1 ? "file" : "files")"
@@ -421,6 +426,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "create_note": return "Make a note"
         case "draft_email": return "Draft an email"
         case "run_command": return "Run a command"
+        case "mcp_server_tools_probe": return "Check MCP tools"
         default: return "Run \(name)"
         }
     }

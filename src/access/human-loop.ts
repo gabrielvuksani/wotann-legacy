@@ -73,6 +73,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   make_admin_case: "local_artifact",
   make_comparison: "local_artifact",
   mcp_server_read: "read",
+  mcp_server_tools_probe: "shell_escape",
   mcp_servers_list: "read",
   music_control: "desktop_control",
   open_item: "desktop_control",
@@ -257,7 +258,7 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  if (name === "open_website") return "per_action";
+  if (name === "open_website" || name === "mcp_server_tools_probe") return "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

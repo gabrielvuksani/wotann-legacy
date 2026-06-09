@@ -33,6 +33,12 @@ export interface McpServerDocument extends McpServerSummary {
   readonly redactedConfig: Json;
 }
 
+export interface McpServerLaunchSpec extends McpServerSummary {
+  readonly command: string;
+  readonly rawArgs: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
 interface McpSearchSource {
   readonly source: "workspace" | "user";
   readonly label: string;
@@ -387,6 +393,20 @@ function publicServer(record: McpServerRecord): McpServerSummary {
   };
 }
 
+function launchSpec(record: McpServerRecord): McpServerLaunchSpec | null {
+  if (record.command === undefined || record.transport !== "stdio" || record.disabled) return null;
+  const env = Object.fromEntries(
+    Object.entries(stringMap(record.raw["env"]))
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+  return {
+    ...publicServer(record),
+    command: record.command,
+    rawArgs: stringArray(record.raw["args"]),
+    env,
+  };
+}
+
 async function discoverMcpRecords(root: string, opts: McpDiscoveryOptions = {}): Promise<readonly McpServerRecord[]> {
   const records: McpServerRecord[] = [];
   for (const source of searchSources(root, opts)) {
@@ -433,4 +453,14 @@ export async function readMcpServer(
   const server = servers.find((candidate) => serverMatchesId(candidate, id));
   if (server === undefined) return null;
   return { ...publicServer(server), redactedConfig: redactedConfig(server.raw) };
+}
+
+export async function readLaunchableMcpServer(
+  root: string,
+  id: string,
+  opts: McpReadOptions = {},
+): Promise<McpServerLaunchSpec | null> {
+  const servers = await discoverMcpRecords(root, { ...opts, limit: 500 });
+  const server = servers.find((candidate) => serverMatchesId(candidate, id));
+  return server === undefined ? null : launchSpec(server);
 }

@@ -1036,6 +1036,11 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_scroll" { return "Scroll \((args["direction"] as? String) ?? "down") on the screen" }
         if name == "clipboard_read" { return "Read your clipboard" }
         if name == "clipboard_write" { return "Copy to your clipboard" }
+        if name == "mcp_server_tools_probe" {
+            let id = (args["id"] as? String) ?? "an MCP server"
+            if let purpose = args["purpose"] as? String { return "Check MCP tools for \(id): \(purpose)" }
+            return "Check MCP tools for \(id)"
+        }
         if name == "browse_click" {
             return "Click \((args["name"] as? String) ?? (args["role"] as? String) ?? "an element") on the page"
         }

@@ -40,6 +40,7 @@ function describeCall(call: ToolCall): string {
     const modifiers = Array.isArray(a["modifiers"]) ? a["modifiers"].join("-") : "";
     return `press the ${modifiers}-${String(a["key"])} shortcut`;
   }
+  if (call.name === "mcp_server_tools_probe") return `start MCP server "${String(a["id"])}" briefly to list its tools`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
   return `run ${call.name}`;
@@ -86,6 +87,9 @@ function previewCall(call: ToolCall): void {
   }
   if (call.name === "browse_download_file" && typeof a["path"] === "string") {
     console.log(`   ┌─ save as ─\n   │ ${a["path"].slice(0, 120)}\n   └─`);
+  }
+  if (call.name === "mcp_server_tools_probe" && typeof a["purpose"] === "string") {
+    console.log(`   ┌─ purpose ─\n   │ ${a["purpose"].slice(0, 160)}\n   └─`);
   }
   if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
     console.log("   ┌─ fields ─");

@@ -197,6 +197,12 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       // Anchor the audit line to the actual command, not the model-supplied purpose (which a hijacked
       // model controls and could make sound benign for a destructive command).
       return `ran: ${truncate(s("command"), 90)}`;
+    case "mcp_servers_list":
+      return "found MCP servers";
+    case "mcp_server_read":
+      return `read MCP config for ${s("id") || "server"}`;
+    case "mcp_server_tools_probe":
+      return `checked MCP tools for ${s("id") || "server"}`;
     case "desktop_read":
       return `read the screen${args["app"] ? ` in ${s("app")}` : ""}`;
     case "desktop_list_controls":

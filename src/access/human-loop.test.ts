@@ -31,6 +31,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("ask_subagents")).toBe("conversation");
     expect(humanLoopClass("skills_list")).toBe("read");
     expect(humanLoopClass("skills_read")).toBe("read");
+    expect(humanLoopClass("mcp_server_tools_probe")).toBe("shell_escape");
     expect(humanLoopClass("desktop_click")).toBe("desktop_control");
     expect(humanLoopClass("desktop_double_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
@@ -49,6 +50,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopRequirement("read", "files_write", "caution")).toBe("not_available");
     expect(humanLoopRequirement("full", "files_write", "caution")).toBe("session_preapproved");
     expect(humanLoopRequirement("full", "open_website", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("full", "mcp_server_tools_probe", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "files_read", "safe")).toBe("none");
   });
 

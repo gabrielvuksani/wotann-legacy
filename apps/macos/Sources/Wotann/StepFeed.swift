@@ -131,6 +131,12 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("arrow.up.forward.app", "Opened \(openTarget(args))", nil)
     case "run_command":
         return ("terminal", s("purpose") ?? "Ran a command", s("command"))
+    case "mcp_servers_list":
+        return ("puzzlepiece.extension", "Found MCP servers", nil)
+    case "mcp_server_read":
+        return ("puzzlepiece.extension", "Read MCP config \(quoted(s("id") ?? "server"))", nil)
+    case "mcp_server_tools_probe":
+        return ("puzzlepiece.extension", "Checked MCP tools for \(quoted(s("id") ?? "server"))", s("purpose"))
     case "add_reminder":
         return ("checklist", nativeActionSummary(name, args) ?? "Added a reminder", nil)
     case "add_calendar_event":
