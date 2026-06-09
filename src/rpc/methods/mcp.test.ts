@@ -11,6 +11,33 @@ import { createTurnHub } from "../turns";
 
 const roots: string[] = [];
 
+const fakeMcpServer = `
+const readline = require("node:readline");
+const rl = readline.createInterface({ input: process.stdin });
+function send(id, result) {
+  const body = JSON.stringify({ jsonrpc: "2.0", id, result });
+  process.stdout.write("Content-Length: " + Buffer.byteLength(body) + "\\r\\n\\r\\n" + body);
+}
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk.toString("utf8");
+  while (true) {
+    const headerEnd = buffer.indexOf("\\r\\n\\r\\n");
+    if (headerEnd < 0) return;
+    const match = buffer.slice(0, headerEnd).match(/Content-Length: (\\d+)/i);
+    if (!match) return;
+    const length = Number(match[1]);
+    const bodyStart = headerEnd + 4;
+    if (buffer.length < bodyStart + length) return;
+    const msg = JSON.parse(buffer.slice(bodyStart, bodyStart + length));
+    buffer = buffer.slice(bodyStart + length);
+    if (msg.method === "initialize") send(msg.id, { serverInfo: { name: "Fake MCP", version: "1.0.0" }, capabilities: { tools: {} } });
+    else if (msg.method === "tools/list") send(msg.id, { tools: [{ name: "lookup_ticket", description: "Look up a support ticket." }] });
+  }
+});
+rl.on("line", () => {});
+`;
+
 async function ctx(): Promise<RpcContext> {
   const root = await mkdtemp(join(tmpdir(), "wotann-rpc-mcp-"));
   roots.push(root);
@@ -84,6 +111,31 @@ describe("rpc/mcp review methods", () => {
     });
     expect(JSON.stringify(res.result)).not.toContain("top-secret-token");
     expect(JSON.stringify(res.result)).not.toContain("ghp_secret_value");
+  });
+
+  test("mcp.server.probe briefly lists advertised tools without calling them", async () => {
+    const c = await ctx();
+    const root = c.services.workspaceRoot;
+    await writeFile(join(root, "server.js"), fakeMcpServer);
+    const res = await dispatch({ id: "m", method: "mcp.server.probe", params: { id: "support", scope: "workspace" } }, c);
+    if (!res.ok) throw new Error(res.error.message);
+    expect(res.result).toMatchObject({
+      probe: {
+        serverName: "support",
+        toolCount: 1,
+        tools: [{ name: "lookup_ticket", description: "Look up a support ticket." }],
+        boundary: expect.stringContaining("did not call any MCP tool"),
+      },
+    });
+    expect(JSON.stringify(res.result)).not.toContain("top-secret-token");
+    expect(JSON.stringify(res.result)).not.toContain("ghp_secret_value");
+  });
+
+  test("mcp.server.probe refuses disabled servers", async () => {
+    const c = await ctx();
+    const res = await dispatch({ id: "m", method: "mcp.server.probe", params: { id: "browser", scope: "workspace" } }, c);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe("invalid_params");
   });
 
   test("mcp.server rejects unknown servers", async () => {

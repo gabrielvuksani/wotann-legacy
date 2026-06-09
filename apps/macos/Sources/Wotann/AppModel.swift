@@ -86,6 +86,9 @@ final class AppModel {
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
     var mcpServers: [McpServerInfo] = []
+    var mcpProbeByServer: [String: McpServerProbe] = [:]
+    var mcpProbeStatusByServer: [String: String] = [:]
+    var mcpCheckingServerIds: Set<String> = []
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -1034,6 +1037,22 @@ final class AppModel {
             } catch {
                 self?.browserAllowlistStatus = "Could not remove that site"
             }
+        }
+    }
+
+    func probeMcpServer(_ server: McpServerInfo) {
+        guard let client, !mcpCheckingServerIds.contains(server.id) else { return }
+        mcpCheckingServerIds.insert(server.id)
+        mcpProbeStatusByServer[server.id] = nil
+        Task { [weak self] in
+            do {
+                let probe = try await client.probeMcpServer(id: server.id)
+                self?.mcpProbeByServer[server.id] = probe
+                self?.mcpProbeStatusByServer[server.id] = probe.summaryTitle
+            } catch {
+                self?.mcpProbeStatusByServer[server.id] = "Could not check live tools"
+            }
+            self?.mcpCheckingServerIds.remove(server.id)
         }
     }
 

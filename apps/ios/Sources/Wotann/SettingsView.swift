@@ -249,7 +249,14 @@ struct SettingsView: View {
             } else {
                 VStack(spacing: 7) {
                     ForEach(app.mcpServers) { server in
-                        McpServerRow(server: server)
+                        McpServerRow(
+                            server: server,
+                            probe: app.mcpProbeByServer[server.id],
+                            status: app.mcpProbeStatusByServer[server.id],
+                            checking: app.mcpCheckingServerIds.contains(server.id)
+                        ) {
+                            Task { await app.probeMcpServer(server) }
+                        }
                     }
                 }
             }
@@ -763,6 +770,10 @@ private struct BrowserHostRow: View {
 
 private struct McpServerRow: View {
     let server: McpServerInfo
+    let probe: McpServerProbe?
+    let status: String?
+    let checking: Bool
+    let onProbe: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -798,6 +809,29 @@ private struct McpServerRow: View {
                 McpReviewBadges(server: server)
                 if !server.envKeys.isEmpty {
                     Text("\(server.envKeys.joined(separator: ", ")) values redacted")
+                        .font(.system(size: 10.8, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Button {
+                        onProbe()
+                    } label: {
+                        Label(checking ? "Checking" : "Check tools", systemImage: checking ? "hourglass" : "checkmark.seal")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(server.disabled ? Ink.ink3 : Ink.clayInk)
+                    .disabled(checking || server.disabled || server.transport == "unknown")
+                    if let status {
+                        Text(status)
+                            .font(.system(size: 10.8, weight: .medium))
+                            .foregroundStyle(status.hasPrefix("Could") ? Ink.clayInk : Ink.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let probe {
+                    Text(probe.boundary)
                         .font(.system(size: 10.8, weight: .medium))
                         .foregroundStyle(Ink.ink3)
                         .fixedSize(horizontal: false, vertical: true)

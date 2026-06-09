@@ -32,6 +32,9 @@ final class AppModel {
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
     var mcpServers: [McpServerInfo] = []
+    var mcpProbeByServer: [String: McpServerProbe] = [:]
+    var mcpProbeStatusByServer: [String: String] = [:]
+    var mcpCheckingServerIds: Set<String> = []
     var chatImportPath = ""
     var chatImportPreview: ChatImportPreview?
     var chatImportBusy = false
@@ -637,6 +640,21 @@ final class AppModel {
         } catch {
             browserAllowlistStatus = "Could not remove that site"
         }
+    }
+
+    func probeMcpServer(_ server: McpServerInfo) async {
+        guard !mcpCheckingServerIds.contains(server.id) else { return }
+        mcpCheckingServerIds.insert(server.id)
+        mcpProbeStatusByServer[server.id] = nil
+        defer { mcpCheckingServerIds.remove(server.id) }
+        guard let result = try? await link.rpc("mcp.server.probe", ["id": server.id]),
+              let json = result["probe"] as? [String: Any],
+              let probe = McpServerProbe(json: json) else {
+            mcpProbeStatusByServer[server.id] = "Could not check live tools"
+            return
+        }
+        mcpProbeByServer[server.id] = probe
+        mcpProbeStatusByServer[server.id] = probe.summaryTitle
     }
 
     func previewChatImport() async {

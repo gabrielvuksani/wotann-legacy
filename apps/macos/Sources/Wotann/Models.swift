@@ -964,6 +964,42 @@ struct McpServerInfo: Identifiable, Sendable, Equatable {
     }
 }
 
+struct McpToolInfo: Identifiable, Sendable, Equatable {
+    var id: String { name }
+    let name: String
+    let description: String
+
+    init?(json: [String: Any]) {
+        guard let name = json["name"] as? String else { return nil }
+        self.name = name
+        self.description = json["description"] as? String ?? ""
+    }
+}
+
+struct McpServerProbe: Sendable, Equatable {
+    let serverName: String
+    let serverInfo: String?
+    let tools: [McpToolInfo]
+    let truncated: Bool
+    let boundary: String
+
+    init?(json: [String: Any]) {
+        guard let serverName = json["serverName"] as? String else { return nil }
+        self.serverName = serverName
+        self.serverInfo = (json["serverInfo"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.tools = (json["tools"] as? [[String: Any]] ?? []).compactMap { McpToolInfo(json: $0) }
+        self.truncated = json["truncated"] as? Bool ?? false
+        self.boundary = json["boundary"] as? String ?? "Listed tools once, then disconnected."
+    }
+
+    var summaryTitle: String {
+        if tools.isEmpty { return "No tools advertised" }
+        let names = tools.prefix(3).map(\.name).joined(separator: ", ")
+        let suffix = tools.count > 3 || truncated ? " +" : ""
+        return "\(tools.count) tool\(tools.count == 1 ? "" : "s"): \(names)\(suffix)"
+    }
+}
+
 // A standing goal is a recurring instruction the local autonomy scheduler may prepare or run. The daemon
 // owns execution and safety gates; the app only reviews and edits the durable record.
 struct AutonomyGoal: Identifiable, Sendable, Equatable {

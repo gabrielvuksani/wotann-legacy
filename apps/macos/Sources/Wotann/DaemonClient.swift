@@ -494,6 +494,14 @@ actor DaemonClient {
         return (r["servers"] as? [[String: Any]] ?? []).compactMap { McpServerInfo(json: $0) }
     }
 
+    func probeMcpServer(id: String) async throws -> McpServerProbe {
+        let r = try await rpc("mcp.server.probe", ["id": id])
+        guard let json = r["probe"] as? [String: Any],
+              let probe = McpServerProbe(json: json)
+        else { throw DaemonError.badResponse }
+        return probe
+    }
+
     @discardableResult
     func updateBrowserAllowlist(add: [String] = [], remove: [String] = []) async throws -> BrowserAllowlistSettings {
         var params: [String: Any] = [:]
