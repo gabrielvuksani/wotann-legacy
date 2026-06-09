@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { discoverMcpServers, readMcpServer } from "./discovery";
-import { mcpServerRead, mcpServerToolsProbe, mcpServersList, mcpTools } from "./tools";
+import { mcpServerRead, mcpServerToolCall, mcpServerToolsProbe, mcpServersList, mcpTools } from "./tools";
 
 const roots: string[] = [];
 
@@ -52,6 +52,38 @@ function handle(message) {
         ],
       },
     });
+    return;
+  }
+  if (message.method === "tools/call") {
+    const params = message.params || {};
+    const args = params.arguments || {};
+    if (params.name === "lookup_customer") {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          content: [
+            { type: "text", text: "Customer " + args.customerId + " cwd " + process.cwd() + " token " + process.env.SUPPORT_TOKEN + " note " + args.privateNote },
+          ],
+          structuredContent: {
+            customerId: args.customerId,
+            token: process.env.SUPPORT_TOKEN,
+            privateNote: args.privateNote,
+          },
+        },
+      });
+      return;
+    }
+    if (params.name === "draft_ticket") {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          isError: true,
+          content: [{ type: "text", text: "ticket system unavailable" }],
+        },
+      });
+    }
   }
 }
 process.stdin.on("data", (chunk) => {
@@ -162,7 +194,7 @@ describe("MCP config discovery tools", () => {
       JSON.stringify({ mcpServers: { browser: { url: "http://127.0.0.1:3333/sse", transport: "sse" } } }),
     );
 
-    expect(mcpTools().map((tool) => tool.name)).toEqual(["mcp_servers_list", "mcp_server_read", "mcp_server_tools_probe"]);
+    expect(mcpTools().map((tool) => tool.name)).toEqual(["mcp_servers_list", "mcp_server_read", "mcp_server_tools_probe", "mcp_server_tool_call"]);
     const listed = await mcpServersList.invoke({ query: "browser", scope: "workspace" }, { root });
     expect(listed.ok).toBe(true);
     expect(listed.content).toContain("browser");
@@ -203,6 +235,99 @@ describe("MCP config discovery tools", () => {
     expect(JSON.stringify(probed.data)).not.toContain("top-secret-token");
   });
 
+  test("calls one advertised MCP tool once and redacts env plus sensitive argument echoes", async () => {
+    const root = await tempRoot();
+    const serverPath = join(root, "fake-mcp.js");
+    await writeFile(serverPath, fakeMcpServer);
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          support: {
+            command: process.execPath,
+            args: [serverPath],
+            env: { SUPPORT_TOKEN: "top-secret-token" },
+          },
+        },
+      }),
+    );
+
+    const called = await mcpServerToolCall.invoke(
+      {
+        id: "support",
+        scope: "workspace",
+        toolName: "lookup_customer",
+        arguments: { customerId: "42", privateNote: "private-note-value" },
+        sensitiveArgumentKeys: ["privateNote"],
+        purpose: "Look up the customer's support status.",
+        expectedOutcome: "Customer status text.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(true);
+    expect(called.content).toContain("Customer 42");
+    expect(called.content).toContain(root);
+    expect(called.content).toContain("called exactly one advertised MCP tool once");
+    expect(called.content).not.toContain("top-secret-token");
+    expect(called.content).not.toContain("private-note-value");
+    expect(JSON.stringify(called.data)).not.toContain("top-secret-token");
+    expect(JSON.stringify(called.data)).not.toContain("private-note-value");
+    expect(called.data).toMatchObject({
+      argumentKeys: ["customerId", "privateNote"],
+      sensitiveArgumentKeys: ["privateNote"],
+      isError: false,
+    });
+  });
+
+  test("surfaces MCP tool errors as failed tool results without throwing", async () => {
+    const root = await tempRoot();
+    const serverPath = join(root, "fake-mcp.js");
+    await writeFile(serverPath, fakeMcpServer);
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { support: { command: process.execPath, args: [serverPath] } } }),
+    );
+
+    const called = await mcpServerToolCall.invoke(
+      {
+        id: "support",
+        scope: "workspace",
+        toolName: "draft_ticket",
+        arguments: { title: "Help" },
+        purpose: "Draft a support ticket.",
+        expectedOutcome: "Ticket draft text.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(false);
+    expect(called.content).toContain("returned an error");
+    expect(called.content).toContain("ticket system unavailable");
+  });
+
+  test("refuses to call MCP tools that were not advertised", async () => {
+    const root = await tempRoot();
+    const serverPath = join(root, "fake-mcp.js");
+    await writeFile(serverPath, fakeMcpServer);
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { support: { command: process.execPath, args: [serverPath] } } }),
+    );
+
+    const called = await mcpServerToolCall.invoke(
+      {
+        id: "support",
+        scope: "workspace",
+        toolName: "delete_everything",
+        arguments: {},
+        purpose: "Check advertised-tool guard.",
+        expectedOutcome: "The call is refused.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(false);
+    expect(called.content).toContain("did not advertise tool");
+  });
+
   test("does not start HTTP MCP servers through the stdio probe", async () => {
     const root = await tempRoot();
     await writeFile(
@@ -216,5 +341,18 @@ describe("MCP config discovery tools", () => {
     );
     expect(probed.ok).toBe(false);
     expect(probed.content).toContain("does not start disabled, HTTP, or unknown-transport servers");
+    const called = await mcpServerToolCall.invoke(
+      {
+        id: "browser",
+        scope: "workspace",
+        toolName: "browse",
+        arguments: {},
+        purpose: "Try a remote MCP call.",
+        expectedOutcome: "The call is refused.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(false);
+    expect(called.content).toContain("does not start disabled, HTTP, or unknown-transport servers");
   });
 });

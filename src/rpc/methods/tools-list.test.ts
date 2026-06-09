@@ -314,6 +314,14 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(probeTool?.description).toContain("without calling them");
+    const callTool = (await list()).find((t) => t.name === "mcp_server_tool_call");
+    expect(callTool).toMatchObject({
+      label: "Call an MCP tool",
+      category: "other",
+      risk: "caution",
+      available: true,
+    });
+    expect(callTool?.description).toContain("bounded redacted output");
   });
 
   test("describes subagents as a safe specialist-review ability", async () => {

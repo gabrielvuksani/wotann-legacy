@@ -137,6 +137,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("puzzlepiece.extension", "Read MCP config \(quoted(s("id") ?? "server"))", nil)
     case "mcp_server_tools_probe":
         return ("puzzlepiece.extension", "Checked MCP tools for \(quoted(s("id") ?? "server"))", s("purpose"))
+    case "mcp_server_tool_call":
+        return ("puzzlepiece.extension", "Called MCP tool \(quoted(s("toolName") ?? "tool"))", s("purpose"))
     case "add_reminder":
         return ("checklist", nativeActionSummary(name, args) ?? "Added a reminder", nil)
     case "add_calendar_event":

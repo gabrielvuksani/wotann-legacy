@@ -203,6 +203,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `read MCP config for ${s("id") || "server"}`;
     case "mcp_server_tools_probe":
       return `checked MCP tools for ${s("id") || "server"}`;
+    case "mcp_server_tool_call":
+      return `called MCP tool ${s("toolName") || "tool"} on ${s("id") || "server"}`;
     case "desktop_read":
       return `read the screen${args["app"] ? ` in ${s("app")}` : ""}`;
     case "desktop_list_controls":

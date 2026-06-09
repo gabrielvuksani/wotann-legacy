@@ -88,7 +88,10 @@ export const DEFAULT_SYSTEM_PROMPT =
   "call mcp_servers_list and then mcp_server_read to inspect configured servers; these MCP tools only review " +
   "redacted configuration. If you need to know whether an enabled stdio MCP server is live and what tools " +
   "it advertises, ask to run mcp_server_tools_probe; it briefly starts that server and lists tools, but it " +
-  "does not call MCP tools or grant ongoing access. " +
+  "does not call MCP tools or grant ongoing access. If you need to use an advertised stdio MCP tool, ask " +
+  "to run mcp_server_tool_call with a purpose, expectedOutcome, JSON arguments, and sensitiveArgumentKeys " +
+  "for any private argument values; it calls exactly one advertised tool once, returns bounded redacted output, " +
+  "then stops the server. " +
   "When a task benefits from parallel critique, planning, or specialist review, call ask_subagents with 2 to 6 " +
   "named read-only perspectives, then synthesize their findings yourself; subagents have no tools and cannot verify live state. " +
   "When you need to read several files, read them together in one files_read_many call instead of many separate reads. " +

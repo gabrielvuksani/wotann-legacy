@@ -32,6 +32,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("skills_list")).toBe("read");
     expect(humanLoopClass("skills_read")).toBe("read");
     expect(humanLoopClass("mcp_server_tools_probe")).toBe("shell_escape");
+    expect(humanLoopClass("mcp_server_tool_call")).toBe("shell_escape");
     expect(humanLoopClass("desktop_click")).toBe("desktop_control");
     expect(humanLoopClass("desktop_double_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
@@ -51,6 +52,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopRequirement("full", "files_write", "caution")).toBe("session_preapproved");
     expect(humanLoopRequirement("full", "open_website", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "mcp_server_tools_probe", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("full", "mcp_server_tool_call", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "files_read", "safe")).toBe("none");
   });
 
@@ -104,6 +106,17 @@ describe("access/human-loop policy", () => {
         }),
       ),
     ).toBe("credential environment use");
+    expect(
+      highStakesHumanLoopReason(
+        call("mcp_server_tool_call", {
+          id: "support",
+          toolName: "lookup_customer",
+          purpose: "Look up support context",
+          expectedOutcome: "Support context",
+          sensitiveArgumentKeys: ["apiKey"],
+        }),
+      ),
+    ).toBe("private MCP argument");
   });
 
   test("does not classify routine full-access work as high-stakes", () => {

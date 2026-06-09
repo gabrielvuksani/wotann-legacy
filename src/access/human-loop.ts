@@ -73,6 +73,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   make_admin_case: "local_artifact",
   make_comparison: "local_artifact",
   mcp_server_read: "read",
+  mcp_server_tool_call: "shell_escape",
   mcp_server_tools_probe: "shell_escape",
   mcp_servers_list: "read",
   music_control: "desktop_control",
@@ -215,6 +216,7 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   }
 
   if (call.name === "run_command" && hasStringArrayItem(args["secretEnv"])) return "credential environment use";
+  if (call.name === "mcp_server_tool_call" && hasStringArrayItem(args["sensitiveArgumentKeys"])) return "private MCP argument";
   if (call.name === "run_command" && hardToUndoShellPattern.test(shellText(args))) return "hard-to-undo shell command";
 
   if (
@@ -258,7 +260,7 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  if (name === "open_website" || name === "mcp_server_tools_probe") return "per_action";
+  if (name === "open_website" || name === "mcp_server_tools_probe" || name === "mcp_server_tool_call") return "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

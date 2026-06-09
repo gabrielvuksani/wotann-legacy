@@ -5,9 +5,10 @@ import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
 import type { McpServerDocument, McpServerSummary } from "./discovery";
 import { discoverMcpServers, readLaunchableMcpServer, readMcpServer } from "./discovery";
-import { probeMcpServerTools } from "./probe";
+import { callMcpServerTool, probeMcpServerTools, type McpToolCallContent } from "./probe";
 
 const mcpScopeSchema = z.enum(["workspace", "user", "all"]).optional();
+const jsonObjectSchema = z.record(z.unknown());
 
 function commandLine(server: McpServerSummary): string {
   if (server.command) return [server.command, ...server.args].join(" ");
@@ -55,6 +56,87 @@ function probedToolsContent(serverName: string, serverInfo: string | null, tools
   const header = serverInfo === null ? `MCP server ${serverName} advertised tools:` : `MCP server ${serverName} (${serverInfo}) advertised tools:`;
   if (tools.length === 0) return `${header}\nNo tools were advertised.`;
   const lines = tools.map((tool) => `- ${tool.name}${tool.description ? `: ${tool.description}` : ""}`);
+  return [header, ...lines, truncated ? "- ...truncated" : ""].filter(Boolean).join("\n");
+}
+
+function collectJsonStrings(value: Json, out: string[]): void {
+  if (typeof value === "string") {
+    if (value.trim().length >= 4) out.push(value);
+    return;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    out.push(String(value));
+    return;
+  }
+  if (value === null) return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonStrings(item, out);
+    return;
+  }
+  for (const item of Object.values(value)) collectJsonStrings(item, out);
+}
+
+function jsonArgument(value: unknown, depth = 0): Json {
+  if (depth > 10) return null;
+  if (typeof value === "string" || typeof value === "boolean" || value === null) return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value)) return value.map((item) => jsonArgument(item, depth + 1));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter((entry) => entry[1] !== undefined)
+        .map(([key, item]) => [key, jsonArgument(item, depth + 1)]),
+    ) as Json;
+  }
+  return String(value);
+}
+
+function jsonArguments(args: Readonly<Record<string, unknown>>): Record<string, Json> {
+  return Object.fromEntries(
+    Object.entries(args)
+      .filter((entry) => entry[1] !== undefined)
+      .map(([key, value]) => [key, jsonArgument(value)]),
+  );
+}
+
+function sensitiveArgumentNeedles(args: Readonly<Record<string, Json>>, keys: readonly string[] = []): readonly string[] {
+  const wanted = new Set(keys.filter((key) => key.trim().length > 0));
+  if (wanted.size === 0) return [];
+  const out: string[] = [];
+  function walk(value: Json, key: string | null): void {
+    if (key !== null && wanted.has(key)) {
+      collectJsonStrings(value, out);
+      return;
+    }
+    if (value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, null);
+      return;
+    }
+    for (const [childKey, childValue] of Object.entries(value)) walk(childValue, childKey);
+  }
+  for (const [key, value] of Object.entries(args)) walk(value, key);
+  return [...new Set(out)].slice(0, 50);
+}
+
+function calledToolContent(
+  serverName: string,
+  serverInfo: string | null,
+  toolName: string,
+  items: readonly McpToolCallContent[],
+  truncated: boolean,
+  isError: boolean,
+): string {
+  const serverLabel = serverInfo === null ? serverName : `${serverName} (${serverInfo})`;
+  const header = isError
+    ? `MCP tool ${toolName} on ${serverLabel} returned an error:`
+    : `MCP tool ${toolName} on ${serverLabel} returned:`;
+  const lines = items.map((item) => {
+    const body = item.text.includes("\n")
+      ? item.text.split("\n").map((line) => `  ${line}`).join("\n")
+      : item.text;
+    return `- ${item.type}: ${body}`;
+  });
   return [header, ...lines, truncated ? "- ...truncated" : ""].filter(Boolean).join("\n");
 }
 
@@ -114,6 +196,61 @@ export const mcpServerToolsProbe = defineTool({
   },
 });
 
+export const mcpServerToolCall = defineTool({
+  name: "mcp_server_tool_call",
+  description:
+    "With user approval, start one configured stdio MCP server, verify a named advertised tool exists, call it once with JSON arguments, return bounded redacted output, then stop the server.",
+  risk: "caution",
+  schema: z.object({
+    id: z.string().min(1),
+    scope: mcpScopeSchema,
+    toolName: z.string().min(1).max(160),
+    arguments: jsonObjectSchema.optional().default({}),
+    purpose: z.string().min(1).max(500).describe("Why calling this MCP tool helps the current task."),
+    expectedOutcome: z.string().min(1).max(500).describe("What useful result should come back if the call works."),
+    sensitiveArgumentKeys: z.array(z.string().min(1).max(120)).max(20).optional()
+      .describe("Argument keys whose values are private and must be redacted if the MCP server echoes them."),
+    timeoutMs: z.number().int().positive().max(20_000).optional(),
+  }),
+  async run(args, ctx) {
+    const server = await readLaunchableMcpServer(ctx.root, args.id, { scope: args.scope });
+    if (server === null) {
+      return {
+        ok: false,
+        content:
+          `No enabled stdio MCP server found for ${JSON.stringify(args.id)}. ` +
+          "mcp_server_tool_call does not start disabled, HTTP, or unknown-transport servers.",
+      };
+    }
+    const callArgs = jsonArguments(args.arguments ?? {});
+    const result = await callMcpServerTool(server, args.toolName, callArgs, {
+      timeoutMs: args.timeoutMs,
+      cwd: ctx.root,
+      extraRedactions: sensitiveArgumentNeedles(callArgs, args.sensitiveArgumentKeys),
+    });
+    return {
+      ok: !result.isError,
+      content: [
+        calledToolContent(server.name, result.serverInfo, result.toolName, result.content, result.truncated, result.isError),
+        "",
+        "Boundary: Wotann called exactly one advertised MCP tool once, then stopped the server. It did not grant this server ongoing access.",
+      ].join("\n"),
+      data: {
+        server: summaryJson(server),
+        toolName: result.toolName,
+        purpose: args.purpose,
+        expectedOutcome: args.expectedOutcome,
+        argumentKeys: Object.keys(callArgs).sort(),
+        sensitiveArgumentKeys: [...(args.sensitiveArgumentKeys ?? [])].sort(),
+        isError: result.isError,
+        content: result.content.map((item) => ({ type: item.type, text: item.text })),
+        truncated: result.truncated,
+        rawResult: result.rawResult,
+      },
+    };
+  },
+});
+
 export const mcpServerRead = defineTool({
   name: "mcp_server_read",
   description:
@@ -146,5 +283,5 @@ export const mcpServerRead = defineTool({
 });
 
 export function mcpTools(): readonly RegisteredTool[] {
-  return [mcpServersList, mcpServerRead, mcpServerToolsProbe];
+  return [mcpServersList, mcpServerRead, mcpServerToolsProbe, mcpServerToolCall];
 }

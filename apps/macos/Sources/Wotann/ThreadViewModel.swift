@@ -782,6 +782,7 @@ private func stepLabel(for tool: String) -> String {
     case "mcp_servers_list": return "Finding MCP servers"
     case "mcp_server_read": return "Reading MCP config"
     case "mcp_server_tools_probe": return "Checking MCP tools"
+    case "mcp_server_tool_call": return "Calling an MCP tool"
     case "desktop_read": return "Reading the screen"
     case "desktop_list_controls": return "Listing screen controls"
     case "desktop_focus_window": return "Focusing a window"

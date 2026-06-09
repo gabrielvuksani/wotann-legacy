@@ -1041,6 +1041,12 @@ struct ApprovalRequest: Identifiable, Sendable {
             if let purpose = args["purpose"] as? String { return "Check MCP tools for \(id): \(purpose)" }
             return "Check MCP tools for \(id)"
         }
+        if name == "mcp_server_tool_call" {
+            let id = (args["id"] as? String) ?? "an MCP server"
+            let tool = (args["toolName"] as? String) ?? "a tool"
+            if let purpose = args["purpose"] as? String { return "Call MCP tool \(tool) on \(id): \(purpose)" }
+            return "Call MCP tool \(tool) on \(id)"
+        }
         if name == "browse_click" {
             return "Click \((args["name"] as? String) ?? (args["role"] as? String) ?? "an element") on the page"
         }
@@ -1083,6 +1089,7 @@ func humanLoopReasonLabel(_ reason: String) -> String {
     case "external browser commit": return "External browser commit"
     case "hard-to-undo shell command": return "Hard-to-undo command"
     case "credential environment use": return "Credential environment use"
+    case "private MCP argument": return "Private MCP argument"
     case "credential file operation": return "Credential file operation"
     case "credential memory": return "Credential memory"
     default: return reason

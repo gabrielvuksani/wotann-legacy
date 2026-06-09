@@ -41,6 +41,7 @@ function describeCall(call: ToolCall): string {
     return `press the ${modifiers}-${String(a["key"])} shortcut`;
   }
   if (call.name === "mcp_server_tools_probe") return `start MCP server "${String(a["id"])}" briefly to list its tools`;
+  if (call.name === "mcp_server_tool_call") return `call MCP tool "${String(a["toolName"])}" on server "${String(a["id"])}"`;
   if (call.name === "show_notification") return `show a notification titled "${String(a["title"])}"`;
   if (call.name === "music_control") return `control Music: ${String(a["action"])}`;
   return `run ${call.name}`;
@@ -90,6 +91,24 @@ function previewCall(call: ToolCall): void {
   }
   if (call.name === "mcp_server_tools_probe" && typeof a["purpose"] === "string") {
     console.log(`   ┌─ purpose ─\n   │ ${a["purpose"].slice(0, 160)}\n   └─`);
+  }
+  if (call.name === "mcp_server_tool_call") {
+    if (typeof a["purpose"] === "string") {
+      console.log(`   ┌─ purpose ─\n   │ ${a["purpose"].slice(0, 160)}\n   └─`);
+    }
+    if (typeof a["expectedOutcome"] === "string") {
+      console.log(`   ┌─ expected ─\n   │ ${a["expectedOutcome"].slice(0, 160)}\n   └─`);
+    }
+    const mcpArgs = typeof a["arguments"] === "object" && a["arguments"] !== null && !Array.isArray(a["arguments"])
+      ? Object.keys(a["arguments"] as Record<string, unknown>).sort()
+      : [];
+    const sensitive = Array.isArray(a["sensitiveArgumentKeys"]) ? a["sensitiveArgumentKeys"].map(String).sort() : [];
+    if (mcpArgs.length > 0 || sensitive.length > 0) {
+      console.log("   ┌─ MCP arguments ─");
+      if (mcpArgs.length > 0) console.log(`   │ keys: ${mcpArgs.slice(0, 20).join(", ")}`);
+      if (sensitive.length > 0) console.log(`   │ sensitive keys: ${sensitive.slice(0, 20).join(", ")}`);
+      console.log("   └─");
+    }
   }
   if (call.name === "browse_fill_form" && Array.isArray(a["fields"])) {
     console.log("   ┌─ fields ─");

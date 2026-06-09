@@ -18,11 +18,30 @@ export interface McpToolsProbeResult {
 export interface McpToolsProbeOptions {
   readonly timeoutMs?: number;
   readonly cwd?: string;
+  readonly extraRedactions?: readonly string[];
+}
+
+export interface McpToolCallContent {
+  readonly type: string;
+  readonly text: string;
+}
+
+export interface McpToolCallResult {
+  readonly serverName: string;
+  readonly serverInfo: string | null;
+  readonly toolName: string;
+  readonly isError: boolean;
+  readonly content: readonly McpToolCallContent[];
+  readonly truncated: boolean;
+  readonly rawResult: Json;
 }
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MAX_TOOLS = 40;
 const MAX_DESCRIPTION = 280;
+const MAX_CALL_CONTENT_ITEMS = 12;
+const MAX_CALL_CONTENT_CHARS = 4_000;
+const MAX_JSON_RENDER_CHARS = 6_000;
 
 type JsonObject = Record<string, Json>;
 
@@ -39,6 +58,24 @@ function shortText(value: unknown): string {
   if (typeof value !== "string") return "";
   const clean = value.replace(/\s+/g, " ").trim();
   return clean.length > MAX_DESCRIPTION ? `${clean.slice(0, MAX_DESCRIPTION - 1)}...` : clean;
+}
+
+function clipText(value: string, max: number): { readonly text: string; readonly truncated: boolean } {
+  const clean = value.replace(/\0/g, "").trim();
+  if (clean.length <= max) return { text: clean, truncated: false };
+  return { text: `${clean.slice(0, max - 13)}...<truncated>`, truncated: true };
+}
+
+function redactionNeedles(server: McpServerLaunchSpec, extra: readonly string[] = []): readonly string[] {
+  return [...Object.values(server.env), ...extra]
+    .map((value) => value.trim())
+    .filter((value, index, all) => value.length >= 4 && all.indexOf(value) === index);
+}
+
+function redactText(value: string, needles: readonly string[]): string {
+  let out = value;
+  for (const needle of needles) out = out.split(needle).join("<redacted>");
+  return out;
 }
 
 function serverInfoOf(value: unknown): string | null {
@@ -64,6 +101,72 @@ function toolsOf(value: unknown): readonly McpAdvertisedTool[] {
       description: shortText(tool["description"]),
     }))
     .filter((tool) => tool.name.length > 0);
+}
+
+function jsonSafe(value: unknown, needles: readonly string[], depth = 0): Json {
+  if (depth > 6) return "<truncated>";
+  if (typeof value === "string") return redactText(value, needles);
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "boolean" || value === null) return value;
+  if (Array.isArray(value)) return value.slice(0, 50).map((item) => jsonSafe(item, needles, depth + 1));
+  if (isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .slice(0, 80)
+        .map(([key, item]) => [key, jsonSafe(item, needles, depth + 1)]),
+    ) as Json;
+  }
+  return String(value);
+}
+
+function jsonPreview(value: unknown, needles: readonly string[]): { readonly text: string; readonly truncated: boolean } {
+  const raw = JSON.stringify(jsonSafe(value, needles), null, 2);
+  return clipText(raw, MAX_JSON_RENDER_CHARS);
+}
+
+function toolCallResultOf(value: unknown, needles: readonly string[]): {
+  readonly isError: boolean;
+  readonly content: readonly McpToolCallContent[];
+  readonly truncated: boolean;
+  readonly rawResult: Json;
+} {
+  const result = isObject(value) && isObject(value["result"]) ? value["result"] : {};
+  let truncated = false;
+  const content: McpToolCallContent[] = [];
+  const items = Array.isArray(result["content"]) ? result["content"] : [];
+  for (const item of items) {
+    if (content.length >= MAX_CALL_CONTENT_ITEMS) {
+      truncated = true;
+      break;
+    }
+    if (!isObject(item)) continue;
+    const type = shortText(item["type"]) || "content";
+    if (type === "text") {
+      const clipped = clipText(redactText(String(item["text"] ?? ""), needles), MAX_CALL_CONTENT_CHARS);
+      truncated = truncated || clipped.truncated;
+      content.push({ type, text: clipped.text || "(empty text)" });
+    } else if (type === "image") {
+      const mime = shortText(item["mimeType"]) || "unknown type";
+      const bytes = typeof item["data"] === "string" ? item["data"].length : 0;
+      content.push({ type, text: `Image content (${mime}, ${bytes} base64 characters) was returned but not embedded in this text result.` });
+    } else {
+      const clipped = jsonPreview(item, needles);
+      truncated = truncated || clipped.truncated;
+      content.push({ type, text: clipped.text });
+    }
+  }
+  if (content.length < MAX_CALL_CONTENT_ITEMS && result["structuredContent"] !== undefined) {
+    const clipped = jsonPreview(result["structuredContent"], needles);
+    truncated = truncated || clipped.truncated;
+    content.push({ type: "structured", text: clipped.text });
+  }
+  if (content.length === 0) content.push({ type: "empty", text: "No content returned." });
+  return {
+    isError: result["isError"] === true,
+    content,
+    truncated,
+    rawResult: jsonSafe(result, needles),
+  };
 }
 
 class McpStdioClient {
@@ -168,6 +271,54 @@ class McpStdioClient {
   private stderrNote(): string {
     const stderr = this.stderrChunks.join("").replace(/\s+/g, " ").trim();
     return stderr ? ` Stderr: ${stderr.slice(0, 500)}` : "";
+  }
+}
+
+export async function callMcpServerTool(
+  server: McpServerLaunchSpec,
+  toolName: string,
+  toolArguments: JsonObject,
+  opts: McpToolsProbeOptions = {},
+): Promise<McpToolCallResult> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const child = spawn(server.command, server.rawArgs, {
+    cwd: opts.cwd ?? process.cwd(),
+    env: { ...process.env, ...server.env },
+    stdio: "pipe",
+  });
+  const client = new McpStdioClient(child);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`MCP server did not answer within ${timeoutMs}ms.`)), timeoutMs);
+    });
+    const initialize = client.request("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "Wotann", version: "0.1" },
+    });
+    const initialized = await Promise.race([initialize, timedOut]);
+    client.notify("notifications/initialized");
+    const listed = await Promise.race([client.request("tools/list"), timedOut]);
+    const advertised = toolsOf(listed);
+    if (!advertised.some((tool) => tool.name === toolName)) {
+      throw new Error(`MCP server ${server.name} did not advertise tool ${JSON.stringify(toolName)}.`);
+    }
+    const called = await Promise.race([
+      client.request("tools/call", { name: toolName, arguments: toolArguments }),
+      timedOut,
+    ]);
+    const needles = redactionNeedles(server, opts.extraRedactions);
+    const result = toolCallResultOf(called, needles);
+    return {
+      serverName: server.name,
+      serverInfo: serverInfoOf(initialized),
+      toolName,
+      ...result,
+    };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    client.close();
   }
 }
 
