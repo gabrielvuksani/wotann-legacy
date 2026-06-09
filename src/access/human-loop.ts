@@ -72,6 +72,8 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   forget: "local_memory",
   make_admin_case: "local_artifact",
   make_comparison: "local_artifact",
+  mcp_server_read: "read",
+  mcp_servers_list: "read",
   music_control: "desktop_control",
   open_item: "desktop_control",
   recall: "local_memory",

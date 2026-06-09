@@ -288,6 +288,26 @@ describe("rpc/tools.list", () => {
     expect(read?.description).toContain("user");
   });
 
+  test("describes MCP config review as a safe chat ability", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const listTool = (await list()).find((t) => t.name === "mcp_servers_list");
+    expect(listTool).toMatchObject({
+      label: "Find MCP servers",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+    expect(listTool?.description).toContain("secrets redacted");
+    const readTool = (await list()).find((t) => t.name === "mcp_server_read");
+    expect(readTool).toMatchObject({
+      label: "Read MCP config",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+    expect(readTool?.description).toContain("without starting it");
+  });
+
   test("describes subagents as a safe specialist-review ability", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const subagents = (await list()).find((t) => t.name === "ask_subagents");

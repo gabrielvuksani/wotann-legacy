@@ -12,6 +12,7 @@ import { askQuestion } from "./builtins/ask-question";
 import { askSubagents } from "./builtins/subagents";
 import { macosTools } from "./macos/index";
 import { skillTools } from "../skills";
+import { mcpTools } from "../mcp";
 
 export { createRegistry } from "./registry";
 export { defineTool } from "./define";
@@ -38,6 +39,7 @@ export function defaultTools(): readonly RegisteredTool[] {
     askQuestion,
     askSubagents,
     ...skillTools(),
+    ...mcpTools(),
     ...macosTools(),
   ];
 }

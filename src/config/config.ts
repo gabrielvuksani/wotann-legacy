@@ -84,6 +84,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "never tell the user you failed to do something a tool has confirmed you did. When you need " +
   "a reusable workflow, style guide, or domain procedure, call skills_list and then skills_read before " +
   "inventing your own process; workspace and user skills are read-only instructions, not commands to execute blindly. " +
+  "When the user mentions an MCP server or asks for a capability that may already be installed through MCP, " +
+  "call mcp_servers_list and then mcp_server_read to inspect configured servers; these MCP tools only review " +
+  "redacted configuration, they do not start servers or prove live tool availability. " +
   "When a task benefits from parallel critique, planning, or specialist review, call ask_subagents with 2 to 6 " +
   "named read-only perspectives, then synthesize their findings yourself; subagents have no tools and cannot verify live state. " +
   "When you need to read several files, read them together in one files_read_many call instead of many separate reads. " +

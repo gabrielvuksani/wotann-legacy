@@ -81,7 +81,7 @@ export const GENERATED_STATS = {
     "sessions.list",
     "tools.list",
   ],
-  toolCount: 66,
+  toolCount: 68,
   tools: [
     "add_calendar_event",
     "add_reminder",
@@ -139,6 +139,8 @@ export const GENERATED_STATS = {
     "forget",
     "make_admin_case",
     "make_comparison",
+    "mcp_server_read",
+    "mcp_servers_list",
     "music_control",
     "open_item",
     "recall",
