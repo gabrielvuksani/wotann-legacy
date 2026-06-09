@@ -124,7 +124,11 @@ final class ShareViewController: UIViewController {
     }
 
     @objc private func send() {
-        SharedIntakeStore.enqueue(SharedIntakeItem(prompt: prompt))
+        guard SharedIntakeStore.enqueue(SharedIntakeItem(prompt: prompt)) else {
+            previewLabel.text = "Wotann could not reach its shared intake storage. In Xcode, register the App Group from WOTANN_APP_GROUP_IDENTIFIER for both the app and Share extension."
+            sendButton.isEnabled = false
+            return
+        }
         extensionContext?.completeRequest(returningItems: nil)
     }
 

@@ -21,31 +21,41 @@ enum SharedIntakeSource {
 }
 
 enum SharedIntakeStore {
-    static let appGroup = "group.com.wotann.shared"
+    static let defaultAppGroup = "group.com.gabrielvuksani.wotann.shared"
     private static let key = "wotann.pendingSharedIntake.v1"
     private static let maxItems = 12
     private static let maxPromptCharacters = 20_000
 
-    static func enqueue(_ item: SharedIntakeItem) {
-        var items = read()
+    static var appGroup: String {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "WotannAppGroupIdentifier") as? String
+        let clean = configured?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return clean.isEmpty ? defaultAppGroup : clean
+    }
+
+    @discardableResult
+    static func enqueue(_ item: SharedIntakeItem) -> Bool {
+        guard let defaults = appGroupDefaults else { return false }
+        var items = read(from: defaults)
         let trimmed = item.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         items.append(SharedIntakeItem(
             id: item.id,
             prompt: String(trimmed.prefix(maxPromptCharacters)),
             source: item.source,
             createdAt: item.createdAt
         ))
-        write(Array(items.suffix(maxItems)))
+        write(Array(items.suffix(maxItems)), to: defaults)
+        return true
     }
 
     static func drain() -> [SharedIntakeItem] {
-        let items = read()
-        write([])
+        guard let defaults = appGroupDefaults else { return [] }
+        let items = read(from: defaults)
+        write([], to: defaults)
         return items
     }
 
-    private static func read() -> [SharedIntakeItem] {
+    private static func read(from defaults: UserDefaults) -> [SharedIntakeItem] {
         guard let data = defaults.data(forKey: key),
               let items = try? JSONDecoder().decode([SharedIntakeItem].self, from: data) else {
             return []
@@ -53,12 +63,12 @@ enum SharedIntakeStore {
         return items
     }
 
-    private static func write(_ items: [SharedIntakeItem]) {
+    private static func write(_ items: [SharedIntakeItem], to defaults: UserDefaults) {
         guard let data = try? JSONEncoder().encode(items) else { return }
         defaults.set(data, forKey: key)
     }
 
-    private static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroup) ?? .standard
+    private static var appGroupDefaults: UserDefaults? {
+        UserDefaults(suiteName: appGroup)
     }
 }

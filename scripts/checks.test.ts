@@ -16,6 +16,7 @@ import {
   checkCiRequiredChecks,
   checkHumanLoopPolicy,
   checkIosLiveActivityContract,
+  checkIosShareIntakeContract,
   allChecks,
 } from "./lib/checks";
 
@@ -92,6 +93,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("the iOS app embeds the Live Activity extension contract", () => {
     expect(checkIosLiveActivityContract().violations).toEqual([]);
+  });
+
+  test("the iOS share extension uses a configurable shared intake group", () => {
+    expect(checkIosShareIntakeContract().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {

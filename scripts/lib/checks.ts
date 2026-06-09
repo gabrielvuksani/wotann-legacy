@@ -397,6 +397,62 @@ export function checkIosLiveActivityContract(): CheckResult {
   return { name: "ios-live-activity-contract", violations };
 }
 
+/**
+ * D14: the iOS Share extension and app must use one configurable App Group identifier. The group id is
+ * reserved in the Apple Developer portal, so hard-coding a taken identifier blocks device builds, while
+ * silently falling back to standard defaults makes the Share extension look successful but strand data
+ * inside the extension's private container.
+ */
+export function checkIosShareIntakeContract(): CheckResult {
+  const violations: string[] = [];
+  const projectPath = "apps/ios/project.yml";
+  const projectFull = join(PROJECT_ROOT, projectPath);
+  const project = existsSync(projectFull) ? readFileSync(projectFull, "utf8") : "";
+  const appEntitlementsPath = "apps/ios/Sources/Wotann/Wotann.entitlements";
+  const shareEntitlementsPath = "apps/ios/ShareExtension/WotannShare.entitlements";
+  const appInfoPath = "apps/ios/Sources/Wotann/Info.plist";
+  const shareInfoPath = "apps/ios/ShareExtension/Info.plist";
+  const storePath = "apps/ios/Shared/SharedIntakeStore.swift";
+  const shareControllerPath = "apps/ios/ShareExtension/ShareViewController.swift";
+  const appEntitlements = existsSync(join(PROJECT_ROOT, appEntitlementsPath)) ? readFileSync(join(PROJECT_ROOT, appEntitlementsPath), "utf8") : "";
+  const shareEntitlements = existsSync(join(PROJECT_ROOT, shareEntitlementsPath)) ? readFileSync(join(PROJECT_ROOT, shareEntitlementsPath), "utf8") : "";
+  const appInfo = existsSync(join(PROJECT_ROOT, appInfoPath)) ? readFileSync(join(PROJECT_ROOT, appInfoPath), "utf8") : "";
+  const shareInfo = existsSync(join(PROJECT_ROOT, shareInfoPath)) ? readFileSync(join(PROJECT_ROOT, shareInfoPath), "utf8") : "";
+  const store = existsSync(join(PROJECT_ROOT, storePath)) ? readFileSync(join(PROJECT_ROOT, storePath), "utf8") : "";
+  const shareController = existsSync(join(PROJECT_ROOT, shareControllerPath)) ? readFileSync(join(PROJECT_ROOT, shareControllerPath), "utf8") : "";
+
+  if (!project.includes("WOTANN_APP_GROUP_IDENTIFIER: group.com.gabrielvuksani.wotann.shared")) {
+    violations.push(`${projectPath}: define the default WOTANN_APP_GROUP_IDENTIFIER build setting`);
+  }
+  if ((project.match(/WotannAppGroupIdentifier: \$\(WOTANN_APP_GROUP_IDENTIFIER\)/g) ?? []).length < 2) {
+    violations.push(`${projectPath}: app and Share extension Info.plists must expose WotannAppGroupIdentifier`);
+  }
+  for (const [path, text] of [[appEntitlementsPath, appEntitlements], [shareEntitlementsPath, shareEntitlements]] as const) {
+    if (!text.includes("<string>$(WOTANN_APP_GROUP_IDENTIFIER)</string>")) {
+      violations.push(`${path}: App Group entitlement must use WOTANN_APP_GROUP_IDENTIFIER`);
+    }
+    if (text.includes("group.com.wotann.shared")) {
+      violations.push(`${path}: must not hard-code the contested group.com.wotann.shared id`);
+    }
+  }
+  for (const [path, text] of [[appInfoPath, appInfo], [shareInfoPath, shareInfo]] as const) {
+    if (!text.includes("<key>WotannAppGroupIdentifier</key>") || !text.includes("<string>$(WOTANN_APP_GROUP_IDENTIFIER)</string>")) {
+      violations.push(`${path}: Info.plist must expose WotannAppGroupIdentifier from the build setting`);
+    }
+  }
+  if (!store.includes("Bundle.main.object(forInfoDictionaryKey: \"WotannAppGroupIdentifier\")")) {
+    violations.push(`${storePath}: SharedIntakeStore must read the App Group id from Info.plist`);
+  }
+  if (!store.includes("UserDefaults(suiteName: appGroup)") || store.includes("?? .standard")) {
+    violations.push(`${storePath}: Share intake must not silently fall back to private standard defaults`);
+  }
+  if (!shareController.includes("guard SharedIntakeStore.enqueue") || !shareController.includes("WOTANN_APP_GROUP_IDENTIFIER")) {
+    violations.push(`${shareControllerPath}: Share extension must surface App Group storage failure`);
+  }
+
+  return { name: "ios-share-intake-contract", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -416,6 +472,7 @@ export function allChecks(): CheckResult[] {
     checkCiRequiredChecks(),
     checkHumanLoopPolicy(),
     checkIosLiveActivityContract(),
+    checkIosShareIntakeContract(),
   ];
 }
 

@@ -24,6 +24,10 @@ settings:
     # Signing & Capabilities, select your iPhone, Run (Xcode handles the provisioning profile). Simulator
     # and CI builds pass CODE_SIGNING_ALLOWED=NO on the xcodebuild command line, so they need no team.
     CODE_SIGN_STYLE: Automatic
+    # App Groups are globally reserved in the Apple Developer portal. Keep the default off the contested
+    # group.com.wotann.shared id, and override this single build setting if a team needs a different
+    # registered group. The app, extension Info.plists, and entitlements all read this one value.
+    WOTANN_APP_GROUP_IDENTIFIER: group.com.gabrielvuksani.wotann.shared
 targets:
   Wotann:
     type: application
@@ -57,6 +61,7 @@ targets:
         CFBundleDisplayName: Wotann
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WotannAppGroupIdentifier: $(WOTANN_APP_GROUP_IDENTIFIER)
         NSCameraUsageDescription: Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.
         NSFaceIDUsageDescription: Wotann uses Face ID only when you turn on app lock to protect your local workspace.
         NSMicrophoneUsageDescription: Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.
@@ -101,6 +106,7 @@ targets:
         CFBundleDisplayName: Wotann
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WotannAppGroupIdentifier: $(WOTANN_APP_GROUP_IDENTIFIER)
         NSExtension:
           NSExtensionAttributes:
             NSExtensionActivationRule:
