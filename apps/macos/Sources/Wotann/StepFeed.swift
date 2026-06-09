@@ -161,6 +161,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("contextualmenu.and.cursorarrow", "Right-clicked a visual point on the screen", nil)
     case "desktop_drag_point":
         return ("arrow.up.left.and.arrow.down.right", "Dragged on the screen", nil)
+    case "desktop_execute":
+        return ("checklist", s("intent").map { "Ran \(quoted($0))" } ?? "Ran a Mac app plan", nil)
     case "desktop_type":
         if (args["sensitive"] as? Bool) == true { return ("keyboard", "Typed sensitive text", nil) }
         return ("keyboard", s("text").map { "Typed \(quoted($0))" } ?? "Typed on the screen", nil)

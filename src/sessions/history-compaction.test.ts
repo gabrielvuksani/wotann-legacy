@@ -68,17 +68,20 @@ describe("sessions/history-compaction", () => {
       result(11, "t1", "Typed the text."),
       tool(12, "v1", "desktop_set_value"),
       result(13, "v1", "Set Body in Notes."),
-      ev(14, "assistant_message", { text: "Done." }),
+      ev(14, "tool_call", { id: "x1", name: "desktop_execute", arguments: { intent: "Add a checklist item", steps: [{ action: "click", title: "Body" }] } }),
+      result(15, "x1", "Completed desktop plan: Add a checklist item."),
+      ev(16, "assistant_message", { text: "Done." }),
     ];
 
     const compacted = compactHistoryEvents(events, { compact: true, keepRecentUnits: 1 });
     const names = compacted
       .filter((e) => e.kind === "tool_call")
       .map((e) => (e.data as { name?: string }).name);
-    expect(names).toEqual(["browse_screenshot", "browse_click", "desktop_read", "desktop_type", "desktop_set_value"]);
+    expect(names).toEqual(["browse_screenshot", "browse_click", "desktop_read", "desktop_type", "desktop_set_value", "desktop_execute"]);
     expect(JSON.stringify(compacted)).toContain("Clicked Continue.");
     expect(JSON.stringify(compacted)).toContain("Typed the text.");
     expect(JSON.stringify(compacted)).toContain("Set Body in Notes.");
+    expect(JSON.stringify(compacted)).toContain("Completed desktop plan: Add a checklist item.");
     expect(JSON.stringify(compacted)).not.toContain("screenshot one");
   });
 

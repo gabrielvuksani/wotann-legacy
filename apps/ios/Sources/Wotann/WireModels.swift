@@ -960,6 +960,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_drag_point" {
             return "Drag between two points on the screen"
         }
+        if name == "desktop_execute" {
+            return "Run a Mac app plan: \((args["intent"] as? String) ?? "desktop task")"
+        }
         if name == "desktop_type" {
             if (args["sensitive"] as? Bool) == true { return "Type sensitive text on the screen" }
             return "Type on the screen"

@@ -48,4 +48,35 @@ describe("cli/consent - abortable prompts (Ctrl-C denies, never hangs)", () => {
     expect(output).toContain("[sensitive text hidden]");
     expect(output).not.toContain("123456");
   });
+
+  test("cliApprove redacts sensitive desktop_execute plan previews", async () => {
+    const logged: string[] = [];
+    const original = console.log;
+    console.log = (...args: unknown[]) => {
+      logged.push(args.map(String).join(" "));
+    };
+    try {
+      const call: ToolCall = {
+        id: "c1",
+        name: "desktop_execute",
+        arguments: {
+          intent: "Enter a login code",
+          steps: [
+            { action: "click", title: "Code" },
+            { action: "set_value", title: "Code", value: "123456", sensitive: true },
+            { action: "key", key: "return" },
+          ],
+        },
+      };
+      expect(await cliApprove(call, "caution", AbortSignal.abort())).toBe(false);
+    } finally {
+      console.log = original;
+    }
+    const output = logged.join("\n");
+    expect(output).toContain("run a Mac app plan: Enter a login code");
+    expect(output).toContain("desktop plan");
+    expect(output).toContain("[sensitive text hidden]");
+    expect(output).toContain("no generic rollback");
+    expect(output).not.toContain("123456");
+  });
 });

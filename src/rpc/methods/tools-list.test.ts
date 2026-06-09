@@ -214,6 +214,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(drag?.description).toContain("Drag between two points");
+    const execute = (await list()).find((t) => t.name === "desktop_execute");
+    expect(execute).toMatchObject({
+      label: "Run a Mac app plan",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(execute?.description).toContain("step receipts");
     const type = (await list()).find((t) => t.name === "desktop_type");
     expect(type).toMatchObject({
       label: "Type on the screen",

@@ -836,7 +836,7 @@ func symbolFor(_ tool: String) -> String {
     case "browse_upload_file": return "paperclip"
     case "browse_download_file": return "arrow.down.doc"
     case "browse_select": return "checkmark.circle"
-    case "browse_execute": return "checklist"
+    case "browse_execute", "desktop_execute": return "checklist"
     case "browse_scroll", "desktop_scroll": return "arrow.up.arrow.down"
     case "browse_back", "browse_undo": return "arrow.uturn.backward"
     case "open_item": return "arrow.up.forward.app"
@@ -919,6 +919,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "desktop_double_click_point": return "Double-clicking a visual point"
     case "desktop_right_click_point": return "Right-clicking a visual point"
     case "desktop_drag_point": return "Dragging a visual point"
+    case "desktop_execute": return s("intent").map { "Running \(shortArg($0))" } ?? "Running a Mac app plan"
     case "desktop_type": return "Typing on the screen"
     case "desktop_set_value":
         let field = s("title") ?? s("role") ?? "a field"
@@ -982,7 +983,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "browse_upload_file": return "Uploaded"
     case "browse_download_file": return "Downloaded"
     case "browse_select": return "Selected"
-    case "browse_execute": return "Ran"
+    case "browse_execute", "desktop_execute": return "Ran"
     case "browse_scroll", "desktop_scroll": return "Scrolled"
     case "open_website": return "Opened"
     case "files_write": return "Wrote"
@@ -1042,6 +1043,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_click": return s("title") ?? s("role") ?? ""
     case "desktop_double_click_point", "desktop_right_click_point": return "\(s("x") ?? "?"),\(s("y") ?? "?")"
     case "desktop_drag_point": return "\(s("fromX") ?? "?"),\(s("fromY") ?? "?") to \(s("toX") ?? "?"),\(s("toY") ?? "?")"
+    case "desktop_execute": return s("intent").map(shortArg) ?? "Mac app plan"
     case "desktop_read", "desktop_list_controls": return s("app") ?? ""
     case "desktop_focus_window":
         if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }

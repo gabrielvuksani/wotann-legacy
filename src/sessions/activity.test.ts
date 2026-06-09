@@ -205,8 +205,10 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(21, "tool_result", { id: "ks", ok: true, content: "Pressed Command-F.", data: null }),
     ev(22, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
     ev(23, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
-    ev(24, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
-    ev(25, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(24, "tool_call", { id: "x", name: "desktop_execute", arguments: { intent: "Add a checklist item", steps: [{ action: "click", title: "Body" }] } }),
+    ev(25, "tool_result", { id: "x", ok: true, content: "Completed desktop plan: Add a checklist item.", data: null }),
+    ev(26, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(27, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
@@ -223,6 +225,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(out).toContain("set Body on screen");
     expect(out).toContain("pressed command-f on screen");
     expect(out).toContain("scrolled down on screen");
+    expect(out).toContain("ran desktop plan: Add a checklist item");
     expect(out).toContain("read the clipboard");
   });
 
@@ -232,6 +235,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     const doubleClick = out.split("\n").find((l) => l.includes("double-clicked point")) ?? "";
     const rightClick = out.split("\n").find((l) => l.includes("right-clicked point")) ?? "";
     const focus = out.split("\n").find((l) => l.includes("focused Notes")) ?? "";
+    const plan = out.split("\n").find((l) => l.includes("ran desktop plan")) ?? "";
     const shortcut = out.split("\n").find((l) => l.includes("pressed command-f")) ?? "";
     const scroll = out.split("\n").find((l) => l.includes("scrolled down on screen")) ?? "";
     const read = out.split("\n").find((l) => l.includes("read the screen")) ?? "";
@@ -241,6 +245,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(doubleClick.trimStart().startsWith("*")).toBe(true);
     expect(rightClick.trimStart().startsWith("*")).toBe(true);
     expect(focus.trimStart().startsWith("*")).toBe(true);
+    expect(plan.trimStart().startsWith("*")).toBe(true);
     expect(shortcut.trimStart().startsWith("*")).toBe(true);
     expect(scroll.trimStart().startsWith("*")).toBe(true);
     expect(clip.trimStart().startsWith("*")).toBe(true); // reading the clipboard exposes private data
@@ -249,9 +254,9 @@ describe("sessions/activity deep computer-use is audited", () => {
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
+    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll + desktop_execute are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
-    expect(s.appActions).toBe(8);
+    expect(s.appActions).toBe(9);
     expect(s.pagesRead).toBe(4);
   });
 });

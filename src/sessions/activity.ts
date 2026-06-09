@@ -28,6 +28,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "desktop_double_click_point",
   "desktop_right_click_point",
   "desktop_drag_point",
+  "desktop_execute",
   "desktop_focus_window",
   "desktop_type",
   "desktop_set_value",
@@ -45,6 +46,7 @@ const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_double_click_point",
   "desktop_right_click_point",
   "desktop_drag_point",
+  "desktop_execute",
   "desktop_focus_window",
   "desktop_type",
   "desktop_set_value",
@@ -215,6 +217,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return `right-clicked point (${s("x")}, ${s("y")}) on screen`;
     case "desktop_drag_point":
       return `dragged point (${s("fromX")}, ${s("fromY")}) to (${s("toX")}, ${s("toY")}) on screen`;
+    case "desktop_execute":
+      return `ran desktop plan: ${truncate(s("intent"), 80)}`;
     case "desktop_focus_window":
       return args["title"] ? `focused ${s("app")} window "${s("title")}"` : `focused ${s("app")}`;
     case "desktop_type":

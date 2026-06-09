@@ -30,6 +30,7 @@ function describeCall(call: ToolCall): string {
   if (call.name === "desktop_double_click_point") return `double-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_right_click_point") return `right-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
+  if (call.name === "desktop_execute") return `run a Mac app plan: ${String(a["intent"] ?? "untitled plan")}`;
   if (call.name === "desktop_type") return a["sensitive"] === true ? "type sensitive text on the screen" : "type text on the screen";
   if (call.name === "desktop_set_value") {
     const field = String(a["title"] ?? a["role"] ?? "a field");
@@ -131,6 +132,33 @@ function previewCall(call: ToolCall): void {
       if (checks.length > 0) console.log(`   │ verify ${checks.join("; ")}`);
     }
     console.log("   │ rollback if verification fails");
+    console.log("   └─");
+  }
+  if (call.name === "desktop_execute" && Array.isArray(a["steps"])) {
+    console.log("   ┌─ desktop plan ─");
+    for (const step of a["steps"].slice(0, 8)) {
+      if (typeof step !== "object" || step === null) continue;
+      const rec = step as Record<string, unknown>;
+      const action = String(rec["action"] ?? "step");
+      const target = rec["title"] ?? rec["role"] ?? rec["app"];
+      const targetText = target !== undefined ? ` ${String(target).slice(0, 80)}` : "";
+      let valueText = "";
+      if (action === "type" && rec["text"] !== undefined) {
+        valueText = `: ${browserTextPreview({ text: String(rec["text"]), sensitive: rec["sensitive"] === true }, 120)}`;
+      } else if (action === "set_value" && rec["value"] !== undefined) {
+        valueText = `: ${browserTextPreview({ text: String(rec["value"]), sensitive: rec["sensitive"] === true }, 120)}`;
+      } else if (action === "key" && rec["key"] !== undefined) {
+        valueText = ` ${String(rec["key"]).slice(0, 40)}`;
+      } else if (action === "shortcut" && rec["key"] !== undefined) {
+        const modifiers = Array.isArray(rec["modifiers"]) ? `${rec["modifiers"].map(String).join("-")}-` : "";
+        valueText = ` ${modifiers}${String(rec["key"]).slice(0, 40)}`;
+      } else if (action === "scroll" && rec["direction"] !== undefined) {
+        valueText = ` ${String(rec["direction"]).slice(0, 40)}`;
+      }
+      console.log(`   │ ${action}${targetText}${valueText}`);
+    }
+    if (a["steps"].length > 8) console.log(`   │ ...(+${a["steps"].length - 8} more steps)`);
+    console.log("   │ no generic rollback; stops on first failed step");
     console.log("   └─");
   }
 }

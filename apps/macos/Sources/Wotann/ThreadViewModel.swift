@@ -781,6 +781,7 @@ private func stepLabel(for tool: String) -> String {
     case "desktop_double_click_point": return "Double-clicking on the screen"
     case "desktop_right_click_point": return "Right-clicking on the screen"
     case "desktop_drag_point": return "Dragging on the screen"
+    case "desktop_execute": return "Running a Mac app plan"
     case "desktop_type", "desktop_key": return "Typing on the screen"
     case "desktop_set_value": return "Setting a screen field"
     case "desktop_shortcut": return "Pressing a shortcut"
@@ -846,6 +847,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Right-click a point from the screen image"
     case "desktop_drag_point":
         return "Drag between two points on the screen"
+    case "desktop_execute":
+        return "Run a Mac app plan: \(firstLine(text("intent") ?? "desktop task"))"
     case "desktop_type":
         if (args["sensitive"] as? Bool) == true { return "Type sensitive text on the screen" }
         if let typed = text("text") { return "Type on the screen: \(firstLine(typed))" }
