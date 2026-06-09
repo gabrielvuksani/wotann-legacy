@@ -2,8 +2,8 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 91,
-  rpcMethodCount: 83,
+  engineProtocol: 92,
+  rpcMethodCount: 84,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -57,6 +57,7 @@ export const GENERATED_STATS = {
     "memory.list",
     "memory.overview",
     "memory.privacy",
+    "memory.recallSummary",
     "memory.recentRecall",
     "memory.scanRecent",
     "memory.scanSession",

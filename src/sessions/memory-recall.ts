@@ -26,6 +26,32 @@ export interface RecentMemoryRecall {
   readonly memories: readonly RecentRecallMemory[];
 }
 
+export interface MemoryRecallSummaryItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly text: string;
+  readonly source: string;
+  readonly createdAt: string;
+  readonly useCount: number;
+  readonly sessionCount: number;
+  readonly lastUsedAt: string;
+}
+
+export interface MemoryRecallSourceSummary {
+  readonly source: string;
+  readonly useCount: number;
+  readonly memoryCount: number;
+  readonly lastUsedAt: string;
+}
+
+export interface MemoryRecallSummary {
+  readonly turnCount: number;
+  readonly memoryUseCount: number;
+  readonly uniqueMemoryCount: number;
+  readonly topMemories: readonly MemoryRecallSummaryItem[];
+  readonly topSources: readonly MemoryRecallSourceSummary[];
+}
+
 function rec(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
@@ -113,4 +139,67 @@ export async function recentMemoryRecall(dir: string, limit = 40): Promise<Recen
   }
   all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return all.slice(0, limit);
+}
+
+/** Aggregate recent recall receipts into the memories and sources most often influencing answers. */
+export async function memoryRecallSummary(dir: string, limit = 200): Promise<MemoryRecallSummary> {
+  const recall = await recentMemoryRecall(dir, limit);
+  const byMemory = new Map<string, { memory: RecentRecallMemory; useCount: number; sessions: Set<string>; lastUsedAt: string }>();
+  const bySource = new Map<string, { useCount: number; memories: Set<string>; lastUsedAt: string }>();
+  let memoryUseCount = 0;
+
+  for (const entry of recall) {
+    for (const memory of entry.memories) {
+      memoryUseCount += 1;
+      const found = byMemory.get(memory.id);
+      if (found === undefined) {
+        byMemory.set(memory.id, { memory, useCount: 1, sessions: new Set([entry.sessionId]), lastUsedAt: entry.at });
+      } else {
+        found.useCount += 1;
+        found.sessions.add(entry.sessionId);
+        if (found.lastUsedAt < entry.at) found.lastUsedAt = entry.at;
+      }
+
+      const source = memory.source || "unknown";
+      const sourceFound = bySource.get(source);
+      if (sourceFound === undefined) {
+        bySource.set(source, { useCount: 1, memories: new Set([memory.id]), lastUsedAt: entry.at });
+      } else {
+        sourceFound.useCount += 1;
+        sourceFound.memories.add(memory.id);
+        if (sourceFound.lastUsedAt < entry.at) sourceFound.lastUsedAt = entry.at;
+      }
+    }
+  }
+
+  const memoryRank = (a: MemoryRecallSummaryItem, b: MemoryRecallSummaryItem): number =>
+    b.useCount - a.useCount || (a.lastUsedAt < b.lastUsedAt ? 1 : a.lastUsedAt > b.lastUsedAt ? -1 : 0);
+  const sourceRank = (a: MemoryRecallSourceSummary, b: MemoryRecallSourceSummary): number =>
+    b.useCount - a.useCount || (a.lastUsedAt < b.lastUsedAt ? 1 : a.lastUsedAt > b.lastUsedAt ? -1 : 0);
+
+  const topMemories = [...byMemory.entries()].map(([id, item]) => ({
+    id,
+    kind: item.memory.kind,
+    text: item.memory.text,
+    source: item.memory.source,
+    createdAt: item.memory.createdAt,
+    useCount: item.useCount,
+    sessionCount: item.sessions.size,
+    lastUsedAt: item.lastUsedAt,
+  })).sort(memoryRank).slice(0, 12);
+
+  const topSources = [...bySource.entries()].map(([source, item]) => ({
+    source,
+    useCount: item.useCount,
+    memoryCount: item.memories.size,
+    lastUsedAt: item.lastUsedAt,
+  })).sort(sourceRank).slice(0, 8);
+
+  return {
+    turnCount: recall.length,
+    memoryUseCount,
+    uniqueMemoryCount: byMemory.size,
+    topMemories,
+    topSources,
+  };
 }

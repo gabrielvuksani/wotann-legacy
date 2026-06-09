@@ -322,6 +322,9 @@ struct MemoryView: View {
                     .foregroundStyle(Theme.ink3)
             }
             VStack(spacing: 10) {
+                if app.memoryRecallSummary.hasData {
+                    MemoryRecallSummaryCard(summary: app.memoryRecallSummary)
+                }
                 ForEach(app.memoryRecall.prefix(5)) { recall in
                     MemoryRecallRow(
                         recall: recall,
@@ -438,6 +441,59 @@ private struct MemoryOverviewCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryRecallSummaryCard: View {
+    let summary: MemoryRecallSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel("Top influence")
+                Spacer()
+                Text("\(summary.memoryUseCount) uses")
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+            }
+            HStack(spacing: 7) {
+                metric("Turns", summary.turnCount)
+                metric("Details", summary.uniqueMemoryCount)
+                if let source = summary.topSources.first {
+                    metric("Top source", source.useCount)
+                }
+            }
+            ForEach(summary.topMemories.prefix(3)) { memory in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        KindChip(kind: memory.kind)
+                        Text("\(memory.useCount)x")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.ink3)
+                        Text("last \(shortRelative(memory.lastUsedAt))")
+                            .font(.caption)
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    Text(memory.text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private func metric(_ label: String, _ value: Int) -> some View {
+        Text("\(label) \(value)")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.ink2)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Theme.paper, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 }
 

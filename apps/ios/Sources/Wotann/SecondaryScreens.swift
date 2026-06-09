@@ -271,6 +271,7 @@ struct MemoryView: View {
     @State private var items: [MemoryItem] = []
     @State private var suggestions: [MemoryItem] = []
     @State private var recalls: [MemoryRecallItem] = []
+    @State private var recallSummary = MemoryRecallSummaryItemSet()
     @State private var activities: [MemoryActivityItem] = []
     @State private var overview = MemoryOverview()
     @State private var mode: MemoryMode = .memory
@@ -382,6 +383,10 @@ struct MemoryView: View {
                         if recalls.isEmpty {
                             EmptyNote(text: "No recent memory use yet.")
                         } else {
+                            if recallSummary.hasData {
+                                MemoryRecallSummaryCard(summary: recallSummary)
+                                    .padding(.horizontal, 18).padding(.bottom, 10)
+                            }
                             ForEach(recalls) { item in
                                 MemoryRecallCard(
                                     item: item,
@@ -682,6 +687,9 @@ struct MemoryView: View {
     private func loadRecalls() async {
         guard let result = try? await app.link.rpc("memory.recentRecall", ["limit": 40]) else { return }
         recalls = (result["recall"] as? [[String: Any]] ?? []).compactMap { MemoryRecallItem(json: $0) }
+        if let result = try? await app.link.rpc("memory.recallSummary", ["limit": 200]) {
+            recallSummary = MemoryRecallSummaryItemSet(json: result)
+        }
         await loadOverview()
     }
 
@@ -1014,6 +1022,69 @@ private struct MemoryRecallCard: View {
         .padding(13)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct MemoryRecallSummaryCard: View {
+    let summary: MemoryRecallSummaryItemSet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Top influence")
+                    .font(.system(size: 12, weight: .bold))
+                    .tracking(0.45)
+                    .foregroundStyle(Ink.ink3)
+                Spacer()
+                Text("\(summary.memoryUseCount) uses")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+            }
+            HStack(spacing: 7) {
+                summaryMetric("Turns", summary.turnCount)
+                summaryMetric("Details", summary.uniqueMemoryCount)
+                if let source = summary.topSources.first {
+                    Text("Source \(source.useCount)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Ink.paper, in: Capsule())
+                }
+            }
+            ForEach(summary.topMemories.prefix(3)) { memory in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 7) {
+                        Text(memory.kindLabel.uppercased())
+                            .font(.system(size: 9.5, weight: .bold))
+                            .tracking(0.55)
+                            .foregroundStyle(Ink.clay)
+                        Text("\(memory.useCount)x")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(Ink.ink3)
+                        Text("last \(shortRelative(memory.lastUsedAt))")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    Text(memory.text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Ink.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    private func summaryMetric(_ label: String, _ value: Int) -> some View {
+        Text("\(label) \(value)")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Ink.ink2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(Ink.paper, in: Capsule())
     }
 }
 
@@ -1703,6 +1774,72 @@ struct MemoryRecallItem: Identifiable {
     var countLabel: String {
         let noun = totalCount == 1 ? "memory" : "memories"
         return omittedCount > 0 ? "\(totalCount) \(noun) used, \(omittedCount) not shown" : "\(totalCount) \(noun) used"
+    }
+}
+
+struct MemoryRecallSummaryItemSet {
+    let turnCount: Int
+    let memoryUseCount: Int
+    let uniqueMemoryCount: Int
+    let topMemories: [MemoryRecallSummaryItem]
+    let topSources: [MemoryRecallSourceSummaryItem]
+
+    init(json: [String: Any] = [:]) {
+        self.turnCount = json["turnCount"] as? Int ?? 0
+        self.memoryUseCount = json["memoryUseCount"] as? Int ?? 0
+        self.uniqueMemoryCount = json["uniqueMemoryCount"] as? Int ?? 0
+        self.topMemories = (json["topMemories"] as? [[String: Any]] ?? []).compactMap { MemoryRecallSummaryItem(json: $0) }
+        self.topSources = (json["topSources"] as? [[String: Any]] ?? []).compactMap { MemoryRecallSourceSummaryItem(json: $0) }
+    }
+
+    var hasData: Bool { turnCount > 0 || !topMemories.isEmpty || !topSources.isEmpty }
+}
+
+struct MemoryRecallSummaryItem: Identifiable {
+    let id: String
+    let kind: String
+    let text: String
+    let source: String
+    let createdAt: String
+    let useCount: Int
+    let sessionCount: Int
+    let lastUsedAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+        self.useCount = json["useCount"] as? Int ?? 0
+        self.sessionCount = json["sessionCount"] as? Int ?? 0
+        self.lastUsedAt = json["lastUsedAt"] as? String ?? ""
+    }
+
+    var kindLabel: String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+}
+
+struct MemoryRecallSourceSummaryItem: Identifiable {
+    let source: String
+    let useCount: Int
+    let memoryCount: Int
+    let lastUsedAt: String
+    var id: String { source }
+
+    init?(json: [String: Any]) {
+        guard let source = json["source"] as? String else { return nil }
+        self.source = source
+        self.useCount = json["useCount"] as? Int ?? 0
+        self.memoryCount = json["memoryCount"] as? Int ?? 0
+        self.lastUsedAt = json["lastUsedAt"] as? String ?? ""
     }
 }
 

@@ -188,6 +188,73 @@ struct MemoryRecall: Identifiable, Sendable {
     }
 }
 
+struct MemoryRecallSummary: Sendable {
+    let turnCount: Int
+    let memoryUseCount: Int
+    let uniqueMemoryCount: Int
+    let topMemories: [MemoryRecallSummaryItem]
+    let topSources: [MemoryRecallSourceSummary]
+
+    init(json: [String: Any] = [:]) {
+        self.turnCount = json["turnCount"] as? Int ?? 0
+        self.memoryUseCount = json["memoryUseCount"] as? Int ?? 0
+        self.uniqueMemoryCount = json["uniqueMemoryCount"] as? Int ?? 0
+        self.topMemories = (json["topMemories"] as? [[String: Any]] ?? []).compactMap { MemoryRecallSummaryItem(json: $0) }
+        self.topSources = (json["topSources"] as? [[String: Any]] ?? []).compactMap { MemoryRecallSourceSummary(json: $0) }
+    }
+
+    var hasData: Bool { turnCount > 0 || !topMemories.isEmpty || !topSources.isEmpty }
+}
+
+struct MemoryRecallSummaryItem: Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let text: String
+    let source: String
+    let createdAt: String
+    let useCount: Int
+    let sessionCount: Int
+    let lastUsedAt: String
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String, let text = json["text"] as? String else { return nil }
+        self.id = id
+        self.kind = json["kind"] as? String ?? "fact"
+        self.text = text
+        self.source = json["source"] as? String ?? ""
+        self.createdAt = json["createdAt"] as? String ?? ""
+        self.useCount = json["useCount"] as? Int ?? 0
+        self.sessionCount = json["sessionCount"] as? Int ?? 0
+        self.lastUsedAt = json["lastUsedAt"] as? String ?? ""
+    }
+
+    var kindLabel: String {
+        switch kind {
+        case "profile": return "About you"
+        case "preference": return "Preference"
+        case "episode": return "Moment"
+        default: return "Fact"
+        }
+    }
+}
+
+struct MemoryRecallSourceSummary: Identifiable, Sendable {
+    let source: String
+    let useCount: Int
+    let memoryCount: Int
+    let lastUsedAt: String
+
+    var id: String { source }
+
+    init?(json: [String: Any]) {
+        guard let source = json["source"] as? String else { return nil }
+        self.source = source
+        self.useCount = json["useCount"] as? Int ?? 0
+        self.memoryCount = json["memoryCount"] as? Int ?? 0
+        self.lastUsedAt = json["lastUsedAt"] as? String ?? ""
+    }
+}
+
 struct MemoryActivity: Identifiable, Sendable {
     let id: String
     let sessionId: String

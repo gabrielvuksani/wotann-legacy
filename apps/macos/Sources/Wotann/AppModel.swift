@@ -72,6 +72,7 @@ final class AppModel {
     var memorySuggestions: [Memory] = []
     var memoryOverview = MemoryOverview()
     var memoryRecall: [MemoryRecall] = []
+    var memoryRecallSummary = MemoryRecallSummary()
     var memoryActivity: [MemoryActivity] = []
     var memoryScanningSessionId: String?
     var memoryScanningRecent = false
@@ -697,6 +698,7 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.memoryRecall = (try? await client.recentMemoryRecall()) ?? []
+            self.memoryRecallSummary = (try? await client.memoryRecallSummary()) ?? MemoryRecallSummary()
         }
     }
 

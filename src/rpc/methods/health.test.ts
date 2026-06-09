@@ -89,6 +89,7 @@ describe("rpc/health", () => {
     expect(r.rpcMethods).toContain("journal.latest");
     expect(r.rpcMethods).toContain("improvements.latest");
     expect(r.rpcMethods).toContain("memory.scanSession");
+    expect(r.rpcMethods).toContain("memory.recallSummary");
     expect(r.rpcMethods).toContain("browser.allowlist");
     expect(r.rpcMethods).toContain("browser.updateAllowlist");
   });
