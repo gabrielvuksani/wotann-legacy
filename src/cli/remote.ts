@@ -5,6 +5,7 @@ import { createDaemonClient } from "./daemon-client";
 import type { SseFrame } from "./daemon-client";
 import { printStep, PRINTED_STEP_KINDS } from "./render";
 import { cliApprove } from "./consent";
+import { runRepl } from "./repl";
 import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 
@@ -17,19 +18,12 @@ import type { Json } from "../shared/json";
  *   Terminal 1:  bun run daemon
  *   Terminal 2:  bun run cli:remote "what's in my notes?"
  */
-async function main(): Promise<void> {
-  const { message, sessionArg } = parseArgs(process.argv.slice(2));
-  if (message.length === 0) {
-    console.error('usage: bun run cli:remote [--session <id>] "your message"   (start the daemon first: bun run daemon)');
-    process.exit(1);
-  }
-
-  const config = loadConfig(process.env, process.cwd());
-  const token = await loadOrCreateToken(config.tokenPath);
-  const baseUrl = `http://127.0.0.1:${config.port}`;
-  const client = createDaemonClient(baseUrl, token);
-  const sessionId = sessionArg ?? `remote-${Date.now()}`;
-
+async function runRemoteMessage(
+  client: ReturnType<typeof createDaemonClient>,
+  baseUrl: string,
+  sessionId: string,
+  message: string,
+): Promise<void> {
   // Streaming-render state, mirroring src/cli/chat.ts so the on-screen experience is identical.
   let eventCount = 0;
   let streamedChars = 0;
@@ -143,6 +137,40 @@ async function main(): Promise<void> {
   channel.abort(); // close the event channel now that the turn is done
   await watching;
   process.off("SIGINT", onSigint);
+}
+
+function usage(): string {
+  return (
+    'usage: bun run cli:remote [--session <id>] "your message"\n' +
+    "       bun run cli:remote [--repl] [--session <id>]\n" +
+    "       (start the daemon first: bun run daemon)"
+  );
+}
+
+async function main(): Promise<void> {
+  const { message, repl, sessionArg } = parseArgs(process.argv.slice(2));
+  const wantsRepl = repl === true || message.length === 0;
+  if (wantsRepl && process.stdin.isTTY !== true) {
+    console.error(usage());
+    process.exit(1);
+  }
+
+  const config = loadConfig(process.env, process.cwd());
+  const token = await loadOrCreateToken(config.tokenPath);
+  const baseUrl = `http://127.0.0.1:${config.port}`;
+  const client = createDaemonClient(baseUrl, token);
+  const sessionId = sessionArg ?? `remote-${Date.now()}`;
+
+  if (wantsRepl) {
+    await runRepl({
+      banner: `Wotann remote REPL - session ${sessionId}`,
+      prompt: "wotann:remote> ",
+      run: (line) => runRemoteMessage(client, baseUrl, sessionId, line),
+    });
+    return;
+  }
+
+  await runRemoteMessage(client, baseUrl, sessionId, message);
 }
 
 main()

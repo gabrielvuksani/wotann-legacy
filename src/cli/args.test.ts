@@ -34,6 +34,11 @@ describe("cli/args parseArgs", () => {
     expect(parseArgs([]).message).toBe("");
   });
 
+  test("--repl is parsed and absent otherwise", () => {
+    expect(parseArgs(["--repl"]).repl).toBe(true);
+    expect(parseArgs(["hi"]).repl).toBeUndefined();
+  });
+
   test("--memories is parsed and absent otherwise", () => {
     expect(parseArgs(["--memories"]).memories).toBe(true);
     expect(parseArgs(["hi"]).memories).toBeUndefined();

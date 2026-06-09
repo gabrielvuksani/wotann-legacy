@@ -11,6 +11,7 @@ import { readEvents, latestSessionId } from "../sessions/store";
 import { formatActivity } from "../sessions/activity";
 import { printStep, PRINTED_STEP_KINDS } from "./render";
 import { cliApprove, confirmYesNo } from "./consent";
+import { runRepl } from "./repl";
 import type { ModelProvider } from "../providers/types";
 import type { ModelResponse } from "../core/types";
 import type { Json } from "../shared/json";
@@ -103,29 +104,8 @@ async function signInOrExit(): Promise<AppConfig> {
   return next;
 }
 
-async function main(): Promise<void> {
-  const { demo, memories, activity, sessionArg, message } = parseArgs(process.argv.slice(2));
-  let config = loadConfig(process.env, process.cwd());
-
-  if (memories) {
-    printMemories(config.memoryPath);
-    return;
-  }
-
-  if (activity) {
-    await printActivity(config.sessionsDir, sessionArg);
-    return;
-  }
-
-  if (message.length === 0) {
-    console.error(
-      'usage: bun run cli [--demo] [--session <id>] "your message"   |   bun run cli --memories   |   bun run cli --activity [--session <id>]',
-    );
-    process.exit(1);
-  }
-
-  const sessionId = sessionArg ?? `cli-${Date.now()}`;
-
+async function runLocalMessage(configInput: AppConfig, sessionId: string, message: string, demo: boolean): Promise<AppConfig> {
+  let config = configInput;
   let providerOverride: ModelProvider | undefined;
   if (demo) {
     providerOverride = demoProvider(message, config.workspaceRoot);
@@ -192,10 +172,54 @@ async function main(): Promise<void> {
       console.log(`\n${result.reply || "(no reply)"}`);
     }
     console.log(`\n· ${eventCount} events · ${join(config.sessionsDir, `${sessionId}.session.jsonl`)}`);
+    return config;
   } finally {
     process.off("SIGINT", onSigint);
     await services.closeBrowsers?.(); // stop Chrome (no-op if it never launched)
   }
+}
+
+function usage(): string {
+  return (
+    'usage: bun run cli [--demo] [--session <id>] "your message"\n' +
+    "       bun run cli [--demo] [--repl] [--session <id>]\n" +
+    "       bun run cli --memories\n" +
+    "       bun run cli --activity [--session <id>]"
+  );
+}
+
+async function main(): Promise<void> {
+  const { demo, repl, memories, activity, sessionArg, message } = parseArgs(process.argv.slice(2));
+  let config = loadConfig(process.env, process.cwd());
+
+  if (memories) {
+    printMemories(config.memoryPath);
+    return;
+  }
+
+  if (activity) {
+    await printActivity(config.sessionsDir, sessionArg);
+    return;
+  }
+
+  const sessionId = sessionArg ?? `cli-${Date.now()}`;
+  const wantsRepl = repl === true || message.length === 0;
+  if (wantsRepl) {
+    if (process.stdin.isTTY !== true) {
+      console.error(usage());
+      process.exit(1);
+    }
+    await runRepl({
+      banner: `Wotann local REPL - session ${sessionId}`,
+      prompt: "wotann> ",
+      run: async (line) => {
+        config = await runLocalMessage(config, sessionId, line, demo);
+      },
+    });
+    return;
+  }
+
+  await runLocalMessage(config, sessionId, message, demo);
 }
 
 main()
