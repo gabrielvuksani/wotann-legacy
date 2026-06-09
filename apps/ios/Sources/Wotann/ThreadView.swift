@@ -577,8 +577,8 @@ struct TurnBubbles: View {
     let editFrom: (Int, String) async -> Void
     let scrollToBottom: () -> Void
 
-    private var liveAnswerBucket: Int { turn.answer.count / 320 }
-    private var liveStepBucket: Int { turn.steps.count / 3 }
+    private var liveAnswerBucket: Int { turn.answer.count / 640 }
+    private var liveStepBucket: Int { turn.steps.count / 5 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {

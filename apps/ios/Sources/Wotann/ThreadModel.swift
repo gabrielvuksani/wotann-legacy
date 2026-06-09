@@ -64,6 +64,14 @@ struct TurnStep: Identifiable, Equatable {
     var toolName: String? = nil
 }
 
+private enum StreamCadence {
+    // Keep live output feeling immediate while preventing token/frame bursts from driving SwiftUI at
+    // display-refresh speed on device. The user still sees several updates per second; the conversation
+    // tree does much less repeated layout work.
+    static let answerFlushNs: UInt64 = 90_000_000
+    static let stageFlushNs: UInt64 = 160_000_000
+}
+
 // One exchange: your message and the agent's response to it. A class so streamed deltas mutate in place
 // and SwiftUI updates just this turn, not the whole thread, on every token.
 @MainActor
@@ -576,7 +584,7 @@ final class ThreadModel: Identifiable {
         turn.pendingAnswerDelta += text
         guard turn.answerFlushTask == nil else { return }
         turn.answerFlushTask = Task { @MainActor [weak turn] in
-            try? await Task.sleep(nanoseconds: 55_000_000)
+            try? await Task.sleep(nanoseconds: StreamCadence.answerFlushNs)
             guard let turn else { return }
             Self.flushAnswerDelta(for: turn)
         }
@@ -599,7 +607,7 @@ final class ThreadModel: Identifiable {
         turn.pendingStageFrame = frame
         guard turn.stageFlushTask == nil else { return }
         turn.stageFlushTask = Task { @MainActor [weak turn] in
-            try? await Task.sleep(nanoseconds: 110_000_000)
+            try? await Task.sleep(nanoseconds: StreamCadence.stageFlushNs)
             guard let turn else { return }
             Self.flushStageFrame(for: turn)
         }
