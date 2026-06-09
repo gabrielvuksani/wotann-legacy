@@ -161,6 +161,7 @@ struct BrowserScreenshotReviewSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 comparison
+                visualDiff
                 metadata
             }
             .padding(22)
@@ -215,6 +216,10 @@ struct BrowserScreenshotReviewSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var visualDiff: some View {
+        BrowserScreenshotVisualDiffCard(review: review)
     }
 
     private var metadata: some View {
@@ -305,6 +310,97 @@ private struct BrowserScreenshotMissingPanel: View {
         .frame(maxWidth: .infinity, minHeight: 180)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserScreenshotVisualDiffCard: View {
+    let review: BrowserScreenshotReview
+
+    private var diff: BrowserScreenshotVisualDiff? {
+        browserScreenshotVisualDiff(previous: review.previous?.screenshot, current: review.current.screenshot)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Visual diff")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            if let diff {
+                HStack(spacing: 8) {
+                    BrowserHistoryReceiptChip(symbol: diff.symbol, text: diff.label, color: diff.color)
+                    BrowserHistoryReceiptChip(symbol: "square.grid.3x3", text: "\(diff.changedPercent)% changed", color: diff.color)
+                    BrowserHistoryReceiptChip(symbol: "waveform.path.ecg", text: "delta \(diff.averageDelta)", color: Theme.ink2)
+                }
+                diffFacts
+            } else {
+                Text("A prior preview is needed before Wotann can compare the page visually.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private var diffFacts: some View {
+        HStack(spacing: 8) {
+            BrowserHistoryReceiptChip(
+                symbol: routesChanged ? "arrow.triangle.branch" : "link",
+                text: routesChanged ? "Route changed" : "Same route",
+                color: routesChanged ? Theme.working : Theme.ink3
+            )
+            BrowserHistoryReceiptChip(
+                symbol: statesChanged ? "rectangle.2.swap" : "rectangle.stack",
+                text: statesChanged ? "State changed" : "Same state",
+                color: statesChanged ? Theme.working : Theme.ink3
+            )
+            BrowserHistoryReceiptChip(
+                symbol: capturesChanged ? "crop" : "camera.viewfinder",
+                text: capturesChanged ? "Capture changed" : "Same capture",
+                color: capturesChanged ? Theme.working : Theme.ink3
+            )
+        }
+    }
+
+    private var routesChanged: Bool {
+        guard let previous = review.previous else { return false }
+        return browserHistoryHostPath(previous.url ?? "") != browserHistoryHostPath(review.current.url ?? "")
+    }
+
+    private var statesChanged: Bool {
+        review.previous?.screenshot?.pageState != nil &&
+        review.current.screenshot?.pageState != nil &&
+        review.previous?.screenshot?.pageState != review.current.screenshot?.pageState
+    }
+
+    private var capturesChanged: Bool {
+        guard let previous = review.previous?.screenshot, let current = review.current.screenshot else { return false }
+        return previous.cropped != current.cropped || previous.scale != current.scale || previous.previewSizeLabel != current.previewSizeLabel
+    }
+}
+
+private struct BrowserScreenshotVisualDiff {
+    let changedPercent: Int
+    let averageDelta: Int
+
+    var label: String {
+        if changedPercent < 8 { return "Minor change" }
+        if changedPercent < 35 { return "Moderate change" }
+        return "Large change"
+    }
+
+    var symbol: String {
+        if changedPercent < 8 { return "circle.dashed" }
+        if changedPercent < 35 { return "circle.lefthalf.filled" }
+        return "circle.fill"
+    }
+
+    var color: Color {
+        if changedPercent < 8 { return Theme.ink3 }
+        if changedPercent < 35 { return Theme.working }
+        return Theme.danger
     }
 }
 
@@ -405,6 +501,62 @@ private func browserHistoryPreviewImage(_ dataURL: String?) -> NSImage? {
     let encoded = String(dataURL[marker.upperBound...])
     guard let data = Data(base64Encoded: encoded) else { return nil }
     return NSImage(data: data)
+}
+
+private func browserScreenshotVisualDiff(
+    previous: BrowserScreenshotReceipt?,
+    current: BrowserScreenshotReceipt?,
+) -> BrowserScreenshotVisualDiff? {
+    guard
+        let previousImage = browserHistoryPreviewCGImage(previous?.previewImageUrl),
+        let currentImage = browserHistoryPreviewCGImage(current?.previewImageUrl),
+        let previousPixels = browserScreenshotSamplePixels(previousImage),
+        let currentPixels = browserScreenshotSamplePixels(currentImage),
+        previousPixels.count == currentPixels.count
+    else { return nil }
+
+    var changed = 0
+    var totalDelta = 0
+    let pixelCount = previousPixels.count / 4
+    guard pixelCount > 0 else { return nil }
+    for offset in stride(from: 0, to: previousPixels.count, by: 4) {
+        let delta = (
+            abs(Int(previousPixels[offset]) - Int(currentPixels[offset])) +
+            abs(Int(previousPixels[offset + 1]) - Int(currentPixels[offset + 1])) +
+            abs(Int(previousPixels[offset + 2]) - Int(currentPixels[offset + 2]))
+        ) / 3
+        totalDelta += delta
+        if delta > 28 { changed += 1 }
+    }
+    return BrowserScreenshotVisualDiff(
+        changedPercent: Int((Double(changed) / Double(pixelCount) * 100).rounded()),
+        averageDelta: Int((Double(totalDelta) / Double(pixelCount)).rounded()),
+    )
+}
+
+private func browserHistoryPreviewCGImage(_ dataURL: String?) -> CGImage? {
+    browserHistoryPreviewImage(dataURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+}
+
+private func browserScreenshotSamplePixels(_ image: CGImage) -> [UInt8]? {
+    let side = 24
+    let bytesPerRow = side * 4
+    var data = [UInt8](repeating: 0, count: side * side * 4)
+    let rendered = data.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(
+            data: buffer.baseAddress,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+        context.interpolationQuality = .low
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return true
+    }
+    return rendered ? data : nil
 }
 
 private struct BrowserHistoryReceiptPreview: View {
