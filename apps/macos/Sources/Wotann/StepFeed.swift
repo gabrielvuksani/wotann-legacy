@@ -141,6 +141,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("envelope", nativeActionSummary(name, args) ?? "Drafted an email", nil)
     case "desktop_read":
         return ("macwindow", s("app").map { "Read the screen in \($0)" } ?? "Read what is on the screen", nil)
+    case "desktop_list_controls":
+        return ("list.bullet.rectangle", s("app").map { "Listed screen controls in \($0)" } ?? "Listed screen controls", nil)
     case "desktop_focus_window":
         let app = s("app") ?? "an app"
         let title = s("title").map { " window \(quoted($0))" } ?? ""

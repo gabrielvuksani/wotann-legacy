@@ -937,6 +937,9 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_read" {
             return "Read what is on your screen" + ((args["app"] as? String).map { " in \($0)" } ?? "")
         }
+        if name == "desktop_list_controls" {
+            return "List actionable controls" + ((args["app"] as? String).map { " in \($0)" } ?? "")
+        }
         if name == "desktop_focus_window" {
             let app = (args["app"] as? String) ?? "an app"
             if let title = args["title"] as? String { return "Bring \(app) window \(title) forward" }

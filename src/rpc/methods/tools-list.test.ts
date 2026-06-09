@@ -162,6 +162,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(focus?.description).toContain("running Mac app");
+    const controls = (await list()).find((t) => t.name === "desktop_list_controls");
+    expect(controls).toMatchObject({
+      label: "List screen controls",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(controls?.description).toContain("actionable Mac app controls");
     const rightClick = (await list()).find((t) => t.name === "desktop_right_click_point");
     expect(rightClick).toMatchObject({
       label: "Right-click a screen point",

@@ -18,6 +18,7 @@ const COMPACTABLE_TOOLS: ReadonlySet<string> = new Set([
   "browse_blocked_requests",
   "browse_screenshot",
   "desktop_read",
+  "desktop_list_controls",
   "desktop_list_windows",
   "desktop_screenshot",
   "desktop_wait_for",

@@ -21,6 +21,7 @@ import {
 import { desktopExecute } from "./desktop-execute";
 import { desktopFocusWindow } from "./desktop-focus";
 import { desktopListWindows } from "./desktop-windows";
+import { desktopListControls } from "./desktop-controls";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { showNotification } from "./notifications";
 import { musicControl } from "./music";
@@ -46,6 +47,7 @@ export function macosTools(): readonly RegisteredTool[] {
     // type, press a key, scroll). Each asks first.
     desktopListWindows,
     desktopFocusWindow,
+    desktopListControls,
     desktopRead,
     desktopScreenshot,
     desktopWaitFor,

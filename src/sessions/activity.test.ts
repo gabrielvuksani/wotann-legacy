@@ -187,6 +187,8 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(5, "tool_result", { id: "f", ok: true, content: 'Focused Notes window "Ideas".', data: null }),
     ev(6, "tool_call", { id: "r", name: "desktop_read", arguments: { app: "Notes" } }),
     ev(7, "tool_result", { id: "r", ok: true, content: "Screen of Notes", data: null }),
+    ev(7.1, "tool_call", { id: "lc", name: "desktop_list_controls", arguments: { app: "Notes" } }),
+    ev(7.2, "tool_result", { id: "lc", ok: true, content: "Actionable controls in Notes", data: null }),
     ev(8, "tool_call", { id: "w", name: "desktop_wait_for", arguments: { app: "Notes", text: "Body" } }),
     ev(9, "tool_result", { id: "w", ok: true, content: "Found Body", data: null }),
     ev(10, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
@@ -212,6 +214,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(out).toContain("listed Mac app windows");
     expect(out).toContain('focused Notes window "Ideas"');
     expect(out).toContain("read the screen in Notes");
+    expect(out).toContain("listed screen controls in Notes");
     expect(out).toContain('waited for "Body" on screen');
     expect(out).toContain('clicked Body on screen');
     expect(out).toContain("double-clicked point (20, 35) on screen");
@@ -232,6 +235,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     const shortcut = out.split("\n").find((l) => l.includes("pressed command-f")) ?? "";
     const scroll = out.split("\n").find((l) => l.includes("scrolled down on screen")) ?? "";
     const read = out.split("\n").find((l) => l.includes("read the screen")) ?? "";
+    const controls = out.split("\n").find((l) => l.includes("listed screen controls")) ?? "";
     const clip = out.split("\n").find((l) => l.includes("read the clipboard")) ?? "";
     expect(click.trimStart().startsWith("*")).toBe(true);
     expect(doubleClick.trimStart().startsWith("*")).toBe(true);
@@ -241,12 +245,13 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(scroll.trimStart().startsWith("*")).toBe(true);
     expect(clip.trimStart().startsWith("*")).toBe(true); // reading the clipboard exposes private data
     expect(read.trimStart().startsWith("*")).toBe(false); // a screen read is perception, not an action
+    expect(controls.trimStart().startsWith("*")).toBe(false); // control inventory is perception too
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll are screen actions; desktop_list_windows + desktop_read + desktop_wait_for count as perception.
+    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
     expect(s.appActions).toBe(8);
-    expect(s.pagesRead).toBe(3);
+    expect(s.pagesRead).toBe(4);
   });
 });
