@@ -276,6 +276,12 @@ export async function runTurn(
   // Where the file tools may read and write this turn: the project's folder for a code project,
   // else the workspace. Resolved once from the log; path confinement holds the agent inside it.
   const fileRoot = await resolveFileRoot(priorEvents, services);
+
+  const log = async (kind: string, data: Json): Promise<void> => {
+    await appendEvent(services.sessionsDir, sessionId, { kind, data });
+    services.onEvent?.(kind, data);
+  };
+
   // Consent is governed by the access level: `ask` uses the real gate, `full` auto-approves
   // in-sandbox actions, `read` denies them - but every level still prompts to open a new website, so
   // the egress boundary is never crossed silently.
@@ -283,8 +289,18 @@ export async function runTurn(
   const approve = approverFor(access, baseApprove, { preapprovedRecipe: preapprovedRecipeScopeOfSession(priorEvents) });
   // Turn an off-allowlist site into a consent prompt instead of a dead end: the browser tool calls
   // this, and on a yes the host is granted for the session. Routed through the same approval wire.
-  const confirmSiteAccess = (host: string): Promise<boolean> =>
-    Promise.resolve(approve({ id: randomUUID(), name: "open_website", arguments: { host } }, "caution"));
+  const confirmSiteAccess = async (host: string): Promise<boolean> => {
+    const call = { id: randomUUID(), name: "open_website", arguments: { host } };
+    const granted = await approve(call, "caution");
+    await log("approval", {
+      id: call.id,
+      name: call.name,
+      arguments: call.arguments,
+      risk: "caution",
+      decision: granted ? "approve" : "deny",
+    });
+    return granted;
+  };
   // The Canvas's revise tool is offered ONLY when a document is open this turn (the app passes its id);
   // otherwise the model never sees it, so it can't try to edit a document that isn't there.
   const artifactOpen = activeArtifactId !== undefined && services.loadArtifact !== undefined;
@@ -295,11 +311,6 @@ export async function runTurn(
       (tool) => toolAllowed(access, tool.risk) && (tool.name !== "update_artifact" || artifactOpen),
     ),
   );
-
-  const log = async (kind: string, data: Json): Promise<void> => {
-    await appendEvent(services.sessionsDir, sessionId, { kind, data });
-    services.onEvent?.(kind, data);
-  };
 
   // Backstop capture: at turn's end, deterministically save any durable fact the user
   // stated (e.g. an explicit "remember ...") that the model may not have saved itself.

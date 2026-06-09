@@ -84,8 +84,9 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
 };
 
 export const FULL_ACCESS_HUMAN_LOOP_NOTE =
-  "Full access is a session-level approval for routine actions. Still ask the user before credentials, " +
-  "money, legal/medical/financial decisions, sending external messages, deleting data, or anything hard to undo.";
+  "Full access is a session-level approval for routine actions. Still ask the user before new off-list " +
+  "website access, credentials, money, legal/medical/financial decisions, sending external messages, " +
+  "deleting data, or anything hard to undo.";
 
 export function humanLoopClass(name: string): ToolHumanLoopClass | "unknown" {
   return TOOL_CLASSES[name] ?? "unknown";
@@ -253,6 +254,7 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
+  if (name === "open_website") return "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

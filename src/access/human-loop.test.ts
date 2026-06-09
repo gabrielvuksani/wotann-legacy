@@ -47,6 +47,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopRequirement("ask", "files_write", "caution")).toBe("per_action");
     expect(humanLoopRequirement("read", "files_write", "caution")).toBe("not_available");
     expect(humanLoopRequirement("full", "files_write", "caution")).toBe("session_preapproved");
+    expect(humanLoopRequirement("full", "open_website", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "files_read", "safe")).toBe("none");
   });
 

@@ -26,15 +26,20 @@ export interface ApprovalPolicyScope {
 }
 
 /**
- * Actions that cross a containment boundary out of the sandbox onto the wider world: opening an
- * off-allowlist site (the egress firewall), opening something on the machine (open_item), and acting on
- * the user's real apps and personal data (adding a reminder / calendar event / note, drafting an email).
- * At `ask` (the default) and `read` these always go to the consent gate, so a permission setting never
- * silently widens the blast radius and prompt injection can't quietly act. `full` is the explicit
- * exception: the user has granted that conversation full autonomy, so even these run without a prompt.
+ * The dedicated browser egress boundary. This is a pseudo-tool used by the runtime when a page is off
+ * the current allowlist; it is intentionally stronger than ordinary Full access and always routes through
+ * the real consent gate before the host is added to the session allowlist.
  */
-const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
-  "open_website",
+const SITE_ACCESS = "open_website";
+
+/**
+ * Actions that cross a containment boundary out of the sandbox onto the wider world: opening something
+ * on the machine (open_item), moving files, shell/app actions, and the site-access pseudo-tool above.
+ * Read-only conversations can still widen only the browser allowlist through consent; Full/Autopilot are
+ * session-level approvals for routine work, except SITE_ACCESS and high-stakes backstops below.
+ */
+const READ_LEVEL_PROMPT: ReadonlySet<string> = new Set([
+  SITE_ACCESS,
   "open_item",
   "files_move",
   "add_reminder",
@@ -46,8 +51,12 @@ const ALWAYS_PROMPT: ReadonlySet<string> = new Set([
   "run_command",
 ]);
 
-function alwaysPrompts(name: string): boolean {
-  return ALWAYS_PROMPT.has(name);
+function promptsAtReadLevel(name: string): boolean {
+  return READ_LEVEL_PROMPT.has(name);
+}
+
+function alwaysPromptsAtEveryAccessLevel(name: string): boolean {
+  return name === SITE_ACCESS;
 }
 
 const LEVELS: readonly AccessLevel[] = ["ask", "read", "full", "autopilot"];
@@ -121,6 +130,7 @@ export function approverFor(
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
   if (level === "full" || level === "autopilot") {
     return (call, risk) => {
+      if (alwaysPromptsAtEveryAccessLevel(call.name)) return base(call, risk);
       if (highStakesHumanLoopReason(call) === null) return true;
       if (
         level === "autopilot" &&
@@ -133,7 +143,7 @@ export function approverFor(
       return base(call, risk);
     };
   }
-  if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
+  if (level === "read") return (call, risk) => (promptsAtReadLevel(call.name) ? base(call, risk) : false);
   return base;
 }
 
@@ -148,18 +158,19 @@ export function renderAccessNote(level: AccessLevel): string | null {
   }
   if (level === "full") {
     return (
-      "This conversation has full access: act without asking each time, including opening apps and " +
-      "websites and running commands. The structural sandbox still applies (a dedicated browser profile, " +
-      "path confinement, the local-only daemon). The user chose this, so move efficiently; still confirm " +
-      `in plain language before anything genuinely high-stakes or hard to undo. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
+      "This conversation has full access: routine work can proceed under session-level approval. " +
+      "The structural sandbox still applies (a dedicated browser profile, path confinement, the local-only " +
+      "daemon), and new off-list websites still require explicit approval before the browser can open them. " +
+      "The user chose this, so move efficiently; still confirm in plain language before anything genuinely " +
+      `high-stakes or hard to undo. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   if (level === "autopilot") {
     return (
       "This conversation was started by Autopilot from a standing goal or trigger. Work proactively " +
       "within the standing goal, keep receipts, and stop cleanly when blocked. Routine actions may proceed " +
-      "under the configured autonomy policy, but anything high-stakes, private, irreversible, or outside " +
-      `the approved scope must wait for review. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
+      "under the configured autonomy policy, but new off-list websites, high-stakes, private, irreversible, " +
+      `or outside-scope actions must wait for review. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   return null;

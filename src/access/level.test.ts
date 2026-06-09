@@ -75,15 +75,15 @@ describe("access/level", () => {
       expect(consulted).toBe(false);
     });
 
-    test("full auto-approves opening a website too (full means full autonomy)", async () => {
-      let consulted = false;
-      const base = () => {
-        consulted = true;
-        return true;
+    test("full still prompts before widening browser site access", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
       };
       const approve = approverFor("full", base);
-      expect(await approve(call("open_website"), "caution")).toBe(true);
-      expect(consulted).toBe(false);
+      expect(await approve(call("open_website", { host: "example.com" }), "caution")).toBe(false);
+      expect(seen).toEqual(["open_website"]);
     });
 
     test("full still prompts for high-stakes browser writes", async () => {
@@ -103,7 +103,7 @@ describe("access/level", () => {
       expect(seen).toEqual(["browse_type"]);
     });
 
-    test("autopilot auto-approves routine work but keeps high-stakes writes gated", async () => {
+    test("autopilot auto-approves routine work but keeps site access and high-stakes writes gated", async () => {
       const seen: string[] = [];
       const approve = approverFor("autopilot", (c) => {
         seen.push(c.name);
@@ -111,13 +111,14 @@ describe("access/level", () => {
       });
 
       expect(await approve(call("files_write", { path: "notes.txt", content: "draft" }), "caution")).toBe(true);
+      expect(await approve(call("open_website", { host: "example.com" }), "caution")).toBe(false);
       expect(
         await approve(
           call("browse_type", { role: "textbox", name: "Password", text: "secret", pageState: "p1", sensitive: true }),
           "caution",
         ),
       ).toBe(false);
-      expect(seen).toEqual(["browse_type"]);
+      expect(seen).toEqual(["open_website", "browse_type"]);
     });
 
     test("autopilot can auto-approve a narrow browser commit from a preapproved recipe", async () => {
