@@ -717,12 +717,12 @@ describe("browser/tools", () => {
     expect(res.content).toContain("Went back");
     expect(res.content).toContain("back content");
   });
-
-  test("browse_undo (safe) reverts the last action", async () => {
+  test("browse_undo (safe) returns page state without claiming server-side undo", async () => {
     const res = await browseUndo.invoke({}, { root: "/", browser: fakeBrowser });
     expect(res.ok).toBe(true);
-    expect(res.content).toContain("Undid the last action");
+    expect(res.content).toContain("does not delete or reverse server-side changes");
     expect(res.content).toContain("undone content");
+    expect(res.data).toMatchObject({ undoScope: "browser_page_state", serverSideEffectsReversed: false });
   });
 
   test("the action tools fail as a value when no browser is wired", async () => {

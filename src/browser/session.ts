@@ -100,7 +100,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   const ready = new Map<string, Promise<void>>(); // per-session: domains enabled + egress gated
   const guardScripts = new Map<string, string>(); // CDP new-document script ids, so allowlist refresh replaces them
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
-  const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
+  const actionHistory: string[] = []; //   page URLs captured before each page mutation, for browser-level undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) -> network-idle detection
   const blocked = new Map<string, BlockedRequest>();
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
@@ -418,7 +418,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     }
   }
 
-  /** Capture the current page's URL so a later `undo` can return to it. Best-effort. */
+  /** Capture the current page's URL so a later browser-level undo can return to it. Best-effort. */
   async function recordUndoPoint(c: CdpClient): Promise<void> {
     const sess = current();
     if (sess === null) return;

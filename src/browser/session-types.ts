@@ -127,7 +127,7 @@ export interface BrowserSession {
   scroll(direction: ScrollDirection): Promise<PageView>;
   /** Go back to the previous page (undo a navigation); returns the resulting page. */
   back(): Promise<PageView>;
-  /** Undo the last click/type/press by returning to the page as it was just before it. */
+  /** Return to the page URL from before the last browser action; does not reverse server-side effects. */
   undo(): Promise<PageView>;
   /** Whether navigating to this URL is currently permitted (default-deny allowlist). */
   allows(url: string): boolean;

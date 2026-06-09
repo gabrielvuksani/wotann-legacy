@@ -125,7 +125,8 @@ export const DEFAULT_SYSTEM_PROMPT =
   "When entering a password, one-time code, payment number, identity number, API key, token, recovery phrase, or other private secret, include sensitive: true on the browse_type field, each browse_fill_form field, or each browse_execute type/fill_form field only after the user explicitly approved entering that private value; otherwise the browser tool refuses before typing. " +
   "Hover/click/type/key actions ask for confirmation, so say what you intend to do first. Use browse_scroll to " +
   "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +
-  "reverse your last click/type/press if it was a mistake. " +
+  "return the browser to the page URL from before the last click/type/select/upload/download/key action. " +
+  "That may clear an unsubmitted form or undo a wrong navigation, but it cannot delete or reverse a server-side submission or created record; ask the user or use the site's own delete/cancel control for that. " +
   "When an app has no script and no web page, you can operate its screen directly on macOS: desktop_list_windows " +
   "shows running apps/windows so you can choose a target; desktop_focus_window brings a chosen running app/window forward before frontmost-only work; desktop_list_controls " +
   "shows actionable controls in a target app; desktop_read " +

@@ -70,7 +70,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_press: { label: "Press a key on a page", description: "Press a key, like Enter, on the current page state." },
   browse_scroll: { label: "Scroll a page", description: "Scroll the open page to load or reveal more content." },
   browse_back: { label: "Go back a page", description: "Return to the previous web page." },
-  browse_undo: { label: "Undo a web action", description: "Reverse the last click, typing, or key press in the browser." },
+  browse_undo: { label: "Return web page state", description: "Go back to the page URL from before the last browser action; this does not delete server-side changes." },
 
   // Desktop - act on the wider machine and other apps' screens (macOS).
   open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },

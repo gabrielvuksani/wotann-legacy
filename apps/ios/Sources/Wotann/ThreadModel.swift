@@ -906,7 +906,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
         return "Filling a form"
     case "browse_execute": return s("intent").map { "Verifying \(shortArg($0))" } ?? "Running and verifying a web plan"
     case "browse_scroll": return "Scrolling"
-    case "browse_back", "browse_undo": return "Going back"
+    case "browse_back", "browse_undo": return "Returning the page"
     case "open_website": return "Opening \(s("host") ?? "a site")"
     case "open_item": return "Opening it on your Mac"
     case "add_reminder": return "Adding a reminder"

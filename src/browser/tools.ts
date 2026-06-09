@@ -751,23 +751,21 @@ export const browseBack = defineTool({
   },
 });
 
-/**
- * `browse_undo` - undo the last click/type/press by returning to the page as it was just
- * before it (re-navigates: clears an unsubmitted field, returns from a submitted form). `safe`
- * - it reverts rather than changes. Repeatable: each undo walks back one more action.
- */
+/** `browse_undo` is browser-level undo only; it cannot reverse server-side submissions. */
 export const browseUndo = defineTool({
   name: "browse_undo",
   description:
-    "Undo your last browser action (click, type, or key press) by returning to the page as it was just " +
-    "before it. Repeatable - each call undoes one more action. Returns the page afterward.",
+    "Return to the page URL from before the last click, type, select, upload, download, or key press. " +
+    "May clear unsubmitted form state or undo wrong navigation, but cannot delete server-side submissions or website records.",
   risk: "safe",
   schema: z.object({}),
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.undo();
     emitStage(ctx, view, { verb: "undo", intent: "Undoing the last action" });
-    return { ok: true, content: `Undid the last action. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
+    const content = `Returned the browser to the page from before the last action. Now on ${view.url}\nNote: this only restores browser page state; it does not delete or reverse server-side changes.\n\n${formatPage(view)}`;
+    const data = { url: view.url, pageState: view.state, undoScope: "browser_page_state", serverSideEffectsReversed: false };
+    return { ok: true, content, data };
   },
 });
 

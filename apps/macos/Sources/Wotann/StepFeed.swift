@@ -112,7 +112,7 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
     case "browse_scroll":
         return ("arrow.down", "Scrolled the page", nil)
     case "browse_back", "browse_undo":
-        return ("arrow.uturn.backward", "Went back", nil)
+        return ("arrow.uturn.backward", "Returned the page", nil)
     case "open_website":
         return ("globe", "Opened \(s("host") ?? "a site")", nil)
     case "remember":
