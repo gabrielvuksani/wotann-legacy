@@ -23,6 +23,7 @@ function listContent(servers: readonly McpServerSummary[]): string {
       `${server.name} (${server.id})`,
       `Source: ${server.sourceLabel} ${server.path}`,
       `Transport: ${server.transport}${server.disabled ? " (disabled)" : ""}`,
+      `Risk: ${server.riskLevel} (${server.riskReasons.join(", ")})`,
       `Target: ${commandLine(server)}`,
       server.envKeys.length > 0 ? `Env: ${server.envKeys.join(", ")} (values redacted)` : "Env: none declared",
     ].join("\n"))
@@ -42,6 +43,8 @@ function summaryJson(server: McpServerSummary): Json {
     args: [...server.args],
     envKeys: [...server.envKeys],
     disabled: server.disabled,
+    riskLevel: server.riskLevel,
+    riskReasons: [...server.riskReasons],
   };
 }
 

@@ -51,7 +51,7 @@ describe("rpc/mcp review methods", () => {
     const c = await ctx();
     const res = await dispatch({ id: "m", method: "mcp.servers", params: { scope: "workspace" } }, c);
     if (!res.ok) throw new Error(res.error.message);
-    const servers = (res.result as { servers: Array<{ id: string; args: string[]; envKeys: string[]; transport: string; disabled: boolean }> }).servers;
+    const servers = (res.result as { servers: Array<{ id: string; args: string[]; envKeys: string[]; transport: string; disabled: boolean; riskLevel: string; riskReasons: string[] }> }).servers;
     expect(servers).toHaveLength(2);
     expect(servers).toContainEqual(expect.objectContaining({
       id: "support",
@@ -59,7 +59,9 @@ describe("rpc/mcp review methods", () => {
       envKeys: ["SUPPORT_TOKEN"],
       transport: "stdio",
       disabled: false,
+      riskLevel: "high",
     }));
+    expect(servers.find((server) => server.id === "support")?.riskReasons).toContain("Uses secret environment");
     expect(JSON.stringify(res.result)).not.toContain("top-secret-token");
     expect(JSON.stringify(res.result)).not.toContain("ghp_secret_value");
   });
@@ -72,6 +74,8 @@ describe("rpc/mcp review methods", () => {
       server: {
         id: "support",
         command: "node",
+        riskLevel: "high",
+        riskReasons: expect.arrayContaining(["Uses secret environment"]),
         redactedConfig: {
           args: ["server.js", "--token", "<redacted>"],
           env: { SUPPORT_TOKEN: "<redacted>" },

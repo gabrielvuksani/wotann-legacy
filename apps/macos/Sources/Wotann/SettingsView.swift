@@ -861,6 +861,10 @@ private struct McpServerRow: View {
                     .font(.caption)
                     .foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                Text(server.riskTitle)
+                    .font(.caption)
+                    .foregroundStyle(server.riskLevel == "high" ? Theme.danger : Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !server.envKeys.isEmpty {
                     Text("\(server.envKeys.joined(separator: ", ")) values redacted")
                         .font(.caption)

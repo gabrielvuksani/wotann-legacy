@@ -20,6 +20,8 @@ function serverJson(server: McpServerDocument): Json {
     args: [...server.args],
     envKeys: [...server.envKeys],
     disabled: server.disabled,
+    riskLevel: server.riskLevel,
+    riskReasons: [...server.riskReasons],
     redactedConfig: server.redactedConfig,
   };
 }

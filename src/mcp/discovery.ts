@@ -27,6 +27,8 @@ export interface McpServerSummary {
   readonly args: readonly string[];
   readonly envKeys: readonly string[];
   readonly disabled: boolean;
+  readonly riskLevel: "low" | "medium" | "high";
+  readonly riskReasons: readonly string[];
 }
 
 export interface McpServerDocument extends McpServerSummary {
@@ -362,6 +364,50 @@ function sourcePath(source: McpSearchSource): string {
   return source.displayPath;
 }
 
+function riskOfServer(input: {
+  readonly transport: McpServerSummary["transport"];
+  readonly command?: string;
+  readonly url?: string;
+  readonly args: readonly string[];
+  readonly envKeys: readonly string[];
+  readonly disabled: boolean;
+}): { readonly riskLevel: "low" | "medium" | "high"; readonly riskReasons: readonly string[] } {
+  if (input.disabled) return { riskLevel: "low", riskReasons: ["Disabled"] };
+  const reasons: string[] = [];
+  let score = 0;
+  if (input.transport === "unknown") {
+    score = Math.max(score, 2);
+    reasons.push("Unknown transport");
+  }
+  if (input.transport === "stdio") {
+    score = Math.max(score, 1);
+    reasons.push("Runs a local process");
+  }
+  if (input.transport === "http") {
+    score = Math.max(score, 1);
+    reasons.push("Connects over HTTP");
+    if (input.url !== undefined && !/^https?:\/\/(127\.0\.0\.1|localhost)(?::|\/|$)/i.test(input.url)) {
+      score = Math.max(score, 2);
+      reasons.push("Remote endpoint");
+    }
+  }
+  if (input.envKeys.length > 0) {
+    score = Math.max(score, 2);
+    reasons.push("Uses secret environment");
+  }
+  if (input.args.includes("<redacted>")) {
+    score = Math.max(score, 2);
+    reasons.push("Has secret-looking args");
+  }
+  if (input.command !== undefined && /(docker|npx|npm|pnpm|yarn|bash|sh|python|node|bun)$/i.test(basename(input.command))) {
+    reasons.push("Dynamic runtime command");
+  }
+  return {
+    riskLevel: score >= 2 ? "high" : score === 1 ? "medium" : "low",
+    riskReasons: reasons.length > 0 ? reasons : ["Static config only"],
+  };
+}
+
 function normalizeServer(source: McpSearchSource, name: string, raw: unknown): McpServerRecord | null {
   if (!isRecord(raw)) return null;
   const command = typeof raw["command"] === "string" ? raw["command"] : undefined;
@@ -370,6 +416,7 @@ function normalizeServer(source: McpSearchSource, name: string, raw: unknown): M
   const transport = url || /http|sse/i.test(transportValue) ? "http" : command ? "stdio" : "unknown";
   const args = redactArgs(stringArray(raw["args"]));
   const envKeys = Object.keys(stringMap(raw["env"])).sort();
+  const risk = riskOfServer({ transport, command, url, args, envKeys, disabled: raw["disabled"] === true });
   return {
     id: serverId(source, name),
     name,
@@ -382,6 +429,8 @@ function normalizeServer(source: McpSearchSource, name: string, raw: unknown): M
     args,
     envKeys,
     disabled: raw["disabled"] === true,
+    riskLevel: risk.riskLevel,
+    riskReasons: risk.riskReasons,
     raw,
   };
 }
@@ -399,6 +448,8 @@ function publicServer(record: McpServerRecord): McpServerSummary {
     args: record.args,
     envKeys: record.envKeys,
     disabled: record.disabled,
+    riskLevel: record.riskLevel,
+    riskReasons: record.riskReasons,
   };
 }
 

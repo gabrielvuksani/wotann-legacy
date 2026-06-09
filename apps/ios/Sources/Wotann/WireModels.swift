@@ -723,6 +723,8 @@ struct McpServerInfo: Identifiable, Sendable, Equatable {
     let args: [String]
     let envKeys: [String]
     let disabled: Bool
+    let riskLevel: String
+    let riskReasons: [String]
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -736,6 +738,8 @@ struct McpServerInfo: Identifiable, Sendable, Equatable {
         self.args = json["args"] as? [String] ?? []
         self.envKeys = json["envKeys"] as? [String] ?? []
         self.disabled = json["disabled"] as? Bool ?? false
+        self.riskLevel = json["riskLevel"] as? String ?? "medium"
+        self.riskReasons = json["riskReasons"] as? [String] ?? []
     }
 
     var statusTitle: String {
@@ -764,6 +768,17 @@ struct McpServerInfo: Identifiable, Sendable, Equatable {
     var envTitle: String {
         if envKeys.isEmpty { return "No env" }
         return "\(envKeys.count) env key\(envKeys.count == 1 ? "" : "s")"
+    }
+
+    var riskTitle: String {
+        let label: String
+        switch riskLevel {
+        case "low": label = "Low risk"
+        case "high": label = "High risk"
+        default: label = "Medium risk"
+        }
+        let reasons = riskReasons.prefix(3).joined(separator: ", ")
+        return reasons.isEmpty ? label : "\(label) · \(reasons)"
     }
 }
 

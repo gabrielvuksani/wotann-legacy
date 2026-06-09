@@ -335,6 +335,7 @@ describe("MCP config discovery tools", () => {
     expect(listed.ok).toBe(true);
     expect(listed.content).toContain("browser");
     expect(listed.content).toContain("Transport: http");
+    expect(listed.content).toContain("Risk: medium");
     expect(listed.content).toContain("Env: none declared");
     const read = await mcpServerRead.invoke({ id: "browser", scope: "workspace" }, { root });
     expect(read.ok).toBe(true);

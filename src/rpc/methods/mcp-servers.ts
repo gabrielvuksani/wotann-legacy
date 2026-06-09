@@ -19,6 +19,8 @@ function serverJson(server: McpServerSummary): Json {
     args: [...server.args],
     envKeys: [...server.envKeys],
     disabled: server.disabled,
+    riskLevel: server.riskLevel,
+    riskReasons: [...server.riskReasons],
   };
 }
 
