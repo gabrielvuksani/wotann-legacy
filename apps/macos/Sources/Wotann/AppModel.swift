@@ -72,6 +72,8 @@ final class AppModel {
     var memorySuggestions: [Memory] = []
     var memoryOverview = MemoryOverview()
     var memoryRecall: [MemoryRecall] = []
+    var memoryScanningSessionId: String?
+    var memoryScanStatus: String?
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
     /// Saved repeatable workflows, built from prior conversations.
@@ -576,6 +578,27 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             self.memoryRecall = (try? await client.recentMemoryRecall()) ?? []
+        }
+    }
+
+    func scanMemorySource(_ sessionId: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
+        let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSessionId.isEmpty, memoryScanningSessionId != cleanSessionId else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        memoryScanningSessionId = cleanSessionId
+        memoryScanStatus = nil
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryScanningSessionId = nil }
+            guard let result = try? await client.scanSessionMemories(sessionId: cleanSessionId) else {
+                self.memoryScanStatus = "Memory scan failed"
+                return
+            }
+            self.memoryScanStatus = result.label
+            self.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
+            self.refreshMemorySuggestions()
+            self.refreshMemoryRecall()
         }
     }
 

@@ -69,6 +69,9 @@ struct MemoryView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 overviewSection
+                if let status = app.memoryScanStatus {
+                    scanStatusPill(status)
+                }
                 if !app.memoryRecall.isEmpty {
                     recentRecallSection
                 }
@@ -92,6 +95,8 @@ struct MemoryView: View {
                             MemoryRow(
                                 memory: memory,
                                 onOpenSource: memory.sourceSessionId.map { id in { app.openSession(id: id) } },
+                                onScanSource: memory.sourceSessionId.map { id in { scanSource(id) } },
+                                sourceScanning: memory.sourceSessionId == app.memoryScanningSessionId,
                                 onEdit: { beginEdit(memory) },
                                 onForget: { forgetCandidate = memory },
                                 onForgetSource: memory.source.isEmpty ? nil : { forgetSourceCandidate = memory }
@@ -184,6 +189,10 @@ struct MemoryView: View {
         editorMode = .create
     }
 
+    private func scanSource(_ sessionId: String) {
+        app.scanMemorySource(sessionId, query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
+    }
+
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
@@ -267,6 +276,8 @@ struct MemoryView: View {
                     SuggestedMemoryRow(
                         memory: suggestion,
                         onOpenSource: suggestion.sourceSessionId.map { id in { app.openSession(id: id) } },
+                        onScanSource: suggestion.sourceSessionId.map { id in { scanSource(id) } },
+                        sourceScanning: suggestion.sourceSessionId == app.memoryScanningSessionId,
                         onApprove: {
                             app.approveMemorySuggestion(
                                 suggestion.id,
@@ -293,12 +304,31 @@ struct MemoryView: View {
             }
             VStack(spacing: 10) {
                 ForEach(app.memoryRecall.prefix(5)) { recall in
-                    MemoryRecallRow(recall: recall) {
-                        app.openSession(id: recall.sessionId)
-                    }
+                    MemoryRecallRow(
+                        recall: recall,
+                        sourceScanning: app.memoryScanningSessionId == recall.sessionId,
+                        openSession: { app.openSession(id: recall.sessionId) },
+                        scanSource: { scanSource(recall.sessionId) }
+                    )
                 }
             }
         }
+    }
+
+    private func scanStatusPill(_ text: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: app.memoryScanningSessionId == nil ? "brain" : "hourglass")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+            Text(text)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Theme.ink2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 
     private var searchField: some View {
@@ -372,7 +402,9 @@ private struct MemoryOverviewCard: View {
 
 private struct MemoryRecallRow: View {
     let recall: MemoryRecall
+    let sourceScanning: Bool
     let openSession: () -> Void
+    let scanSource: () -> Void
     @State private var hover = false
 
     var body: some View {
@@ -406,6 +438,15 @@ private struct MemoryRecallRow: View {
                 }
             }
             Spacer(minLength: 8)
+            Button(action: scanSource) {
+                Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .buttonStyle(.plain)
+            .disabled(sourceScanning)
+            .opacity(hover || sourceScanning ? 1 : 0.8)
+            .help("Scan source for memories")
             Button(action: openSession) {
                 Image(systemName: "arrow.up.right.square")
                     .font(.system(size: 12))
@@ -425,6 +466,8 @@ private struct MemoryRecallRow: View {
 private struct MemoryRow: View {
     let memory: Memory
     let onOpenSource: (() -> Void)?
+    let onScanSource: (() -> Void)?
+    let sourceScanning: Bool
     let onEdit: () -> Void
     let onForget: () -> Void
     let onForgetSource: (() -> Void)?
@@ -456,6 +499,17 @@ private struct MemoryRow: View {
                     .buttonStyle(.plain)
                     .opacity(hover ? 1 : 0)
                     .help("Open source conversation")
+                }
+                if let onScanSource {
+                    Button(action: onScanSource) {
+                        Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sourceScanning)
+                    .opacity(hover || sourceScanning ? 1 : 0)
+                    .help("Scan source for memories")
                 }
                 if let onForgetSource {
                     Button(action: onForgetSource) {
@@ -491,6 +545,8 @@ private struct MemoryRow: View {
 private struct SuggestedMemoryRow: View {
     let memory: Memory
     let onOpenSource: (() -> Void)?
+    let onScanSource: (() -> Void)?
+    let sourceScanning: Bool
     let onApprove: () -> Void
     let onDismiss: () -> Void
     @State private var hover = false
@@ -520,6 +576,16 @@ private struct SuggestedMemoryRow: View {
                     }
                     .buttonStyle(.plain)
                     .help("Open source conversation")
+                }
+                if let onScanSource {
+                    Button(action: onScanSource) {
+                        Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sourceScanning)
+                    .help("Scan source for memories")
                 }
                 Button(action: onApprove) {
                     Image(systemName: "checkmark")

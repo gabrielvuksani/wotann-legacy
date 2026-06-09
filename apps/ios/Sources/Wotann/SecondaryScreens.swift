@@ -262,6 +262,8 @@ struct MemoryView: View {
     @State private var editorMode: MemoryEditorMode?
     @State private var editText = ""
     @State private var editKind = "fact"
+    @State private var scanningSourceId: String?
+    @State private var scanStatus: String?
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
@@ -294,6 +296,9 @@ struct MemoryView: View {
 
             if mode != .recipes {
                 memoryOverviewStrip
+                if let scanStatus {
+                    memoryScanStatusCard(scanStatus)
+                }
             }
 
             if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty || filtersActive) {
@@ -319,6 +324,13 @@ struct MemoryView: View {
                                         Button { openSession(sourceSessionId, title: item.sourceLabel) } label: {
                                             Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
                                         }.buttonStyle(.plain)
+                                        Button { scanSource(sourceSessionId) } label: {
+                                            Image(systemName: scanningSourceId == sourceSessionId ? "hourglass" : "arrow.clockwise")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(Ink.ink3)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(scanningSourceId == sourceSessionId)
                                     }
                                     Button { beginEdit(item) } label: {
                                         Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
@@ -350,7 +362,9 @@ struct MemoryView: View {
                             ForEach(recalls) { item in
                                 MemoryRecallCard(
                                     item: item,
-                                    openSession: { openSession(item.sessionId, title: item.title) }
+                                    sourceScanning: scanningSourceId == item.sessionId,
+                                    openSession: { openSession(item.sessionId, title: item.title) },
+                                    scanSource: { scanSource(item.sessionId) }
                                 )
                                 .padding(.horizontal, 18).padding(.bottom, 10)
                             }
@@ -363,6 +377,8 @@ struct MemoryView: View {
                                 SuggestedMemoryCard(
                                     item: item,
                                     openSource: item.sourceSessionId.map { id in { openSession(id, title: item.sourceLabel) } },
+                                    scanSource: item.sourceSessionId.map { id in { scanSource(id) } },
+                                    sourceScanning: item.sourceSessionId == scanningSourceId,
                                     approve: { Task { await approveSuggestion(item) } },
                                     dismiss: { Task { await dismissSuggestion(item) } }
                                 )
@@ -505,6 +521,24 @@ struct MemoryView: View {
             overviewChipRow(overview.byKind.filter { $0.count > 0 })
             overviewChipRow(overview.bySourceKind.filter { $0.count > 0 })
         }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+    }
+
+    private func memoryScanStatusCard(_ text: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: scanningSourceId == nil ? "brain" : "hourglass")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+            Text(text)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Ink.ink2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
     }
@@ -661,6 +695,22 @@ struct MemoryView: View {
         await loadOverview()
     }
 
+    private func scanSource(_ sessionId: String) {
+        let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanSessionId.isEmpty, scanningSourceId != cleanSessionId else { return }
+        scanningSourceId = cleanSessionId
+        scanStatus = nil
+        Task {
+            defer { scanningSourceId = nil }
+            guard let result = try? await app.link.rpc("memory.scanSession", ["sessionId": cleanSessionId]) else {
+                scanStatus = "Memory scan failed"
+                return
+            }
+            scanStatus = memoryScanLabel(result)
+            await load()
+        }
+    }
+
     private func runRecipe(_ recipe: RecipeSummary) {
         guard recipe.isActive else { return }
         Task {
@@ -781,6 +831,8 @@ private struct MemoryEditSheet: View {
 private struct SuggestedMemoryCard: View {
     let item: MemoryItem
     let openSource: (() -> Void)?
+    let scanSource: (() -> Void)?
+    let sourceScanning: Bool
     let approve: () -> Void
     let dismiss: () -> Void
 
@@ -799,6 +851,15 @@ private struct SuggestedMemoryCard: View {
                             .foregroundStyle(Ink.ink3)
                     }
                     .buttonStyle(.plain)
+                }
+                if let scanSource {
+                    Button(action: scanSource) {
+                        Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sourceScanning)
                 }
                 Button(action: approve) {
                     Image(systemName: "checkmark")
@@ -830,7 +891,9 @@ private struct SuggestedMemoryCard: View {
 
 private struct MemoryRecallCard: View {
     let item: MemoryRecallItem
+    let sourceScanning: Bool
     let openSession: () -> Void
+    let scanSource: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -843,6 +906,13 @@ private struct MemoryRecallCard: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Ink.ink3)
                 Spacer(minLength: 8)
+                Button(action: scanSource) {
+                    Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+                .disabled(sourceScanning)
                 Button(action: openSession) {
                     Image(systemName: "arrow.up.right.square")
                         .font(.system(size: 11, weight: .semibold))
