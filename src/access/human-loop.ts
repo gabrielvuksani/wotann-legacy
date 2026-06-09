@@ -19,6 +19,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   add_calendar_event: "personal_app_write",
   add_reminder: "personal_app_write",
   ask_question: "conversation",
+  ask_subagents: "conversation",
   browse_back: "browser_action",
   browse_blocked_requests: "read",
   browse_click: "browser_action",

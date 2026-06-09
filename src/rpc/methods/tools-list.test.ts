@@ -288,6 +288,19 @@ describe("rpc/tools.list", () => {
     expect(read?.description).toContain("user");
   });
 
+  test("describes subagents as a safe specialist-review ability", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const subagents = (await list()).find((t) => t.name === "ask_subagents");
+    expect(subagents).toMatchObject({
+      label: "Ask specialist reviewers",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+    expect(subagents?.description).toContain("read-only specialist subagents");
+    expect(subagents?.description).toContain("synthesize");
+  });
+
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();

@@ -9,6 +9,7 @@ import { filesWrite, filesRestore } from "./builtins/files-write";
 import { filesMove } from "./builtins/files-move";
 import { systemOpen } from "./builtins/system-open";
 import { askQuestion } from "./builtins/ask-question";
+import { askSubagents } from "./builtins/subagents";
 import { macosTools } from "./macos/index";
 import { skillTools } from "../skills";
 
@@ -35,6 +36,7 @@ export function defaultTools(): readonly RegisteredTool[] {
     filesMove,
     systemOpen,
     askQuestion,
+    askSubagents,
     ...skillTools(),
     ...macosTools(),
   ];

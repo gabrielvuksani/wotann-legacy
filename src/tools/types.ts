@@ -16,6 +16,22 @@ export interface ToolResult {
   readonly data?: Json;
 }
 
+export interface SubagentSpec {
+  readonly name: string;
+  readonly focus: string;
+}
+
+export interface RunSubagentsInput {
+  readonly task: string;
+  readonly context?: string;
+  readonly agents: readonly SubagentSpec[];
+}
+
+export interface SubagentResult extends SubagentSpec {
+  readonly ok: boolean;
+  readonly content: string;
+}
+
 /** Ambient capabilities a tool is allowed to use. Filesystem tools are confined to `root`. */
 export interface ToolContext {
   readonly root: string;
@@ -58,6 +74,12 @@ export interface ToolContext {
    * the turn was cancelled). Absent off the daemon (the CLI), where the tool reports it cannot ask.
    */
   readonly askUser?: (question: string, options: readonly string[]) => Promise<string | null>;
+  /**
+   * Ask several no-tool, read-only specialist model workers for bounded perspectives. The
+   * `ask_subagents` tool uses this; the driver owns the provider calls and budget accounting so tools
+   * cannot secretly gain filesystem, browser, desktop, memory, or approval powers.
+   */
+  readonly runSubagents?: (input: RunSubagentsInput) => Promise<readonly SubagentResult[]>;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */

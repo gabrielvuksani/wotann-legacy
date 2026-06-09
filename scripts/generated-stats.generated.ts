@@ -81,11 +81,12 @@ export const GENERATED_STATS = {
     "sessions.list",
     "tools.list",
   ],
-  toolCount: 65,
+  toolCount: 66,
   tools: [
     "add_calendar_event",
     "add_reminder",
     "ask_question",
+    "ask_subagents",
     "browse_back",
     "browse_blocked_requests",
     "browse_click",
