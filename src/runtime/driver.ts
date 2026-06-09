@@ -494,10 +494,15 @@ export async function runTurn(
         // never retry auth or 4xx errors - the request itself is the problem there.
         let response: ModelResponse;
         for (let attempt = 0; ; attempt++) {
+          let streamedChars = 0;
           try {
+            const onDelta = services.onDelta === undefined ? undefined : (text: string) => {
+              streamedChars += text.length;
+              services.onDelta?.(text);
+            };
             response = await services.provider.complete(
               { messages: step.messages, tools: toolSchemas },
-              { onDelta: services.onDelta, ...modelOpts, ...(services.signal ? { signal: services.signal } : {}) },
+              { onDelta, ...modelOpts, ...(services.signal ? { signal: services.signal } : {}) },
             );
             break;
           } catch (err) {
@@ -511,6 +516,7 @@ export async function runTurn(
               services.onDelta?.(reply); // stream it so the user sees the error as it happens, not silence
               return { ok: false, reply, steps, errorKind };
             }
+            if (streamedChars > 0) services.onEvent?.("delta_reset", { reason: "model_retry", attempt: attempt + 1, of: maxRetries, chars: streamedChars });
             await log("retry", { attempt: attempt + 1, of: maxRetries, message });
             await sleep(backoffMs(attempt + 1));
           }

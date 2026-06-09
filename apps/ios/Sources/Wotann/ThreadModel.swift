@@ -629,6 +629,9 @@ final class ThreadModel: Identifiable {
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
         switch kind {
+        case "delta_reset":
+            Self.flushAnswerDelta(for: turn)
+            if !turn.answer.isEmpty { turn.answer = "" }
         case "model_response":
             let calls = payload["toolCalls"] as? [[String: Any]] ?? []
             let content = (payload["content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

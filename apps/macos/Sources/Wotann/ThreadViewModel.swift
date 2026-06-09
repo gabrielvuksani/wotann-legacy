@@ -589,6 +589,8 @@ final class ThreadViewModel: Identifiable {
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
         switch kind {
+        case "delta_reset":
+            if !turn.answer.isEmpty { turn.answer = "" }
         case "model_response":
             // Narration emitted alongside tool calls is the agent thinking out loud before it acts: show
             // it as a thinking line, and clear it from the streamed answer so the final reply stays clean
