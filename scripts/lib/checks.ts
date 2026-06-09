@@ -489,6 +489,54 @@ export function checkIosCompanionShortcutsContract(): CheckResult {
   return { name: "ios-companion-shortcuts-contract", violations };
 }
 
+/**
+ * D16: Autopilot is only trustworthy if users can see which background work is ready, which work is
+ * bounded by review, and which work is held by the daily cap. This guards the same-name briefing RPC and
+ * the native cards that explain pre-approved recipe exceptions.
+ */
+export function checkAutopilotBriefingContract(): CheckResult {
+  const violations: string[] = [];
+  const briefingPath = "src/autonomy/briefing.ts";
+  const rpcPath = "src/rpc/methods/autonomy-briefing.ts";
+  const macModelsPath = "apps/macos/Sources/Wotann/Models.swift";
+  const iosModelsPath = "apps/ios/Sources/Wotann/WireModels.swift";
+  const macSettingsPath = "apps/macos/Sources/Wotann/SettingsView.swift";
+  const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
+  const iosMissionPath = "apps/ios/Sources/Wotann/MissionControlProactive.swift";
+  const briefing = existsSync(join(PROJECT_ROOT, briefingPath)) ? readFileSync(join(PROJECT_ROOT, briefingPath), "utf8") : "";
+  const rpc = existsSync(join(PROJECT_ROOT, rpcPath)) ? readFileSync(join(PROJECT_ROOT, rpcPath), "utf8") : "";
+  const macModels = existsSync(join(PROJECT_ROOT, macModelsPath)) ? readFileSync(join(PROJECT_ROOT, macModelsPath), "utf8") : "";
+  const iosModels = existsSync(join(PROJECT_ROOT, iosModelsPath)) ? readFileSync(join(PROJECT_ROOT, iosModelsPath), "utf8") : "";
+  const macSettings = existsSync(join(PROJECT_ROOT, macSettingsPath)) ? readFileSync(join(PROJECT_ROOT, macSettingsPath), "utf8") : "";
+  const iosSettings = existsSync(join(PROJECT_ROOT, iosSettingsPath)) ? readFileSync(join(PROJECT_ROOT, iosSettingsPath), "utf8") : "";
+  const iosMission = existsSync(join(PROJECT_ROOT, iosMissionPath)) ? readFileSync(join(PROJECT_ROOT, iosMissionPath), "utf8") : "";
+
+  for (const required of [
+    "readyToRunCount",
+    "needsReviewCount",
+    "heldByAutopilotLimit",
+    "preapprovedRecipeCount",
+  ]) {
+    if (!briefing.includes(required)) violations.push(`${briefingPath}: missing ${required}`);
+    if (!rpc.includes(required)) violations.push(`${rpcPath}: missing ${required}`);
+  }
+  for (const required of ["preapproved_recipe", "limited_act"]) {
+    if (!briefing.includes(required)) violations.push(`${briefingPath}: missing ${required}`);
+  }
+  for (const [path, text] of [[macModelsPath, macModels], [iosModelsPath, iosModels]] as const) {
+    for (const required of ["queueLabel", "queueDetail", "heldByAutopilotLimit", "readyToRunCount", "needsReviewCount"]) {
+      if (!text.includes(required)) violations.push(`${path}: native Autopilot briefing model missing ${required}`);
+    }
+  }
+  for (const [path, text] of [[macSettingsPath, macSettings], [iosSettingsPath, iosSettings], [iosMissionPath, iosMission]] as const) {
+    for (const required of ["Ready", "Review", "Held"]) {
+      if (!text.includes(required)) violations.push(`${path}: Autopilot queue surface missing ${required}`);
+    }
+  }
+
+  return { name: "autopilot-briefing-contract", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -510,6 +558,7 @@ export function allChecks(): CheckResult[] {
     checkIosLiveActivityContract(),
     checkIosShareIntakeContract(),
     checkIosCompanionShortcutsContract(),
+    checkAutopilotBriefingContract(),
   ];
 }
 

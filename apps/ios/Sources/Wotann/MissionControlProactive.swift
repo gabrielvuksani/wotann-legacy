@@ -15,12 +15,16 @@ struct ProactiveDesk: View {
 
     private var shownDue: [AutonomyBriefingGoal] { Array(briefing.dueNow.prefix(2)) }
     private var shownReview: [AutonomyBriefingRun] { Array(briefing.recentBlockedRuns.prefix(2)) }
-    private var shownWaiting: [AutonomyBriefingGoal] {
+    private var shownHeld: [AutonomyBriefingGoal] {
         let remaining = max(0, 4 - shownDue.count - shownReview.count)
+        return Array(briefing.heldByAutopilotLimit.prefix(remaining))
+    }
+    private var shownWaiting: [AutonomyBriefingGoal] {
+        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownHeld.count)
         return Array(briefing.waitingOnEvents.prefix(remaining))
     }
     private var shownEvents: [AutonomyBriefingAppEvent] {
-        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownWaiting.count)
+        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownHeld.count - shownWaiting.count)
         return Array(briefing.recentAppEvents.prefix(remaining))
     }
 
@@ -31,12 +35,17 @@ struct ProactiveDesk: View {
             VStack(spacing: 0) {
                 if briefing.hasWork {
                     ForEach(shownDue) { goal in
-                        ProactiveGoalRow(symbol: "play.fill", label: "Due now", goal: goal, actionTitle: "Run") {
+                        ProactiveGoalRow(symbol: goal.queueSymbol, label: goal.queueLabel, goal: goal, actionTitle: "Run") {
                             runGoal(goal)
                         }
                     }
                     ForEach(shownReview) { run in
                         ProactiveRunRow(run: run) { openRun(run) }
+                    }
+                    ForEach(shownHeld) { goal in
+                        ProactiveGoalRow(symbol: "pause.circle.fill", label: "Daily cap", goal: goal, actionTitle: "Run") {
+                            runGoal(goal)
+                        }
                     }
                     ForEach(shownWaiting) { goal in
                         ProactiveGoalRow(symbol: "app.badge", label: "Watching for", goal: goal, actionTitle: "Run now") {
@@ -91,14 +100,16 @@ struct ProactiveDesk: View {
 
     private var metrics: some View {
         HStack(spacing: 7) {
-            ProactiveMetric(title: "Due", value: "\(briefing.dueNow.count)", highlighted: !briefing.dueNow.isEmpty)
-            ProactiveMetric(title: "Review", value: "\(briefing.recentBlockedRuns.count)", highlighted: !briefing.recentBlockedRuns.isEmpty)
-            ProactiveMetric(title: "Goals", value: "\(briefing.activeGoalCount)", highlighted: false)
+            ProactiveMetric(title: "Ready", value: "\(briefing.readyToRunCount)", highlighted: briefing.readyToRunCount > 0)
+            ProactiveMetric(title: "Review", value: "\(briefing.needsReviewCount)", highlighted: briefing.needsReviewCount > 0)
+            ProactiveMetric(title: "Held", value: "\(briefing.heldByLimitCount)", highlighted: briefing.heldByLimitCount > 0)
             ProactiveMetric(title: "Seen", value: "\(briefing.recentAppEvents.count)", highlighted: false)
         }
     }
 
     private var headerSubtitle: String {
+        if briefing.heldByLimitCount > 0 { return "Autopilot hit today's run cap; review or raise the limit." }
+        if briefing.needsReviewCount > 0 { return "Some work needs review before it can continue safely." }
         if briefing.hasWork { return "Wotann has work ready for you to start or inspect." }
         if !briefing.recentAppEvents.isEmpty { return "Recent triggers are being watched from your phone." }
         if journal != nil { return "Latest journal and standing goals, one glance from home." }
@@ -152,7 +163,7 @@ private struct ProactiveGoalRow: View {
 
     private var detail: String {
         let reason = goal.reason.isEmpty ? goal.detail : goal.reason
-        return [reason, goal.modeTitle].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        return [goal.queueDetail, reason, goal.modeTitle].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
     }
 }
 

@@ -144,13 +144,17 @@ struct SettingsView: View {
             SettingTitle(symbol: "checklist.checked", title: "Autopilot queue", value: app.autonomyBriefing.queueTitle)
             HStack(spacing: 8) {
                 BriefingMetric(title: "Runs left", value: app.autonomyBriefing.runsLeftTitle)
-                BriefingMetric(title: "Goals", value: "\(app.autonomyBriefing.activeGoalCount)")
-                BriefingMetric(title: "Act", value: "\(app.autonomyBriefing.activeActGoalCount)")
+                BriefingMetric(title: "Ready", value: "\(app.autonomyBriefing.readyToRunCount)")
+                BriefingMetric(title: "Review", value: "\(app.autonomyBriefing.needsReviewCount)")
+                BriefingMetric(title: "Held", value: "\(app.autonomyBriefing.heldByLimitCount)")
             }
             if app.autonomyBriefing.hasWork {
                 VStack(spacing: 8) {
                     ForEach(app.autonomyBriefing.dueNow) { goal in
-                        BriefingGoalRow(symbol: "play.fill", label: "Due now", goal: goal)
+                        BriefingGoalRow(symbol: goal.queueSymbol, label: goal.queueLabel, goal: goal)
+                    }
+                    ForEach(app.autonomyBriefing.heldByAutopilotLimit) { goal in
+                        BriefingGoalRow(symbol: "pause.circle.fill", label: "Daily cap", goal: goal)
                     }
                     ForEach(app.autonomyBriefing.waitingOnEvents) { goal in
                         BriefingGoalRow(symbol: "app.badge", label: "Waiting", goal: goal)
@@ -1280,7 +1284,7 @@ private struct BriefingGoalRow: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("\(goal.reason) · \(goal.modeTitle)")
+                Text([goal.queueDetail, goal.reason, goal.modeTitle].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)

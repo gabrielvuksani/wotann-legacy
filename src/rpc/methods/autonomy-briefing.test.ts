@@ -7,6 +7,7 @@ import { makeGoal } from "../../autonomy/goals/model";
 import { writeAutonomyState } from "../../autonomy/store";
 import type { AutonomyState } from "../../autonomy/store";
 import { scriptedProvider } from "../../providers/scripted";
+import { writeRecipes } from "../../recipes/store";
 import { defaultRegistry } from "../../tools/index";
 import { dispatch } from "../dispatch";
 import type { RpcContext } from "../method";
@@ -16,11 +17,13 @@ describe("rpc autonomy briefing", () => {
   let dir: string;
   let workspace: string;
   let autonomyPath: string;
+  let recipesPath: string;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "agentic-rpc-autonomy-briefing-"));
     workspace = await mkdtemp(join(tmpdir(), "agentic-rpc-autonomy-briefing-ws-"));
     autonomyPath = join(dir, "autonomy.json");
+    recipesPath = join(dir, "recipes.json");
   });
 
   afterEach(async () => {
@@ -35,6 +38,7 @@ describe("rpc autonomy briefing", () => {
         registry: defaultRegistry(),
         sessionsDir: dir,
         workspaceRoot: workspace,
+        recipesPath,
         ...(withStore ? { autonomyPath } : {}),
       },
       turns: createTurnHub(),
@@ -54,7 +58,13 @@ describe("rpc autonomy briefing", () => {
         autopilotRunsRemaining: null,
         activeGoalCount: 0,
         activeActGoalCount: 0,
+        readyToRunCount: 0,
+        needsReviewCount: 0,
+        waitingCount: 0,
+        heldByLimitCount: 0,
+        preapprovedRecipeCount: 0,
         dueNow: [],
+        heldByAutopilotLimit: [],
         waitingOnEvents: [],
         recentBlockedRuns: [],
         recentAppEvents: [],
@@ -161,8 +171,18 @@ describe("rpc autonomy briefing", () => {
       autopilotRunsRemaining: 1,
       activeGoalCount: 3,
       activeActGoalCount: 1,
+      readyToRunCount: 1,
+      needsReviewCount: 1,
+      waitingCount: 1,
+      heldByLimitCount: 1,
+      preapprovedRecipeCount: 0,
     });
-    expect((briefing["dueNow"] as Array<{ id: string }>).map((goal) => goal.id)).toEqual(["goal_prepare"]);
+    expect((briefing["dueNow"] as Array<{ id: string; autopilotLane: string; queueLabel: string }>)).toEqual([
+      expect.objectContaining({ id: "goal_prepare", autopilotLane: "prepare", queueLabel: "Ready" }),
+    ]);
+    expect((briefing["heldByAutopilotLimit"] as Array<{ id: string; queueLabel: string }>)).toEqual([
+      expect.objectContaining({ id: "goal_act", queueLabel: "Review boundary" }),
+    ]);
     expect((briefing["waitingOnEvents"] as Array<{ id: string }>).map((goal) => goal.id)).toEqual(["goal_event"]);
     expect((briefing["recentBlockedRuns"] as Array<{ id: string; note: string }>)[0]).toMatchObject({
       id: "run_blocked",
@@ -174,6 +194,90 @@ describe("rpc autonomy briefing", () => {
       observedAt: today,
       seenCount: 2,
     });
+  });
+
+  test("distinguishes pre-approved recipe act goals from limited act goals", async () => {
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    await writeRecipes(recipesPath, [{
+      id: "recipe_approved",
+      name: "Submit support ticket",
+      description: "",
+      status: "active",
+      sourceSessionId: "demo",
+      prompt: "Submit the support ticket.",
+      steps: ["Open the ticket form", "Submit the ticket"],
+      createdAt: yesterday,
+      updatedAt: yesterday,
+      runCount: 0,
+      lastRunAt: null,
+      runs: [],
+      preapprovedAt: "2026-06-07T01:00:00.000Z",
+    }]);
+    await writeAutonomyState(autonomyPath, {
+      lastJournalRunAt: null,
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: {
+        mode: "autopilot",
+        hourLocal: 0,
+        nightBudget: 25,
+        autopilotDailyLimit: 6,
+      },
+      goals: [
+        makeGoal({
+          id: "goal_prepare",
+          title: "Prepare inbox",
+          prompt: "Summarize the inbox.",
+          mode: "prepare",
+          cadence: "daily",
+        }, yesterday),
+        makeGoal({
+          id: "goal_recipe",
+          title: "Submit support ticket",
+          prompt: "Run the approved recipe.",
+          mode: "act",
+          cadence: "daily",
+          recipeId: "recipe_approved",
+        }, yesterday),
+        makeGoal({
+          id: "goal_limited",
+          title: "Cancel subscription",
+          prompt: "Cancel the old subscription.",
+          mode: "act",
+          cadence: "daily",
+        }, yesterday),
+      ],
+      goalRuns: [],
+      appEvents: [],
+    });
+
+    const res = await dispatch({ id: 4, method: "autonomy.briefing", params: {} }, ctx());
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    const briefing = (res.result as { briefing: Record<string, unknown> }).briefing;
+    expect(briefing).toMatchObject({
+      readyToRunCount: 2,
+      needsReviewCount: 1,
+      heldByLimitCount: 0,
+      preapprovedRecipeCount: 1,
+    });
+    expect((briefing["dueNow"] as Array<Record<string, unknown>>)).toEqual([
+      expect.objectContaining({ id: "goal_prepare", autopilotLane: "prepare", queueLabel: "Ready", recipeName: null }),
+      expect.objectContaining({
+        id: "goal_recipe",
+        autopilotLane: "preapproved_recipe",
+        queueLabel: "Approved recipe",
+        recipeName: "Submit support ticket",
+      }),
+      expect.objectContaining({
+        id: "goal_limited",
+        autopilotLane: "limited_act",
+        queueLabel: "Review boundary",
+      }),
+    ]);
   });
 
   test("rejects briefing when the autonomy store is unavailable", async () => {

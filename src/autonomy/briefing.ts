@@ -12,6 +12,14 @@ const MAX_BRIEFING_GOALS = 3;
 const MAX_BRIEFING_RUNS = 4;
 const MAX_BRIEFING_APP_EVENTS = 8;
 
+export interface AutonomyBriefingRecipeApproval {
+  readonly id: string;
+  readonly name: string;
+  readonly preapprovedAt: string;
+}
+
+export type AutonomyBriefingGoalLane = "prepare" | "preapproved_recipe" | "limited_act";
+
 export interface AutonomyBriefingGoal {
   readonly id: string;
   readonly title: string;
@@ -21,6 +29,11 @@ export interface AutonomyBriefingGoal {
   readonly triggerTitle: string;
   readonly detail: string;
   readonly reason: string;
+  readonly autopilotLane: AutonomyBriefingGoalLane;
+  readonly queueLabel: string;
+  readonly queueDetail: string;
+  readonly recipeName: string | null;
+  readonly recipePreapprovedAt: string | null;
 }
 
 export interface AutonomyBriefingRun {
@@ -51,11 +64,19 @@ export interface AutonomyBriefing {
   readonly autopilotRunsRemaining: number | null;
   readonly activeGoalCount: number;
   readonly activeActGoalCount: number;
+  readonly readyToRunCount: number;
+  readonly needsReviewCount: number;
+  readonly waitingCount: number;
+  readonly heldByLimitCount: number;
+  readonly preapprovedRecipeCount: number;
   readonly dueNow: readonly AutonomyBriefingGoal[];
+  readonly heldByAutopilotLimit: readonly AutonomyBriefingGoal[];
   readonly waitingOnEvents: readonly AutonomyBriefingGoal[];
   readonly recentBlockedRuns: readonly AutonomyBriefingRun[];
   readonly recentAppEvents: readonly AutonomyBriefingAppEvent[];
 }
+
+type RecipeApprovalLookup = ReadonlyMap<string, AutonomyBriefingRecipeApproval>;
 
 function cadenceTitle(cadence: string): string {
   switch (cadence) {
@@ -110,7 +131,47 @@ function triggerReason(goal: AutonomyGoal, hourLocal: number): string {
   }
 }
 
-function briefingGoal(goal: AutonomyGoal, hourLocal: number): AutonomyBriefingGoal {
+function approvedRecipeForGoal(
+  goal: AutonomyGoal,
+  approvals: RecipeApprovalLookup,
+): AutonomyBriefingRecipeApproval | null {
+  return goal.recipeId === null ? null : approvals.get(goal.recipeId) ?? null;
+}
+
+function autopilotLane(goal: AutonomyGoal, recipe: AutonomyBriefingRecipeApproval | null): AutonomyBriefingGoalLane {
+  if (goal.mode !== "act") return "prepare";
+  return recipe === null ? "limited_act" : "preapproved_recipe";
+}
+
+function queueLabel(lane: AutonomyBriefingGoalLane): string {
+  switch (lane) {
+    case "prepare": return "Ready";
+    case "preapproved_recipe": return "Approved recipe";
+    case "limited_act": return "Review boundary";
+  }
+}
+
+function queueDetail(
+  lane: AutonomyBriefingGoalLane,
+  recipe: AutonomyBriefingRecipeApproval | null,
+): string {
+  switch (lane) {
+    case "prepare":
+      return "Runs read-only and cannot change the world.";
+    case "preapproved_recipe":
+      return `Can act through ${recipe?.name ?? "a pre-approved recipe"}; high-risk steps still stop.`;
+    case "limited_act":
+      return "Can start in Autopilot; external commits and high-stakes steps park for review.";
+  }
+}
+
+function briefingGoal(
+  goal: AutonomyGoal,
+  hourLocal: number,
+  approvals: RecipeApprovalLookup,
+): AutonomyBriefingGoal {
+  const recipe = approvedRecipeForGoal(goal, approvals);
+  const lane = autopilotLane(goal, recipe);
   return {
     id: goal.id,
     title: goal.title,
@@ -120,6 +181,11 @@ function briefingGoal(goal: AutonomyGoal, hourLocal: number): AutonomyBriefingGo
     triggerTitle: triggerTitle(goal),
     detail: triggerDetail(goal, hourLocal),
     reason: triggerReason(goal, hourLocal),
+    autopilotLane: lane,
+    queueLabel: queueLabel(lane),
+    queueDetail: queueDetail(lane, recipe),
+    recipeName: recipe?.name ?? null,
+    recipePreapprovedAt: recipe?.preapprovedAt ?? null,
   };
 }
 
@@ -156,15 +222,20 @@ export function makeAutonomyBriefing(
   state: AutonomyState,
   now: Date,
   workspaceRoot?: string,
+  preapprovedRecipes: RecipeApprovalLookup = new Map(),
 ): AutonomyBriefing {
   const proactiveToday = proactiveRunsOnDay(state, now);
   const remaining = autopilotRunsRemaining(state, now);
   const activeGoals = state.goals.filter((goal) => goal.status === "active");
   const eligibleGoals = activeGoals.filter((goal) => goalCanRunWithSettings(goal, state.settings));
-  const dueGoals = capDueGoals(eligibleGoals.filter((goal) =>
+  const allDueGoals = eligibleGoals.filter((goal) =>
     goal.trigger.kind !== "app_event" &&
     goalDueToRun(now, goal, state.settings.hourLocal, workspaceRoot)
-  ), remaining);
+  );
+  const dueGoals = capDueGoals(allDueGoals, remaining);
+  const heldByAutopilotLimit = Number.isFinite(remaining)
+    ? allDueGoals.slice(dueGoals.length, dueGoals.length + MAX_BRIEFING_GOALS)
+    : [];
   const waitingOnEvents = eligibleGoals
     .filter((goal) => goal.trigger.kind === "app_event")
     .slice(0, MAX_BRIEFING_GOALS);
@@ -175,6 +246,10 @@ export function makeAutonomyBriefing(
   const recentAppEvents = state.appEvents
     .slice(0, MAX_BRIEFING_APP_EVENTS)
     .map(briefingAppEvent);
+  const dueNow = dueGoals.map((goal) => briefingGoal(goal, state.settings.hourLocal, preapprovedRecipes));
+  const held = heldByAutopilotLimit.map((goal) => briefingGoal(goal, state.settings.hourLocal, preapprovedRecipes));
+  const waiting = waitingOnEvents.map((goal) => briefingGoal(goal, state.settings.hourLocal, preapprovedRecipes));
+  const limitedActCount = dueNow.filter((goal) => goal.autopilotLane === "limited_act").length;
 
   return {
     mode: state.settings.mode,
@@ -185,8 +260,14 @@ export function makeAutonomyBriefing(
     autopilotRunsRemaining: Number.isFinite(remaining) ? remaining : null,
     activeGoalCount: activeGoals.length,
     activeActGoalCount: activeGoals.filter((goal) => goal.mode === "act").length,
-    dueNow: dueGoals.map((goal) => briefingGoal(goal, state.settings.hourLocal)),
-    waitingOnEvents: waitingOnEvents.map((goal) => briefingGoal(goal, state.settings.hourLocal)),
+    readyToRunCount: dueNow.length - limitedActCount,
+    needsReviewCount: recentBlockedRuns.length + limitedActCount,
+    waitingCount: waiting.length,
+    heldByLimitCount: held.length,
+    preapprovedRecipeCount: dueNow.filter((goal) => goal.autopilotLane === "preapproved_recipe").length,
+    dueNow,
+    heldByAutopilotLimit: held,
+    waitingOnEvents: waiting,
     recentBlockedRuns,
     recentAppEvents,
   };
