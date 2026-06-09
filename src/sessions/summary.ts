@@ -13,6 +13,23 @@ const MAX_LEN = 200;
 const TITLE_WORDS = 4;
 const TITLE_MAX_LEN = 34;
 const TRAILING_TITLE_WORDS = new Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"]);
+const PROMPT_PREFIXES = [
+  /^handle\s+this:?\s+/i,
+  /^hey\s+wotann[:,]?\s+/i,
+  /^wotann[:,]?\s+/i,
+  /^can\s+you\s+please\s+/i,
+  /^could\s+you\s+please\s+/i,
+  /^would\s+you\s+please\s+/i,
+  /^can\s+you\s+/i,
+  /^could\s+you\s+/i,
+  /^would\s+you\s+/i,
+  /^please\s+/i,
+  /^i\s+need\s+you\s+to\s+/i,
+  /^help\s+me\s+with:?\s+/i,
+  /^help\s+me:?\s+/i,
+  /^take\s+care\s+of:?\s+/i,
+  /^look\s+into:?\s+/i,
+];
 
 /** A one-line description of a session, for a conversation list or a pick-up card. */
 export interface SessionSummary {
@@ -39,26 +56,18 @@ function oneLine(text: string): string {
 
 function stripPromptPrefix(text: string): string {
   let title = text;
-  const prefixes = [
-    /^handle\s+this:?\s+/i,
-    /^hey\s+wotann[:,]?\s+/i,
-    /^wotann[:,]?\s+/i,
-    /^can\s+you\s+please\s+/i,
-    /^could\s+you\s+please\s+/i,
-    /^would\s+you\s+please\s+/i,
-    /^can\s+you\s+/i,
-    /^could\s+you\s+/i,
-    /^would\s+you\s+/i,
-    /^please\s+/i,
-  ];
-  for (const prefix of prefixes) title = title.replace(prefix, "");
+  for (const prefix of PROMPT_PREFIXES) title = title.replace(prefix, "");
   return title.trim();
 }
 
 /** Short, whole-word title for native lists. The full first message stays available as preview. */
 function sessionTitle(text: string): string {
-  const firstSentence = oneLine(text).split(/[.!?]/)[0]?.trim() ?? "";
-  let words = stripPromptPrefix(firstSentence).split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
+  const firstSentence = oneLine(text).split(/[.!?;,]/)[0]?.trim() ?? "";
+  let words = stripPromptPrefix(firstSentence)
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean)
+    .slice(0, TITLE_WORDS);
   if (words.length === 0) words = firstSentence.split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS);
   while (words.length > 1 && words.join(" ").length > TITLE_MAX_LEN) words.pop();
   while (words.length > 1 && TRAILING_TITLE_WORDS.has(words[words.length - 1]!.toLowerCase())) words.pop();

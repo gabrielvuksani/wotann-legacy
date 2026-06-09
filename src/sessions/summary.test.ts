@@ -91,6 +91,16 @@ describe("sessions/summary", () => {
       expect(s?.preview).toBe("Handle this: Can you please review the exported bank statement and explain anything unusual");
     });
 
+    test("task titles strip assistant filler and punctuation at word edges", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "Help me with: \"renewing Gabriel's passport\", then remind me" })]);
+      expect(s?.title).toBe("Renewing Gabriel's passport");
+    });
+
+    test("task titles strip two leading prompt prefixes", () => {
+      const s = summarizeEvents("s1", [ev(1, "t1", "user_message", { text: "Handle this: please take care of my renewal paperwork" })]);
+      expect(s?.title).toBe("My renewal paperwork");
+    });
+
     test("does not surface a config-only session as untitled work", () => {
       const s = summarizeEvents("s1", [
         ev(1, "t1", "model_set", { model: "gpt-5.5-codex", effort: "low" }),

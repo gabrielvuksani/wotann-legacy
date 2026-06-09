@@ -77,7 +77,7 @@ enum ThreadEntry: Identifiable {
 @Observable
 final class ThreadViewModel: Identifiable {
     let id = UUID()
-    let title: String
+    var title: String
     let sessionId: String
     /// A brand-new conversation (not reopened from history) shows the first screen while empty.
     /// Kept distinct from "no entries yet" so a reopened chat doesn't flash it before history loads.
@@ -312,9 +312,14 @@ final class ThreadViewModel: Identifiable {
     }
 
     func send(_ text: String) {
-        entries.append(.user(UUID(), nil, text))
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if isNew, entries.isEmpty, isPlaceholderThreadTitle(title) {
+            title = shortTitle(trimmed)
+        }
+        entries.append(.user(UUID(), nil, trimmed))
         isRunning = true
-        Task { [weak self] in await self?.dispatchSend(text) }
+        Task { [weak self] in await self?.dispatchSend(trimmed) }
     }
 
     func forkFrom(seq: Int) async -> String? {
@@ -881,6 +886,11 @@ func firstLine(_ s: String) -> String {
 private func shortFeedText(_ s: String) -> String {
     let one = firstLine(s).trimmingCharacters(in: .whitespacesAndNewlines)
     return one.count > 46 ? String(one.prefix(46)) + "\u{2026}" : one
+}
+
+private func isPlaceholderThreadTitle(_ title: String) -> Bool {
+    let clean = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return clean.isEmpty || clean == "new conversation" || clean == "untitled" || clean == "(untitled)"
 }
 
 // What an open_item call is opening, for the consent card: "<target> in <app>", "<app>", or "<target>".

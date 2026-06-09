@@ -113,29 +113,31 @@ func shortTitle(_ text: String) -> String {
         .replacingOccurrences(of: "\n", with: " ")
         .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         .trimmingCharacters(in: .whitespacesAndNewlines)
-    var sentence = normalized.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? normalized
-    for prefix in [
-        "hey wotann ", "wotann ", "can you please ", "could you please ", "would you please ",
-        "can you ", "could you ", "would you ", "please ", "i need you to ", "help me ",
-        "help me with ", "handle this: ", "handle this ", "take care of ", "look into "
-    ] {
-        if sentence.lowercased().hasPrefix(prefix) {
-            sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            break
+    var sentence = normalized.split(whereSeparator: { ".!?;,".contains($0) }).first.map(String.init) ?? normalized
+    let prefixes = [
+        "handle this: ", "handle this ", "hey wotann: ", "hey wotann ", "wotann: ", "wotann ",
+        "can you please ", "could you please ", "would you please ", "can you ", "could you ",
+        "would you ", "please ", "i need you to ", "help me with: ", "help me with ",
+        "help me: ", "help me ", "take care of: ", "take care of ", "look into: ", "look into "
+    ]
+    for _ in 0..<3 {
+        let lowered = sentence.lowercased()
+        var stripped = false
+        for prefix in prefixes {
+            if lowered.hasPrefix(prefix) {
+                sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                stripped = true
+                break
+            }
         }
-    }
-    for prefix in ["can you please ", "could you please ", "would you please ", "can you ", "could you ", "would you ", "please "] {
-        if sentence.lowercased().hasPrefix(prefix) {
-            sentence = String(sentence.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-            break
-        }
+        if !stripped { break }
     }
     let cleanWords = sentence
         .split(separator: " ")
         .map { String($0).trimmingCharacters(in: CharacterSet.alphanumerics.inverted) }
         .filter { !$0.isEmpty }
-    var words = Array(cleanWords.prefix(3))
-    while words.count > 1 && words.joined(separator: " ").count > 28 {
+    var words = Array(cleanWords.prefix(4))
+    while words.count > 1 && words.joined(separator: " ").count > 34 {
         words.removeLast()
     }
     let trailing = Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"])
