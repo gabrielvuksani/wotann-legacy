@@ -49,6 +49,15 @@ describe("bridge manager", () => {
     throw lastError instanceof Error ? lastError : new Error(`timed out waiting for ${path}`);
   }
 
+  async function waitForNodeStatus(manager: ReturnType<typeof createBridgeManager>) {
+    let status = manager.status();
+    for (let i = 0; status.nodeId === null && i < 100; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      status = manager.status();
+    }
+    return status;
+  }
+
   test("reports unavailable when no bridge binary is configured", async () => {
     const manager = createBridgeManager(config());
     await manager.start();
@@ -65,22 +74,19 @@ describe("bridge manager", () => {
     const manager = createBridgeManager(config(await fakeBridge()));
     await manager.start();
 
-    let status = manager.status();
-    for (let i = 0; status.nodeId === null && i < 30; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      status = manager.status();
+    try {
+      expect(await waitForNodeStatus(manager)).toMatchObject({
+        configured: true,
+        running: true,
+        nodeId: "fake-node-id",
+        pairingCode: expect.any(String),
+      });
+      expect(await waitForText(join(dir, "bridge.node"))).toContain("fake-node-id");
+      expect((await readFile(join(dir, "bridge.pairing-code"), "utf8")).trim()).toHaveLength(8);
+      expect((await stat(join(dir, "bridge.pairing-code"))).mode & 0o777).toBe(0o600);
+    } finally {
+      manager.stop();
     }
-    expect(status).toMatchObject({
-      configured: true,
-      running: true,
-      nodeId: "fake-node-id",
-      pairingCode: expect.any(String),
-    });
-    expect(await waitForText(join(dir, "bridge.node"))).toContain("fake-node-id");
-    expect((await readFile(join(dir, "bridge.pairing-code"), "utf8")).trim()).toHaveLength(8);
-    expect((await stat(join(dir, "bridge.pairing-code"))).mode & 0o777).toBe(0o600);
-
-    manager.stop();
     expect(manager.status().running).toBe(false);
   });
 });

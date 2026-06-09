@@ -137,6 +137,12 @@ function fillFormContainsSensitiveValue(args: JsonObject): boolean {
 const browserCommitPattern =
   /\b(place\s+order|submit\s+order|confirm(?:\s+(?:purchase|order|payment|booking|reservation|trade|transfer))?|pay(?:ment| now)?|purchase|checkout|buy now|donate|transfer|wire|send|publish|post|share|book|reserve|subscribe|unsubscribe|delete|remove|cancel)\b/i;
 
+const preapprovedRecipeBlockedBrowserCommitPattern =
+  /\b(place\s+order|submit\s+order|confirm\s+(?:purchase|order|payment|booking|reservation|trade|transfer)|pay(?:ment| now)?|purchase|checkout|buy now|donate|transfer|wire|delete|remove|book|reserve)\b/i;
+
+const preapprovedRecipeAllowedBrowserCommitPattern =
+  /\b(submit|send|publish|post|share|subscribe|unsubscribe|cancel|confirm)\b/i;
+
 function browserActionText(args: JsonObject): string {
   const parts = [stringField(args, "intent"), stringField(args, "role"), stringField(args, "name")];
   for (const stepValue of asArray(args["steps"])) {
@@ -214,6 +220,22 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   if (call.name === "remember" && memorySecretPattern.test(stringField(args, "text"))) return "credential memory";
 
   return null;
+}
+
+/**
+ * Pre-approved recipes are a narrow Autopilot escape hatch: they may carry out ordinary browser
+ * submissions the user explicitly taught/scheduled, but they still cannot bypass private values,
+ * credential use, shell escapes, deletion, purchases, transfers, bookings, or other money-like commits.
+ */
+export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | null {
+  const reason = highStakesHumanLoopReason(call);
+  if (reason !== "external browser commit") return null;
+  const args = asObject(call.arguments);
+  if (args === null) return null;
+  const text = browserActionText(args);
+  if (!preapprovedRecipeAllowedBrowserCommitPattern.test(text)) return null;
+  if (preapprovedRecipeBlockedBrowserCommitPattern.test(text)) return null;
+  return reason;
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {

@@ -8,7 +8,7 @@ import type { AgentState } from "../core/state";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 import { projectOfSession } from "../projects/assignment";
-import { accessOfSession, approverFor, toolAllowed, renderAccessNote } from "../access/level";
+import { accessOfSession, approverFor, preapprovedRecipeScopeOfSession, toolAllowed, renderAccessNote } from "../access/level";
 import { highStakesHumanLoopReason } from "../access/human-loop";
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
@@ -280,7 +280,7 @@ export async function runTurn(
   // in-sandbox actions, `read` denies them - but every level still prompts to open a new website, so
   // the egress boundary is never crossed silently.
   const baseApprove = services.approve ?? (() => false); // default deny: consent is required, not assumed
-  const approve = approverFor(access, baseApprove);
+  const approve = approverFor(access, baseApprove, { preapprovedRecipe: preapprovedRecipeScopeOfSession(priorEvents) });
   // Turn an off-allowlist site into a consent prompt instead of a dead end: the browser tool calls
   // this, and on a yes the host is granted for the session. Routed through the same approval wire.
   const confirmSiteAccess = (host: string): Promise<boolean> =>

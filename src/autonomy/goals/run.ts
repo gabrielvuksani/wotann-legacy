@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { ACCESS_SET } from "../../access/level";
+import { ACCESS_SET, type PreapprovedRecipeScope } from "../../access/level";
 import { PROJECT_ASSIGNED } from "../../projects/assignment";
+import { recipeById } from "../../recipes/model";
+import { readRecipes } from "../../recipes/store";
 import { runTurn } from "../../runtime/driver";
 import type { RuntimeServices } from "../../runtime/services";
 import { appendEvent } from "../../sessions/store";
@@ -59,6 +61,7 @@ export async function prepareGoalRun(
   sessionId: string,
   source: GoalRunSource,
   accessLevel: GoalRunAccessLevel = accessLevelForGoalRun(goal),
+  preapprovedRecipe: PreapprovedRecipeScope | null = null,
 ): Promise<PreparedGoalRun> {
   if (goal.projectId !== null) {
     await appendEvent(services.sessionsDir, sessionId, {
@@ -79,9 +82,27 @@ export async function prepareGoalRun(
       cadence: goal.cadence,
       trigger: goal.trigger,
       source,
+      ...(preapprovedRecipe !== null
+        ? {
+            recipeId: preapprovedRecipe.recipeId,
+            recipeName: preapprovedRecipe.recipeName,
+            recipePreapprovedAt: preapprovedRecipe.preapprovedAt,
+          }
+        : {}),
     },
   });
   return { sessionId, prompt: goalPrompt(goal) };
+}
+
+export async function preapprovedRecipeScopeForGoal(services: RuntimeServices, goal: AutonomyGoal): Promise<PreapprovedRecipeScope | null> {
+  if (goal.recipeId === null || services.recipesPath === undefined) return null;
+  const recipe = recipeById(await readRecipes(services.recipesPath), goal.recipeId);
+  if (recipe === undefined || recipe.status !== "active" || recipe.preapprovedAt === null) return null;
+  return {
+    recipeId: recipe.id,
+    recipeName: recipe.name,
+    preapprovedAt: recipe.preapprovedAt,
+  };
 }
 
 export async function runGoalDirect(input: {
@@ -96,7 +117,8 @@ export async function runGoalDirect(input: {
 }): Promise<DirectGoalRunResult> {
   const sessionId = `goal-${input.now.toISOString().slice(0, 10)}-${safeSegment(input.goal.id)}-${randomUUID()}`;
   const accessLevel = accessLevelForGoalRun(input.goal, input.autopilot === true);
-  const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source, accessLevel);
+  const preapprovedRecipe = await preapprovedRecipeScopeForGoal(input.services, input.goal);
+  const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source, accessLevel, preapprovedRecipe);
   await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId, input.source, accessLevel);
   const result = await runTurn(
     {

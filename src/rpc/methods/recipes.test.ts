@@ -236,9 +236,10 @@ describe("rpc recipes", () => {
     const scheduled = await dispatch({ id: 16, method: "recipes.schedule", params: { id, mode: "act", cadence: "weekly" } }, c);
     expect(scheduled.ok).toBe(true);
     if (!scheduled.ok) throw new Error("unreachable");
-    expect((scheduled.result as { goal: { mode: string; cadence: string }; preapprovedAt: string | null }).goal).toMatchObject({
+    expect((scheduled.result as { goal: { mode: string; cadence: string; recipeId: string | null }; preapprovedAt: string | null }).goal).toMatchObject({
       mode: "act",
       cadence: "weekly",
+      recipeId: id,
     });
     expect(typeof (scheduled.result as { preapprovedAt: string | null }).preapprovedAt).toBe("string");
 

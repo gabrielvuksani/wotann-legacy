@@ -42,6 +42,7 @@ export const method = defineMethod({
       trigger,
       mode,
       projectId: params.projectId,
+      recipeId: recipe.id,
     }, new Date().toISOString());
     return { goal, recipeId: recipe.id, preapprovedAt: recipe.preapprovedAt };
   },

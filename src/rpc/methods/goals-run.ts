@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { prepareGoalRun } from "../../autonomy/goals/run";
+import { prepareGoalRun, preapprovedRecipeScopeForGoal } from "../../autonomy/goals/run";
 import { findGoal, markGoalStarted } from "../../autonomy/goals/store";
 import { readAutonomyState } from "../../autonomy/store";
 import { RpcInvalidParams } from "../errors";
@@ -26,7 +26,14 @@ export const method = defineMethod({
     }
 
     const sessionId = params.sessionId ?? `goal-${randomUUID()}`;
-    const prepared = await prepareGoalRun(ctx.services, goal, sessionId, "rpc");
+    const prepared = await prepareGoalRun(
+      ctx.services,
+      goal,
+      sessionId,
+      "rpc",
+      undefined,
+      await preapprovedRecipeScopeForGoal(ctx.services, goal),
+    );
     const queued = ctx.turns.isActive(sessionId);
     const turnId = queued ? ctx.turns.enqueue(sessionId, prepared.prompt) : startTurn(ctx, sessionId, prepared.prompt);
     if (queued) ctx.turns.publish(sessionId, "queued", { turnId });

@@ -1,7 +1,7 @@
 import type { Json } from "../shared/json";
 import type { Risk, ToolCall } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
-import { FULL_ACCESS_HUMAN_LOOP_NOTE, highStakesHumanLoopReason } from "./human-loop";
+import { FULL_ACCESS_HUMAN_LOOP_NOTE, highStakesHumanLoopReason, preapprovedRecipeAutoApprovalReason } from "./human-loop";
 
 /**
  * How much a conversation may do on its own:
@@ -14,6 +14,16 @@ export type AccessLevel = "ask" | "read" | "full" | "autopilot";
 
 /** The event kind that sets a session's access level. Latest one wins. */
 export const ACCESS_SET = "access_set";
+
+export interface PreapprovedRecipeScope {
+  readonly recipeId: string;
+  readonly recipeName: string;
+  readonly preapprovedAt: string;
+}
+
+export interface ApprovalPolicyScope {
+  readonly preapprovedRecipe?: PreapprovedRecipeScope | null;
+}
 
 /**
  * Actions that cross a containment boundary out of the sandbox onto the wider world: opening an
@@ -52,6 +62,12 @@ function readLevel(data: Json): AccessLevel | undefined {
   return isAccessLevel(value) ? value : undefined;
 }
 
+function stringValue(data: Json, key: string): string | null {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  const value = (data as { readonly [key: string]: Json | undefined })[key];
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
 /**
  * A session's access level as a projection over its log: the latest valid `access_set` wins,
  * defaulting to `ask`. Same pattern as project assignment - the append-only log is the source of truth.
@@ -62,6 +78,23 @@ export function accessOfSession(events: readonly SessionEvent[]): AccessLevel {
     if (event.kind !== ACCESS_SET) continue;
     const level = readLevel(event.data);
     if (level !== undefined) current = level;
+  }
+  return current;
+}
+
+export function preapprovedRecipeScopeOfSession(events: readonly SessionEvent[]): PreapprovedRecipeScope | null {
+  let current: PreapprovedRecipeScope | null = null;
+  for (const event of events) {
+    if (event.kind !== "goal_run") continue;
+    const recipeId = stringValue(event.data, "recipeId");
+    const recipeName = stringValue(event.data, "recipeName");
+    const preapprovedAt = stringValue(event.data, "recipePreapprovedAt");
+    if (recipeId === null || preapprovedAt === null) continue;
+    current = {
+      recipeId,
+      recipeName: recipeName ?? "Pre-approved recipe",
+      preapprovedAt,
+    };
   }
   return current;
 }
@@ -84,9 +117,21 @@ export function toolAllowed(level: AccessLevel, risk: Risk): boolean {
 export function approverFor(
   level: AccessLevel,
   base: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>,
+  scope: ApprovalPolicyScope = {},
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
   if (level === "full" || level === "autopilot") {
-    return (call, risk) => (highStakesHumanLoopReason(call) === null ? true : base(call, risk));
+    return (call, risk) => {
+      if (highStakesHumanLoopReason(call) === null) return true;
+      if (
+        level === "autopilot" &&
+        scope.preapprovedRecipe !== undefined &&
+        scope.preapprovedRecipe !== null &&
+        preapprovedRecipeAutoApprovalReason(call) !== null
+      ) {
+        return true;
+      }
+      return base(call, risk);
+    };
   }
   if (level === "read") return (call, risk) => (alwaysPrompts(call.name) ? base(call, risk) : false);
   return base;

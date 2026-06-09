@@ -22,6 +22,7 @@ describe("autonomy goals model", () => {
       trigger: { kind: "schedule" },
       mode: "prepare",
       projectId: null,
+      recipeId: null,
       createdAt: now,
       updatedAt: now,
       lastRunAt: null,

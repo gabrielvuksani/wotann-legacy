@@ -5,6 +5,7 @@ import {
   humanLoopClass,
   humanLoopRequirement,
   highStakesHumanLoopReason,
+  preapprovedRecipeAutoApprovalReason,
   unclassifiedToolNames,
   FULL_ACCESS_HUMAN_LOOP_NOTE,
 } from "./human-loop";
@@ -97,6 +98,30 @@ describe("access/human-loop policy", () => {
     ).toBeNull();
     expect(highStakesHumanLoopReason(call("desktop_type", { text: "hello" }))).toBeNull();
     expect(highStakesHumanLoopReason(call("desktop_set_value", { title: "Search", value: "hello" }))).toBeNull();
+  });
+
+  test("preapproved recipe auto-approval is narrow browser-submit only", () => {
+    expect(
+      preapprovedRecipeAutoApprovalReason(
+        call("browse_execute", {
+          intent: "Send the support ticket",
+          steps: [{ action: "click", role: "button", name: "Send ticket" }],
+        }),
+      ),
+    ).toBe("external browser commit");
+    expect(
+      preapprovedRecipeAutoApprovalReason(
+        call("browse_execute", {
+          intent: "Place order",
+          steps: [{ action: "click", role: "button", name: "Place order" }],
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      preapprovedRecipeAutoApprovalReason(
+        call("browse_type", { role: "textbox", name: "Password", text: "secret", pageState: "p1", sensitive: true }),
+      ),
+    ).toBeNull();
   });
 
   test("full access note preserves high-stakes human review", () => {

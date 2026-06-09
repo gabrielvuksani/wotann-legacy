@@ -28,6 +28,7 @@ export interface CreateGoalInput {
   readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
+  readonly recipeId?: string | null;
 }
 
 export interface UpdateGoalInput {
@@ -38,6 +39,7 @@ export interface UpdateGoalInput {
   readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
+  readonly recipeId?: string | null;
 }
 
 export async function listGoals(path: string): Promise<AutonomyGoal[]> {

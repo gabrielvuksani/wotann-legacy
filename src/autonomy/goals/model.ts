@@ -24,6 +24,7 @@ export interface GoalCreateInput {
   readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
+  readonly recipeId?: string | null;
   readonly id?: string;
 }
 
@@ -35,6 +36,7 @@ export interface GoalPatchInput {
   readonly trigger?: GoalTriggerInput;
   readonly mode?: GoalRunMode;
   readonly projectId?: string | null;
+  readonly recipeId?: string | null;
 }
 
 function clean(text: string): string {
@@ -59,6 +61,7 @@ export function makeGoal(input: GoalCreateInput, now: string): AutonomyGoal {
     trigger: normalizeTrigger(input.trigger),
     mode: input.mode ?? "prepare",
     projectId: input.projectId ?? null,
+    recipeId: input.recipeId ?? null,
     createdAt: now,
     updatedAt: now,
     lastRunAt: null,
@@ -81,6 +84,7 @@ export function patchGoal(goal: AutonomyGoal, patch: GoalPatchInput, now: string
     ...(patch.trigger !== undefined ? { trigger: normalizeTrigger(patch.trigger) } : {}),
     ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
     ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),
+    ...(patch.recipeId !== undefined ? { recipeId: patch.recipeId } : {}),
     updatedAt: now,
   };
 }

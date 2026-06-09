@@ -28,6 +28,7 @@ export const autonomyGoalSchema = z.object({
   trigger: goalTriggerSchema,
   mode: goalRunModeSchema.default("prepare"),
   projectId: z.string().min(1).max(128).nullable().default(null),
+  recipeId: z.string().min(1).max(128).nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   lastRunAt: z.string().min(1).nullable().default(null),

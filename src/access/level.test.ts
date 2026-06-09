@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { accessOfSession, toolAllowed, approverFor, renderAccessNote, ACCESS_SET } from "./level";
+import { accessOfSession, toolAllowed, approverFor, preapprovedRecipeScopeOfSession, renderAccessNote, ACCESS_SET } from "./level";
 import type { SessionEvent } from "../sessions/types";
 import type { ToolCall } from "../core/types";
 
@@ -29,6 +29,21 @@ describe("access/level", () => {
     test("a malformed or unknown level is ignored, keeping the prior valid one", () => {
       const events = [ev(ACCESS_SET, { level: "read" }), ev(ACCESS_SET, { level: "bogus" })];
       expect(accessOfSession(events)).toBe("read");
+    });
+  });
+
+  describe("preapprovedRecipeScopeOfSession", () => {
+    test("reads the latest preapproved recipe goal-run scope", () => {
+      const events = [
+        ev("goal_run", { goalId: "g1", recipeId: "r1", recipeName: "Draft ticket", recipePreapprovedAt: "t1" }),
+        ev("goal_run", { goalId: "g2", recipeId: "r2", recipeName: "Send update", recipePreapprovedAt: "t2" }),
+      ];
+
+      expect(preapprovedRecipeScopeOfSession(events)).toEqual({
+        recipeId: "r2",
+        recipeName: "Send update",
+        preapprovedAt: "t2",
+      });
     });
   });
 
@@ -103,6 +118,34 @@ describe("access/level", () => {
         ),
       ).toBe(false);
       expect(seen).toEqual(["browse_type"]);
+    });
+
+    test("autopilot can auto-approve a narrow browser commit from a preapproved recipe", async () => {
+      const seen: string[] = [];
+      const approve = approverFor("autopilot", (c) => {
+        seen.push(c.name);
+        return false;
+      }, { preapprovedRecipe: { recipeId: "r1", recipeName: "Send ticket", preapprovedAt: "now" } });
+
+      expect(
+        await approve(
+          call("browse_execute", {
+            intent: "Send the support ticket",
+            steps: [{ action: "click", role: "button", name: "Send ticket" }],
+          }),
+          "caution",
+        ),
+      ).toBe(true);
+      expect(
+        await approve(
+          call("browse_execute", {
+            intent: "Place order",
+            steps: [{ action: "click", role: "button", name: "Place order" }],
+          }),
+          "caution",
+        ),
+      ).toBe(false);
+      expect(seen).toEqual(["browse_execute"]);
     });
 
 
