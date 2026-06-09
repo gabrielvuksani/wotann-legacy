@@ -3,8 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { browseExtract, browseFindText, browseGetText, browseSwitchTab, browseTabs, browseWaitFor, browseBlockedRequests } from "./perception-tools";
-import { browseScreenshot } from "./perception-tools";
+import { browseBlockedRequests, browseExtract, browseFindText, browseGetText, browseScreenshot, browseSwitchTab, browseTabs, browseWaitFor } from "./perception-tools";
 import { browseRead, browseHover, browseClick, browseType, browseSelect, browseUploadFile, browseDownloadFile, browseFillForm, browseExecute, browsePress, browseScroll, browseBack, browseUndo, browserTools } from "./tools";
 import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";

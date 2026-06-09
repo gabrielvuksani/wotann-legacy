@@ -109,11 +109,11 @@ export const browseWaitFor = defineTool({
 export const browseExtract = defineTool({
   name: "browse_extract",
   description:
-    "Extract a deterministic list of links, headings, buttons, fields, tables, or lists from the current " +
+    "Extract a deterministic list of links, headings, buttons, fields, forms, tables, or lists from the current " +
     "browser page. Read-only and useful before deciding what to click, type, compare, or summarize.",
   risk: "safe",
   schema: z.object({
-    kind: z.enum(["links", "headings", "buttons", "fields", "tables", "lists"]),
+    kind: z.enum(["links", "headings", "buttons", "fields", "forms", "tables", "lists"]),
     limit: z.number().int().min(1).max(100).optional(),
   }),
   async run(args, ctx) {

@@ -119,6 +119,18 @@ describe("rpc/tools.list", () => {
     expect(find?.description).toContain("scroll to a match");
   });
 
+  test("describes browser extraction as grouped page structure", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const extract = (await list()).find((t) => t.name === "browse_extract");
+    expect(extract).toMatchObject({
+      label: "Extract page items",
+      category: "browser",
+      risk: "safe",
+      available: true,
+    });
+    expect(extract?.description).toContain("forms");
+  });
+
   test("describes browser upload as a plain-language page action", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const upload = (await list()).find((t) => t.name === "browse_upload_file");
