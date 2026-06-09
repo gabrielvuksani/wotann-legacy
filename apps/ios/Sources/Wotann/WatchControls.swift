@@ -33,20 +33,7 @@ struct WatchControlStrip: View {
     var body: some View {
         HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    PulseDot()
-                    Text("LIVE")
-                        .font(.system(size: 9.5, weight: .heavy))
-                        .tracking(0.8)
-                        .foregroundStyle(Ink.clay)
-                    WatchElapsedChip(elapsed: elapsed, compact: true)
-                    if stepCount > 0 {
-                        WatchMetaPill(symbol: "checklist", text: "\(stepCount) steps")
-                    }
-                    if let place = cleanPlaceText {
-                        WatchMetaPill(symbol: "macwindow", text: place)
-                    }
-                }
+                metadata
                 HStack(spacing: 5) {
                     Image(systemName: currentSymbol)
                         .font(.system(size: 10.5, weight: .bold))
@@ -60,6 +47,8 @@ struct WatchControlStrip: View {
                         .allowsTightening(true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             Spacer(minLength: 4)
             Button(action: onSteer) {
                 HStack(spacing: 5) {
@@ -76,6 +65,7 @@ struct WatchControlStrip: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Grab the wheel")
+            .layoutPriority(2)
             Button(action: onStop) {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 10.5, weight: .bold))
@@ -85,11 +75,44 @@ struct WatchControlStrip: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Stop Wotann")
+            .layoutPriority(2)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 7)
         .background(Ink.raised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    @ViewBuilder
+    private var metadata: some View {
+        if let place = cleanPlaceText {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    statusGroup
+                    WatchMetaPill(symbol: "macwindow", text: place)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    statusGroup
+                    WatchMetaPill(symbol: "macwindow", text: place, maxWidth: 168)
+                }
+            }
+        } else {
+            statusGroup
+        }
+    }
+
+    private var statusGroup: some View {
+        HStack(spacing: 6) {
+            PulseDot()
+            Text("LIVE")
+                .font(.system(size: 9.5, weight: .heavy))
+                .tracking(0.8)
+                .foregroundStyle(Ink.clay)
+            WatchElapsedChip(elapsed: elapsed, compact: true)
+            if stepCount > 0 {
+                WatchMetaPill(symbol: "checklist", text: "\(stepCount) steps")
+            }
+        }
     }
 
     private var stepText: String {
@@ -106,6 +129,7 @@ struct WatchControlStrip: View {
 private struct WatchMetaPill: View {
     let symbol: String
     let text: String
+    var maxWidth: CGFloat?
 
     var body: some View {
         HStack(spacing: 3) {
@@ -122,6 +146,7 @@ private struct WatchMetaPill: View {
         .padding(.vertical, 2.5)
         .background(Ink.sunk, in: Capsule())
         .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+        .frame(maxWidth: maxWidth, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

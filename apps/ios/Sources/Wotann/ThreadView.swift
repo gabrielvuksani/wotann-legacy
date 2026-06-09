@@ -311,10 +311,10 @@ private struct EmptyConversation: View {
                         RecentConversationPickups(sessions: recent, open: openSession)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 390), alignment: .bottom)
+                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 390), alignment: .top)
                 .padding(.horizontal, 16)
-                .padding(.top, 18)
-                .padding(.bottom, 18)
+                .padding(.top, 28)
+                .padding(.bottom, 118)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
@@ -1059,6 +1059,7 @@ struct ConsoleComposer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(2)
                 .onChange(of: photoItem) { _, item in
                     guard let item else { return }
                     Task {
@@ -1084,6 +1085,7 @@ struct ConsoleComposer: View {
                     AccessShieldIcon(level: accessLevel, tint: accessTint)
                         .frame(width: 30, height: 30)
                 }
+                .layoutPriority(2)
                 Spacer(minLength: 6)
                 // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.
                 Menu {
@@ -1105,6 +1107,7 @@ struct ConsoleComposer: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.78)
                             .allowsTightening(true)
+                            .frame(maxWidth: 132, alignment: .leading)
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
                     }
                     .foregroundStyle(Ink.ink2)
@@ -1112,8 +1115,11 @@ struct ConsoleComposer: View {
                     .background(Ink.sunk, in: Capsule())
                     .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
                 }
+                .layoutPriority(1)
                 voiceButton
+                    .layoutPriority(2)
                 ComposerRunButton(running: running, canSend: canSend, send: send, stop: onStop)
+                    .layoutPriority(2)
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
