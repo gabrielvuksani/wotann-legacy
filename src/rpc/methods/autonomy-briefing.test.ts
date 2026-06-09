@@ -57,6 +57,7 @@ describe("rpc autonomy briefing", () => {
         dueNow: [],
         waitingOnEvents: [],
         recentBlockedRuns: [],
+        recentAppEvents: [],
       },
     });
   });
@@ -137,6 +138,14 @@ describe("rpc autonomy briefing", () => {
           ranAt: yesterday,
         },
       ],
+      appEvents: [
+        {
+          id: "mail:linus:sender",
+          event: "Mail: Linus unread",
+          observedAt: today,
+          seenCount: 2,
+        },
+      ],
     };
     await writeAutonomyState(autonomyPath, state);
 
@@ -158,6 +167,12 @@ describe("rpc autonomy briefing", () => {
     expect((briefing["recentBlockedRuns"] as Array<{ id: string; note: string }>)[0]).toMatchObject({
       id: "run_blocked",
       note: "Needs permission.",
+    });
+    expect((briefing["recentAppEvents"] as Array<{ id: string; event: string; observedAt: string; seenCount: number }>)[0]).toEqual({
+      id: "mail:linus:sender",
+      event: "Mail: Linus unread",
+      observedAt: today,
+      seenCount: 2,
     });
   });
 

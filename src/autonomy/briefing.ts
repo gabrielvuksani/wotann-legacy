@@ -1,5 +1,6 @@
 import { goalCanRunWithSettings } from "./goals/run";
 import type { AutonomyGoal, AutonomyGoalRun } from "./goals/types";
+import type { AppEventRecord } from "./store";
 import {
   autopilotRunsRemaining,
   goalDueToRun,
@@ -9,6 +10,7 @@ import type { AutonomyState } from "./store";
 
 const MAX_BRIEFING_GOALS = 3;
 const MAX_BRIEFING_RUNS = 4;
+const MAX_BRIEFING_APP_EVENTS = 8;
 
 export interface AutonomyBriefingGoal {
   readonly id: string;
@@ -33,6 +35,13 @@ export interface AutonomyBriefingRun {
   readonly ranAt: string;
 }
 
+export interface AutonomyBriefingAppEvent {
+  readonly id: string;
+  readonly event: string;
+  readonly observedAt: string;
+  readonly seenCount: number;
+}
+
 export interface AutonomyBriefing {
   readonly mode: string;
   readonly hourLocal: number;
@@ -45,6 +54,7 @@ export interface AutonomyBriefing {
   readonly dueNow: readonly AutonomyBriefingGoal[];
   readonly waitingOnEvents: readonly AutonomyBriefingGoal[];
   readonly recentBlockedRuns: readonly AutonomyBriefingRun[];
+  readonly recentAppEvents: readonly AutonomyBriefingAppEvent[];
 }
 
 function cadenceTitle(cadence: string): string {
@@ -127,6 +137,15 @@ function briefingRun(run: AutonomyGoalRun): AutonomyBriefingRun {
   };
 }
 
+function briefingAppEvent(event: AppEventRecord): AutonomyBriefingAppEvent {
+  return {
+    id: event.id,
+    event: event.event,
+    observedAt: event.observedAt,
+    seenCount: event.seenCount,
+  };
+}
+
 function capDueGoals(goals: readonly AutonomyGoal[], remaining: number): readonly AutonomyGoal[] {
   if (!Number.isFinite(remaining)) return goals.slice(0, MAX_BRIEFING_GOALS);
   return goals.slice(0, Math.max(0, Math.min(MAX_BRIEFING_GOALS, remaining)));
@@ -153,6 +172,9 @@ export function makeAutonomyBriefing(
     .filter((run) => run.outcome === "blocked" || run.outcome === "failed")
     .slice(0, MAX_BRIEFING_RUNS)
     .map(briefingRun);
+  const recentAppEvents = state.appEvents
+    .slice(0, MAX_BRIEFING_APP_EVENTS)
+    .map(briefingAppEvent);
 
   return {
     mode: state.settings.mode,
@@ -166,5 +188,6 @@ export function makeAutonomyBriefing(
     dueNow: dueGoals.map((goal) => briefingGoal(goal, state.settings.hourLocal)),
     waitingOnEvents: waitingOnEvents.map((goal) => briefingGoal(goal, state.settings.hourLocal)),
     recentBlockedRuns,
+    recentAppEvents,
   };
 }

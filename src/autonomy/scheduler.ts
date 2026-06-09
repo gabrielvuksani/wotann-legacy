@@ -2,7 +2,8 @@ import { statSync } from "node:fs";
 
 import type { RuntimeServices } from "../runtime/services";
 import { confinePath } from "../tools/guards/path-confinement";
-import { readAutonomyState } from "./store";
+import { knownAppEventKeys, recordObservedAppEvents } from "./app-event-log";
+import { mutateAutonomyState, readAutonomyState } from "./store";
 import type { AutonomyState } from "./store";
 import { runNightlyJournal } from "./journal";
 import { runSelfImprovement } from "./self-improve";
@@ -226,11 +227,20 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
       }
       if (appEventProducers.length > 0) {
         const events = await collectAppEvents(appEventProducers, startedAt);
+        const stateBeforeEvents = await readAutonomyState(options.statePath);
+        const knownBeforeThisTick = knownAppEventKeys(stateBeforeEvents);
+        if (events.length > 0) {
+          await mutateAutonomyState(
+            options.statePath,
+            (current) => recordObservedAppEvents(current, events, startedAt.toISOString()),
+          );
+        }
         let remainingRuns = Number.isFinite(remainingAutopilotRuns)
           ? Math.max(0, Math.min(MAX_GOALS_PER_TICK, remainingAutopilotRuns))
           : MAX_GOALS_PER_TICK;
         for (const event of events) {
           const eventKey = appEventKey(event);
+          if (knownBeforeThisTick.has(eventKey)) continue;
           if (seenAppEvents.has(eventKey)) continue;
           seenAppEvents.add(eventKey);
           if (remainingRuns <= 0) continue;

@@ -48,6 +48,12 @@ function briefingJson(briefing: AutonomyBriefing): Json {
       note: run.note,
       ranAt: run.ranAt,
     })),
+    recentAppEvents: briefing.recentAppEvents.map((event) => ({
+      id: event.id,
+      event: event.event,
+      observedAt: event.observedAt,
+      seenCount: event.seenCount,
+    })),
   };
 }
 

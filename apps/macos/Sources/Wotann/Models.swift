@@ -694,6 +694,30 @@ struct AutonomyBriefingRun: Identifiable, Sendable, Equatable {
     }
 }
 
+struct AutonomyBriefingAppEvent: Identifiable, Sendable, Equatable {
+    let id: String
+    let event: String
+    let observedAt: String
+    let seenCount: Int
+
+    init?(json: [String: Any]) {
+        guard let id = json["id"] as? String,
+              let event = json["event"] as? String
+        else { return nil }
+        self.id = id
+        self.event = event
+        self.observedAt = json["observedAt"] as? String ?? ""
+        self.seenCount = json["seenCount"] as? Int ?? 1
+    }
+
+    var shortTitle: String {
+        event.replacingOccurrences(of: "Calendar: ", with: "")
+            .replacingOccurrences(of: "Reminders: ", with: "")
+            .replacingOccurrences(of: "Mail: ", with: "")
+            .replacingOccurrences(of: "Notes: ", with: "")
+    }
+}
+
 struct AutonomyBriefing: Sendable, Equatable {
     var mode: String
     var hourLocal: Int
@@ -706,6 +730,7 @@ struct AutonomyBriefing: Sendable, Equatable {
     var dueNow: [AutonomyBriefingGoal]
     var waitingOnEvents: [AutonomyBriefingGoal]
     var recentBlockedRuns: [AutonomyBriefingRun]
+    var recentAppEvents: [AutonomyBriefingAppEvent]
 
     init(
         mode: String = "off",
@@ -718,7 +743,8 @@ struct AutonomyBriefing: Sendable, Equatable {
         activeActGoalCount: Int = 0,
         dueNow: [AutonomyBriefingGoal] = [],
         waitingOnEvents: [AutonomyBriefingGoal] = [],
-        recentBlockedRuns: [AutonomyBriefingRun] = []
+        recentBlockedRuns: [AutonomyBriefingRun] = [],
+        recentAppEvents: [AutonomyBriefingAppEvent] = []
     ) {
         self.mode = mode
         self.hourLocal = hourLocal
@@ -731,6 +757,7 @@ struct AutonomyBriefing: Sendable, Equatable {
         self.dueNow = dueNow
         self.waitingOnEvents = waitingOnEvents
         self.recentBlockedRuns = recentBlockedRuns
+        self.recentAppEvents = recentAppEvents
     }
 
     init?(json: [String: Any]) {
@@ -745,6 +772,7 @@ struct AutonomyBriefing: Sendable, Equatable {
         self.dueNow = (json["dueNow"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
         self.waitingOnEvents = (json["waitingOnEvents"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
         self.recentBlockedRuns = (json["recentBlockedRuns"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingRun(json: $0) }
+        self.recentAppEvents = (json["recentAppEvents"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingAppEvent(json: $0) }
     }
 
     var queueTitle: String {

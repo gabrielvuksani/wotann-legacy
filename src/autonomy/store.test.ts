@@ -45,6 +45,7 @@ describe("autonomy store", () => {
       },
       goals: [],
       goalRuns: [],
+      appEvents: [],
     };
 
     await writeAutonomyState(path, state);
@@ -70,6 +71,7 @@ describe("autonomy store", () => {
 
     expect((await readAutonomyState(path)).goalRuns).toEqual([]);
     expect((await readAutonomyState(path)).settings.autopilotDailyLimit).toBe(6);
+    expect((await readAutonomyState(path)).appEvents).toEqual([]);
   });
 
   test("older goal run records gain outcome defaults", async () => {

@@ -32,6 +32,7 @@ struct RecipesView: View {
                             let lastRunSessionId = recipe.lastRunSessionId ?? ""
                             RecipeRow(
                                 recipe: recipe,
+                                recentAppEvents: app.autonomyBriefing.recentAppEvents,
                                 onRun: { app.runRecipe(recipe) },
                                 onActivate: { app.activateRecipe(recipe.id) },
                                 onSchedule: { app.scheduleRecipe(recipe) },
@@ -55,7 +56,10 @@ struct RecipesView: View {
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(Theme.paper)
-        .onAppear { app.refreshRecipes() }
+        .onAppear {
+            app.refreshRecipes()
+            app.refreshAutonomyReview()
+        }
     }
 
     private var header: some View {
@@ -81,6 +85,7 @@ struct RecipesView: View {
 
 private struct RecipeRow: View {
     let recipe: RecipeSummary
+    let recentAppEvents: [AutonomyBriefingAppEvent]
     let onRun: () -> Void
     let onActivate: () -> Void
     let onSchedule: () -> Void
@@ -163,6 +168,12 @@ private struct RecipeRow: View {
                             Button("Reminder due") { watchPath = "Reminders: reminder due" }
                             Button("Unread mail") { watchPath = "Mail: unread message" }
                             Button("Note changed") { watchPath = "Notes: note changed" }
+                            if !recentAppEvents.isEmpty {
+                                Divider()
+                                ForEach(recentAppEvents) { event in
+                                    Button(event.shortTitle) { watchPath = event.event }
+                                }
+                            }
                         } label: {
                             Image(systemName: "list.bullet")
                                 .font(.system(size: 12))

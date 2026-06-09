@@ -23,6 +23,13 @@ const journalRecordSchema = z.object({
   ranAt: z.string().min(1),
 }).strict();
 
+const appEventRecordSchema = z.object({
+  id: z.string().min(1),
+  event: z.string().min(1).max(200),
+  observedAt: z.string().min(1),
+  seenCount: z.number().int().min(1).default(1),
+}).strict();
+
 const autonomyStateSchema = z.object({
   lastJournalRunAt: z.string().nullable().default(null),
   latestJournal: journalRecordSchema.nullable().default(null),
@@ -48,11 +55,14 @@ const autonomyStateSchema = z.object({
   }),
   goals: z.array(autonomyGoalSchema).default([]),
   goalRuns: z.array(autonomyGoalRunSchema).default([]),
+  appEvents: z.array(appEventRecordSchema).default([]),
 }).strict();
 
 export type JournalRecord = z.infer<typeof journalRecordSchema>;
+export type AppEventRecord = z.infer<typeof appEventRecordSchema>;
 export type AutonomyMode = z.infer<typeof autonomyModeSchema>;
 export type AutonomySettings = z.infer<typeof autonomySettingsSchema>;
+export type AutonomyStateInput = z.input<typeof autonomyStateSchema>;
 export type AutonomyState = z.infer<typeof autonomyStateSchema>;
 export type SelfImprovementRecord = NonNullable<AutonomyState["latestSelfImprovement"]>;
 
@@ -71,6 +81,7 @@ export const emptyAutonomyState: AutonomyState = {
   settings: defaultAutonomySettings,
   goals: [],
   goalRuns: [],
+  appEvents: [],
 };
 
 function isMissing(err: unknown): boolean {
@@ -97,10 +108,11 @@ export async function readAutonomyState(path: string): Promise<AutonomyState> {
   return autonomyStateSchema.parse(parsed);
 }
 
-export async function writeAutonomyState(path: string, state: AutonomyState): Promise<void> {
+export async function writeAutonomyState(path: string, state: AutonomyStateInput): Promise<void> {
+  const parsed = autonomyStateSchema.parse(state);
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
-  await writeFile(tmp, JSON.stringify(state, null, 2) + "\n", "utf8");
+  await writeFile(tmp, JSON.stringify(parsed, null, 2) + "\n", "utf8");
   await rename(tmp, path);
 }
 

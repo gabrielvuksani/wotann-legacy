@@ -430,6 +430,7 @@ struct MemoryView: View {
                                 let lastRunSessionId = recipe.lastRunSessionId ?? ""
                                 RecipeLibraryRow(
                                     recipe: recipe,
+                                    recentAppEvents: app.autonomyBriefing.recentAppEvents,
                                     run: { runRecipe(recipe) },
                                     activate: { Task { await app.activateRecipe(recipe.id) } },
                                     schedule: { Task { await app.scheduleRecipe(recipe) } },
@@ -657,6 +658,7 @@ struct MemoryView: View {
             await loadSuggestions()
         case .recipes:
             await app.loadRecipes()
+            await app.loadAutonomyBriefing()
         }
     }
 
@@ -1161,6 +1163,7 @@ private struct ArtifactLibraryRow: View {
 
 private struct RecipeLibraryRow: View {
     let recipe: RecipeSummary
+    let recentAppEvents: [AutonomyBriefingAppEvent]
     let run: () -> Void
     let activate: () -> Void
     let schedule: () -> Void
@@ -1223,6 +1226,12 @@ private struct RecipeLibraryRow: View {
                             Button("Reminder due") { watchPath = "Reminders: reminder due" }
                             Button("Unread mail") { watchPath = "Mail: unread message" }
                             Button("Note changed") { watchPath = "Notes: note changed" }
+                            if !recentAppEvents.isEmpty {
+                                Divider()
+                                ForEach(recentAppEvents) { event in
+                                    Button(event.shortTitle) { watchPath = event.event }
+                                }
+                            }
                             Button("Arrive here") { fillCurrentLocationTrigger(.enter) }
                             Button("Leave here") { fillCurrentLocationTrigger(.exit) }
                         } label: {

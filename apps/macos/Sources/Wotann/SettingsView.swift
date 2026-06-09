@@ -345,6 +345,7 @@ struct SettingsView: View {
                         GoalCard(
                             goal: goal,
                             autonomyMode: app.autonomySettings.mode,
+                            recentAppEvents: app.autonomyBriefing.recentAppEvents,
                             run: { app.runAutonomyGoal(goal) },
                             toggleStatus: { app.toggleAutonomyGoalStatus(goal) },
                             toggleMode: { app.toggleAutonomyGoalMode(goal) },
@@ -437,6 +438,16 @@ struct SettingsView: View {
                     goalTriggerKind = "app_event"
                     goalCadence = "manual"
                     goalTriggerPath = "Notes: note changed"
+                }
+                if !app.autonomyBriefing.recentAppEvents.isEmpty {
+                    Divider()
+                    ForEach(app.autonomyBriefing.recentAppEvents) { event in
+                        Button(event.shortTitle) {
+                            goalTriggerKind = "app_event"
+                            goalCadence = "manual"
+                            goalTriggerPath = event.event
+                        }
+                    }
                 }
             } label: {
                 SettingTitle(symbol: composerTriggerSymbol, title: "Trigger", value: composerTriggerTitle)
@@ -856,6 +867,7 @@ private struct BriefingRunRow: View {
 private struct GoalCard: View {
     let goal: AutonomyGoal
     let autonomyMode: String
+    let recentAppEvents: [AutonomyBriefingAppEvent]
     let run: () -> Void
     let toggleStatus: () -> Void
     let toggleMode: () -> Void
@@ -936,6 +948,16 @@ private struct GoalCard: View {
                     draftTriggerKind = "app_event"
                     draftTriggerPath = "Notes: note changed"
                     showsFileTriggerEditor = true
+                }
+                if !recentAppEvents.isEmpty {
+                    Divider()
+                    ForEach(recentAppEvents) { event in
+                        Button(event.shortTitle) {
+                            draftTriggerKind = "app_event"
+                            draftTriggerPath = event.event
+                            showsFileTriggerEditor = true
+                        }
+                    }
                 }
             } label: {
                 SettingTitle(symbol: goalTriggerSymbol, title: "Trigger", value: goal.triggerTitle)
