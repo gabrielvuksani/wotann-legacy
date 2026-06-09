@@ -70,6 +70,16 @@ describe("runtime/verify rateEvidence", () => {
     ).grade).toBe("partial");
   });
 
+  test("downgrades verified evidence with mixed action outcomes", () => {
+    expect(rateEvidence(
+      { verdict: "verified", confidence: "high", note: "" },
+      [
+        { name: "browse_read", ok: true, detail: "page" },
+        { name: "files_write", ok: false, detail: "permission denied" },
+      ],
+    )).toMatchObject({ grade: "partial", label: "Mixed evidence", successfulActions: 1, failedActions: 1 });
+  });
+
   test("grades unverified or no-success evidence as thin", () => {
     expect(rateEvidence(
       { verdict: "unverified", confidence: "low", note: "" },

@@ -53,6 +53,15 @@ export function rateEvidence(verdict: Verdict, actions: readonly VerifyAction[])
     };
   }
 
+  if (failedActions > 0 && verdict.verdict === "verified") {
+    return {
+      ...counts,
+      grade: "partial",
+      label: "Mixed evidence",
+      reason: "The answer was consistent with successful actions, but some actions failed.",
+    };
+  }
+
   if (verdict.verdict === "verified" && verdict.confidence === "high") {
     return {
       ...counts,
