@@ -209,6 +209,7 @@ private struct ThreadConversation: View {
                         ForEach(model.turns) { turn in
                             TurnBubbles(
                                 turn: turn,
+                                isLatest: turn.id == model.latest?.id,
                                 openCanvas: { artifactId in model.openCanvas(artifactId) },
                                 promote: { turn in model.promote(turn) },
                                 forkFrom: { seq in await openFork(seq) },
@@ -596,6 +597,7 @@ private struct StagePane: View, Equatable {
 // with the receipt one tap away.
 struct TurnBubbles: View {
     let turn: Turn
+    let isLatest: Bool
     let openCanvas: (String) -> Void
     let promote: (Turn) -> Void
     let forkFrom: (Int) async -> Void
@@ -634,10 +636,10 @@ struct TurnBubbles: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: liveAnswerBucket) { _, _ in
-            if turn.running { scrollToBottom() }
+            if isLatest, turn.running { scrollToBottom() }
         }
         .onChange(of: liveStepBucket) { _, _ in
-            if turn.running { scrollToBottom() }
+            if isLatest, turn.running { scrollToBottom() }
         }
     }
 

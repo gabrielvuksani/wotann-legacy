@@ -254,7 +254,7 @@ final class ThreadModel: Identifiable {
     func send(_ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if turns.isEmpty, isNew { title = shortTitle(trimmed) }
+        if turns.isEmpty, isNew, isPlaceholderThreadTitle(title) { title = shortTitle(trimmed) }
         let turn = Turn(userText: trimmed, imageCount: images.count, attachmentCount: attachments.count, running: true)
         turns.append(turn)
         if ticker == nil { startTicker() }
@@ -989,6 +989,11 @@ private func hostOf(_ url: String) -> String {
     for p in ["https://", "http://"] where u.hasPrefix(p) { u = String(u.dropFirst(p.count)) }
     if u.hasSuffix("/") { u = String(u.dropLast()) }
     return u.count > 38 ? String(u.prefix(38)) + "\u{2026}" : u
+}
+
+private func isPlaceholderThreadTitle(_ title: String) -> Bool {
+    let clean = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return clean.isEmpty || clean == "new" || clean == "new conversation" || clean == "untitled" || clean == "(untitled)"
 }
 
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.

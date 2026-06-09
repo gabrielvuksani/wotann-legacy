@@ -183,12 +183,16 @@ struct ComposerRunButton: View {
 
     private var stopping: Bool { running && !canSend }
     private var enabled: Bool { running || canSend }
+    private var symbol: String {
+        if stopping { return "stop.fill" }
+        return canSend ? "arrow.up" : "sparkle.magnifyingglass"
+    }
 
     var body: some View {
         Button {
             stopping ? stop() : send()
         } label: {
-            Image(systemName: stopping ? "stop.fill" : "arrow.up")
+            Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Ink.onInk)
                 .frame(width: 36, height: 36)
