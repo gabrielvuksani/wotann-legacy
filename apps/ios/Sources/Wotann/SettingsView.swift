@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var goalTriggerKind = "schedule"
     @State private var goalTriggerPath = ""
     @State private var browserHost = ""
+    @State private var chatImportPath = ""
     @State private var activeThread: ThreadModel?
 
     var body: some View {
@@ -29,6 +30,7 @@ struct SettingsView: View {
                     appLockControl
                     browserAllowlistControl
                     mcpServersControl
+                    chatImportControl
                     memoryPrivacyControl
                     autonomyMode
                     StepperRow(
@@ -258,6 +260,59 @@ struct SettingsView: View {
     private var mcpServersValue: String {
         if app.mcpServers.isEmpty { return "None" }
         return "\(app.mcpServers.count) configured"
+    }
+
+    private var chatImportControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "tray.and.arrow.down", title: "Chat history import", value: app.chatImportPreview?.statusTitle ?? "Mac JSONL")
+            TextField("/Users/you/path/conversation.jsonl", text: $chatImportPath)
+                .font(.system(size: 12.5, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                .onSubmit(previewChatImport)
+            HStack(spacing: 7) {
+                Button(action: previewChatImport) {
+                    Label(app.chatImportBusy ? "Working" : "Preview", systemImage: app.chatImportBusy ? "clock" : "doc.text.magnifyingglass")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink2)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                Button(action: importChatHistory) {
+                    Label("Import", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(Ink.onInk)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Ink.ink, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .disabled(app.chatImportBusy || (app.chatImportPreview?.messageCount ?? 0) == 0)
+                .opacity((app.chatImportPreview?.messageCount ?? 0) == 0 ? 0.45 : 1)
+            }
+            BrowserAccessNote(symbol: "desktopcomputer", title: "Mac path", text: "The file is read on your paired Mac.")
+            if let preview = app.chatImportPreview {
+                ChatImportPreviewRow(preview: preview)
+            }
+            if let status = app.chatImportStatus {
+                HStack(spacing: 7) {
+                    if app.chatImportBusy { ProgressView().controlSize(.small) }
+                    Text(status)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(importStatusIsProblem(status) ? Ink.clayInk : Ink.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .settingCard()
+        .onAppear {
+            if chatImportPath.isEmpty { chatImportPath = app.chatImportPath }
+        }
     }
 
     private var autonomyBriefingCard: some View {
@@ -577,6 +632,77 @@ struct SettingsView: View {
             guard let sessionId = await app.resumeAutonomyGoalRun(run) else { return }
             activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
         }
+    }
+
+    private func previewChatImport() {
+        let path = chatImportPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else { return }
+        app.chatImportPath = path
+        Task { await app.previewChatImport() }
+    }
+
+    private func importChatHistory() {
+        let path = chatImportPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else { return }
+        app.chatImportPath = path
+        Task {
+            guard let result = await app.runChatImport() else { return }
+            activeThread = ThreadModel(sessionId: result.preview.sessionId, title: result.preview.sourceTitle, link: app.link, isNew: false)
+        }
+    }
+
+    private func importStatusIsProblem(_ status: String) -> Bool {
+        status.hasPrefix("Could") || status.hasPrefix("No ")
+    }
+}
+
+private struct ChatImportPreviewRow: View {
+    let preview: ChatImportPreview
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: preview.messageCount > 0 ? "bubble.left.and.bubble.right" : "exclamationmark.triangle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(preview.messageCount > 0 ? Ink.ok : Ink.clayInk)
+                .frame(width: 28, height: 28)
+                .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text(preview.sourceTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
+                    Text(preview.detailTitle.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(Ink.ink3)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Ink.sunk, in: Capsule())
+                }
+                Text(preview.firstPromptPreview)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Ink.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(importFooter)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Ink.paper, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.hair, lineWidth: 0.5))
+    }
+
+    private var importFooter: String {
+        var parts = [preview.countTitle]
+        if let originalId = preview.originalId, !originalId.isEmpty {
+            parts.append("source \(String(originalId.prefix(10)))")
+        }
+        if let last = preview.lastActivity {
+            let when = shortRelative(last)
+            if !when.isEmpty { parts.append(when) }
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

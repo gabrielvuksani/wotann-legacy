@@ -32,6 +32,10 @@ final class AppModel {
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
     var mcpServers: [McpServerInfo] = []
+    var chatImportPath = ""
+    var chatImportPreview: ChatImportPreview?
+    var chatImportBusy = false
+    var chatImportStatus: String?
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -632,6 +636,50 @@ final class AppModel {
             }
         } catch {
             browserAllowlistStatus = "Could not remove that site"
+        }
+    }
+
+    func previewChatImport() async {
+        let path = chatImportPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, !chatImportBusy else { return }
+        chatImportPath = path
+        chatImportPreview = nil
+        chatImportStatus = nil
+        chatImportBusy = true
+        defer { chatImportBusy = false }
+        do {
+            let result = try await link.rpc("imports.preview", ["path": path])
+            guard let preview = ChatImportPreview(json: result) else {
+                chatImportStatus = "Could not read that file"
+                return
+            }
+            chatImportPreview = preview
+            chatImportStatus = preview.messageCount == 0 ? "No messages found" : "Ready to import"
+        } catch {
+            chatImportStatus = "Could not preview import"
+        }
+    }
+
+    func runChatImport() async -> ChatImportResult? {
+        let path = chatImportPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, (chatImportPreview?.messageCount ?? 0) > 0, !chatImportBusy else { return nil }
+        chatImportPath = path
+        chatImportBusy = true
+        chatImportStatus = nil
+        defer { chatImportBusy = false }
+        do {
+            let resultJson = try await link.rpc("imports.run", ["path": path])
+            guard let result = ChatImportResult(json: resultJson) else {
+                chatImportStatus = "Could not import"
+                return nil
+            }
+            chatImportPreview = result.preview
+            chatImportStatus = result.statusTitle
+            await refresh()
+            return result
+        } catch {
+            chatImportStatus = "Could not import"
+            return nil
         }
     }
 
