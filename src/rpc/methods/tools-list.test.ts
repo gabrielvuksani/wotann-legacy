@@ -45,6 +45,11 @@ describe("rpc/tools.list", () => {
     return (res.result as unknown as { tools: ToolInfo[] }).tools;
   }
 
+  function fallbackCopy(name: string): string {
+    const words = name.replace(/_/g, " ").trim();
+    return words.length > 0 ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+  }
+
   test("returns a non-empty catalog of the agent's tools", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();
@@ -84,6 +89,15 @@ describe("rpc/tools.list", () => {
       // No tool name leaks into the consumer-facing label (raw names use underscores).
       expect(t.label.includes("_")).toBe(false);
       expect(t.label).not.toBe(t.name);
+    }
+  });
+
+  test("every registered tool has authored copy instead of the humanized fallback", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    for (const t of await list()) {
+      const fallback = fallbackCopy(t.name);
+      expect(t.label).not.toBe(fallback);
+      expect(t.description).not.toBe(fallback);
     }
   });
 
