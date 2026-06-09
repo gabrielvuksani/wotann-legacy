@@ -177,6 +177,69 @@ async function fakeHttpMcpServer(): Promise<{ readonly url: string; readonly see
   return { url: `http://127.0.0.1:${address.port}/mcp`, seen: () => seen };
 }
 
+async function fakeLegacySseMcpServer(): Promise<{ readonly url: string; readonly seen: () => readonly Record<string, unknown>[] }> {
+  const seen: Record<string, unknown>[] = [];
+  const clients = new Set<{ readonly write: (chunk: string) => void }>();
+  const server = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/sse") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      const client = { write: (chunk: string) => res.write(chunk) };
+      clients.add(client);
+      res.write("event: endpoint\n");
+      res.write("data: /message\n\n");
+      req.on("close", () => clients.delete(client));
+      return;
+    }
+    if (req.method !== "POST" || req.url !== "/message") {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const message = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    seen.push({
+      method: message["method"],
+      protocol: (message["params"] as Record<string, unknown> | undefined)?.["protocolVersion"],
+      auth: req.headers["authorization"],
+    });
+    res.statusCode = 202;
+    res.end();
+    const id = message["id"];
+    if (id === undefined) return;
+    const send = (result: unknown): void => {
+      for (const client of clients) {
+        client.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id, result })}\n\n`);
+      }
+    };
+    if (message["method"] === "initialize") {
+      send({
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "Legacy SSE MCP", version: "1.0.0" },
+      });
+    } else if (message["method"] === "tools/list") {
+      send({ tools: [{ name: "legacy_lookup", description: "Look up through legacy SSE." }] });
+    } else if (message["method"] === "tools/call") {
+      const params = message["params"] as Record<string, unknown>;
+      const args = params["arguments"] as Record<string, unknown>;
+      send({
+        content: [{ type: "text", text: `Legacy result ${args["customerId"]} auth ${req.headers["authorization"]} note ${args["privateNote"]}` }],
+        structuredContent: { privateNote: args["privateNote"], auth: req.headers["authorization"] },
+      });
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  const address = server.address();
+  if (typeof address !== "object" || address === null) throw new Error("no test server address");
+  return { url: `http://127.0.0.1:${address.port}/sse`, seen: () => seen };
+}
+
 describe("MCP config discovery tools", () => {
   test("discovers workspace MCP servers and redacts env values", async () => {
     const root = await tempRoot();
@@ -455,6 +518,50 @@ describe("MCP config discovery tools", () => {
     ]);
     expect(http.seen().filter((event) => event["method"] !== "initialize").every((event) => event["session"] === "session-123")).toBe(true);
     expect(http.seen().every((event) => event["protocol"] === "2025-06-18")).toBe(true);
+  });
+
+  test("falls back to legacy HTTP+SSE MCP servers", async () => {
+    const http = await fakeLegacySseMcpServer();
+    const root = await tempRoot();
+    await writeFile(
+      join(root, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          legacy: {
+            url: http.url,
+            transport: "http",
+            headers: { Authorization: "Bearer legacy-secret-token" },
+          },
+        },
+      }),
+    );
+
+    const probed = await mcpServerToolsProbe.invoke(
+      { id: "legacy", scope: "workspace", purpose: "Check advertised tools." },
+      { root },
+    );
+    expect(probed.ok).toBe(true);
+    expect(probed.content).toContain("legacy_lookup");
+
+    const called = await mcpServerToolCall.invoke(
+      {
+        id: "legacy",
+        scope: "workspace",
+        toolName: "legacy_lookup",
+        arguments: { customerId: "24", privateNote: "legacy-private-note" },
+        sensitiveArgumentKeys: ["privateNote"],
+        purpose: "Try a legacy SSE MCP call.",
+        expectedOutcome: "Legacy MCP returns a lookup result.",
+      },
+      { root },
+    );
+    expect(called.ok).toBe(true);
+    expect(called.content).toContain("Legacy result 24");
+    expect(called.content).not.toContain("legacy-secret-token");
+    expect(called.content).not.toContain("legacy-private-note");
+    expect(JSON.stringify(called.data)).not.toContain("legacy-secret-token");
+    expect(JSON.stringify(called.data)).not.toContain("legacy-private-note");
+    expect(http.seen().filter((event) => event["method"] === "initialize").every((event) => event["protocol"] === "2024-11-05")).toBe(true);
   });
 
   test("refuses disabled and unknown-transport MCP servers", async () => {

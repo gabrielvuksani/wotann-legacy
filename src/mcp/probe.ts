@@ -301,6 +301,20 @@ function parseSseMessages(text: string): readonly unknown[] {
   return messages;
 }
 
+function parseSseFrames(text: string): readonly { readonly event: string; readonly data: string }[] {
+  const frames: Array<{ event: string; data: string }> = [];
+  for (const frame of text.split(/\n\n+/)) {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (data.length > 0) frames.push({ event, data: data.join("\n").trim() });
+  }
+  return frames;
+}
+
 function responseForId(value: unknown, id: number): unknown | undefined {
   if (Array.isArray(value)) return value.find((item) => isObject(item) && item["id"] === id);
   if (isObject(value) && value["id"] === id) return value;
@@ -311,6 +325,12 @@ function throwIfRpcError(value: unknown, fallback: string): void {
   if (isObject(value) && isObject(value["error"])) {
     throw new Error(shortText(value["error"]["message"]) || fallback);
   }
+}
+
+interface McpJsonRpcClient {
+  request(method: string, params?: JsonObject): Promise<unknown>;
+  notify(method: string, params?: JsonObject): Promise<void>;
+  close?(): void;
 }
 
 class McpHttpClient {
@@ -373,6 +393,157 @@ class McpHttpClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+}
+
+class McpLegacySseClient implements McpJsonRpcClient {
+  private nextId = 1;
+  private endpoint: string | null = null;
+  private connected: Promise<void> | null = null;
+  private buffer = "";
+  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>();
+  private readonly controller = new AbortController();
+
+  constructor(private readonly server: McpHttpServerSpec, private readonly timeoutMs: number) {}
+
+  async request(method: string, params: JsonObject = {}): Promise<unknown> {
+    await this.ensureConnected();
+    const id = this.nextId++;
+    const payload: JsonObject = { jsonrpc: "2.0", id, method, params };
+    const response = new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`MCP legacy SSE server did not answer ${method} within ${this.timeoutMs}ms.`));
+      }, this.timeoutMs);
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      });
+    });
+    await this.post(payload);
+    const message = await response;
+    throwIfRpcError(message, `MCP legacy SSE request ${method} failed.`);
+    return message;
+  }
+
+  async notify(method: string, params: JsonObject = {}): Promise<void> {
+    await this.ensureConnected();
+    await this.post({ jsonrpc: "2.0", method, params });
+  }
+
+  close(): void {
+    this.controller.abort();
+    this.failAll(new Error("MCP legacy SSE connection closed."));
+  }
+
+  private async ensureConnected(): Promise<void> {
+    if (this.endpoint !== null) return;
+    this.connected ??= this.connect();
+    await this.connected;
+  }
+
+  private async connect(): Promise<void> {
+    const response = await fetch(this.server.url, {
+      method: "GET",
+      headers: { ...this.server.headers, Accept: "text/event-stream" },
+      signal: this.controller.signal,
+    });
+    if (!response.ok || response.body === null) throw new Error(`MCP legacy SSE endpoint returned HTTP ${response.status}.`);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const endpointReady = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("MCP legacy SSE endpoint did not announce a POST endpoint.")), this.timeoutMs);
+      const readLoop = async (): Promise<void> => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              this.failAll(new Error("MCP legacy SSE stream ended."));
+              return;
+            }
+            this.receive(decoder.decode(value, { stream: true }));
+            if (this.endpoint !== null) {
+              clearTimeout(timer);
+              resolve();
+            }
+          }
+        } catch (err) {
+          if (this.controller.signal.aborted) return;
+          const error = err instanceof Error ? err : new Error(String(err));
+          this.failAll(error);
+          reject(error);
+        }
+      };
+      void readLoop();
+    });
+    await endpointReady;
+  }
+
+  private receive(chunk: string): void {
+    this.buffer += chunk;
+    const lastBoundary = this.buffer.lastIndexOf("\n\n");
+    if (lastBoundary < 0) return;
+    const complete = this.buffer.slice(0, lastBoundary + 2);
+    this.buffer = this.buffer.slice(lastBoundary + 2);
+    for (const frame of parseSseFrames(complete)) this.handleFrame(frame);
+  }
+
+  private handleFrame(frame: { readonly event: string; readonly data: string }): void {
+    if (frame.event === "endpoint") {
+      this.endpoint = new URL(frame.data, this.server.url).toString();
+      return;
+    }
+    if (frame.event !== "message") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(frame.data);
+    } catch {
+      this.failAll(new Error("MCP legacy SSE server sent invalid JSON."));
+      return;
+    }
+    if (!isObject(parsed) || typeof parsed["id"] !== "number") return;
+    const id = parsed["id"];
+    const pending = this.pending.get(id);
+    if (pending === undefined) return;
+    this.pending.delete(id);
+    if (isObject(parsed["error"])) pending.reject(new Error(shortText(parsed["error"]["message"]) || `MCP request ${id} failed.`));
+    else pending.resolve(parsed);
+  }
+
+  private async post(payload: JsonObject): Promise<void> {
+    if (this.endpoint === null) throw new Error("MCP legacy SSE POST endpoint is not ready.");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const response = await fetch(this.endpoint, {
+        method: "POST",
+        headers: { ...this.server.headers, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (!response.ok && response.status !== 202) {
+        const text = await response.text();
+        throw new Error(`MCP legacy SSE POST returned HTTP ${response.status}: ${shortText(text)}`);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error(`MCP legacy SSE POST did not finish within ${this.timeoutMs}ms.`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private failAll(err: Error): void {
+    for (const pending of this.pending.values()) pending.reject(err);
+    this.pending.clear();
   }
 }
 
@@ -463,15 +634,26 @@ export async function probeMcpServerTools(
   }
 }
 
-async function initializeHttpClient(server: McpHttpServerSpec, timeoutMs: number): Promise<{ readonly client: McpHttpClient; readonly initialized: unknown }> {
-  const client = new McpHttpClient(server, timeoutMs);
+async function initializeHttpClient(server: McpHttpServerSpec, timeoutMs: number): Promise<{ readonly client: McpJsonRpcClient; readonly initialized: unknown }> {
+  const streamable = new McpHttpClient(server, timeoutMs);
+  try {
+    const initialized = await initializeClient(streamable, MCP_PROTOCOL_VERSION);
+    return { client: streamable, initialized };
+  } catch {
+    const legacy = new McpLegacySseClient(server, timeoutMs);
+    const initialized = await initializeClient(legacy, "2024-11-05");
+    return { client: legacy, initialized };
+  }
+}
+
+async function initializeClient(client: McpJsonRpcClient, protocolVersion: string): Promise<unknown> {
   const initialized = await client.request("initialize", {
-    protocolVersion: MCP_PROTOCOL_VERSION,
+    protocolVersion,
     capabilities: {},
     clientInfo: { name: "Wotann", version: "0.1" },
   });
   await client.notify("notifications/initialized");
-  return { client, initialized };
+  return initialized;
 }
 
 async function probeMcpHttpServerTools(
@@ -480,14 +662,18 @@ async function probeMcpHttpServerTools(
 ): Promise<McpToolsProbeResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const { client, initialized } = await initializeHttpClient(server, timeoutMs);
-  const listed = await client.request("tools/list");
-  const allTools = toolsOf(listed);
-  return {
-    serverName: server.name,
-    serverInfo: serverInfoOf(initialized),
-    tools: allTools.slice(0, MAX_TOOLS),
-    truncated: allTools.length > MAX_TOOLS,
-  };
+  try {
+    const listed = await client.request("tools/list");
+    const allTools = toolsOf(listed);
+    return {
+      serverName: server.name,
+      serverInfo: serverInfoOf(initialized),
+      tools: allTools.slice(0, MAX_TOOLS),
+      truncated: allTools.length > MAX_TOOLS,
+    };
+  } finally {
+    client.close?.();
+  }
 }
 
 async function callMcpHttpServerTool(
@@ -498,17 +684,21 @@ async function callMcpHttpServerTool(
 ): Promise<McpToolCallResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const { client, initialized } = await initializeHttpClient(server, timeoutMs);
-  const listed = await client.request("tools/list");
-  const advertised = toolsOf(listed);
-  if (!advertised.some((tool) => tool.name === toolName)) {
-    throw new Error(`MCP server ${server.name} did not advertise tool ${JSON.stringify(toolName)}.`);
+  try {
+    const listed = await client.request("tools/list");
+    const advertised = toolsOf(listed);
+    if (!advertised.some((tool) => tool.name === toolName)) {
+      throw new Error(`MCP server ${server.name} did not advertise tool ${JSON.stringify(toolName)}.`);
+    }
+    const called = await client.request("tools/call", { name: toolName, arguments: toolArguments });
+    const result = toolCallResultOf(called, runnableRedactionNeedles(server, opts.extraRedactions));
+    return {
+      serverName: server.name,
+      serverInfo: serverInfoOf(initialized),
+      toolName,
+      ...result,
+    };
+  } finally {
+    client.close?.();
   }
-  const called = await client.request("tools/call", { name: toolName, arguments: toolArguments });
-  const result = toolCallResultOf(called, runnableRedactionNeedles(server, opts.extraRedactions));
-  return {
-    serverName: server.name,
-    serverInfo: serverInfoOf(initialized),
-    toolName,
-    ...result,
-  };
 }

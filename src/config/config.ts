@@ -86,7 +86,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "inventing your own process; workspace and user skills are read-only instructions, not commands to execute blindly. " +
   "When the user mentions an MCP server or asks for a capability that may already be installed through MCP, " +
   "call mcp_servers_list and then mcp_server_read to inspect configured servers; these MCP tools only review " +
-  "redacted configuration. If you need to know whether an enabled stdio or Streamable HTTP MCP server is live and what tools " +
+  "redacted configuration. If you need to know whether an enabled stdio or HTTP MCP server is live and what tools " +
   "it advertises, ask to run mcp_server_tools_probe; it briefly connects to that server and lists tools, but it " +
   "does not call MCP tools or grant ongoing access. If you need to use an advertised MCP tool, ask " +
   "to run mcp_server_tool_call with a purpose, expectedOutcome, JSON arguments, and sensitiveArgumentKeys " +
