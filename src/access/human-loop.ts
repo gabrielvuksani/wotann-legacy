@@ -131,6 +131,14 @@ function executeStepsContainSensitiveValue(args: JsonObject): boolean {
   });
 }
 
+function executeStepsContainCredentialPath(args: JsonObject): boolean {
+  return asArray(args["steps"]).some((stepValue) => {
+    const step = asObject(stepValue);
+    if (step === null) return false;
+    return asArray(step["paths"]).some((path) => typeof path === "string" && credentialPathPattern.test(path));
+  });
+}
+
 function fillFormContainsSensitiveValue(args: JsonObject): boolean {
   return asArray(args["fields"]).some(entryIsMarkedSensitive);
 }
@@ -212,6 +220,9 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
     call.name === "browse_upload_file" &&
     asArray(args["paths"]).some((path) => typeof path === "string" && credentialPathPattern.test(path))
   ) {
+    return "credential file operation";
+  }
+  if (call.name === "browse_execute" && executeStepsContainCredentialPath(args)) {
     return "credential file operation";
   }
   if (call.name === "browse_download_file" && credentialPathPattern.test(stringField(args, "path"))) {

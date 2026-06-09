@@ -26,7 +26,7 @@ import { emitStage, formatPage } from "./tool-format";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { browseSelect } from "./select-tool";
 import { browseHover } from "./hover-tool";
-import { browseUploadFile } from "./upload-tool";
+import { browseUploadFile, resolveUploadFiles } from "./upload-tool";
 import { browseDownloadFile } from "./download-tool";
 
 export { browseSelect } from "./select-tool";
@@ -195,6 +195,7 @@ const typeStepSchema = z
   .strict();
 const selectStepSchema = z.object({ action: z.literal("select"), role: z.string().min(1), name: z.string().min(1), option: z.string().min(1) }).strict();
 const fillFormStepSchema = z.object({ action: z.literal("fill_form"), fields: z.array(formFieldSchema).min(1).max(12) }).strict();
+const uploadFileStepSchema = z.object({ action: z.literal("upload_file"), role: z.string().min(1), name: z.string().min(1), paths: z.array(z.string().min(1)).min(1).max(6) }).strict();
 const pressStepSchema = z.object({ action: z.literal("press"), key: z.string().min(1) }).strict();
 const scrollStepSchema = z.object({ action: z.literal("scroll"), direction: z.enum(["up", "down"]).optional() }).strict();
 const waitForStepSchema = z
@@ -207,16 +208,7 @@ const waitForStepSchema = z
     timeoutMs: z.number().int().min(100).max(30_000).optional(),
   })
   .strict();
-const executeStepSchema = z.discriminatedUnion("action", [
-  clickStepSchema,
-  hoverStepSchema,
-  typeStepSchema,
-  selectStepSchema,
-  fillFormStepSchema,
-  pressStepSchema,
-  scrollStepSchema,
-  waitForStepSchema,
-]);
+const executeStepSchema = z.discriminatedUnion("action", [clickStepSchema, hoverStepSchema, typeStepSchema, selectStepSchema, fillFormStepSchema, uploadFileStepSchema, pressStepSchema, scrollStepSchema, waitForStepSchema]);
 type ExecuteStep = z.infer<typeof executeStepSchema>;
 
 function firstUnacknowledgedSensitiveEntry(entries: readonly BrowserTextEntry[]): BrowserTextEntry | undefined {
@@ -251,6 +243,8 @@ function stepIntent(step: ExecuteStep): string {
       return `Selecting "${step.option}" in "${step.name}"`;
     case "fill_form":
       return `Filling ${step.fields.length} form ${step.fields.length === 1 ? "field" : "fields"}`;
+    case "upload_file":
+      return `Uploading ${step.paths.length} ${step.paths.length === 1 ? "file" : "files"} to "${step.name}"`;
     case "press":
       return `Pressing ${step.key}`;
     case "scroll":
@@ -403,7 +397,7 @@ function stepReceipt(
   };
 }
 
-async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMutation: () => void): Promise<PageView> {
+async function runExecuteStep(root: string, browser: BrowserSession, step: ExecuteStep, onMutation: () => void): Promise<PageView> {
   switch (step.action) {
     case "click": {
       const view = await browser.click({ role: step.role, name: step.name });
@@ -429,6 +423,13 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
         onMutation();
       }
       if (view === undefined) throw new Error("No fields were provided.");
+      return view;
+    }
+    case "upload_file": {
+      const files = resolveUploadFiles(root, step.paths);
+      if (!files.ok) throw new Error(files.content);
+      const view = await browser.upload({ role: step.role, name: step.name }, files.absolute);
+      onMutation();
       return view;
     }
     case "press": {
@@ -457,6 +458,7 @@ async function runExecuteStep(browser: BrowserSession, step: ExecuteStep, onMuta
 
 function stepTarget(step: ExecuteStep): { readonly role: string; readonly name: string } | undefined {
   if (step.action === "click" || step.action === "hover" || step.action === "type" || step.action === "select") return { role: step.role, name: step.name };
+  if (step.action === "upload_file") return { role: step.role, name: step.name };
   if (step.action === "wait_for" && step.role !== undefined && step.name !== undefined) return { role: step.role, name: step.name };
   return undefined;
 }
@@ -571,7 +573,7 @@ export const browseExecute = defineTool({
     for (const [index, step] of args.steps.entries()) {
       const beforeStep = view;
       try {
-        view = await runExecuteStep(ctx.browser, step, () => {
+        view = await runExecuteStep(ctx.root, ctx.browser, step, () => {
           completedActions += 1;
         });
       } catch (err) {
@@ -628,7 +630,7 @@ export const browseExecute = defineTool({
       stepReceipts.push(stepReceipt(index, step, beforeStep, view, true, null));
       const target = stepTarget(step);
       emitStage(ctx, view, {
-        verb: step.action === "fill_form" ? "type" : step.action,
+        verb: step.action === "fill_form" ? "type" : step.action === "upload_file" ? "upload" : step.action,
         intent: stepIntent(step),
         ...(target !== undefined ? { target } : {}),
       });

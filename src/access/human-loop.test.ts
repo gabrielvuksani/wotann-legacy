@@ -71,6 +71,15 @@ describe("access/human-loop policy", () => {
     expect(highStakesHumanLoopReason(call("browse_upload_file", { paths: [".env"], pageState: "p1" }))).toBe(
       "credential file operation",
     );
+    expect(
+      highStakesHumanLoopReason(
+        call("browse_execute", {
+          intent: "Attach an environment file",
+          steps: [{ action: "upload_file", role: "button", name: "Upload", paths: [".env"] }],
+          expect: { text: "uploaded" },
+        }),
+      ),
+    ).toBe("credential file operation");
     expect(highStakesHumanLoopReason(call("browse_download_file", { path: ".env", pageState: "p1" }))).toBe(
       "credential file operation",
     );

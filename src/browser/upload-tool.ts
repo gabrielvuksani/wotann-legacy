@@ -9,7 +9,7 @@ import { confinePath } from "../tools/guards/path-confinement";
 
 const MAX_UPLOAD_FILES = 6;
 
-function resolveUploadFiles(root: string, paths: readonly string[]): { readonly ok: true; readonly absolute: readonly string[]; readonly display: readonly string[] } | { readonly ok: false; readonly content: string } {
+export function resolveUploadFiles(root: string, paths: readonly string[]): { readonly ok: true; readonly absolute: readonly string[]; readonly display: readonly string[] } | { readonly ok: false; readonly content: string } {
   const absolute: string[] = [];
   const display: string[] = [];
   for (const path of paths) {
