@@ -54,6 +54,7 @@ struct BrowserPlanStepReceipt: Identifiable, Hashable, Sendable {
     let afterPageState: String?
     let ok: Bool
     let error: String?
+    let detail: String?
 
     var displayIndex: Int { index + 1 }
     var title: String { intent.isEmpty ? action.replacingOccurrences(of: "_", with: " ") : intent }
@@ -93,7 +94,8 @@ func browserPlanReceipt(_ data: [String: Any]) -> BrowserPlanReceipt? {
             afterUrl: row["afterUrl"] as? String,
             afterPageState: row["afterPageState"] as? String,
             ok: row["ok"] as? Bool ?? false,
-            error: row["error"] as? String
+            error: row["error"] as? String,
+            detail: row["detail"] as? String
         )
     }
     let rollback = (data["rollback"] as? [String: Any]).map { raw in
@@ -246,6 +248,12 @@ private struct BrowserPlanStepRow: View {
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(Theme.ink3)
                     .lineLimit(1)
+                if let detail = step.detail, !detail.isEmpty {
+                    Text(receiptClip(detail))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.ink2)
+                        .lineLimit(2)
+                }
                 if let error = step.error, !error.isEmpty {
                     Text(receiptClip(error))
                         .font(.system(size: 10.5))

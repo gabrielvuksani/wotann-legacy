@@ -177,10 +177,11 @@ export function checkGeneratedStats(): CheckResult {
 export function checkBrowserPageStateContract(): CheckResult {
   const violations: string[] = [];
   const toolsPath = join(SRC, "browser", "tools.ts");
+  const executeToolPath = join(SRC, "browser", "execute-tool.ts");
   const selectToolPath = join(SRC, "browser", "select-tool.ts");
   const hoverToolPath = join(SRC, "browser", "hover-tool.ts");
   const formatPath = join(SRC, "browser", "tool-format.ts");
-  const tools = [toolsPath, selectToolPath, hoverToolPath].map((path) => (existsSync(path) ? readFileSync(path, "utf8") : "")).join("\n");
+  const tools = [toolsPath, executeToolPath, selectToolPath, hoverToolPath].map((path) => (existsSync(path) ? readFileSync(path, "utf8") : "")).join("\n");
   const format = existsSync(formatPath) ? readFileSync(formatPath, "utf8") : "";
   for (const name of ["browse_hover", "browse_click", "browse_type", "browse_select", "browse_fill_form", "browse_execute", "browse_press"]) {
     if (!hasObjectSchemaField(tools, name, "pageState")) {

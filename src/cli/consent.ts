@@ -146,7 +146,15 @@ function previewCall(call: ToolCall): void {
             }, 120)}`
           : "";
       const fields = Array.isArray(rec["fields"]) ? ` (${rec["fields"].length} fields)` : "";
-      console.log(`   │ ${action}${name}${option}${fields}${text}`);
+      const kind = rec["kind"] !== undefined ? ` ${String(rec["kind"]).slice(0, 40)}` : "";
+      const assertExpect = rec["expect"];
+      let check = "";
+      if (typeof assertExpect === "object" && assertExpect !== null) {
+        const expectRec = assertExpect as Record<string, unknown>;
+        const checks = ["text", "urlIncludes", "role", "name"].flatMap((key) => (expectRec[key] === undefined ? [] : [`${key}: ${String(expectRec[key]).slice(0, 60)}`]));
+        check = checks.length > 0 ? ` (${checks.join("; ")})` : "";
+      }
+      console.log(`   │ ${action}${name}${option}${kind}${fields}${text}${check}`);
     }
     const expect = a["expect"];
     if (typeof expect === "object" && expect !== null) {
