@@ -1071,13 +1071,57 @@ final class AppModel {
         return env
     }
 
+    private func parseMcpArgs(_ text: String) -> [String]? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if trimmed.contains(where: { $0.isNewline }) {
+            return trimmed.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        var args: [String] = []
+        var current = ""
+        var quote: Character?
+        var escaping = false
+        for char in trimmed {
+            if escaping {
+                current.append(char)
+                escaping = false
+            } else if char == "\\" {
+                escaping = true
+            } else if let activeQuote = quote {
+                if char == activeQuote {
+                    quote = nil
+                } else {
+                    current.append(char)
+                }
+            } else if char == "\"" || char == "'" {
+                quote = char
+            } else if char.isWhitespace {
+                if !current.isEmpty {
+                    args.append(current)
+                    current = ""
+                }
+            } else {
+                current.append(char)
+            }
+        }
+        guard quote == nil else { return nil }
+        if escaping { current.append("\\") }
+        if !current.isEmpty { args.append(current) }
+        return args
+    }
+
     func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String) {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanCommand = commandValue.isEmpty ? nil : commandValue
         let cleanUrl = urlValue.isEmpty ? nil : urlValue
-        let args = argsText.split(separator: " ").map(String.init)
+        guard let args = parseMcpArgs(argsText) else {
+            mcpInstallStatus = "Arguments have an unfinished quote."
+            return
+        }
         guard let env = parseMcpEnv(envText) else {
             mcpInstallStatus = "Environment lines must be KEY=value."
             return
