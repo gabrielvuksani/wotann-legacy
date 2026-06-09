@@ -35,6 +35,7 @@ final class AppModel {
     var mcpProbeByServer: [String: McpServerProbe] = [:]
     var mcpProbeStatusByServer: [String: String] = [:]
     var mcpCheckingServerIds: Set<String> = []
+    var mcpInstallStatus: String?
     var chatImportPath = ""
     var chatImportPreview: ChatImportPreview?
     var chatImportBusy = false
@@ -655,6 +656,29 @@ final class AppModel {
         }
         mcpProbeByServer[server.id] = probe
         mcpProbeStatusByServer[server.id] = probe.summaryTitle
+    }
+
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String) async {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanCommand = commandValue.isEmpty ? nil : commandValue
+        let cleanUrl = urlValue.isEmpty ? nil : urlValue
+        let args = argsText.split(separator: " ").map(String.init)
+        guard !cleanName.isEmpty, (cleanCommand == nil) != (cleanUrl == nil) else {
+            mcpInstallStatus = "Enter a name and either a command or a URL."
+            return
+        }
+        mcpInstallStatus = "Adding \(cleanName)..."
+        var params: [String: Any] = ["name": cleanName, "args": args]
+        if let cleanCommand { params["command"] = cleanCommand }
+        if let cleanUrl { params["url"] = cleanUrl }
+        guard (try? await link.rpc("mcp.server.install", params)) != nil else {
+            mcpInstallStatus = "Could not add \(cleanName)."
+            return
+        }
+        await loadAutonomyReview()
+        mcpInstallStatus = "Added \(cleanName). Check tools before using it."
     }
 
     func previewChatImport() async {

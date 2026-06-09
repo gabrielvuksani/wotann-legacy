@@ -40,6 +40,7 @@ import { method as importsRunDirectory } from "./methods/imports-run-directory";
 import { method as importsRun } from "./methods/imports-run";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
+import { method as mcpServerInstall } from "./methods/mcp-server-install";
 import { method as mcpServerProbe } from "./methods/mcp-server-probe";
 import { method as mcpServer } from "./methods/mcp-server";
 import { method as mcpServers } from "./methods/mcp-servers";
@@ -124,6 +125,7 @@ export const methods: readonly RegisteredMethod[] = [
   importsRun,
   improvementsLatest,
   journalLatest,
+  mcpServerInstall,
   mcpServerProbe,
   mcpServer,
   mcpServers,

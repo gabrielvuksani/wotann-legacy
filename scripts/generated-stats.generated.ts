@@ -2,8 +2,8 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 89,
-  rpcMethodCount: 82,
+  engineProtocol: 90,
+  rpcMethodCount: 83,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -45,6 +45,7 @@ export const GENERATED_STATS = {
     "improvements.latest",
     "journal.latest",
     "mcp.server",
+    "mcp.server.install",
     "mcp.server.probe",
     "mcp.servers",
     "memory.activity",

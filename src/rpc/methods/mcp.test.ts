@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -71,6 +71,7 @@ async function ctx(): Promise<RpcContext> {
 
 describe("rpc/mcp review methods", () => {
   afterEach(async () => {
+    delete process.env["WOTANN_MCP_INSTALL_CONFIG"];
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
@@ -134,6 +135,40 @@ describe("rpc/mcp review methods", () => {
   test("mcp.server.probe refuses disabled servers", async () => {
     const c = await ctx();
     const res = await dispatch({ id: "m", method: "mcp.server.probe", params: { id: "browser", scope: "workspace" } }, c);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error.code).toBe("invalid_params");
+  });
+
+  test("mcp.server.install writes Wotann's user config and makes it discoverable", async () => {
+    const c = await ctx();
+    const root = c.services.workspaceRoot;
+    const installPath = join(root, "user-mcp.json");
+    process.env["WOTANN_MCP_INSTALL_CONFIG"] = installPath;
+    const installed = await dispatch({
+      id: "m",
+      method: "mcp.server.install",
+      params: { name: "linear", url: "https://mcp.example.test/sse", args: ["--team", "ops"] },
+    }, c);
+    if (!installed.ok) throw new Error(installed.error.message);
+    expect(installed.result).toMatchObject({
+      server: { id: "user/wotann-install/linear", name: "linear", created: true, disabled: false },
+    });
+    const raw = JSON.parse(await readFile(installPath, "utf8")) as { mcpServers: Record<string, unknown> };
+    expect(raw.mcpServers["linear"]).toMatchObject({ url: "https://mcp.example.test/sse", transport: "http", args: ["--team", "ops"] });
+
+    const listed = await dispatch({ id: "m", method: "mcp.servers", params: { scope: "user" } }, c);
+    if (!listed.ok) throw new Error(listed.error.message);
+    const servers = (listed.result as { servers: Array<{ id: string; name: string; transport: string }> }).servers;
+    expect(servers).toContainEqual(expect.objectContaining({ id: "user/wotann-install/linear", name: "linear", transport: "http" }));
+  });
+
+  test("mcp.server.install validates name and transport input", async () => {
+    const c = await ctx();
+    const res = await dispatch({
+      id: "m",
+      method: "mcp.server.install",
+      params: { name: "bad name", command: "node", url: "https://mcp.example.test" },
+    }, c);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe("invalid_params");
   });

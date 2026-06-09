@@ -89,6 +89,7 @@ final class AppModel {
     var mcpProbeByServer: [String: McpServerProbe] = [:]
     var mcpProbeStatusByServer: [String: String] = [:]
     var mcpCheckingServerIds: Set<String> = []
+    var mcpInstallStatus: String?
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -1053,6 +1054,29 @@ final class AppModel {
                 self?.mcpProbeStatusByServer[server.id] = "Could not check live tools"
             }
             self?.mcpCheckingServerIds.remove(server.id)
+        }
+    }
+
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String) {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanCommand = commandValue.isEmpty ? nil : commandValue
+        let cleanUrl = urlValue.isEmpty ? nil : urlValue
+        let args = argsText.split(separator: " ").map(String.init)
+        guard let client, !cleanName.isEmpty, (cleanCommand == nil) != (cleanUrl == nil) else {
+            mcpInstallStatus = "Enter a name and either a command or a URL."
+            return
+        }
+        mcpInstallStatus = "Adding \(cleanName)..."
+        Task { [weak self] in
+            do {
+                try await client.installMcpServer(name: cleanName, command: cleanCommand, url: cleanUrl, args: args)
+                self?.mcpServers = (try? await client.mcpServers()) ?? []
+                self?.mcpInstallStatus = "Added \(cleanName). Check tools before using it."
+            } catch {
+                self?.mcpInstallStatus = "Could not add \(cleanName)."
+            }
         }
     }
 

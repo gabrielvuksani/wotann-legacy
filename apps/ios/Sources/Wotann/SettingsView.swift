@@ -20,6 +20,11 @@ struct SettingsView: View {
     @State private var browserHost = ""
     @State private var chatImportPath = ""
     @State private var activeThread: ThreadModel?
+    @State private var mcpAddPresented = false
+    @State private var mcpAddName = ""
+    @State private var mcpAddCommand = ""
+    @State private var mcpAddUrl = ""
+    @State private var mcpAddArgs = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +80,23 @@ struct SettingsView: View {
         .background(Ink.paper)
         .task { await app.loadAutonomyReview() }
         .refreshable { await app.loadAutonomyReview() }
+        .sheet(isPresented: $mcpAddPresented) {
+            McpAddServerSheet(
+                name: $mcpAddName,
+                command: $mcpAddCommand,
+                url: $mcpAddUrl,
+                args: $mcpAddArgs
+            ) {
+                Task {
+                    await app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs)
+                    mcpAddPresented = false
+                    mcpAddName = ""
+                    mcpAddCommand = ""
+                    mcpAddUrl = ""
+                    mcpAddArgs = ""
+                }
+            }
+        }
         .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadAutonomyReview() } }) { model in
             ThreadView(model: model) { sessionId, title in
                 activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
@@ -162,6 +184,12 @@ struct SettingsView: View {
                     }
                 }
             }
+            if let status = app.mcpInstallStatus {
+                Text(status)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .settingCard()
     }
@@ -240,7 +268,21 @@ struct SettingsView: View {
 
     private var mcpServersControl: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+            HStack(spacing: 10) {
+                SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+                Spacer()
+                Button {
+                    mcpAddPresented = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Ink.ink2)
+                        .frame(width: 30, height: 30)
+                        .background(Ink.paper, in: Circle())
+                        .overlay(Circle().stroke(Ink.hair, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+            }
             if app.mcpServers.isEmpty {
                 Text("No configured MCP servers found.")
                     .font(.system(size: 12.5, weight: .medium))
@@ -765,6 +807,74 @@ private struct BrowserHostRow: View {
         .padding(10)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct McpAddServerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var name: String
+    @Binding var command: String
+    @Binding var url: String
+    @Binding var args: String
+    let onSave: () -> Void
+
+    private var canSave: Bool {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasCommand = !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasUrl = !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !cleanName.isEmpty && hasCommand != hasUrl
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Name, e.g. linear", text: $name)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                TextField("Command, e.g. npx", text: $command)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                TextField("URL, e.g. https://example.com/mcp", text: $url)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                TextField("Args, space-separated", text: $args)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                Text("Use either Command or URL. Wotann writes only its own MCP config, then you can check tools before using it.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .background(Ink.paper)
+            .navigationTitle("Add MCP Server")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        onSave()
+                        dismiss()
+                    }
+                    .disabled(!canSave)
+                }
+            }
+        }
     }
 }
 

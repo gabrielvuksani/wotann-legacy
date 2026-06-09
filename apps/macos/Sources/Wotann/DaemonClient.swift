@@ -502,6 +502,13 @@ actor DaemonClient {
         return probe
     }
 
+    func installMcpServer(name: String, command: String?, url: String?, args: [String]) async throws {
+        var params: [String: Any] = ["name": name, "args": args]
+        if let command { params["command"] = command }
+        if let url { params["url"] = url }
+        _ = try await rpc("mcp.server.install", params)
+    }
+
     @discardableResult
     func updateBrowserAllowlist(add: [String] = [], remove: [String] = []) async throws -> BrowserAllowlistSettings {
         var params: [String: Any] = [:]

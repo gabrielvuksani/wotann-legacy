@@ -20,6 +20,11 @@ struct SettingsView: View {
     @State private var goalTriggerKind = "schedule"
     @State private var goalTriggerPath = ""
     @State private var browserHost = ""
+    @State private var mcpAddPresented = false
+    @State private var mcpAddName = ""
+    @State private var mcpAddCommand = ""
+    @State private var mcpAddUrl = ""
+    @State private var mcpAddArgs = ""
 
     var body: some View {
         ScrollView {
@@ -51,6 +56,21 @@ struct SettingsView: View {
         .refreshable {
             app.refreshAutonomyReview()
             app.checkMacPermissions()
+        }
+        .sheet(isPresented: $mcpAddPresented) {
+            McpAddServerSheet(
+                name: $mcpAddName,
+                command: $mcpAddCommand,
+                url: $mcpAddUrl,
+                args: $mcpAddArgs
+            ) {
+                app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs)
+                mcpAddPresented = false
+                mcpAddName = ""
+                mcpAddCommand = ""
+                mcpAddUrl = ""
+                mcpAddArgs = ""
+            }
         }
     }
 
@@ -149,6 +169,12 @@ struct SettingsView: View {
                             MacAppearance.apply(rawValue: option.rawValue)
                         }
                     }
+                }
+                if let status = app.mcpInstallStatus {
+                    Text(status)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .settingsCard()
@@ -280,7 +306,16 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Extensions")
             VStack(alignment: .leading, spacing: 12) {
-                SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+                HStack(spacing: 10) {
+                    SettingTitle(symbol: "puzzlepiece.extension", title: "MCP servers", value: mcpServersValue)
+                    Spacer()
+                    Button {
+                        mcpAddPresented = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(InkButtonStyle())
+                }
                 if app.mcpServers.isEmpty {
                     Text("No configured MCP servers found.")
                         .font(.system(size: 12.5, weight: .medium))
@@ -835,6 +870,60 @@ private struct BrowserHostRow: View {
         .padding(10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct McpAddServerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var name: String
+    @Binding var command: String
+    @Binding var url: String
+    @Binding var args: String
+    let onSave: () -> Void
+
+    private var canSave: Bool {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasCommand = !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasUrl = !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !cleanName.isEmpty && hasCommand != hasUrl
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Add MCP Server")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.ink3)
+            }
+            TextField("Name, e.g. linear", text: $name)
+                .textFieldStyle(.roundedBorder)
+            TextField("Command, e.g. npx", text: $command)
+                .textFieldStyle(.roundedBorder)
+            TextField("URL, e.g. https://example.com/mcp", text: $url)
+                .textFieldStyle(.roundedBorder)
+            TextField("Args, space-separated", text: $args)
+                .textFieldStyle(.roundedBorder)
+            Text("Use either Command or URL. Wotann writes only its own MCP config, then you can check tools before using it.")
+                .font(.caption)
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Add server") {
+                    onSave()
+                    dismiss()
+                }
+                .buttonStyle(InkButtonStyle())
+                .disabled(!canSave)
+            }
+        }
+        .padding(18)
+        .frame(width: 430)
+        .background(Theme.paper)
     }
 }
 

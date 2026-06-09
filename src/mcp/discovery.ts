@@ -112,18 +112,22 @@ function inferFormat(path: string): McpSourceFormat {
 
 function defaultUserConfigs(): readonly UserMcpConfig[] {
   const home = homedir();
+  const installConfig = process.env["WOTANN_MCP_INSTALL_CONFIG"];
   const builtIns = DEFAULT_USER_CONFIGS.map((spec) => ({
     label: spec.label,
     path: join(home, spec.rel),
     displayPath: `~/${spec.rel}`,
     format: spec.format,
   }));
+  const install = installConfig
+    ? [{ label: "wotann-install", path: expandHome(installConfig), displayPath: installConfig, format: inferFormat(installConfig) }]
+    : [];
   const extra = (process.env["WOTANN_MCP_CONFIGS"] ?? "")
     .split(delimiter)
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .map((path, index) => ({ label: `custom-${index + 1}`, path: expandHome(path), displayPath: path, format: inferFormat(path) }));
-  return [...builtIns, ...extra];
+  return [...builtIns, ...install, ...extra];
 }
 
 function workspaceSource(root: string, rel: string, label: string, format: McpSourceFormat): McpSearchSource {

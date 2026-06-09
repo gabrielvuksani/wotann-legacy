@@ -1,0 +1,62 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+export interface McpInstallInput {
+  readonly name: string;
+  readonly command?: string;
+  readonly url?: string;
+  readonly args?: readonly string[];
+  readonly disabled?: boolean;
+}
+
+export interface McpInstallResult {
+  readonly id: string;
+  readonly name: string;
+  readonly path: string;
+  readonly created: boolean;
+  readonly disabled: boolean;
+}
+
+const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+
+function installPath(): string {
+  return resolve(process.env["WOTANN_MCP_INSTALL_CONFIG"] ?? join(homedir(), ".wotann", "mcp.json"));
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readConfig(path: string): Promise<Record<string, unknown>> {
+  try {
+    const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
+    return isObject(parsed) ? parsed : {};
+  } catch (err) {
+    if (typeof err === "object" && err !== null && "code" in err && (err as { code?: unknown }).code === "ENOENT") return {};
+    throw err;
+  }
+}
+
+export async function installMcpServer(input: McpInstallInput): Promise<McpInstallResult> {
+  const name = input.name.trim();
+  if (!NAME_RE.test(name)) throw new Error("MCP server names may use letters, numbers, dots, dashes, and underscores.");
+  const command = input.command?.trim();
+  const url = input.url?.trim();
+  if ((command ? 1 : 0) + (url ? 1 : 0) !== 1) throw new Error("Provide either a command or a URL, not both.");
+  if (url !== undefined && !/^https?:\/\//i.test(url)) throw new Error("MCP server URLs must start with http:// or https://.");
+  const path = installPath();
+  const config = await readConfig(path);
+  const servers = isObject(config["mcpServers"]) ? { ...config["mcpServers"] } : {};
+  const created = !isObject(servers[name]);
+  const entry: Record<string, unknown> = {
+    ...(command !== undefined ? { command } : { url, transport: "http" }),
+    args: [...(input.args ?? [])],
+    disabled: input.disabled ?? false,
+  };
+  servers[name] = entry;
+  const next = { ...config, mcpServers: servers };
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  return { id: `user/wotann-install/${name}`, name, path, created, disabled: entry["disabled"] === true };
+}
