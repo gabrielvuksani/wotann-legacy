@@ -110,6 +110,7 @@ enum Workspace {
         "memory.overview",
         "memory.privacy",
         "memory.recentRecall",
+        "memory.scanRecent",
         "memory.search",
         "memory.scanSession",
         "memory.suggestions",

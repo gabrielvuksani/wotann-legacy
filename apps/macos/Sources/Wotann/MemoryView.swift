@@ -193,6 +193,10 @@ struct MemoryView: View {
         app.scanMemorySource(sessionId, query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
     }
 
+    private func scanRecent() {
+        app.scanRecentMemories(query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
+    }
+
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
@@ -203,6 +207,17 @@ struct MemoryView: View {
                     .font(.system(size: 15)).foregroundStyle(Theme.ink2)
             }
             Spacer()
+            Button(action: scanRecent) {
+                Image(systemName: app.memoryScanningRecent ? "hourglass" : "arrow.clockwise")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink2)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(app.memoryScanningRecent || app.memoryScanningSessionId != nil)
+            .help("Scan recent chats")
             Button(action: beginCreate) {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .semibold))
@@ -317,7 +332,7 @@ struct MemoryView: View {
 
     private func scanStatusPill(_ text: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: app.memoryScanningSessionId == nil ? "brain" : "hourglass")
+            Image(systemName: app.memoryScanningSessionId == nil && !app.memoryScanningRecent ? "brain" : "hourglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.accent)
             Text(text)

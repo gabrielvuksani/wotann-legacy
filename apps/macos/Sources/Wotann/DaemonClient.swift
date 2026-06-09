@@ -74,18 +74,25 @@ struct AutomationPermissionResult: Sendable {
 struct MemoryScanResult: Sendable {
     let capturedCount: Int
     let suggestedCount: Int
+    let scannedSessions: Int
+    let skippedRunningCount: Int
     let skippedReason: String?
 
     init(json: [String: Any]) {
         capturedCount = json["capturedCount"] as? Int ?? 0
         suggestedCount = json["suggestedCount"] as? Int ?? 0
+        scannedSessions = json["scannedSessions"] as? Int ?? 0
+        skippedRunningCount = json["skippedRunningCount"] as? Int ?? 0
         skippedReason = json["skippedReason"] as? String
     }
 
     var label: String {
         if skippedReason == "learning_paused" { return "Memory paused" }
+        if skippedReason == "capture_kinds_empty" { return "Auto-capture off" }
         if capturedCount > 0 { return "Saved \(capturedCount) \(capturedCount == 1 ? "memory" : "memories")" }
         if suggestedCount > 0 { return "\(suggestedCount) for review" }
+        if scannedSessions > 1 { return "Scanned \(scannedSessions) chats, nothing new" }
+        if skippedRunningCount > 0 { return "Skipped active chat" }
         return "Nothing new"
     }
 }
@@ -304,6 +311,10 @@ actor DaemonClient {
 
     func scanSessionMemories(sessionId: String) async throws -> MemoryScanResult {
         MemoryScanResult(json: try await rpc("memory.scanSession", ["sessionId": sessionId]))
+    }
+
+    func scanRecentMemories(limit: Int = 8) async throws -> MemoryScanResult {
+        MemoryScanResult(json: try await rpc("memory.scanRecent", ["limit": limit]))
     }
 
     func approveMemorySuggestion(id: String) async throws -> Memory? {

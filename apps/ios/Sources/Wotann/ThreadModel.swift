@@ -860,9 +860,14 @@ func symbolFor(_ tool: String) -> String {
 func memoryScanLabel(_ result: [String: Any]) -> String {
     let captured = result["capturedCount"] as? Int ?? 0
     let suggested = result["suggestedCount"] as? Int ?? 0
+    let scannedSessions = result["scannedSessions"] as? Int ?? 0
+    let skippedRunning = result["skippedRunningCount"] as? Int ?? 0
     if let reason = result["skippedReason"] as? String, reason == "learning_paused" { return "Memory paused" }
+    if let reason = result["skippedReason"] as? String, reason == "capture_kinds_empty" { return "Auto-capture off" }
     if captured > 0 { return "Saved \(captured) \(captured == 1 ? "memory" : "memories")" }
     if suggested > 0 { return "\(suggested) for review" }
+    if scannedSessions > 1 { return "Scanned \(scannedSessions) chats, nothing new" }
+    if skippedRunning > 0 { return "Skipped active chat" }
     return "Nothing new"
 }
 

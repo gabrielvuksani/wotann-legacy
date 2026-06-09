@@ -97,6 +97,7 @@ describe("rpc/dispatch (generated router)", () => {
       "memory.overview",
       "memory.privacy",
       "memory.recentRecall",
+      "memory.scanRecent",
       "memory.scanSession",
       "memory.search",
       "memory.suggestions",

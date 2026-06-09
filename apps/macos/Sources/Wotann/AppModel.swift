@@ -73,6 +73,7 @@ final class AppModel {
     var memoryOverview = MemoryOverview()
     var memoryRecall: [MemoryRecall] = []
     var memoryScanningSessionId: String?
+    var memoryScanningRecent = false
     var memoryScanStatus: String?
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
@@ -583,7 +584,7 @@ final class AppModel {
 
     func scanMemorySource(_ sessionId: String, query: String = "", kind: String? = nil, sourceKind: String? = nil) {
         let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanSessionId.isEmpty, memoryScanningSessionId != cleanSessionId else { return }
+        guard !cleanSessionId.isEmpty, memoryScanningSessionId != cleanSessionId, !memoryScanningRecent else { return }
         connectIfNeeded()
         guard let client else { return }
         memoryScanningSessionId = cleanSessionId
@@ -592,6 +593,26 @@ final class AppModel {
             guard let self else { return }
             defer { self.memoryScanningSessionId = nil }
             guard let result = try? await client.scanSessionMemories(sessionId: cleanSessionId) else {
+                self.memoryScanStatus = "Memory scan failed"
+                return
+            }
+            self.memoryScanStatus = result.label
+            self.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
+            self.refreshMemorySuggestions()
+            self.refreshMemoryRecall()
+        }
+    }
+
+    func scanRecentMemories(query: String = "", kind: String? = nil, sourceKind: String? = nil) {
+        guard !memoryScanningRecent, memoryScanningSessionId == nil else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        memoryScanningRecent = true
+        memoryScanStatus = nil
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryScanningRecent = false }
+            guard let result = try? await client.scanRecentMemories() else {
                 self.memoryScanStatus = "Memory scan failed"
                 return
             }

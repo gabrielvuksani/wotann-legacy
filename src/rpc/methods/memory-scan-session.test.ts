@@ -32,7 +32,7 @@ describe("rpc memory.scanSession", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  function ctx(extra: Partial<RpcContext["services"]> = {}): RpcContext {
+  function ctx(extra: Partial<RpcContext["services"]> = {}, turns = createTurnHub()): RpcContext {
     return {
       services: {
         provider: scriptedProvider([]),
@@ -43,7 +43,7 @@ describe("rpc memory.scanSession", () => {
         memoryPrivacyPath,
         ...extra,
       },
-      turns: createTurnHub(),
+      turns,
     };
   }
 
@@ -53,9 +53,15 @@ describe("rpc memory.scanSession", () => {
     return res.result as Record<string, Json>;
   }
 
-  async function seedConversation(): Promise<void> {
-    await appendEvent(sessionsDir, "chat1", { kind: "user_message", data: { text: "My name is Gabriel." } });
-    await appendEvent(sessionsDir, "chat1", { kind: "assistant_message", data: { text: "Nice to meet you." } });
+  async function scanRecent(extra: Partial<RpcContext["services"]> = {}, turns = createTurnHub()): Promise<Record<string, Json>> {
+    const res = await dispatch({ id: "scan-recent", method: "memory.scanRecent", params: { limit: 2 } }, ctx(extra, turns));
+    if (!res.ok) throw new Error(`${res.error.code}: ${res.error.message}`);
+    return res.result as Record<string, Json>;
+  }
+
+  async function seedConversation(sessionId = "chat1", userText = "My name is Gabriel.", at = "2026-06-07T00:00:00.000Z"): Promise<void> {
+    await appendEvent(sessionsDir, sessionId, { at, kind: "user_message", data: { text: userText } });
+    await appendEvent(sessionsDir, sessionId, { at, kind: "assistant_message", data: { text: "Nice to meet you." } });
   }
 
   test("saves memories from an existing conversation and logs a scan receipt", async () => {
@@ -118,5 +124,43 @@ describe("rpc memory.scanSession", () => {
     expect(result["capturedCount"]).toBe(0);
     expect(result["skippedReason"]).toBe("learning_paused");
     expect(memory.all()).toEqual([]);
+  });
+
+  test("scanRecent backfills newest conversations with the same privacy receipts", async () => {
+    await seedConversation("older", "Remember that my passport expires in September.", "2026-06-07T00:00:00.000Z");
+    await seedConversation("newer", "My name is Gabriel.", "2026-06-07T01:00:00.000Z");
+
+    const result = await scanRecent({
+      captureMemory: (text) => text.includes("passport")
+        ? [{ kind: "fact", text: "Your passport expires in September" }]
+        : [{ kind: "profile", text: "Your name is Gabriel" }],
+    });
+
+    expect(result["scannedSessions"]).toBe(2);
+    expect(result["scannedTurns"]).toBe(2);
+    expect(result["capturedCount"]).toBe(2);
+    expect((result["sessions"] as Array<{ sessionId: string; capturedCount: number }>).map((s) => s.sessionId)).toEqual(["newer", "older"]);
+    expect(memory.search("passport").map((m) => m.text)).toEqual(["Your passport expires in September"]);
+    expect((await readEvents(sessionsDir, "newer")).some((event) => event.kind === "memory_scan")).toBe(true);
+    expect((await readEvents(sessionsDir, "older")).some((event) => event.kind === "memory_scan")).toBe(true);
+  });
+
+  test("scanRecent skips active conversations instead of racing a live turn", async () => {
+    await seedConversation("active", "My name is Active.", "2026-06-07T02:00:00.000Z");
+    await seedConversation("next", "My name is Gabriel.", "2026-06-07T01:00:00.000Z");
+    const turns = createTurnHub();
+    turns.begin("active");
+
+    const result = await scanRecent({
+      captureMemory: (text) => text.includes("Active")
+        ? [{ kind: "profile", text: "Your name is Active" }]
+        : [{ kind: "profile", text: "Your name is Gabriel" }],
+    }, turns);
+
+    expect(result["skippedRunningCount"]).toBe(1);
+    expect(result["scannedSessions"]).toBe(1);
+    expect((result["sessions"] as Array<{ sessionId: string }>).map((s) => s.sessionId)).toEqual(["next"]);
+    expect(memory.all().map((m) => m.text)).toEqual(["Your name is Gabriel"]);
+    expect((await readEvents(sessionsDir, "active")).some((event) => event.kind === "memory_scan")).toBe(false);
   });
 });

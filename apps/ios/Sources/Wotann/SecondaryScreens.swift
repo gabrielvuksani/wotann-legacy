@@ -283,6 +283,7 @@ struct MemoryView: View {
     @State private var editText = ""
     @State private var editKind = "fact"
     @State private var scanningSourceId: String?
+    @State private var scanningRecent = false
     @State private var scanStatus: String?
 
     enum MemoryMode: String, CaseIterable, Identifiable {
@@ -492,6 +493,16 @@ struct MemoryView: View {
         HStack {
             Text("Memory").font(.serif(28)).foregroundStyle(Ink.ink)
             Spacer()
+            Button { scanRecentMemories() } label: {
+                Image(systemName: scanningRecent ? "hourglass" : "arrow.clockwise")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                    .frame(width: 34, height: 34)
+                    .background(Ink.card, in: Circle())
+                    .overlay(Circle().stroke(Ink.hair, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(scanningRecent || scanningSourceId != nil)
             Button { beginCreate() } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .semibold))
@@ -547,7 +558,7 @@ struct MemoryView: View {
 
     private func memoryScanStatusCard(_ text: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: scanningSourceId == nil ? "brain" : "hourglass")
+            Image(systemName: scanningSourceId == nil && !scanningRecent ? "brain" : "hourglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Ink.clay)
             Text(text)
@@ -717,12 +728,27 @@ struct MemoryView: View {
 
     private func scanSource(_ sessionId: String) {
         let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanSessionId.isEmpty, scanningSourceId != cleanSessionId else { return }
+        guard !cleanSessionId.isEmpty, scanningSourceId != cleanSessionId, !scanningRecent else { return }
         scanningSourceId = cleanSessionId
         scanStatus = nil
         Task {
             defer { scanningSourceId = nil }
             guard let result = try? await app.link.rpc("memory.scanSession", ["sessionId": cleanSessionId]) else {
+                scanStatus = "Memory scan failed"
+                return
+            }
+            scanStatus = memoryScanLabel(result)
+            await load()
+        }
+    }
+
+    private func scanRecentMemories() {
+        guard !scanningRecent, scanningSourceId == nil else { return }
+        scanningRecent = true
+        scanStatus = nil
+        Task {
+            defer { scanningRecent = false }
+            guard let result = try? await app.link.rpc("memory.scanRecent", ["limit": 8]) else {
                 scanStatus = "Memory scan failed"
                 return
             }
