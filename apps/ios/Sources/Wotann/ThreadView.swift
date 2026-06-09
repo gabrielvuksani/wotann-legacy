@@ -311,14 +311,13 @@ private struct EmptyConversation: View {
                         RecentConversationPickups(sessions: recent, open: openSession)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 390), alignment: .top)
+                .frame(maxWidth: .infinity, minHeight: max(geo.size.height - 24, 320), alignment: .top)
                 .padding(.horizontal, 16)
-                .padding(.top, 28)
-                .padding(.bottom, 118)
+                .padding(.top, 14)
+                .padding(.bottom, 132)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .defaultScrollAnchor(.bottom)
         }
     }
 }
@@ -335,7 +334,7 @@ private struct NewThreadPrimer: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12).fill(Ink.clayTint)
@@ -353,17 +352,13 @@ private struct NewThreadPrimer: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 7) {
-                MiniStatus(symbol: "macwindow", text: "Local Mac")
-                MiniStatus(symbol: "shield", text: "Ask first")
-                MiniStatus(symbol: "dot.radiowaves.left.and.right", text: "Live")
-            }
+            NewThreadStatusGrid()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 7) {
                 ForEach(starters, id: \.self) { starter in
                     Button { pick(starter) } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: "arrow.turn.down.right")
+                            Image(systemName: symbol(for: starter))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Ink.clay)
                                 .frame(width: 16)
@@ -385,11 +380,66 @@ private struct NewThreadPrimer: View {
                 }
             }
         }
-        .padding(15)
+        .padding(14)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
         .liftSmall()
-        .padding(.top, 10)
+    }
+
+    private func symbol(for starter: String) -> String {
+        if starter.hasPrefix("Summarize") { return "sparkle.magnifyingglass" }
+        if starter.hasPrefix("Find") { return "folder" }
+        if starter.hasPrefix("Plan") { return "checklist" }
+        return "arrow.down.doc"
+    }
+}
+
+private struct NewThreadStatusGrid: View {
+    var body: some View {
+        Grid(horizontalSpacing: 7, verticalSpacing: 7) {
+            GridRow {
+                NewThreadStatus(symbol: "macwindow", title: "Local Mac", value: "Online")
+                NewThreadStatus(symbol: "shield", title: "Access", value: "Ask first")
+            }
+            GridRow {
+                NewThreadStatus(symbol: "dot.radiowaves.left.and.right", title: "Watch", value: "Live")
+                NewThreadStatus(symbol: "cpu", title: "Model", value: "GPT-5.5")
+            }
+        }
+    }
+}
+
+private struct NewThreadStatus: View {
+    let symbol: String
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+                .frame(width: 20, height: 20)
+                .background(Ink.clayTint, in: Circle())
+                .overlay(Circle().stroke(Ink.clayLine, lineWidth: 0.5))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
+                    .lineLimit(1)
+                Text(value)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.hair2, lineWidth: 0.5))
     }
 }
 
@@ -447,28 +497,6 @@ private struct RecentConversationPickups: View {
                 .buttonStyle(.plain)
             }
         }
-    }
-}
-
-private struct MiniStatus: View {
-    let symbol: String
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-            Text(text)
-                .font(.system(size: 11.5, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .foregroundStyle(Ink.ink2)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
-        .background(Ink.sunk, in: Capsule())
-        .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
     }
 }
 
