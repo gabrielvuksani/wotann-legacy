@@ -113,8 +113,8 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
 
   // Conversation + Canvas - abilities that cross no boundary (they bucket as other).
   ask_question: { label: "Ask you a question", description: "Ask you a short question when it needs a decision to continue." },
-  skills_list: { label: "Find local skills", description: "List reusable local workflow instructions from SKILL.md files in the working folder." },
-  skills_read: { label: "Read a local skill", description: "Read one reusable local workflow so Wotann can follow its instructions before acting." },
+  skills_list: { label: "Find local skills", description: "List reusable workflow instructions from workspace and user SKILL.md folders." },
+  skills_read: { label: "Read a local skill", description: "Read one reusable workspace or user workflow so Wotann can follow its instructions before acting." },
   update_artifact: { label: "Edit the open document", description: "Rewrite the document you have open in the Canvas." },
   make_comparison: { label: "Build a comparison", description: "Make a side-by-side comparison table to review in the Canvas." },
   make_admin_case: {

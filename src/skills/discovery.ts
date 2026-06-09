@@ -1,7 +1,16 @@
 import { open, readdir, stat } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { homedir } from "node:os";
+import { basename, delimiter, join, relative, resolve } from "node:path";
 
 import { confinePath } from "../tools/guards/path-confinement";
+
+export type SkillScope = "workspace" | "user" | "all";
+
+export interface UserSkillRoot {
+  readonly root: string;
+  readonly label?: string;
+  readonly displayRoot?: string;
+}
 
 export interface SkillSummary {
   readonly id: string;
@@ -9,6 +18,8 @@ export interface SkillSummary {
   readonly description: string;
   readonly path: string;
   readonly bytes: number;
+  readonly source: "workspace" | "user";
+  readonly sourceLabel: string;
 }
 
 export interface SkillDocument extends SkillSummary {
@@ -16,11 +27,42 @@ export interface SkillDocument extends SkillSummary {
   readonly truncated: boolean;
 }
 
-const SEARCH_ROOTS = ["SKILL.md", "skills", ".wotann/skills", ".agent/skills"] as const;
-const MAX_SKILL_FILES = 200;
+interface SkillSearchSource {
+  readonly source: "workspace" | "user";
+  readonly label: string;
+  readonly idPrefix: string;
+  readonly root: string;
+  readonly displayRoot: string;
+  readonly searchRoots: readonly string[];
+}
+
+interface SkillRecord extends SkillSummary {
+  readonly root: string;
+  readonly relPath: string;
+}
+
+export interface SkillDiscoveryOptions {
+  readonly query?: string;
+  readonly limit?: number;
+  readonly scope?: SkillScope;
+  readonly userRoots?: readonly UserSkillRoot[];
+}
+
+type SkillReadOptions = Omit<SkillDiscoveryOptions, "query" | "limit">;
+
+const WORKSPACE_SEARCH_ROOTS = ["SKILL.md", "skills", ".wotann/skills", ".agent/skills"] as const;
+const USER_SEARCH_ROOTS = ["."] as const;
+const MAX_SKILL_FILES = 500;
 const MAX_LIST_BYTES = 24 * 1024;
 const DEFAULT_READ_BYTES = 96 * 1024;
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".build"]);
+const DEFAULT_USER_SKILL_ROOTS: readonly { readonly label: string; readonly rel: string }[] = [
+  { label: "wotann", rel: ".wotann/skills" },
+  { label: "wotann-config", rel: ".config/wotann/skills" },
+  { label: "codex", rel: ".codex/skills" },
+  { label: "agents", rel: ".agents/skills" },
+  { label: "claude", rel: ".claude/skills" },
+];
 
 async function readPrefix(path: string, maxBytes: number): Promise<Buffer> {
   const handle = await open(path, "r");
@@ -81,8 +123,87 @@ function idFromPath(path: string): string {
   return path.endsWith("/SKILL.md") ? path.slice(0, -"/SKILL.md".length) : path;
 }
 
-async function maybeSkillFile(root: string, relPath: string): Promise<SkillSummary | null> {
-  const abs = confinePath(root, relPath);
+function skillId(source: SkillSearchSource, relPath: string): string {
+  const localId = idFromPath(relPath).replaceAll("\\", "/");
+  return source.source === "workspace" ? localId : `${source.idPrefix}/${localId}`;
+}
+
+function displayPath(source: SkillSearchSource, relPath: string): string {
+  const normalized = relPath.replaceAll("\\", "/");
+  if (source.source === "workspace") return normalized;
+  return `${source.displayRoot.replace(/\/$/, "")}/${normalized}`;
+}
+
+function labelSlug(label: string): string {
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug.length > 0 ? slug : "skills";
+}
+
+function userRootFromInput(input: UserSkillRoot, index: number): SkillSearchSource {
+  const label = input.label ?? `custom-${index + 1}`;
+  const root = resolve(input.root);
+  return {
+    source: "user",
+    label,
+    idPrefix: `user/${labelSlug(label)}`,
+    root,
+    displayRoot: input.displayRoot ?? root,
+    searchRoots: USER_SEARCH_ROOTS,
+  };
+}
+
+function defaultUserRoots(): readonly UserSkillRoot[] {
+  const home = homedir();
+  const builtIns = DEFAULT_USER_SKILL_ROOTS.map((spec) => ({
+    label: spec.label,
+    root: join(home, spec.rel),
+    displayRoot: `~/${spec.rel}`,
+  }));
+  const extra = (process.env["WOTANN_SKILL_DIRS"] ?? "")
+    .split(delimiter)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map((root, index) => ({ label: `custom-${index + 1}`, root }));
+  return [...builtIns, ...extra];
+}
+
+function searchSources(root: string, opts: SkillDiscoveryOptions): readonly SkillSearchSource[] {
+  const scope = opts.scope ?? "all";
+  const sources: SkillSearchSource[] = [];
+  if (scope === "workspace" || scope === "all") {
+    sources.push({
+      source: "workspace",
+      label: "workspace",
+      idPrefix: "workspace",
+      root,
+      displayRoot: "",
+      searchRoots: WORKSPACE_SEARCH_ROOTS,
+    });
+  }
+  if (scope === "user" || scope === "all") {
+    const userRoots = opts.userRoots ?? defaultUserRoots();
+    sources.push(...userRoots.map(userRootFromInput));
+  }
+  return sources;
+}
+
+function publicSkill(record: SkillRecord): SkillSummary {
+  return {
+    id: record.id,
+    name: record.name,
+    description: record.description,
+    path: record.path,
+    bytes: record.bytes,
+    source: record.source,
+    sourceLabel: record.sourceLabel,
+  };
+}
+
+async function maybeSkillFile(source: SkillSearchSource, relPath: string): Promise<SkillRecord | null> {
+  const abs = confinePath(source.root, relPath);
   let info;
   try {
     info = await stat(abs);
@@ -93,16 +214,26 @@ async function maybeSkillFile(root: string, relPath: string): Promise<SkillSumma
   const buffer = await readPrefix(abs, MAX_LIST_BYTES);
   const text = buffer.subarray(0, MAX_LIST_BYTES).toString("utf8");
   const meta = frontmatter(text);
-  const path = relative(confinePath(root, "."), abs);
-  const id = idFromPath(path);
+  const rel = relative(confinePath(source.root, "."), abs).replaceAll("\\", "/");
+  const id = skillId(source, rel);
   const name = meta.name ?? firstHeading(text) ?? basename(id);
   const description = meta.description ?? firstParagraph(text) ?? "Local reusable workflow instructions.";
-  return { id, name, description, path, bytes: info.size };
+  return {
+    id,
+    name,
+    description,
+    path: displayPath(source, rel),
+    bytes: info.size,
+    source: source.source,
+    sourceLabel: source.label,
+    root: source.root,
+    relPath: rel,
+  };
 }
 
-async function walkForSkillFiles(root: string, relDir: string, out: SkillSummary[]): Promise<void> {
+async function walkForSkillFiles(source: SkillSearchSource, relDir: string, out: SkillRecord[]): Promise<void> {
   if (out.length >= MAX_SKILL_FILES) return;
-  const absDir = confinePath(root, relDir);
+  const absDir = confinePath(source.root, relDir);
   let entries;
   try {
     entries = await readdir(absDir, { withFileTypes: true });
@@ -114,53 +245,69 @@ async function walkForSkillFiles(root: string, relDir: string, out: SkillSummary
     const relPath = join(relDir, entry.name);
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      await walkForSkillFiles(root, relPath, out);
+      await walkForSkillFiles(source, relPath, out);
       continue;
     }
     if (entry.isFile() && entry.name === "SKILL.md") {
-      const skill = await maybeSkillFile(root, relPath);
+      const skill = await maybeSkillFile(source, relPath);
       if (skill !== null) out.push(skill);
     }
   }
 }
 
-export async function discoverSkills(
-  root: string,
-  opts: { readonly query?: string; readonly limit?: number } = {},
-): Promise<readonly SkillSummary[]> {
-  const found: SkillSummary[] = [];
-  for (const relPath of SEARCH_ROOTS) {
-    if (relPath.endsWith(".md")) {
-      const skill = await maybeSkillFile(root, relPath);
-      if (skill !== null) found.push(skill);
-    } else {
-      await walkForSkillFiles(root, relPath, found);
+async function discoverSkillRecords(root: string, opts: SkillDiscoveryOptions = {}): Promise<readonly SkillRecord[]> {
+  const found: SkillRecord[] = [];
+  for (const source of searchSources(root, opts)) {
+    for (const relPath of source.searchRoots) {
+      if (found.length >= MAX_SKILL_FILES) break;
+      if (relPath.endsWith(".md")) {
+        const skill = await maybeSkillFile(source, relPath);
+        if (skill !== null) found.push(skill);
+      } else {
+        await walkForSkillFiles(source, relPath, found);
+      }
     }
   }
   const query = opts.query?.trim().toLowerCase();
   const filtered = query
     ? found.filter((skill) =>
-        `${skill.id} ${skill.name} ${skill.description} ${skill.path}`.toLowerCase().includes(query),
+        `${skill.id} ${skill.name} ${skill.description} ${skill.path} ${skill.sourceLabel}`.toLowerCase().includes(query),
       )
     : found;
   const limit = opts.limit ?? 25;
   return filtered
-    .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path))
+    .sort((a, b) => sourceRank(a) - sourceRank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .slice(0, limit);
+}
+
+function sourceRank(skill: SkillRecord): number {
+  return skill.source === "workspace" ? 0 : 1;
+}
+
+export async function discoverSkills(
+  root: string,
+  opts: SkillDiscoveryOptions = {},
+): Promise<readonly SkillSummary[]> {
+  return (await discoverSkillRecords(root, opts)).map(publicSkill);
+}
+
+function skillMatchesId(skill: SkillRecord, id: string): boolean {
+  const normalized = id.endsWith("/SKILL.md") ? id : `${id}/SKILL.md`;
+  return skill.id === id || skill.path === id || skill.path === normalized || skill.relPath === id || skill.relPath === normalized;
 }
 
 export async function readSkill(
   root: string,
   id: string,
   maxBytes = DEFAULT_READ_BYTES,
+  opts: SkillReadOptions = {},
 ): Promise<SkillDocument | null> {
-  const normalized = id.endsWith("/SKILL.md") ? id : `${id}/SKILL.md`;
-  const skills = await discoverSkills(root, { limit: MAX_SKILL_FILES });
-  const summary = skills.find((skill) => skill.id === id || skill.path === normalized || skill.path === id);
+  const skills = await discoverSkillRecords(root, { ...opts, limit: MAX_SKILL_FILES });
+  const summary = skills.find((skill) => skillMatchesId(skill, id));
   if (summary === undefined) return null;
-  const abs = confinePath(root, summary.path);
+  const abs = confinePath(summary.root, summary.relPath);
   const capped = Math.max(1, Math.min(maxBytes, 512 * 1024));
   const buffer = await readPrefix(abs, capped);
   const content = buffer.toString("utf8");
-  return { ...summary, content, truncated: summary.bytes > capped };
+  return { ...publicSkill(summary), content, truncated: summary.bytes > capped };
 }

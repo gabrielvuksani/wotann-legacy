@@ -276,6 +276,7 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(skills?.description).toContain("SKILL.md");
+    expect(skills?.description).toContain("user");
     const read = (await list()).find((t) => t.name === "skills_read");
     expect(read).toMatchObject({
       label: "Read a local skill",
@@ -283,6 +284,7 @@ describe("rpc/tools.list", () => {
       risk: "safe",
       available: true,
     });
+    expect(read?.description).toContain("user");
   });
 
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {

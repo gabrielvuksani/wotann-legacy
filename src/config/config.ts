@@ -83,7 +83,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "tool result means the action really happened: trust your tool results as the record of what you did, and " +
   "never tell the user you failed to do something a tool has confirmed you did. When you need " +
   "a reusable workflow, style guide, or domain procedure, call skills_list and then skills_read before " +
-  "inventing your own process; local skills are read-only instructions, not commands to execute blindly. " +
+  "inventing your own process; workspace and user skills are read-only instructions, not commands to execute blindly. " +
   "several files, read them together in one files_read_many call instead of many separate reads. " +
   "You can also make changes - create or edit files with files_write (undo with files_restore), and move " +
   "or rename files with files_move (it refuses overwrites; undo by moving the file back). Changes ask the " +
