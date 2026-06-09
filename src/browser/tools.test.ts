@@ -67,19 +67,19 @@ const fakeBrowser: BrowserSession = {
   async waitFor(target) {
     if (target.absent === true) {
       return {
-        url: "https://example.com/waited",
+        url: target.urlIncludes !== undefined ? "https://example.com/current" : "https://example.com/waited",
         title: "Waited",
         state: "page-waited-absent",
-        snapshot: `waited for ${target.text ?? target.name} to disappear`,
-        text: `${target.text ?? target.name} gone`,
+        snapshot: `waited for ${target.text ?? target.urlIncludes ?? target.name} to disappear`,
+        text: `${target.text ?? target.urlIncludes ?? target.name} gone`,
       };
     }
     return {
-      url: "https://example.com/waited",
+      url: target.urlIncludes !== undefined ? `https://example.com${target.urlIncludes}` : "https://example.com/waited",
       title: "Waited",
       state: "page-waited",
-      snapshot: `waited for ${target.text ?? target.name}`,
-      text: `found ${target.text ?? target.name}`,
+      snapshot: `waited for ${target.text ?? target.urlIncludes ?? target.name}`,
+      text: `found ${target.text ?? target.urlIncludes ?? target.name}`,
     };
   },
   async extract(kind) {

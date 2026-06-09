@@ -98,11 +98,12 @@ export const browseFindText = defineTool({
 export const browseWaitFor = defineTool({
   name: "browse_wait_for",
   description:
-    "Wait for text or an accessible element to appear or disappear on the current browser page, then return the page. " +
+    "Wait for text, a URL substring, or an accessible element to appear or disappear on the current browser page, then return the page. " +
     "Use it after an action that loads content asynchronously. Read-only.",
   risk: "safe",
   schema: z.object({
     text: z.string().min(1).optional(),
+    urlIncludes: z.string().min(1).optional().describe("Substring that should appear in the current page URL."),
     role: z.string().optional(),
     name: z.string().min(1).optional(),
     absent: z.boolean().optional().describe("Wait for the text or element to disappear instead of appear."),
@@ -114,11 +115,15 @@ export const browseWaitFor = defineTool({
     const suffix = args.absent === true ? " to disappear" : "";
     emitStage(ctx, view, {
       verb: "wait",
-      intent: args.text ? `Waiting for "${args.text}"${suffix}` : `Waiting for "${args.name}"${suffix}`,
+      intent: args.text ? `Waiting for "${args.text}"${suffix}` : args.urlIncludes ? `Waiting for URL "${args.urlIncludes}"${suffix}` : `Waiting for "${args.name}"${suffix}`,
       ...(args.name ? { target: { role: args.role ?? "", name: args.name } } : {}),
     });
     const content = args.absent === true ? "No longer found what I was waiting for." : "Found what I was waiting for.";
-    return { ok: true, content: `${content}\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
+    return {
+      ok: true,
+      content: `${content}\n\n${formatPage(view)}`,
+      data: { url: view.url, title: view.title, pageState: view.state, waitedFor: args.text ?? args.urlIncludes ?? args.name ?? "" },
+    };
   },
 });
 

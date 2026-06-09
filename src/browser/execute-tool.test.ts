@@ -36,11 +36,11 @@ const fakeBrowser: BrowserSession = {
   },
   async waitFor(target) {
     return {
-      url: "https://example.com/waited",
+      url: target.urlIncludes !== undefined ? `https://example.com${target.urlIncludes}` : "https://example.com/waited",
       title: "Waited",
       state: "page-waited",
       snapshot: `waited for ${target.text ?? target.name}`,
-      text: `found ${target.text ?? target.name}`,
+      text: `found ${target.text ?? target.urlIncludes ?? target.name}`,
     };
   },
   async extract(kind) {
@@ -178,5 +178,33 @@ describe("browser/execute-tool", () => {
     expect(data.steps[1]?.error).toContain('assert failed: missing text "welcome back"');
     expect(clickCalls).toEqual([{ role: "button", name: "Sign in" }]);
     expect(undoCalls).toBe(1);
+  });
+
+  test("browse_execute can wait for a URL transition and records why it waited", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Wait for checkout redirect",
+        pageState: currentState,
+        steps: [{ action: "wait_for", urlIncludes: "/checkout/complete", timeoutMs: 500 }],
+        expect: { urlIncludes: "/checkout/complete" },
+      },
+      { root: "/", browser: fakeBrowser },
+    );
+    expect(res.ok).toBe(true);
+    const data = res.data as {
+      readonly url: string;
+      readonly completedActions: number;
+      readonly steps: ReadonlyArray<{ readonly action: string; readonly afterPageState: string | null; readonly detail: string | null }>;
+    };
+    expect(data.url).toBe("https://example.com/checkout/complete");
+    expect(data.completedActions).toBe(0);
+    expect(data.steps).toMatchObject([
+      {
+        action: "wait_for",
+        afterPageState: "page-waited",
+        detail: 'Waited until URL containing "/checkout/complete" appeared',
+      },
+    ]);
+    expect(undoCalls).toBe(0);
   });
 });

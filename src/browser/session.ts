@@ -536,18 +536,25 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       const timeoutMs = Math.max(250, Math.min(target.timeoutMs ?? 10_000, 30_000));
       const deadline = Date.now() + timeoutMs;
       const wantText = target.text?.trim().toLowerCase();
+      const wantUrl = target.urlIncludes?.trim();
       const wantRole = target.role?.trim() ?? "";
       const wantName = target.name?.trim() ?? "";
       const absent = target.absent === true;
-      if ((wantText ?? "").length === 0 && wantName.length === 0) {
-        throw new Error("wait_for needs either text, or a role/name target.");
+      if ((wantText ?? "").length === 0 && (wantUrl ?? "").length === 0 && wantName.length === 0) {
+        throw new Error("wait_for needs text, urlIncludes, or a role/name target.");
       }
       while (Date.now() <= deadline) {
         let found = false;
         const cur = current();
-        if (cur !== null && wantText !== undefined && wantText.length > 0) {
-          const text = await evalString(c, cur, "document.body ? document.body.innerText : ''");
-          found ||= text.toLowerCase().includes(wantText);
+        if (cur !== null) {
+          if (wantText !== undefined && wantText.length > 0) {
+            const text = await evalString(c, cur, "document.body ? document.body.innerText : ''");
+            found ||= text.toLowerCase().includes(wantText);
+          }
+          if (wantUrl !== undefined && wantUrl.length > 0) {
+            const url = await evalString(c, cur, "location.href");
+            found ||= url.includes(wantUrl);
+          }
         }
         if (wantName.length > 0) {
           try {
@@ -560,7 +567,12 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         if (absent ? !found : found) return snapshot(c);
         await sleep(250);
       }
-      const desc = wantText !== undefined && wantText.length > 0 ? `text "${target.text}"` : `${wantRole || "element"} "${wantName}"`;
+      const desc =
+        wantText !== undefined && wantText.length > 0
+          ? `text "${target.text}"`
+          : wantUrl !== undefined && wantUrl.length > 0
+            ? `URL containing "${target.urlIncludes}"`
+            : `${wantRole || "element"} "${wantName}"`;
       throw new Error(`timed out waiting for ${desc}${absent ? " to disappear" : ""}`);
     },
 

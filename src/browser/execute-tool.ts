@@ -76,6 +76,7 @@ const waitForStepSchema = z
   .object({
     action: z.literal("wait_for"),
     text: z.string().min(1).optional(),
+    urlIncludes: z.string().min(1).optional().describe("Substring that should appear in the current page URL."),
     role: z.string().min(1).optional(),
     name: z.string().min(1).optional(),
     absent: z.boolean().optional().describe("Wait for the text or element to disappear instead of appear."),
@@ -141,7 +142,9 @@ function stepIntent(step: ExecuteStep): string {
       return `Scrolling ${step.direction ?? "down"}`;
     case "wait_for": {
       const suffix = step.absent === true ? " to disappear" : "";
-      return step.text !== undefined ? `Waiting for "${step.text}"${suffix}` : `Waiting for "${step.name}"${suffix}`;
+      if (step.text !== undefined) return `Waiting for "${step.text}"${suffix}`;
+      if (step.urlIncludes !== undefined) return `Waiting for URL "${step.urlIncludes}"${suffix}`;
+      return `Waiting for "${step.name}"${suffix}`;
     }
   }
   return "Running browser step";
@@ -314,6 +317,13 @@ function extractPreview(items: readonly Record<string, string>[]): string {
   );
 }
 
+function waitForDetail(step: Extract<ExecuteStep, { action: "wait_for" }>): string {
+  const suffix = step.absent === true ? "disappeared" : "appeared";
+  if (step.text !== undefined) return `Waited until text "${step.text}" ${suffix}`;
+  if (step.urlIncludes !== undefined) return `Waited until URL containing "${step.urlIncludes}" ${suffix}`;
+  return `Waited until ${step.role ?? "element"} "${step.name ?? ""}" ${suffix}`;
+}
+
 async function runExecuteStep(
   root: string,
   browser: BrowserSession,
@@ -374,17 +384,18 @@ async function runExecuteStep(
     case "scroll":
       return { view: await browser.scroll(step.direction ?? "down") };
     case "wait_for": {
-      if (step.text === undefined && (step.role === undefined || step.name === undefined)) {
-        throw new Error("wait_for needs text or both role and name");
+      if (step.text === undefined && step.urlIncludes === undefined && (step.role === undefined || step.name === undefined)) {
+        throw new Error("wait_for needs text, urlIncludes, or both role and name");
       }
       const target: BrowserWaitTarget = {
         ...(step.text !== undefined ? { text: step.text } : {}),
+        ...(step.urlIncludes !== undefined ? { urlIncludes: step.urlIncludes } : {}),
         ...(step.role !== undefined ? { role: step.role } : {}),
         ...(step.name !== undefined ? { name: step.name } : {}),
         ...(step.absent !== undefined ? { absent: step.absent } : {}),
         ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
       };
-      return { view: await browser.waitFor(target) };
+      return { view: await browser.waitFor(target), detail: waitForDetail(step) };
     }
   }
   throw new Error("unknown browser plan step");

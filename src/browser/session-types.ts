@@ -67,6 +67,7 @@ export interface BrowserTextMatch {
 
 export interface BrowserWaitTarget {
   readonly text?: string;
+  readonly urlIncludes?: string;
   readonly role?: string;
   readonly name?: string;
   readonly absent?: boolean;
@@ -100,7 +101,7 @@ export interface BrowserSession {
   currentPage(): Promise<PageView>;
   /** Find visible text in the current page and optionally scroll/select a specific match. */
   findText(query: string, options?: BrowserFindTextOptions): Promise<BrowserFindTextResult>;
-  /** Wait until text or an accessible element appears or disappears on the current page. */
+  /** Wait until text, URL state, or an accessible element appears or disappears on the current page. */
   waitFor(target: BrowserWaitTarget): Promise<PageView>;
   /** Extract structured, deterministic page data from the current DOM. */
   extract(kind: import("./extract").BrowserExtractKind, limit: number): Promise<import("./extract").BrowserExtract>;
