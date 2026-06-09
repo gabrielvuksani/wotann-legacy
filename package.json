@@ -14,7 +14,8 @@
     "monitor:repos": "bun run scripts/monitor-repos.ts",
     "cli": "bun run src/cli/chat.ts",
     "cli:remote": "bun run src/cli/remote.ts",
-    "daemon": "bun run src/daemon/main.ts"
+    "daemon": "bun run src/daemon/main.ts",
+    "dogfood:browser": "bun run scripts/manual/browser-plan-dogfood.ts"
   },
   "dependencies": {
     "zod": "^3.23.8",
