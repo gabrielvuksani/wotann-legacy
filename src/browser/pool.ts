@@ -10,6 +10,8 @@ export interface BrowserPool {
   close(sessionId: string): Promise<void>;
   /** Close every open browser, e.g. on daemon shutdown. */
   closeAll(): Promise<void>;
+  /** Replace the allowed hosts for future and currently open session browsers. */
+  setAllowlist(hosts: readonly string[]): void;
 }
 
 type Factory = (opts: BrowserOptions) => BrowserSession;
@@ -23,7 +25,8 @@ export function createBrowserPool(
   opts: Omit<BrowserOptions, "userDataDir"> & { readonly baseDir: string },
   factory: Factory = createBrowserSession,
 ): BrowserPool {
-  const { baseDir, ...sessionOpts } = opts;
+  const { baseDir, allowlist: initialAllowlist, ...sessionOpts } = opts;
+  let allowlist = [...(initialAllowlist ?? [])];
   const open = new Map<string, BrowserSession>();
   const profileName = (sessionId: string): string => sessionId.replace(/[^A-Za-z0-9_-]/g, "_") || "default";
 
@@ -31,7 +34,7 @@ export function createBrowserPool(
     get(sessionId) {
       const existing = open.get(sessionId);
       if (existing) return existing;
-      const session = factory({ ...sessionOpts, userDataDir: join(baseDir, profileName(sessionId)) });
+      const session = factory({ ...sessionOpts, allowlist, userDataDir: join(baseDir, profileName(sessionId)) });
       open.set(sessionId, session);
       return session;
     },
@@ -45,6 +48,10 @@ export function createBrowserPool(
       const sessions = [...open.values()];
       open.clear();
       await Promise.all(sessions.map((s) => s.close().catch(() => {})));
+    },
+    setAllowlist(hosts) {
+      allowlist = [...hosts];
+      for (const session of open.values()) session.setAllowlist(allowlist);
     },
   };
 }

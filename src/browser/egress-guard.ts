@@ -10,13 +10,32 @@
  *  - `RTCPeerConnection` (and vendor-prefixed variants) are replaced with a throwing stub - WebRTC is
  *    disabled outright, since the agent never needs it and it can exfiltrate below the HTTP layer.
  */
+const ALLOWLIST_KEY = "__wotannAgentAllowlist";
+
+function normalizedAllowlistJson(allowlist: readonly string[]): string {
+  return JSON.stringify(allowlist.map((entry) => entry.toLowerCase().trim()).filter((entry) => entry.length > 0));
+}
+
+function allowlistAssignment(allowlist: readonly string[]): string {
+  return `var NEXT_ALLOW = ${normalizedAllowlistJson(allowlist)};
+  try {
+    if (Object.prototype.hasOwnProperty.call(window, "${ALLOWLIST_KEY}")) window["${ALLOWLIST_KEY}"] = NEXT_ALLOW;
+    else Object.defineProperty(window, "${ALLOWLIST_KEY}", { value: NEXT_ALLOW, writable: true, configurable: false });
+  } catch (e) { try { window["${ALLOWLIST_KEY}"] = NEXT_ALLOW; } catch (e2) {} }`;
+}
+
+export function egressAllowlistAssignmentScript(allowlist: readonly string[]): string {
+  return `(function(){${allowlistAssignment(allowlist)}})();`;
+}
+
 export function egressGuardScript(allowlist: readonly string[]): string {
-  const allow = JSON.stringify(allowlist.map((entry) => entry.toLowerCase().trim()).filter((entry) => entry.length > 0));
   // NB: kept as a single self-contained IIFE string - it runs in the page's realm, not ours.
   return `(function(){
-  var ALLOW = ${allow};
+  ${allowlistAssignment(allowlist)}
+  function currentAllow(){ var v = window["${ALLOWLIST_KEY}"]; return Array.isArray(v) ? v : []; }
   function hostAllowed(host){
     host = String(host).toLowerCase();
+    var ALLOW = currentAllow();
     for (var i = 0; i < ALLOW.length; i++){ var e = ALLOW[i]; if (host === e || host.endsWith("." + e)) return true; }
     return false;
   }

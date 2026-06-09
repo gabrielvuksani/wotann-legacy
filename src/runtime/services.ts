@@ -122,6 +122,12 @@ export interface RuntimeServices {
   readonly closeBrowsers?: () => Promise<void>;
   /** The default-deny site allowlist the browser tools enforce before navigating. */
   readonly browserAllowlist?: readonly string[];
+  /** Config/env-provided browser hosts that cannot be removed from the user-managed list. */
+  readonly browserDefaultAllowlist?: readonly string[];
+  /** JSON document of user-managed extra browser hosts. Daemon only. */
+  readonly browserAllowlistPath?: string;
+  /** Replace live browser-session allowed hosts after the user updates browser Settings. */
+  readonly setBrowserAllowlist?: (hosts: readonly string[]) => void;
   readonly approve?: (call: ToolCall, risk: Risk) => boolean | Promise<boolean>;
   /**
    * Ask the user a question mid-turn and wait for their answer (the `ask_question` tool reaches this

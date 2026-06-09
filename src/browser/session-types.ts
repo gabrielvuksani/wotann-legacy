@@ -125,6 +125,8 @@ export interface BrowserSession {
   allows(url: string): boolean;
   /** Grant this host for the rest of the session, after the user has consented to it. */
   allow(host: string): void;
+  /** Replace the session's allowed hosts after Settings/RPC changes. */
+  setAllowlist(hosts: readonly string[]): void;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }

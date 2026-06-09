@@ -15,6 +15,7 @@ import {
 } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
+import { mergeAllowlists, readBrowserAllowlistSync } from "./browser/allowlist-store";
 import { loadPersona } from "./persona";
 import { readProjects } from "./projects/store";
 import { projectById, renderProjectContext } from "./projects/model";
@@ -69,26 +70,36 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
   const persona = loadPersona(config.personaPath);
   const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
   const memoryPrivacy = () => readMemoryPrivacy(config.memoryPrivacyPath);
+  let browserAllowlist = mergeAllowlists(config.browserAllowlist, readBrowserAllowlistSync(config.browserAllowlistPath).hosts);
   // A single shared browser for the CLI (one persistent profile across runs), or a per-session pool
   // for the daemon (parallel sessions browse in isolation). Both are lazy: Chrome starts on first use.
   const browserBase = config.browserEnabled
     ? {
         headless: config.browserHeadless,
-        allowlist: config.browserAllowlist,
+        allowlist: browserAllowlist,
         ...(config.chromePath !== undefined ? { chromePath: config.chromePath } : {}),
       }
     : null;
   let browser: BrowserSession | undefined;
   let browserFor: ((sessionId: string) => BrowserSession) | undefined;
+  let setBrowserAllowlist: ((hosts: readonly string[]) => void) | undefined;
   let closeBrowsers: (() => Promise<void>) | undefined;
   if (browserBase) {
     if (opts.perSessionBrowser) {
       const pool = createBrowserPool({ ...browserBase, baseDir: config.browserProfileDir });
       browserFor = pool.get;
+      setBrowserAllowlist = (hosts) => {
+        browserAllowlist = mergeAllowlists(hosts);
+        pool.setAllowlist(browserAllowlist);
+      };
       closeBrowsers = pool.closeAll;
     } else {
       const single = createBrowserSession({ ...browserBase, userDataDir: config.browserProfileDir });
       browser = single;
+      setBrowserAllowlist = (hosts) => {
+        browserAllowlist = mergeAllowlists(hosts);
+        single.setAllowlist(browserAllowlist);
+      };
       closeBrowsers = () => single.close();
     }
   }
@@ -172,7 +183,10 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     browser,
     browserFor,
     closeBrowsers,
-    browserAllowlist: config.browserAllowlist,
+    browserAllowlist,
+    browserDefaultAllowlist: config.browserAllowlist,
+    browserAllowlistPath: config.browserAllowlistPath,
+    setBrowserAllowlist,
     approve: opts.approve,
     // Verify only with a real model - a scripted/demo provider can't judge an answer.
     verify: config.verifyEnabled && opts.providerOverride === undefined,

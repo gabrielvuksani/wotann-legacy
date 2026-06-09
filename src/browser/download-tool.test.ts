@@ -49,6 +49,7 @@ function fakeBrowser(downloadPath: string, calls: Array<{ role: string; name: st
     undo: async () => current,
     allows: () => true,
     allow: () => {},
+    setAllowlist: () => {},
     close: async () => {},
   };
 }

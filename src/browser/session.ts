@@ -2,13 +2,11 @@ import { createHash } from "node:crypto";
 import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { CdpClient } from "./cdp";
-import type { RawSocket } from "./cdp";
-import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
-import type { AxNode } from "./perception";
+import { CdpClient, type RawSocket } from "./cdp";
+import { formatAxTree, findTarget, boxCenter, stitchOutline, type AxNode } from "./perception";
 import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
-import { egressGuardScript } from "./egress-guard";
+import { installEgressGuard, refreshEgressGuards } from "./egress-refresh";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import { captureBrowserScreenshot } from "./screenshot-capture";
@@ -98,6 +96,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   const pages: string[] = []; //          page session ids in attach order; the current page is the newest
   const frames = new Set<string>(); //    live iframe (OOPIF) session ids - the current page's frames
   const ready = new Map<string, Promise<void>>(); // per-session: domains enabled + egress gated
+  const guardScripts = new Map<string, string>(); // CDP new-document script ids, so allowlist refresh replaces them
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
   const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) -> network-idle detection
@@ -227,8 +226,12 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress (HTTP)
     // Page-layer egress guard for the channels Fetch can't reach: WebSocket (allowlist parity) and
     // WebRTC (disabled). Injected at document-start so it runs before any page script.
-    await trySend(c, "Page.addScriptToEvaluateOnNewDocument", { source: egressGuardScript(allowlist) }, sessionId);
+    await installEgressGuard(c, sessionId, allowlist, guardScripts);
     await trySend(c, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId); // nested frames
+  }
+
+  function refreshPageEgressGuards(): void {
+    if (client !== null) void refreshEgressGuards(client, [...ready.keys()], allowlist, guardScripts);
   }
 
   async function launch(): Promise<void> {
@@ -364,6 +367,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         if (i >= 0) pages.splice(i, 1);
         frames.delete(sid);
         ready.delete(sid);
+        guardScripts.delete(sid);
         if (lastActed === sid) lastActed = null;
       });
 
@@ -758,6 +762,16 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     allow(host: string): void {
       const h = host.toLowerCase().trim();
       if (h.length > 0 && !allowlist.includes(h)) allowlist.push(h);
+      void refreshPageEgressGuards();
+    },
+
+    setAllowlist(hosts: readonly string[]): void {
+      allowlist.splice(0, allowlist.length);
+      for (const host of hosts) {
+        const h = host.toLowerCase().trim();
+        if (h.length > 0 && !allowlist.includes(h)) allowlist.push(h);
+      }
+      void refreshPageEgressGuards();
     },
 
     async close(): Promise<void> {

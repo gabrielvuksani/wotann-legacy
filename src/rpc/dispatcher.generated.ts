@@ -15,7 +15,9 @@ import { method as autonomySettings } from "./methods/autonomy-settings";
 import { method as autonomyUpdateSettings } from "./methods/autonomy-update-settings";
 import { method as bridgeRestart } from "./methods/bridge-restart";
 import { method as bridgeStatus } from "./methods/bridge-status";
+import { method as browserAllowlist } from "./methods/browser-allowlist";
 import { method as browserHistory } from "./methods/browser-history";
+import { method as browserUpdateAllowlist } from "./methods/browser-update-allowlist";
 import { method as chatAnswer } from "./methods/chat-answer";
 import { method as chatApprove } from "./methods/chat-approve";
 import { method as chatCancel } from "./methods/chat-cancel";
@@ -89,7 +91,9 @@ export const methods: readonly RegisteredMethod[] = [
   autonomyUpdateSettings,
   bridgeRestart,
   bridgeStatus,
+  browserAllowlist,
   browserHistory,
+  browserUpdateAllowlist,
   chatAnswer,
   chatApprove,
   chatCancel,

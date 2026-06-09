@@ -3,9 +3,10 @@ import { test, expect, describe } from "bun:test";
 import { createBrowserPool } from "./pool";
 import type { BrowserSession, PageView } from "./session";
 
-function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
+function fakeSession(): { session: BrowserSession; isClosed: () => boolean; allowlist: () => readonly string[] } {
   const view: PageView = { url: "", title: "", state: "page-empty", snapshot: "", text: "" };
   let closed = false;
+  let allowlist: readonly string[] = [];
   const session: BrowserSession = {
     read: async () => view,
     currentPage: async () => view,
@@ -28,11 +29,14 @@ function fakeSession(): { session: BrowserSession; isClosed: () => boolean } {
     undo: async () => view,
     allows: () => true,
     allow: () => {},
+    setAllowlist: (hosts) => {
+      allowlist = hosts;
+    },
     close: async () => {
       closed = true;
     },
   };
-  return { session, isClosed: () => closed };
+  return { session, isClosed: () => closed, allowlist: () => allowlist };
 }
 
 describe("browser/pool", () => {
@@ -69,5 +73,23 @@ describe("browser/pool", () => {
 
     await pool.closeAll();
     expect(made[1]!.isClosed()).toBe(true);
+  });
+
+  test("setAllowlist updates open sessions and future sessions", () => {
+    const made: Array<{ session: BrowserSession; isClosed: () => boolean; allowlist: () => readonly string[] }> = [];
+    const seenInitial: Array<readonly string[] | undefined> = [];
+    const pool = createBrowserPool({ baseDir: "/tmp/browsers", allowlist: ["example.com"] }, (o) => {
+      const f = fakeSession();
+      made.push(f);
+      seenInitial.push(o.allowlist);
+      return f.session;
+    });
+
+    pool.get("s1");
+    pool.setAllowlist(["docs.example.com"]);
+    pool.get("s2");
+
+    expect(made[0]!.allowlist()).toEqual(["docs.example.com"]);
+    expect(seenInitial).toEqual([["example.com"], ["docs.example.com"]]);
   });
 });

@@ -49,6 +49,8 @@ export interface AppConfig {
   readonly shellEnabled: boolean;
   /** Default-deny site allowlist enforced before any browser navigation. */
   readonly browserAllowlist: readonly string[];
+  /** JSON document of user-managed extra allowed browser hosts. */
+  readonly browserAllowlistPath: string;
   /** Dedicated browser profile dir - its own logins, never the user's real Chrome profile. */
   readonly browserProfileDir: string;
   /** Headless hides the window (tests); default is headed/watchable. */
@@ -223,6 +225,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     browserEnabled: env["AGENT_BROWSER"] !== "off",
     shellEnabled: env["AGENT_SHELL"] !== "off",
     browserAllowlist,
+    browserAllowlistPath: join(home, "browser-allowlist.json"),
     browserProfileDir: join(home, "browser-profile"),
     browserHeadless: env["AGENT_BROWSER_HEADLESS"] === "1",
     verifyEnabled: env["AGENT_VERIFY"] !== "off",

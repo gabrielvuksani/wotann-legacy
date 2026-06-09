@@ -163,6 +163,7 @@ const fakeBrowser: BrowserSession = {
     return isAllowed(url, ["example.com"]);
   },
   allow() {},
+  setAllowlist() {},
   async close() {},
 };
 
