@@ -118,6 +118,34 @@ struct RunWotannRecipeIntent: AppIntent {
     }
 }
 
+struct RememberWithWotannIntent: AppIntent {
+    static var title: LocalizedStringResource = "Remember with Wotann"
+    static var description = IntentDescription("Capture a thought or detail on your phone so Wotann can remember it on your Mac.")
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Memory", requestValueDialog: "What should Wotann remember?")
+    var memory: String
+
+    init() {
+        memory = ""
+    }
+
+    init(memory: String) {
+        self.memory = memory
+    }
+
+    func perform() async throws -> some IntentResult {
+        let trimmed = memory.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .result() }
+        WotannIntentStore.route(to: .workspace)
+        SharedIntakeStore.enqueue(SharedIntakeItem(
+            prompt: "Remember this for me: \(trimmed)",
+            source: SharedIntakeSource.memoryShortcut
+        ))
+        return .result()
+    }
+}
+
 struct WotannShortcuts: AppShortcutsProvider {
     static var shortcutTileColor: ShortcutTileColor = .orange
 
@@ -170,6 +198,16 @@ struct WotannShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Run Recipe",
             systemImageName: "arrow.triangle.2.circlepath"
+        )
+
+        AppShortcut(
+            intent: RememberWithWotannIntent(),
+            phrases: [
+                "Remember with \(.applicationName)",
+                "Capture a memory in \(.applicationName)"
+            ],
+            shortTitle: "Remember",
+            systemImageName: "bookmark.badge.plus"
         )
     }
 }

@@ -1488,6 +1488,8 @@ struct AccountView: View {
 
                     activityLink
 
+                    companionSurface
+
                     capabilities
 
                     Button(role: .destructive) { app.unpair() } label: {
@@ -1529,6 +1531,17 @@ struct AccountView: View {
             row("Activity", value: "Open", symbol: "waveform.path.ecg")
         }
         .buttonStyle(.plain)
+    }
+
+    private var companionSurface: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack { Kicker("iPhone companion"); Spacer() }
+            companionRow("Siri memory capture", value: "Remember", symbol: "bookmark.badge.plus")
+            companionRow("Share sheet", value: "Handle this", symbol: "square.and.arrow.up")
+            companionRow("Live Activity", value: "Watch", symbol: "livephoto")
+            companionRow("Location triggers", value: "Arrive / Leave", symbol: "location.circle")
+        }
+        .padding(.top, 8)
     }
 
     // The light / dark / auto switch. Dark is the app default; this is where the user changes it (it moves
@@ -1609,6 +1622,30 @@ struct AccountView: View {
             Text(value).font(mono ? .monoUI(12) : .system(size: 13, weight: .semibold)).foregroundStyle(valueColor)
         }
         .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+    }
+
+    private func companionRow(_ label: String, value: String, symbol: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+                .frame(width: 24, height: 24)
+                .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Ink.clayLine, lineWidth: 0.5))
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Ink.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.system(size: 11.5, weight: .heavy))
+                .foregroundStyle(Ink.clay)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        }
+        .padding(12)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
     }

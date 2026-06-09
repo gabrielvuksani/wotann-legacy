@@ -17,6 +17,7 @@ struct SharedIntakeItem: Codable, Equatable, Identifiable, Sendable {
 enum SharedIntakeSource {
     static let shareSheet = "Share sheet"
     static let shortcuts = "Shortcuts"
+    static let memoryShortcut = "Memory Shortcut"
     static let recipeShortcut = "Recipe Shortcut"
 }
 

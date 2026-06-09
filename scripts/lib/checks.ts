@@ -454,6 +454,41 @@ export function checkIosShareIntakeContract(): CheckResult {
   return { name: "ios-share-intake-contract", violations };
 }
 
+/**
+ * D15: the iOS companion shortcuts should keep exposing phone-native capture entry points. Siri and
+ * Shortcuts are a durable differentiation surface; a source-only refactor should not silently drop the
+ * ambient "remember this" path that feeds the Mac agent through the App Group intake queue.
+ */
+export function checkIosCompanionShortcutsContract(): CheckResult {
+  const violations: string[] = [];
+  const intentsPath = "apps/ios/Sources/Wotann/WotannIntents.swift";
+  const intakePath = "apps/ios/Shared/SharedIntakeStore.swift";
+  const youPath = "apps/ios/Sources/Wotann/SecondaryScreens.swift";
+  const intents = existsSync(join(PROJECT_ROOT, intentsPath)) ? readFileSync(join(PROJECT_ROOT, intentsPath), "utf8") : "";
+  const intake = existsSync(join(PROJECT_ROOT, intakePath)) ? readFileSync(join(PROJECT_ROOT, intakePath), "utf8") : "";
+  const you = existsSync(join(PROJECT_ROOT, youPath)) ? readFileSync(join(PROJECT_ROOT, youPath), "utf8") : "";
+
+  for (const required of [
+    "struct RememberWithWotannIntent: AppIntent",
+    "What should Wotann remember?",
+    "Remember this for me:",
+    "SharedIntakeSource.memoryShortcut",
+    "RememberWithWotannIntent()",
+    "Remember with \\(.applicationName)",
+    "Capture a memory in \\(.applicationName)",
+  ]) {
+    if (!intents.includes(required)) violations.push(`${intentsPath}: missing ${required}`);
+  }
+  if (!intake.includes("static let memoryShortcut = \"Memory Shortcut\"")) {
+    violations.push(`${intakePath}: shared intake must keep a distinct Memory Shortcut source`);
+  }
+  for (const required of ["iPhone companion", "Siri memory capture", "Live Activity", "Location triggers"]) {
+    if (!you.includes(required)) violations.push(`${youPath}: companion surface must mention ${required}`);
+  }
+
+  return { name: "ios-companion-shortcuts-contract", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -474,6 +509,7 @@ export function allChecks(): CheckResult[] {
     checkHumanLoopPolicy(),
     checkIosLiveActivityContract(),
     checkIosShareIntakeContract(),
+    checkIosCompanionShortcutsContract(),
   ];
 }
 
