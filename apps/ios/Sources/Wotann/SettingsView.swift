@@ -88,9 +88,16 @@ struct SettingsView: View {
                 url: $mcpAddUrl,
                 args: $mcpAddArgs,
                 env: $mcpAddEnv
-            ) {
+            ) { checkAfterInstall in
                 Task {
-                    await app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs, envText: mcpAddEnv)
+                    await app.installMcpServer(
+                        name: mcpAddName,
+                        command: mcpAddCommand,
+                        url: mcpAddUrl,
+                        argsText: mcpAddArgs,
+                        envText: mcpAddEnv,
+                        checkAfterInstall: checkAfterInstall
+                    )
                     mcpAddPresented = false
                     mcpAddName = ""
                     mcpAddCommand = ""
@@ -820,7 +827,7 @@ private struct McpAddServerSheet: View {
     @Binding var url: String
     @Binding var args: String
     @Binding var env: String
-    let onSave: () -> Void
+    let onSave: (_ checkAfterInstall: Bool) -> Void
 
     private var canSave: Bool {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -870,6 +877,15 @@ private struct McpAddServerSheet: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Ink.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    onSave(true)
+                    dismiss()
+                } label: {
+                    Label("Add & Check", systemImage: "checkmark.shield")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSave)
                 Spacer(minLength: 0)
             }
             .padding(18)
@@ -882,7 +898,7 @@ private struct McpAddServerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
-                        onSave()
+                        onSave(false)
                         dismiss()
                     }
                     .disabled(!canSave)

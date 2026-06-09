@@ -713,7 +713,7 @@ final class AppModel {
         return args
     }
 
-    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String) async {
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String, checkAfterInstall: Bool = false) async {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -731,7 +731,7 @@ final class AppModel {
             mcpInstallStatus = "Enter a name and either a command or a URL."
             return
         }
-        mcpInstallStatus = "Adding \(cleanName)..."
+        mcpInstallStatus = checkAfterInstall ? "Adding and checking \(cleanName)..." : "Adding \(cleanName)..."
         var params: [String: Any] = ["name": cleanName, "args": args]
         if let cleanCommand { params["command"] = cleanCommand }
         if let cleanUrl { params["url"] = cleanUrl }
@@ -741,7 +741,20 @@ final class AppModel {
             return
         }
         await loadAutonomyReview()
-        mcpInstallStatus = "Added \(cleanName). Check tools before using it."
+        guard checkAfterInstall else {
+            mcpInstallStatus = "Added \(cleanName). Check tools before using it."
+            return
+        }
+        let serverId = "user/wotann-install/\(cleanName)"
+        guard let result = try? await link.rpc("mcp.server.probe", ["id": serverId]),
+              let json = result["probe"] as? [String: Any],
+              let probe = McpServerProbe(json: json) else {
+            mcpInstallStatus = "Added \(cleanName), but live check failed."
+            return
+        }
+        mcpProbeByServer[serverId] = probe
+        mcpProbeStatusByServer[serverId] = probe.summaryTitle
+        mcpInstallStatus = "Added and checked \(cleanName): \(probe.summaryTitle)"
     }
 
     func previewChatImport() async {

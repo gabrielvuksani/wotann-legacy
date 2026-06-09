@@ -1114,7 +1114,7 @@ final class AppModel {
         return args
     }
 
-    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String) {
+    func installMcpServer(name: String, command: String?, url: String?, argsText: String, envText: String, checkAfterInstall: Bool = false) {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let commandValue = command?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let urlValue = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -1132,12 +1132,24 @@ final class AppModel {
             mcpInstallStatus = "Enter a name and either a command or a URL."
             return
         }
-        mcpInstallStatus = "Adding \(cleanName)..."
+        mcpInstallStatus = checkAfterInstall ? "Adding and checking \(cleanName)..." : "Adding \(cleanName)..."
         Task { [weak self] in
             do {
                 try await client.installMcpServer(name: cleanName, command: cleanCommand, url: cleanUrl, args: args, env: env)
                 self?.mcpServers = (try? await client.mcpServers()) ?? []
-                self?.mcpInstallStatus = "Added \(cleanName). Check tools before using it."
+                if checkAfterInstall {
+                    let serverId = "user/wotann-install/\(cleanName)"
+                    do {
+                        let probe = try await client.probeMcpServer(id: serverId)
+                        self?.mcpProbeByServer[serverId] = probe
+                        self?.mcpProbeStatusByServer[serverId] = probe.summaryTitle
+                        self?.mcpInstallStatus = "Added and checked \(cleanName): \(probe.summaryTitle)"
+                    } catch {
+                        self?.mcpInstallStatus = "Added \(cleanName), but live check failed."
+                    }
+                } else {
+                    self?.mcpInstallStatus = "Added \(cleanName). Check tools before using it."
+                }
             } catch {
                 self?.mcpInstallStatus = "Could not add \(cleanName)."
             }

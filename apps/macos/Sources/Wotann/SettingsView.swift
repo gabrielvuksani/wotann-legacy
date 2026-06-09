@@ -65,8 +65,15 @@ struct SettingsView: View {
                 url: $mcpAddUrl,
                 args: $mcpAddArgs,
                 env: $mcpAddEnv
-            ) {
-                app.installMcpServer(name: mcpAddName, command: mcpAddCommand, url: mcpAddUrl, argsText: mcpAddArgs, envText: mcpAddEnv)
+            ) { checkAfterInstall in
+                app.installMcpServer(
+                    name: mcpAddName,
+                    command: mcpAddCommand,
+                    url: mcpAddUrl,
+                    argsText: mcpAddArgs,
+                    envText: mcpAddEnv,
+                    checkAfterInstall: checkAfterInstall
+                )
                 mcpAddPresented = false
                 mcpAddName = ""
                 mcpAddCommand = ""
@@ -883,7 +890,7 @@ private struct McpAddServerSheet: View {
     @Binding var url: String
     @Binding var args: String
     @Binding var env: String
-    let onSave: () -> Void
+    let onSave: (_ checkAfterInstall: Bool) -> Void
 
     private var canSave: Bool {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -928,7 +935,13 @@ private struct McpAddServerSheet: View {
             HStack {
                 Spacer()
                 Button("Add server") {
-                    onSave()
+                    onSave(false)
+                    dismiss()
+                }
+                .buttonStyle(OutlineButtonStyle())
+                .disabled(!canSave)
+                Button("Add & Check") {
+                    onSave(true)
                     dismiss()
                 }
                 .buttonStyle(InkButtonStyle())
