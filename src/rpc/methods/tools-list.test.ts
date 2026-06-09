@@ -267,6 +267,19 @@ describe("rpc/tools.list", () => {
     expect(spotlight?.description).toContain("Spotlight");
   });
 
+  test("describes Finder selection as Mac file context that does not need the CU helper", async () => {
+    if (process.platform !== "darwin") return;
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const selection = (await list()).find((t) => t.name === "finder_selection");
+    expect(selection).toMatchObject({
+      label: "Read Finder selection",
+      category: "desktop",
+      risk: "caution",
+      available: true,
+    });
+    expect(selection?.description).toContain("Finder");
+  });
+
   test("describes admin case files as a plain-language Canvas ability", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const admin = (await list()).find((t) => t.name === "make_admin_case");

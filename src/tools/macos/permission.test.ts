@@ -65,6 +65,7 @@ describe("requestAutomationPermission", () => {
         "not_checked",
         "not_checked",
         "not_checked",
+        "not_checked",
       ]);
     } else {
       expect(result.available).toBe(false);

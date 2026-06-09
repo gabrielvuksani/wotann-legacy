@@ -107,6 +107,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "folder, or in the working folder with scope: workspace. It returns bounded paths and metadata only; " +
   "it does not open or read file contents. Use reveal_in_finder or open_item only after you have a concrete " +
   "path and the user approves the follow-up action. " +
+  "When the user refers to the files or folders they selected in Finder, use finder_selection to read " +
+  "the selected paths and metadata. It does not open or read file contents; ask before revealing, opening, " +
+  "or otherwise acting on any selected item. " +
   "On macOS you can act on the user's apps: add_reminder (Reminders), add_calendar_event (Calendar), " +
   "create_note (Notes), draft_email (opens a Mail draft for the user to review and send - you never " +
   "send it), show_notification (native Mac notifications), and music_control (play/pause/next/previous " +

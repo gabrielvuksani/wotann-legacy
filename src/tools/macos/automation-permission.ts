@@ -23,6 +23,7 @@ interface AutomationProbe {
 }
 
 const AUTOMATION_PROBES: readonly AutomationProbe[] = [
+  { id: "finder", name: "Finder", script: `tell application "Finder" to count Finder windows` },
   { id: "reminders", name: "Reminders", script: `tell application "Reminders" to count lists` },
   { id: "calendar", name: "Calendar", script: `tell application "Calendar" to count calendars` },
   { id: "notes", name: "Notes", script: `tell application "Notes" to count folders` },

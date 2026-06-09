@@ -177,13 +177,13 @@ final class AppModel {
     }
 
     var appAutomationPermissionNote: String {
-        guard !appAutomationItems.isEmpty else { return "Calendar triggers, Reminders, Notes, Mail, Music" }
+        guard !appAutomationItems.isEmpty else { return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music" }
         let denied = appAutomationItems.filter { $0.status == "denied" }.map(\.name)
         if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
         let allowedCount = appAutomationItems.filter(\.ready).count
-        if allowedCount == appAutomationItems.count { return "Calendar triggers, Reminders, Notes, Mail, Music" }
+        if allowedCount == appAutomationItems.count { return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music" }
         if allowedCount > 0 { return "\(allowedCount) of \(appAutomationItems.count) Apple apps allowed" }
-        return "Calendar triggers, Reminders, Notes, Mail, Music"
+        return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music"
     }
 
     // Connect to a locally running daemon. For now the token is read from a path (set

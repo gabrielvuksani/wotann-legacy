@@ -69,6 +69,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   files_restore: "workspace_write",
   files_search: "read",
   files_write: "workspace_write",
+  finder_selection: "desktop_observe",
   forget: "local_memory",
   make_admin_case: "local_artifact",
   make_comparison: "local_artifact",
