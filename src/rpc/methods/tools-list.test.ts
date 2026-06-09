@@ -254,6 +254,19 @@ describe("rpc/tools.list", () => {
     expect(setValue?.description).toContain("role or label");
   });
 
+  test("describes Spotlight search as Mac file discovery that does not need the CU helper", async () => {
+    if (process.platform !== "darwin") return;
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const spotlight = (await list()).find((t) => t.name === "spotlight_search");
+    expect(spotlight).toMatchObject({
+      label: "Search your Mac",
+      category: "desktop",
+      risk: "caution",
+      available: true,
+    });
+    expect(spotlight?.description).toContain("Spotlight");
+  });
+
   test("describes admin case files as a plain-language Canvas ability", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const admin = (await list()).find((t) => t.name === "make_admin_case");

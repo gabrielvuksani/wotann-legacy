@@ -94,6 +94,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   clipboard_read: { label: "Read your clipboard", description: "Read the text you last copied to the clipboard." },
   clipboard_write: { label: "Copy to your clipboard", description: "Put text on your clipboard so you can paste it." },
   reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },
+  spotlight_search: { label: "Search your Mac", description: "Use Spotlight to find likely files in your Home folder or the working folder without opening them." },
   show_notification: { label: "Show a notification", description: "Put a native notification on your Mac." },
   music_control: { label: "Control Music", description: "Play, pause, or skip tracks in the Music app." },
 
@@ -150,6 +151,7 @@ export function categoryOf(name: string): ToolCategory {
     name.startsWith("clipboard_") ||
     name === "open_item" ||
     name === "reveal_in_finder" ||
+    name === "spotlight_search" ||
     name === "add_reminder" ||
     name === "add_calendar_event" ||
     name === "create_note" ||

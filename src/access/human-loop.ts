@@ -83,6 +83,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   reveal_in_finder: "desktop_control",
   run_command: "shell_escape",
   show_notification: "desktop_control",
+  spotlight_search: "desktop_observe",
   skills_list: "read",
   skills_read: "read",
   update_artifact: "local_artifact",

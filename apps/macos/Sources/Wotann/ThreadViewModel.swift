@@ -799,6 +799,7 @@ private func stepLabel(for tool: String) -> String {
     case "desktop_scroll": return "Scrolling the screen"
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
+    case "spotlight_search": return "Searching your Mac"
     case "reveal_in_finder": return "Showing it in Finder"
     default: return "Working (\(tool))"
     }
@@ -879,6 +880,9 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Read your clipboard"
     case "clipboard_write":
         return "Copy to your clipboard"
+    case "spotlight_search":
+        if let query = text("query") { return "Search your Mac for \(firstLine(query))" }
+        return "Search your Mac"
     default:
         return nil
     }

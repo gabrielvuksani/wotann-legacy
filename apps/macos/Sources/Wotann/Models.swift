@@ -491,6 +491,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         switch name {
         case "files_write": return "Write a file"
         case "files_restore": return "Undo a file change"
+        case "spotlight_search": return "Search your Mac"
         case "open_website": return "Open a website"
         case "open_item": return "Open something on your Mac"
         case "browse_hover", "browse_click", "browse_type", "browse_select", "browse_upload_file", "browse_download_file", "browse_fill_form", "browse_execute", "browse_press": return "Act on a web page"

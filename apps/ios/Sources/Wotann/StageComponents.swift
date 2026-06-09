@@ -11,7 +11,7 @@ enum ActionKind { case read, search, type, click, browse, command, think }
 
 func actionKind(for symbol: String) -> ActionKind {
     switch symbol {
-    case "magnifyingglass": return .search
+    case "magnifyingglass", "magnifyingglass.circle": return .search
     case "doc.text", "doc.on.clipboard", "macwindow": return .read
     case "square.and.pencil", "note.text", "keyboard", "envelope", "checklist", "calendar", "paperclip": return .type
     case "hand.tap", "contextualmenu.and.cursorarrow": return .click

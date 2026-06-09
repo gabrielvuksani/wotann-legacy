@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineMethod } from "../method";
 import { desktopAvailable } from "../../tools/macos/computer-use";
 
-export const ENGINE_PROTOCOL_VERSION = 93;
+export const ENGINE_PROTOCOL_VERSION = 94;
 
 /** Liveness probe - no params, always cheap. Carries the host's name so a paired device can show which
  *  machine it is connected to ("Gabriel's MacBook Pro") instead of a generic label, and whether this Mac

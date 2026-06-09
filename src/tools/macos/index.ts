@@ -25,6 +25,7 @@ import { desktopListControls } from "./desktop-controls";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { showNotification } from "./notifications";
 import { musicControl } from "./music";
+import { spotlightSearch } from "./spotlight";
 
 /**
  * The native-app automation verbs - the next rung of deep computer-use (#46): the agent can put things
@@ -66,6 +67,7 @@ export function macosTools(): readonly RegisteredTool[] {
     clipboardRead,
     clipboardWrite,
     revealInFinder,
+    spotlightSearch,
     showNotification,
     musicControl,
   ];

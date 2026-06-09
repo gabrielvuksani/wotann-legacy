@@ -1287,6 +1287,10 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "desktop_scroll" { return "Scroll \((args["direction"] as? String) ?? "down") on the screen" }
         if name == "clipboard_read" { return "Read your clipboard" }
         if name == "clipboard_write" { return "Copy to your clipboard" }
+        if name == "spotlight_search" {
+            if let query = args["query"] as? String { return "Search your Mac for \(query)" }
+            return "Search your Mac"
+        }
         if name == "mcp_server_tools_probe" {
             let id = (args["id"] as? String) ?? "an MCP server"
             if let purpose = args["purpose"] as? String { return "Check MCP tools for \(id): \(purpose)" }
