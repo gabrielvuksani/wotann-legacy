@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { CdpClient, type RawSocket } from "./cdp";
 import { formatAxTree, findTarget, boxCenter, stitchOutline, type AxNode } from "./perception";
 import { allowsRequest, isAllowed, webHost } from "./allowlist";
+import { blockedRequestsList, recordBlockedRequest } from "./blocked";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { installEgressGuard, refreshEgressGuards } from "./egress-refresh";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
@@ -100,7 +101,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   let lastActed: string | null = null; //  session we last clicked/typed in, so `press` targets it
   const actionHistory: string[] = []; //   page URLs captured before each click/type/press, for undo
   const inflight = new Set<string>(); //   request ids in flight (all sessions) -> network-idle detection
-  const blocked = new Map<string, { host: string; url: string; count: number }>();
+  const blocked = new Map<string, BlockedRequest>();
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
   // handler reads it live, so a granted host is permitted on the very next request.
   const allowlist: string[] = [...(opts.allowlist ?? [])];
@@ -112,32 +113,12 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   /** The page the agent is currently working on - the most recently opened tab. */
   const current = (): string | null => pages.at(-1) ?? null;
 
-  function hostOfAny(url: string): string {
-    try {
-      return new URL(url).hostname.toLowerCase() || "(local)";
-    } catch {
-      return "(invalid)";
-    }
-  }
-
-  function recordBlocked(url: string): void {
-    const host = hostOfAny(url);
-    const key = `${host}\n${url}`;
-    const existing = blocked.get(key);
-    if (existing !== undefined) {
-      blocked.set(key, { ...existing, count: existing.count + 1 });
-      return;
-    }
-    blocked.set(key, { host, url, count: 1 });
-    while (blocked.size > 50) {
-      const first = blocked.keys().next().value;
-      if (first === undefined) break;
-      blocked.delete(first);
-    }
+  function recordBlocked(url: string, overrideReason?: BlockedRequest["reason"]): void {
+    recordBlockedRequest(blocked, url, overrideReason);
   }
 
   function blockedList(): readonly BlockedRequest[] {
-    return [...blocked.values()].map((b) => ({ host: b.host, url: b.url, count: b.count }));
+    return blockedRequestsList(blocked);
   }
 
   type DownloadFile = { readonly path: string; readonly bytes: number; readonly mtimeMs: number };
@@ -306,8 +287,8 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         // pause and our reply (a cross-origin frame finishing/navigating), which rejects with
         // "session not found" - an unhandled rejection that would otherwise crash the process.
         const swallow = (): void => {};
-        const block = (): void => {
-          recordBlocked(url);
+        const block = (reason?: BlockedRequest["reason"]): void => {
+          recordBlocked(url, reason);
           void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
         };
         // Gate 1 (synchronous): default-deny host allowlist + the literal internal-IP guard.
@@ -325,7 +306,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
         }
         void resolvesToInternal(host, systemDnsLookup, dnsCache)
           .then((internal) =>
-            internal ? block() : void c.send("Fetch.continueRequest", { requestId }, sessionId).catch(swallow),
+            internal ? block("internal_dns") : void c.send("Fetch.continueRequest", { requestId }, sessionId).catch(swallow),
           )
           .catch(swallow);
       });

@@ -28,6 +28,9 @@ export interface BlockedRequest {
   readonly host: string;
   readonly url: string;
   readonly count: number;
+  readonly scheme?: string;
+  readonly reason?: "off_allowlist" | "internal_target" | "internal_dns" | "unsupported_scheme" | "invalid_url";
+  readonly lastSeenAt?: string;
 }
 
 export interface BrowserScreenshot {

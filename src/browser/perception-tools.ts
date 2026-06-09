@@ -3,6 +3,17 @@ import { z } from "zod";
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import { emitStage, formatPage } from "./tool-format";
+import type { BlockedRequest } from "./session";
+
+interface BlockedHostSummary {
+  readonly host: string;
+  readonly count: number;
+  readonly urlCount: number;
+  readonly schemes: readonly string[];
+  readonly reasons: readonly string[];
+  readonly latestUrl: string;
+  readonly latestSeenAt: string;
+}
 
 function formatItems(items: readonly Record<string, string>[]): string {
   if (items.length === 0) return "(none found)";
@@ -211,9 +222,84 @@ export const browseBlockedRequests = defineTool({
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const blocked = ctx.browser.blockedRequests();
-    const data: Json = { blocked: blocked.map((b) => ({ host: b.host, url: b.url, count: b.count })) };
+    const hosts = summarizeBlockedHosts(blocked);
+    const blockedData: Json[] = blocked.map((b): Json => ({
+      host: b.host,
+      url: b.url,
+      count: b.count,
+      scheme: b.scheme ?? "",
+      reason: b.reason ?? "",
+      lastSeenAt: b.lastSeenAt ?? "",
+    }));
+    const hostData: Json[] = hosts.map((h): Json => ({
+      host: h.host,
+      count: h.count,
+      urlCount: h.urlCount,
+      schemes: h.schemes,
+      reasons: h.reasons,
+      latestUrl: h.latestUrl,
+      latestSeenAt: h.latestSeenAt,
+    }));
+    const data: Json = {
+      blocked: blockedData,
+      hosts: hostData,
+    };
     if (blocked.length === 0) return { ok: true, content: "No off-allowlist browser requests have been blocked recently.", data };
-    const lines = blocked.map((b) => `- ${b.host}: ${b.url} (${b.count})`);
-    return { ok: true, content: `Blocked off-allowlist requests:\n${lines.join("\n")}`, data };
+    const lines = hosts.map((h) => {
+      const reason = h.reasons.length > 0 ? `, ${h.reasons.join(", ")}` : "";
+      return `- ${h.host}: ${h.count} blocked request${h.count === 1 ? "" : "s"} across ${h.urlCount} URL${h.urlCount === 1 ? "" : "s"}${reason}; latest ${h.latestUrl}`;
+    });
+    return { ok: true, content: `Blocked browser requests by site:\n${lines.join("\n")}`, data };
   },
 });
+
+function summarizeBlockedHosts(blocked: readonly BlockedRequest[]): BlockedHostSummary[] {
+  const byHost = new Map<string, {
+    count: number;
+    urls: Set<string>;
+    schemes: Set<string>;
+    reasons: Set<string>;
+    latestUrl: string;
+    latestSeenAt: string;
+  }>();
+  for (const item of blocked) {
+    const existing = byHost.get(item.host) ?? {
+      count: 0,
+      urls: new Set<string>(),
+      schemes: new Set<string>(),
+      reasons: new Set<string>(),
+      latestUrl: item.url,
+      latestSeenAt: item.lastSeenAt ?? "",
+    };
+    existing.count += item.count;
+    existing.urls.add(item.url);
+    if (item.scheme !== undefined) existing.schemes.add(item.scheme);
+    if (item.reason !== undefined) existing.reasons.add(reasonLabel(item.reason));
+    if ((item.lastSeenAt ?? "") >= existing.latestSeenAt) {
+      existing.latestSeenAt = item.lastSeenAt ?? "";
+      existing.latestUrl = item.url;
+    }
+    byHost.set(item.host, existing);
+  }
+  return [...byHost.entries()]
+    .map(([host, summary]) => ({
+      host,
+      count: summary.count,
+      urlCount: summary.urls.size,
+      schemes: [...summary.schemes].sort(),
+      reasons: [...summary.reasons].sort(),
+      latestUrl: summary.latestUrl,
+      latestSeenAt: summary.latestSeenAt,
+    }))
+    .sort((a, b) => b.count - a.count || a.host.localeCompare(b.host));
+}
+
+function reasonLabel(reason: NonNullable<BlockedRequest["reason"]>): string {
+  switch (reason) {
+    case "internal_target": return "internal/private target";
+    case "internal_dns": return "allowlisted host resolved internally";
+    case "unsupported_scheme": return "unsupported scheme";
+    case "invalid_url": return "invalid URL";
+    default: return "off allowlist";
+  }
+}
