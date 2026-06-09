@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
-import { emitStage, formatPage } from "./tool-format";
+import { emitStage, formatBrowserTrustBoundary, formatPage } from "./tool-format";
 import type { BlockedRequest } from "./session";
 
 interface BlockedHostSummary {
@@ -42,7 +42,11 @@ export const browseGetText = defineTool({
     emitStage(ctx, view, { verb: "read-text", intent: "Reading the page text" });
     return {
       ok: true,
-      content: `# ${view.title || view.url}\n\nPage state: ${view.state}\n\n${text}`,
+      content:
+        `# ${view.title || view.url}\n\n` +
+        `Page state: ${view.state}\n\n` +
+        `${formatBrowserTrustBoundary({ snapshot: "", text })}\n\n` +
+        `## Visible text\n${text}`,
       data: { url: view.url, title: view.title, pageState: view.state },
     };
   },
@@ -75,7 +79,8 @@ export const browseFindText = defineTool({
       ok: true,
       content:
         `${prefix}${scrolled}\n\n` +
-        `Page state: ${view.state}` +
+        `Page state: ${view.state}\n\n` +
+        `${formatBrowserTrustBoundary(view)}` +
         (lines.length > 0 ? `\n\n${lines.join("\n")}` : ""),
       data: {
         url: view.url,
@@ -132,7 +137,14 @@ export const browseExtract = defineTool({
     const result = await ctx.browser.extract(args.kind, args.limit ?? 30);
     const view = await ctx.browser.currentPage();
     const data: Json = { kind: result.kind, items: result.items.map((item) => ({ ...item })), pageState: view.state };
-    return { ok: true, content: `${args.kind} on the current page:\n${formatItems(result.items)}\n\nPage state: ${view.state}`, data };
+    return {
+      ok: true,
+      content:
+        `${args.kind} on the current page:\n` +
+        `${formatBrowserTrustBoundary(view)}\n\n` +
+        `${formatItems(result.items)}\n\nPage state: ${view.state}`,
+      data,
+    };
   },
 });
 
