@@ -1,51 +1,74 @@
 import SwiftUI
+import UIKit
 
 // The phone may be paired and connected while the home Mac still lacks a signed-in model provider.
 // Pairing is transport readiness; auth.status is product readiness. This gate keeps the phone honest.
 struct RemoteSetupView: View {
     @Environment(AppModel.self) private var app
+    @Environment(AppLock.self) private var appLock
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var permissions = IPhonePermissionSummary.placeholder
+    @State private var requestingPermissions = false
 
     var body: some View {
         ZStack {
             Ink.paper.ignoresSafeArea()
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
 
-                BrandMark(size: 64)
-                    .liftSmall()
-                    .padding(.bottom, 20)
-                Text("Set up your Mac").font(.serif(32)).foregroundStyle(Ink.ink)
-                Text(app.macName ?? "Your Mac")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Ink.ink2)
-                    .padding(.top, 6)
+                    BrandMark(size: 64)
+                        .liftSmall()
+                        .padding(.bottom, 20)
+                    Text("Set up your Mac").font(.serif(32)).foregroundStyle(Ink.ink)
+                    Text(app.macName ?? "Your Mac")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Ink.ink2)
+                        .padding(.top, 6)
 
-                Text("Wotann is paired. Finish the AI sign-in on your Mac once, then your phone can direct it from here.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Ink.ink2)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    .padding(.horizontal, 34)
-                    .padding(.top, 16)
+                    Text("Wotann is paired. Finish the AI sign-in on your Mac once, then your phone can direct it from here.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Ink.ink2)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                        .padding(.horizontal, 34)
+                        .padding(.top, 16)
 
-                setupCard
+                    setupCard
+                        .padding(.horizontal, 24)
+                        .padding(.top, 22)
+
+                    IPhonePermissionCard(
+                        summary: permissions,
+                        requesting: requestingPermissions,
+                        onAllow: requestOnboardingPermissions,
+                        onSettings: openSettings
+                    )
                     .padding(.horizontal, 24)
-                    .padding(.top, 22)
+                    .padding(.top, 12)
 
-                actions
-                    .padding(.top, 18)
+                    actions
+                        .padding(.top, 18)
 
-                Spacer(minLength: 0)
+                    Spacer(minLength: 0)
 
-                Button("Use a different Mac") { app.unpair() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Ink.ink3)
-                    .padding(.bottom, 28)
+                    Button("Use a different Mac") { app.unpair() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                        .padding(.bottom, 28)
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .task {
             await app.loadAuth()
+            await refreshPermissions()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await refreshPermissions() }
+            }
         }
     }
 
@@ -147,6 +170,28 @@ struct RemoteSetupView: View {
                 }
             }
         }
+    }
+
+    private func requestOnboardingPermissions() {
+        guard !requestingPermissions else { return }
+        requestingPermissions = true
+        Task {
+            let updated = await IPhonePermissionSummary.requestAll(location: app.locationTriggers, appLock: appLock)
+            await MainActor.run {
+                permissions = updated
+                requestingPermissions = false
+            }
+        }
+    }
+
+    private func refreshPermissions() async {
+        let current = await IPhonePermissionSummary.current(appLock: appLock)
+        await MainActor.run { permissions = current }
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }
 

@@ -219,7 +219,7 @@ struct InkButton: ButtonStyle {
     }
 }
 
-private struct IPhonePermissionSummary {
+struct IPhonePermissionSummary {
     let camera: AVAuthorizationStatus
     let photos: PHAuthorizationStatus
     let location: CLAuthorizationStatus
@@ -329,7 +329,7 @@ private struct IPhonePermissionSummary {
     }
 }
 
-private enum IPhoneNotificationPermissionState: Sendable, Equatable {
+enum IPhoneNotificationPermissionState: Sendable, Equatable {
     case unknown
     case notDetermined
     case authorized
@@ -382,7 +382,7 @@ private enum IPhoneNotificationPermissionState: Sendable, Equatable {
     }
 }
 
-private struct IPhonePermissionCard: View {
+struct IPhonePermissionCard: View {
     let summary: IPhonePermissionSummary
     let requesting: Bool
     let onAllow: () -> Void
