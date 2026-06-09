@@ -10,6 +10,7 @@ import { filesMove } from "./builtins/files-move";
 import { systemOpen } from "./builtins/system-open";
 import { askQuestion } from "./builtins/ask-question";
 import { macosTools } from "./macos/index";
+import { skillTools } from "../skills";
 
 export { createRegistry } from "./registry";
 export { defineTool } from "./define";
@@ -34,6 +35,7 @@ export function defaultTools(): readonly RegisteredTool[] {
     filesMove,
     systemOpen,
     askQuestion,
+    ...skillTools(),
     ...macosTools(),
   ];
 }

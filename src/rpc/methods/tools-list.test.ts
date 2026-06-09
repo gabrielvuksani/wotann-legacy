@@ -266,6 +266,25 @@ describe("rpc/tools.list", () => {
     expect(admin?.description).toContain("refunds");
   });
 
+  test("describes local skills as safe chat abilities", async () => {
+    process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
+    const skills = (await list()).find((t) => t.name === "skills_list");
+    expect(skills).toMatchObject({
+      label: "Find local skills",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+    expect(skills?.description).toContain("SKILL.md");
+    const read = (await list()).find((t) => t.name === "skills_read");
+    expect(read).toMatchObject({
+      label: "Read a local skill",
+      category: "other",
+      risk: "safe",
+      available: true,
+    });
+  });
+
   test("desktop tools are unavailable when the computer-use sidecar is not installed", async () => {
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const tools = await list();
