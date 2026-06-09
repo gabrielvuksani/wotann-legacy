@@ -1064,6 +1064,81 @@ struct SelfImprovementRecord: Identifiable, Sendable {
     }
 }
 
+// A local JSONL chat-history import preview/result from imports.preview/imports.run.
+struct ChatImportPreview: Sendable, Equatable {
+    let source: String
+    let originalId: String?
+    let sessionId: String
+    let messageCount: Int
+    let userMessageCount: Int
+    let assistantMessageCount: Int
+    let firstUserText: String?
+    let lastMessageText: String?
+    let lastActivity: String?
+
+    init?(json: [String: Any]) {
+        guard let source = json["source"] as? String,
+              let sessionId = json["sessionId"] as? String else { return nil }
+        self.source = source
+        self.originalId = json["originalId"] as? String
+        self.sessionId = sessionId
+        self.messageCount = json["messageCount"] as? Int ?? 0
+        self.userMessageCount = json["userMessageCount"] as? Int ?? 0
+        self.assistantMessageCount = json["assistantMessageCount"] as? Int ?? 0
+        self.firstUserText = json["firstUserText"] as? String
+        self.lastMessageText = json["lastMessageText"] as? String
+        self.lastActivity = json["lastActivity"] as? String
+    }
+
+    var sourceTitle: String {
+        switch source {
+        case "codex": return "Codex"
+        case "claude": return "Claude Code"
+        default: return "Generic JSONL"
+        }
+    }
+
+    var countTitle: String {
+        "\(messageCount) \(messageCount == 1 ? "message" : "messages")"
+    }
+
+    var detailTitle: String {
+        if messageCount == 0 { return "No messages" }
+        return "\(userMessageCount) user / \(assistantMessageCount) assistant"
+    }
+
+    var statusTitle: String {
+        messageCount == 0 ? "No messages" : "\(sourceTitle) · \(countTitle)"
+    }
+
+    var firstPromptPreview: String {
+        let clean = (firstUserText ?? lastMessageText ?? "").replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.isEmpty { return "No readable user prompt." }
+        return clean.count > 360 ? String(clean.prefix(360)) + "..." : clean
+    }
+}
+
+struct ChatImportResult: Sendable {
+    let preview: ChatImportPreview
+    let imported: Bool
+    let skippedReason: String?
+
+    init?(json: [String: Any]) {
+        guard let preview = ChatImportPreview(json: json) else { return nil }
+        self.preview = preview
+        self.imported = json["imported"] as? Bool ?? false
+        self.skippedReason = json["skippedReason"] as? String
+    }
+
+    var statusTitle: String {
+        if imported { return "Imported and opened" }
+        if skippedReason == "already_imported" { return "Already imported" }
+        if skippedReason == "no_messages" { return "No messages found" }
+        return "Import skipped"
+    }
+}
+
 // A past conversation, as the daemon's sessions.list returns it.
 struct SessionSummary: Identifiable, Sendable {
     let id: String

@@ -93,6 +93,10 @@ final class AppModel {
     var pendingQuestions: [PendingQuestion] = []
     var activity: [ActivityEntry] = []
     var browserHistory: [BrowserHistoryEntry] = []
+    var chatImportPath: String?
+    var chatImportPreview: ChatImportPreview?
+    var chatImportBusy = false
+    var chatImportStatus: String?
     /// Whether the daemon is signed in and ready (from auth.status). nil until first checked. Mirrors
     /// readiness onto AppChrome so the title-bar New conversation button can hide during onboarding.
     var auth: AuthStatus? {
@@ -522,6 +526,57 @@ final class AppModel {
             guard let self else { return }
             let list = (try? await client.listSessions()) ?? []
             self.sessions = list
+        }
+    }
+
+    func previewChatImport(path: String) {
+        let clean = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !chatImportBusy else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        chatImportPath = clean
+        chatImportPreview = nil
+        chatImportStatus = nil
+        chatImportBusy = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.chatImportBusy = false }
+            do {
+                guard let preview = try await client.previewChatImport(path: clean) else {
+                    self.chatImportStatus = "Could not read that file"
+                    return
+                }
+                self.chatImportPreview = preview
+                self.chatImportStatus = preview.messageCount == 0 ? "No messages found" : "Ready to import"
+            } catch {
+                self.chatImportStatus = "Could not preview import"
+            }
+        }
+    }
+
+    func runChatImport() {
+        guard let path = chatImportPath, chatImportPreview?.messageCount ?? 0 > 0, !chatImportBusy else { return }
+        connectIfNeeded()
+        guard let client else { return }
+        chatImportBusy = true
+        chatImportStatus = nil
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.chatImportBusy = false }
+            do {
+                guard let result = try await client.runChatImport(path: path) else {
+                    self.chatImportStatus = "Could not import"
+                    return
+                }
+                self.chatImportPreview = result.preview
+                self.chatImportStatus = result.statusTitle
+                self.refreshSessions()
+                if result.preview.messageCount > 0 {
+                    self.openSession(id: result.preview.sessionId)
+                }
+            } catch {
+                self.chatImportStatus = "Could not import"
+            }
         }
     }
 

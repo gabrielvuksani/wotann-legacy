@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let goalCadenceChoices: [(value: String, title: String)] = [
     ("daily", "Daily"),
@@ -27,6 +29,7 @@ struct SettingsView: View {
                 permissionsSection
                 browserAllowlistControls
                 memoryPrivacyControls
+                chatImportControls
                 autonomyControls
                 goalsSection
                 goalRunsSection
@@ -333,6 +336,45 @@ struct SettingsView: View {
         }
     }
 
+    private var chatImportControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Chat history import")
+            VStack(alignment: .leading, spacing: 12) {
+                SettingTitle(symbol: "tray.and.arrow.down", title: "JSONL conversation", value: app.chatImportPreview?.statusTitle ?? "Choose file")
+                HStack(spacing: 8) {
+                    Button(action: chooseChatImportFile) {
+                        Label(app.chatImportPath == nil ? "Choose file" : "Change file", systemImage: "doc.badge.plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(OutlineButtonStyle())
+                    Button(action: { app.runChatImport() }) {
+                        Label(app.chatImportBusy ? "Working" : "Import", systemImage: app.chatImportBusy ? "clock" : "square.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    .disabled(app.chatImportBusy || (app.chatImportPreview?.messageCount ?? 0) == 0)
+                    .opacity((app.chatImportPreview?.messageCount ?? 0) == 0 ? 0.55 : 1)
+                }
+                if let path = app.chatImportPath {
+                    BrowserAccessNote(symbol: "doc.text", title: "Selected", text: URL(fileURLWithPath: path).lastPathComponent)
+                }
+                if let preview = app.chatImportPreview {
+                    ChatImportPreviewRow(preview: preview)
+                }
+                if let status = app.chatImportStatus {
+                    HStack(spacing: 8) {
+                        if app.chatImportBusy { ProgressView().controlSize(.small) }
+                        Text(status)
+                            .font(.caption)
+                            .foregroundStyle(importStatusIsProblem(status) ? Theme.danger : Theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .settingsCard()
+        }
+    }
+
     private var goalsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Standing goals")
@@ -515,6 +557,26 @@ struct SettingsView: View {
         browserHost = ""
     }
 
+    private func chooseChatImportFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Pick a Codex, Claude Code, or role/content JSONL conversation"
+        if let jsonl = UTType(filenameExtension: "jsonl") {
+            panel.allowedContentTypes = [jsonl]
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            app.previewChatImport(path: url.path)
+        }
+    }
+
+    private func importStatusIsProblem(_ status: String) -> Bool {
+        let lower = status.lowercased()
+        return lower.hasPrefix("could not") || lower.hasPrefix("no messages")
+    }
+
     private func resetGoalComposer() {
         goalTitle = ""
         goalPrompt = ""
@@ -695,6 +757,61 @@ private struct BrowserHostRow: View {
         .padding(10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct ChatImportPreviewRow: View {
+    let preview: ChatImportPreview
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(preview.messageCount > 0 ? Theme.accentSoft : Theme.surface2)
+                Image(systemName: preview.messageCount > 0 ? "bubble.left.and.bubble.right" : "exclamationmark.triangle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(preview.messageCount > 0 ? Theme.accent : Theme.ink3)
+            }
+            .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text(preview.sourceTitle)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(preview.detailTitle.uppercased())
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(Theme.ink3)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Theme.surface, in: Capsule())
+                }
+                Text(preview.firstPromptPreview)
+                    .font(.system(size: 12.3))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !footer.isEmpty {
+                    Text(footer)
+                        .font(.caption)
+                        .foregroundStyle(Theme.ink3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+
+    private var footer: String {
+        var parts: [String] = [preview.countTitle]
+        if let originalId = preview.originalId, !originalId.isEmpty {
+            parts.append("source \(String(originalId.prefix(10)))")
+        }
+        if let last = preview.lastActivity {
+            let rel = shortRelative(last)
+            if !rel.isEmpty { parts.append(rel) }
+        }
+        return parts.joined(separator: " \u{00B7} ")
     }
 }
 

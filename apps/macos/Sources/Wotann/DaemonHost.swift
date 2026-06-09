@@ -119,6 +119,8 @@ enum Workspace {
         "memory.suggestions",
         "memory.update",
         "memory.updatePrivacy",
+        "imports.preview",
+        "imports.run",
         "recipes.list",
         "recipes.activate",
         "recipes.export",

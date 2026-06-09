@@ -629,6 +629,16 @@ actor DaemonClient {
         return raw.compactMap { SessionSummary(json: $0) }
     }
 
+    // Preview/import a local JSONL chat history. The daemon reads the Mac path; the app shows only a
+    // bounded preview before writing an append-only Wotann session.
+    func previewChatImport(path: String) async throws -> ChatImportPreview? {
+        ChatImportPreview(json: try await rpc("imports.preview", ["path": path]))
+    }
+
+    func runChatImport(path: String) async throws -> ChatImportResult? {
+        ChatImportResult(json: try await rpc("imports.run", ["path": path]))
+    }
+
     // The user's projects, ascending by sidebar order, for the projects-first sidebar.
     func listProjects() async throws -> [Project] {
         let r = try await rpc("projects.list", [:])
