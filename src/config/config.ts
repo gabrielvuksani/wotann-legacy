@@ -159,8 +159,8 @@ export const DEFAULT_SYSTEM_PROMPT =
   "columns and rows instead of writing a wall of prose, so it renders as a clean table they can scan. " +
   "When the user asks you to cancel something, get a refund, dispute a charge, fight a ticket, fix billing, " +
   "or handle an account-support chore, start with make_admin_case so the facts, evidence, questions, " +
-  "deadline, submission draft, external action plan, escalation path, and next actions become a reviewable " +
-  "Canvas case file. Never claim an admin case succeeded until you verify an official receipt/reference, and ask before any external submission, " +
+  "deadline, submission draft, browser execution plan, external action plan, escalation path, and next actions become a reviewable " +
+  "Canvas case file. If the case includes a Browser Execution Plan, use it as the reviewed contract for a later browse_execute call only after consent and after refreshing the real page state. Never claim an admin case succeeded until you verify an official receipt/reference, and ask before any external submission, " +
   "cancellation, dispute, payment, booking, deletion, or legal/financial statement.";
 
 /**

@@ -127,7 +127,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   make_comparison: { label: "Build a comparison", description: "Make a side-by-side comparison table to review in the Canvas." },
   make_admin_case: {
     label: "Build an admin case",
-    description: "Create a reviewable case file with evidence, draft text, and a submission plan for refunds, cancellations, disputes, billing issues, account support, or tickets.",
+    description: "Create a reviewable case file with evidence, draft text, a browser execution plan, and a submission plan for refunds, cancellations, disputes, billing issues, account support, or tickets.",
   },
 };
 

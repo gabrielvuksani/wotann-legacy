@@ -21,6 +21,17 @@ describe("tools/make_admin_case", () => {
         escalationPath: ["Acme support chat", "Email supervisor"],
         officialPath: "https://support.acme.example/refunds",
         draftMessage: "I was charged twice for one checked bag and would like the duplicate fee refunded.",
+        browserPlan: {
+          startUrl: "https://support.acme.example/refunds",
+          intent: "File the duplicate baggage-fee refund request",
+          steps: [
+            "Open the official refund form.",
+            "Enter the non-private trip details from the reviewed case file.",
+            "Stop before final submission if the page asks for payment-card or identity values.",
+          ],
+          expectedResult: "A refund request confirmation or reference number is visible.",
+          receiptToCapture: "Confirmation number, final URL, and submitted request summary.",
+        },
         externalActions: [
           {
             kind: "submit_form",
@@ -48,6 +59,10 @@ describe("tools/make_admin_case", () => {
     expect(captured?.content).toContain("## External Submission Plan");
     expect(captured?.content).toContain("**Official path:** https://support.acme.example/refunds");
     expect(captured?.content).toContain("Submit form: Submit refund request via Acme refund portal.");
+    expect(captured?.content).toContain("## Browser Execution Plan");
+    expect(captured?.content).toContain("**Reviewed intent:** File the duplicate baggage-fee refund request");
+    expect(captured?.content).toContain("- [ ] Stop before final submission");
+    expect(captured?.content).toContain("**Expected proof:** A refund request confirmation");
     expect(captured?.content).toContain("> I was charged twice for one checked bag");
     expect(captured?.content).toContain("Ask again before any external submission");
     expect(result.data).toEqual({
@@ -79,6 +94,8 @@ describe("tools/make_admin_case", () => {
     expect(content).toContain("Find the official cancellation path");
     expect(content).toContain("Ask before submitting the cancellation");
     expect(content).toContain("Find the official portal, email address, or support channel before acting.");
+    expect(content).toContain("## Browser Execution Plan");
+    expect(content).toContain("**Reviewed intent:** Not ready yet");
     expect(content).toContain("> Not drafted yet.");
   });
 

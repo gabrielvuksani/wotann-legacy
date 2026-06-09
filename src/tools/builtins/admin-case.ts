@@ -25,6 +25,14 @@ interface ExternalAction {
   readonly reviewBefore?: string;
 }
 
+interface BrowserPlan {
+  readonly startUrl: string;
+  readonly intent: string;
+  readonly steps: readonly string[];
+  readonly expectedResult: string;
+  readonly receiptToCapture?: string;
+}
+
 const CASE_LABELS: Record<CaseType, string> = {
   cancel: "Cancellation",
   refund: "Refund",
@@ -121,6 +129,33 @@ function externalActionLines(actions: readonly ExternalAction[]): readonly strin
   });
 }
 
+function renderBrowserPlan(plan: BrowserPlan | undefined): string {
+  if (plan === undefined) {
+    return [
+      "**Start page:** Unknown yet",
+      "**Reviewed intent:** Not ready yet",
+      "",
+      "### Steps To Run After Approval",
+      "- [ ] Open the official path.",
+      "- [ ] Inspect the page and update this plan from the real form.",
+      "- [ ] Ask before entering private values or submitting anything externally.",
+      "",
+      "**Expected proof:** Official confirmation, reference number, submitted request copy, or visible status change.",
+      "**Receipt to capture:** URL, timestamp, confirmation/reference text, and any downloaded confirmation file.",
+    ].join("\n");
+  }
+  return [
+    `**Start page:** ${plan.startUrl}`,
+    `**Reviewed intent:** ${plan.intent}`,
+    "",
+    "### Steps To Run After Approval",
+    checklist(plan.steps),
+    "",
+    `**Expected proof:** ${plan.expectedResult}`,
+    `**Receipt to capture:** ${plan.receiptToCapture ?? "URL, timestamp, confirmation/reference text, and any downloaded confirmation file."}`,
+  ].join("\n");
+}
+
 function renderCase(args: {
   title: string;
   company: string;
@@ -135,6 +170,7 @@ function renderCase(args: {
   officialPath?: string;
   externalActions: readonly ExternalAction[];
   draftMessage?: string;
+  browserPlan?: BrowserPlan;
 }): string {
   const steps = args.nextSteps.length > 0 ? args.nextSteps : DEFAULT_STEPS[args.problemType];
   const officialPath = args.officialPath?.trim() || "Unknown yet";
@@ -167,6 +203,9 @@ function renderCase(args: {
     "",
     checklist(externalActionLines(args.externalActions)),
     "",
+    "## Browser Execution Plan",
+    renderBrowserPlan(args.browserPlan),
+    "",
     "## Submission Draft",
     quoteBlock(args.draftMessage),
     "",
@@ -193,9 +232,9 @@ export const makeAdminCase = defineTool({
   description:
     "Create a structured admin case file in the Canvas for cancellations, refunds, disputes, billing " +
     "problems, account support, or tickets. Use it before operating a support portal so the facts, " +
-    "evidence, questions, submission draft, external action plan, escalation path, and next actions are " +
-    "explicit and reviewable. Do not put passwords, one-time codes, payment numbers, SSNs, or private keys " +
-    "in the case file.",
+    "evidence, questions, submission draft, browser execution plan, external action plan, escalation path, " +
+    "and next actions are explicit and reviewable. Do not put passwords, one-time codes, payment numbers, " +
+    "SSNs, or private keys in the case file.",
   risk: "safe",
   schema: z.object({
     title: z.string().trim().min(1).max(120).optional(),
@@ -219,6 +258,15 @@ export const makeAdminCase = defineTool({
       }))
       .max(8)
       .default([]),
+    browserPlan: z
+      .object({
+        startUrl: z.string().trim().url().max(500),
+        intent: z.string().trim().min(3).max(200),
+        steps: z.array(lineSchema).min(1).max(12),
+        expectedResult: lineSchema,
+        receiptToCapture: lineSchema.optional(),
+      })
+      .optional(),
   }),
   async run(args, ctx) {
     if (!ctx.createArtifact) {
@@ -246,6 +294,7 @@ export const makeAdminCase = defineTool({
       officialPath: args.officialPath,
       externalActions,
       draftMessage: args.draftMessage,
+      browserPlan: args.browserPlan,
     });
     const created = await ctx.createArtifact({ type: "admin_case", title, content });
     if (!created) {
