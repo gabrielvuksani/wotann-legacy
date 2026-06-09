@@ -73,7 +73,7 @@ export const browseRead = defineTool({
     "outline of its headings, links, buttons, and fields, and its visible text. Read-only. " +
     "The page's site must be on the allowed-sites list.",
   risk: "safe",
-  schema: z.object({ url: z.string().min(1) }),
+  schema: z.object({ url: z.string().min(1), timeoutMs: z.number().int().min(1_000).max(30_000).optional().describe("Maximum time to wait for the page load event before snapshotting anyway.") }),
   async run(args, ctx) {
     const browser = ctx.browser;
     if (browser === undefined) return { ok: false, content: "The browser isn't available right now." };
@@ -87,9 +87,9 @@ export const browseRead = defineTool({
       if (!granted) return { ok: false, content: `You chose not to open ${host}, so I stopped there.` };
       browser.allow(host);
     }
-    const view = await browser.read(url);
+    const view = await browser.read(url, args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : undefined);
     emitStage(ctx, view, { verb: "read", intent: `Reading ${host}` });
-    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title, pageState: view.state } };
+    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title, pageState: view.state, loadTimedOut: view.loadTimedOut === true } };
   },
 });
 

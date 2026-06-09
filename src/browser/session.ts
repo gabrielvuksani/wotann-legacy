@@ -23,6 +23,7 @@ import type {
   BrowserFindTextOptions,
   BrowserFindTextResult,
   BrowserOptions,
+  BrowserReadOptions,
   BrowserScreenshot,
   BrowserSession,
   BrowserTab,
@@ -32,7 +33,7 @@ import type {
   ScrollDirection,
 } from "./session-types";
 
-export type { BlockedRequest, BrowserDownload, BrowserFindTextOptions, BrowserFindTextResult, BrowserOptions, BrowserScreenshot, BrowserSession, BrowserTab, BrowserWaitTarget, ElementTarget, PageView, ScrollDirection } from "./session-types";
+export type { BlockedRequest, BrowserDownload, BrowserFindTextOptions, BrowserFindTextResult, BrowserOptions, BrowserReadOptions, BrowserScreenshot, BrowserSession, BrowserTab, BrowserWaitTarget, ElementTarget, PageView, ScrollDirection } from "./session-types";
 const CHROME_CANDIDATES: readonly string[] = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
@@ -429,7 +430,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   }
 
   /** Read the current page: url/title/text + a stitched outline (main frame + child frames). */
-  async function snapshot(c: CdpClient): Promise<PageView> {
+  async function snapshot(c: CdpClient, meta: Pick<PageView, "loadTimedOut"> = {}): Promise<PageView> {
     const sess = current();
     if (sess === null) throw new Error("no page is open");
     await ready.get(sess);
@@ -449,7 +450,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       }
     }
     const stitched = stitchOutline(formatAxTree(mainAx.nodes ?? []), frameOutlines);
-    return { url, title, state: pageState(url, title, stitched, text), snapshot: stitched, text, blockedRequests: blockedList() };
+    return { url, title, state: pageState(url, title, stitched, text), snapshot: stitched, text, ...meta, blockedRequests: blockedList() };
   }
 
   async function tabList(c: CdpClient): Promise<readonly BrowserTab[]> {
@@ -497,13 +498,14 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   }
 
   return {
-    async read(url: string): Promise<PageView> {
+    async read(url: string, options: BrowserReadOptions = {}): Promise<PageView> {
       const { c, sess } = await ensure();
-      const loaded = c.waitForEvent("Page.loadEventFired", 8000); // register BEFORE navigating (no missed event)
+      const timeoutMs = Math.max(1_000, Math.min(options.timeoutMs ?? 8_000, 30_000));
+      const loaded = c.waitForEvent("Page.loadEventFired", timeoutMs); // register BEFORE navigating (no missed event)
       await c.send("Page.navigate", { url }, sess);
-      await loaded;
-      await waitForNetworkIdle(500, 3000); // let JS-driven content settle before snapshotting
-      return snapshot(c);
+      const didLoad = await loaded;
+      await waitForNetworkIdle(500, didLoad ? 3000 : 1000); // let JS-driven content settle before snapshotting
+      return snapshot(c, { loadTimedOut: !didLoad });
     },
 
     async currentPage(): Promise<PageView> {

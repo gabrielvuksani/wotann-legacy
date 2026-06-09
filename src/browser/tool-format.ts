@@ -13,6 +13,10 @@ function formatBlocked(view: PageView): string {
   return `\n\n## Blocked off-allowlist requests\n${lines.join("\n")}`;
 }
 
+function formatLoadTiming(view: PageView): string {
+  return view.loadTimedOut === true ? "\n\nLoad note: the page did not finish loading before the read timeout; this is a partial snapshot." : "";
+}
+
 /** Format a page view (title + accessibility outline + visible text) for the model. */
 export function formatPage(view: PageView): string {
   const text = view.text.length > MAX_TEXT ? `${view.text.slice(0, MAX_TEXT)}\n...[truncated]` : view.text;
@@ -21,6 +25,7 @@ export function formatPage(view: PageView): string {
     `Page state: ${view.state}\n\n` +
     `## Page outline\n${view.snapshot || "(no accessible elements)"}\n\n` +
     `## Visible text\n${text}` +
+    formatLoadTiming(view) +
     formatBlocked(view)
   );
 }

@@ -6,6 +6,7 @@ export interface PageView {
   readonly state: string;
   readonly snapshot: string;
   readonly text: string;
+  readonly loadTimedOut?: boolean;
   readonly blockedRequests?: readonly BlockedRequest[];
 }
 
@@ -72,6 +73,10 @@ export interface BrowserWaitTarget {
   readonly timeoutMs?: number;
 }
 
+export interface BrowserReadOptions {
+  readonly timeoutMs?: number;
+}
+
 export interface BrowserFindTextOptions {
   readonly limit?: number;
   readonly contextChars?: number;
@@ -90,7 +95,7 @@ export type ScrollDirection = "up" | "down";
 /** The browser capability the shell hands to tools. Stateful I/O - lives outside core. */
 export interface BrowserSession {
   /** Navigate to a URL (allowlist is enforced by the caller) and read the page. */
-  read(url: string): Promise<PageView>;
+  read(url: string, options?: BrowserReadOptions): Promise<PageView>;
   /** Read the current page without navigating. */
   currentPage(): Promise<PageView>;
   /** Find visible text in the current page and optionally scroll/select a specific match. */
