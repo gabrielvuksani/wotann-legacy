@@ -795,6 +795,7 @@ private struct McpServerRow: View {
                     .font(.system(size: 10.8, weight: .medium))
                     .foregroundStyle(server.riskLevel == "high" ? Ink.clayInk : Ink.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                McpReviewBadges(server: server)
                 if !server.envKeys.isEmpty {
                     Text("\(server.envKeys.joined(separator: ", ")) values redacted")
                         .font(.system(size: 10.8, weight: .medium))
@@ -807,6 +808,34 @@ private struct McpServerRow: View {
         .padding(10)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct McpReviewBadges: View {
+    let server: McpServerInfo
+
+    private var badges: [String] {
+        var values = [server.transport.uppercased(), server.sourceLabel]
+        values.append(contentsOf: server.riskReasons.prefix(4))
+        if !server.envKeys.isEmpty { values.append("Env redacted") }
+        return values
+    }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 5, alignment: .leading)], alignment: .leading, spacing: 5) {
+            ForEach(badges, id: \.self) { badge in
+                Text(badge)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(server.riskLevel == "high" ? Ink.clayInk : Ink.ink3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Ink.paper, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+            }
+        }
+        .padding(.top, 2)
     }
 }
 
