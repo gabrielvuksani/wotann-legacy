@@ -15,6 +15,7 @@ import {
   checkRpcMethodWiring,
   checkCiRequiredChecks,
   checkHumanLoopPolicy,
+  checkIosLiveActivityContract,
   allChecks,
 } from "./lib/checks";
 
@@ -87,6 +88,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("every tool has a human-loop policy class", () => {
     expect(checkHumanLoopPolicy().violations).toEqual([]);
+  });
+
+  test("the iOS app embeds the Live Activity extension contract", () => {
+    expect(checkIosLiveActivityContract().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {

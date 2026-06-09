@@ -61,6 +61,14 @@ function hasObjectSchemaField(text: string, toolName: string, field: string): bo
   return text.slice(schemaAt, closeAt).includes(`${field}:`);
 }
 
+function indentedBlock(text: string, marker: string): string | null {
+  const start = text.indexOf(marker);
+  if (start < 0) return null;
+  const rest = text.slice(start + marker.length);
+  const nextSibling = rest.search(/\n  [A-Za-z0-9][A-Za-z0-9_-]*:\n/);
+  return nextSibling < 0 ? rest : rest.slice(0, nextSibling);
+}
+
 // ---------------------------------------------------------------------------
 // Filesystem helpers
 // ---------------------------------------------------------------------------
@@ -331,6 +339,64 @@ export function checkHumanLoopPolicy(): CheckResult {
   };
 }
 
+/**
+ * D13: the iOS Live Activity must stay embedded in the app with the same extension identity the app
+ * requests at runtime. If this regresses, Simulator/WidgetKit reports descriptor failures only after
+ * install, which is too late and too easy to confuse with stale build products.
+ */
+export function checkIosLiveActivityContract(): CheckResult {
+  const violations: string[] = [];
+  const projectPath = "apps/ios/project.yml";
+  const projectFull = join(PROJECT_ROOT, projectPath);
+  const project = existsSync(projectFull) ? readFileSync(projectFull, "utf8") : "";
+  const appTarget = indentedBlock(project, "  Wotann:\n");
+  const liveTarget = indentedBlock(project, "  WotannLiveActivity:\n");
+  const widgetPath = "apps/ios/LiveActivityExtension/WotannLiveActivity.swift";
+  const widgetFull = join(PROJECT_ROOT, widgetPath);
+  const widget = existsSync(widgetFull) ? readFileSync(widgetFull, "utf8") : "";
+
+  if (appTarget === null) {
+    violations.push(`${projectPath}: missing Wotann app target`);
+  } else {
+    if (!/target:\s*WotannLiveActivity[\s\S]{0,120}embed:\s*true/.test(appTarget)) {
+      violations.push(`${projectPath}: Wotann target must embed WotannLiveActivity`);
+    }
+    if (!appTarget.includes("NSSupportsLiveActivities: true")) {
+      violations.push(`${projectPath}: Wotann target must declare NSSupportsLiveActivities`);
+    }
+    if (!appTarget.includes("PRODUCT_BUNDLE_IDENTIFIER: com.wotann.appios")) {
+      violations.push(`${projectPath}: Wotann app bundle id must remain com.wotann.appios`);
+    }
+  }
+
+  if (liveTarget === null) {
+    violations.push(`${projectPath}: missing WotannLiveActivity target`);
+  } else {
+    for (const required of [
+      "type: app-extension",
+      "path: LiveActivityExtension",
+      "path: Shared/WotannLiveActivityAttributes.swift",
+      "NSSupportsLiveActivities: true",
+      "NSExtensionPointIdentifier: com.apple.widgetkit-extension",
+      "PRODUCT_BUNDLE_IDENTIFIER: com.wotann.appios.liveactivity",
+      "APPLICATION_EXTENSION_API_ONLY: YES",
+    ]) {
+      if (!liveTarget.includes(required)) {
+        violations.push(`${projectPath}: WotannLiveActivity target must include ${required}`);
+      }
+    }
+  }
+
+  if (!widget.includes("@main") || !widget.includes("WidgetBundle")) {
+    violations.push(`${widgetPath}: Live Activity extension must expose a @main WidgetBundle`);
+  }
+  if (!widget.includes("ActivityConfiguration(for: WotannLiveActivityAttributes.self)")) {
+    violations.push(`${widgetPath}: Live Activity widget must render WotannLiveActivityAttributes`);
+  }
+
+  return { name: "ios-live-activity-contract", violations };
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
@@ -349,6 +415,7 @@ export function allChecks(): CheckResult[] {
     checkRpcMethodWiring(),
     checkCiRequiredChecks(),
     checkHumanLoopPolicy(),
+    checkIosLiveActivityContract(),
   ];
 }
 
