@@ -30,6 +30,14 @@ const waitStepSchema = targetObjectSchema
   })
   .refine((a) => a.role !== undefined || a.title !== undefined || a.text !== undefined, "give a role, title, or text");
 
+const assertStepSchema = targetObjectSchema
+  .extend({
+    action: z.literal("assert"),
+    app: z.string().max(120).optional(),
+    absent: z.boolean().optional(),
+  })
+  .refine((a) => a.role !== undefined || a.title !== undefined || a.text !== undefined, "give a role, title, or text to check");
+
 const desktopPlanStepSchema = z.union([
   z.object({ action: z.literal("read"), app: z.string().max(120).optional() }),
   z
@@ -67,6 +75,7 @@ const desktopPlanStepSchema = z.union([
     amount: z.number().int().min(1).max(20).optional(),
   }),
   waitStepSchema,
+  assertStepSchema,
 ]);
 
 type DesktopPlanStep = z.infer<typeof desktopPlanStepSchema>;
@@ -125,7 +134,38 @@ function stepIntent(step: DesktopPlanStep): string {
       return `Scrolling ${step.direction ?? "down"}`;
     case "wait":
       return `Waiting for ${targetLabel(step)}${step.absent ? " to disappear" : ""}`;
+    case "assert":
+      return `Checking ${targetLabel(step)}${step.absent ? " is absent" : " is visible"}`;
   }
+}
+
+async function runAssertStep(step: Extract<DesktopPlanStep, { action: "assert" }>, ctx: ToolContext): Promise<{ ok: boolean; content: string; app?: string }> {
+  const result = await runCu({ cmd: "ax_tree", app: step.app });
+  if (!result.ok) {
+    const failed = failure(result, "Could not read the screen for the check");
+    return { ok: false, content: failed.content, app: result.app ?? step.app };
+  }
+
+  const match = findMatch(result, step);
+  const absent = step.absent ?? false;
+  const app = result.app ?? step.app ?? "the app";
+  if ((!absent && match !== undefined) || (absent && match === undefined)) {
+    ctx.onStage?.(
+      desktopStageFrame(app, result.elements ?? [], {
+        verb: "read",
+        intent: stepIntent(step),
+        ...(match !== undefined ? { target: { role: match.role, name: match.name } } : {}),
+      }),
+    );
+    const evidence = match !== undefined ? `${match.role} "${match.name}"` : `No matching element in ${app}`;
+    return { ok: true, content: `${stepIntent(step)}. Evidence: ${evidence}.`, app };
+  }
+
+  return {
+    ok: false,
+    content: `${stepIntent(step)} failed in ${app}.\n\nLast screen:\n${formatScreen(result)}`,
+    app,
+  };
 }
 
 async function runWaitStep(step: Extract<DesktopPlanStep, { action: "wait" }>, ctx: ToolContext): Promise<{ ok: boolean; content: string; app?: string }> {
@@ -171,6 +211,7 @@ async function runWaitStep(step: Extract<DesktopPlanStep, { action: "wait" }>, c
 
 async function runPlanStep(step: DesktopPlanStep, ctx: ToolContext): Promise<{ ok: boolean; content: string; app?: string }> {
   if (step.action === "wait") return runWaitStep(step, ctx);
+  if (step.action === "assert") return runAssertStep(step, ctx);
 
   let result: CuResult;
   switch (step.action) {
@@ -238,7 +279,8 @@ export const desktopExecute = defineTool({
   description:
     "Run a short, audited native Mac app plan as one consented task. Use this when several desktop_read, " +
     "desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
-    "belong to one user-visible intent. It stops at the first failed step and returns per-step receipts; " +
+    "belong to one user-visible intent. Include read-only assert steps to check visible text or controls before continuing. " +
+    "It stops at the first failed step and returns per-step receipts; " +
     "native desktop actions are not generically rolled back, so choose reversible steps and explain the intent.",
   risk: "caution",
   schema: z.object({

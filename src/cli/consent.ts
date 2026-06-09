@@ -185,6 +185,9 @@ function previewCall(call: ToolCall): void {
         valueText = ` ${modifiers}${String(rec["key"]).slice(0, 40)}`;
       } else if (action === "scroll" && rec["direction"] !== undefined) {
         valueText = ` ${String(rec["direction"]).slice(0, 40)}`;
+      } else if (action === "assert") {
+        const checks = ["text", "title", "role"].flatMap((key) => (rec[key] === undefined ? [] : [`${key}: ${String(rec[key]).slice(0, 60)}`]));
+        valueText = checks.length > 0 ? ` (${checks.join("; ")}${rec["absent"] === true ? "; absent" : ""})` : "";
       }
       console.log(`   │ ${action}${targetText}${valueText}`);
     }

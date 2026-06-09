@@ -64,6 +64,7 @@ describe("cli/consent - abortable prompts (Ctrl-C denies, never hangs)", () => {
           steps: [
             { action: "click", title: "Code" },
             { action: "set_value", title: "Code", value: "123456", sensitive: true },
+            { action: "assert", app: "Messages", text: "Delivered" },
             { action: "key", key: "return" },
           ],
         },
@@ -75,6 +76,7 @@ describe("cli/consent - abortable prompts (Ctrl-C denies, never hangs)", () => {
     const output = logged.join("\n");
     expect(output).toContain("run a Mac app plan: Enter a login code");
     expect(output).toContain("desktop plan");
+    expect(output).toContain("assert Messages (text: Delivered)");
     expect(output).toContain("[sensitive text hidden]");
     expect(output).toContain("no generic rollback");
     expect(output).not.toContain("123456");
