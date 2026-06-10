@@ -1,4 +1,5 @@
 import type { CompletionOptions, CompletionRequest, ModelProvider } from "./types";
+import { consumeChatStream } from "./openai-stream";
 import { parseWireResponse, toWireMessage, toWireTool } from "./openai-wire";
 import { timeoutSignal, TOTAL_TIMEOUT_MS } from "./request-timeout";
 
@@ -27,18 +28,21 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
     id: "openai-compatible",
     async complete(request: CompletionRequest, opts?: CompletionOptions) {
       const hasTools = request.tools.length > 0;
+      // Stream when someone is watching (onDelta wired), so the answer appears live; otherwise the
+      // plain JSON response is simpler and some gateways still handle it better.
+      const streaming = opts?.onDelta !== undefined;
       const body = {
         // A per-call model (the conversation's selection) overrides the configured default.
         model: opts?.model ?? config.model,
         messages: request.messages.map(toWireMessage),
         ...(opts?.effort ? { reasoning_effort: opts.effort } : {}),
+        ...(streaming ? { stream: true } : {}),
         ...(hasTools
           ? { tools: request.tools.map(toWireTool), tool_choice: "auto" as const }
           : {}),
       };
 
-      // A whole-request ceiling (kill switch OR timeout): this adapter is non-streaming, so the model's
-      // thinking time is the time to first byte - a generous total timeout, never a short connect one.
+      // A whole-request ceiling (kill switch OR timeout) - generous, never a short connect one.
       const { signal, clear } = timeoutSignal(opts?.signal, TOTAL_TIMEOUT_MS);
       try {
         const response = await doFetch(`${baseUrl}/chat/completions`, {
@@ -58,6 +62,7 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           );
         }
 
+        if (streaming) return await consumeChatStream(response, opts?.onDelta);
         const json: unknown = await response.json();
         return parseWireResponse(json);
       } finally {

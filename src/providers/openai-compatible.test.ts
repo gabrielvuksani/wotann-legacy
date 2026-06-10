@@ -43,6 +43,30 @@ describe("providers/openai-compatible", () => {
     expect(body.tool_choice).toBe("auto");
   });
 
+  test("streams live when onDelta is wired: stream:true on the wire, deltas fired", async () => {
+    let body: { stream?: boolean } = {};
+    const sse = [
+      'data: {"choices":[{"delta":{"content":"Hi "}}]}',
+      'data: {"choices":[{"delta":{"content":"there"}}]}',
+      "data: [DONE]",
+      "",
+    ].join("\n\n");
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "sk-test", model: "gpt-x", fetchImpl: fakeFetch });
+    const chunks: string[] = [];
+    const res = await provider.complete(
+      { messages: [{ role: "user", content: "hi" }], tools: [] },
+      { onDelta: (t) => chunks.push(t) },
+    );
+    expect(body.stream).toBe(true);
+    expect(res.content).toBe("Hi there");
+    expect(chunks).toEqual(["Hi ", "there"]);
+  });
+
   test("a per-call model + effort override the configured model and add reasoning_effort", async () => {
     let body: { model?: string; reasoning_effort?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
