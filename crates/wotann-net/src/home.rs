@@ -48,7 +48,10 @@ impl Node {
                 let remote_id = conn.remote_id().to_string();
                 let mut checked_in = true;
                 if let Some(path) = devices_path.as_ref() {
-                    if device_is_blocked(path, &remote_id).unwrap_or(false) {
+                    // Fail closed: a ledger that cannot be read (corrupt or unreadable) refuses the
+                    // connection. A missing ledger reads as an empty one, so first-run pairing is
+                    // unaffected; only revocation state that cannot be verified errs to revoked.
+                    if device_is_blocked(path, &remote_id).unwrap_or(true) {
                         conn.close(0u8.into(), b"revoked");
                         return;
                     }
@@ -63,7 +66,7 @@ impl Node {
                         continue;
                     };
                     if let Some(path) = devices_path.as_ref() {
-                        if device_is_blocked(path, &remote_id).unwrap_or(false) {
+                        if device_is_blocked(path, &remote_id).unwrap_or(true) {
                             conn.close(0u8.into(), b"revoked");
                             break;
                         }
@@ -279,10 +282,7 @@ async fn forward_events(
     last_seq: Option<u64>,
     send: &mut SendStream,
 ) -> Result<()> {
-    let mut url = format!("{}/events?session={}", base.trim_end_matches('/'), session);
-    if let Some(seq) = last_seq {
-        url.push_str(&format!("&last_seq={seq}"));
-    }
+    let url = events_url(base, session, last_seq);
     let response = http
         .get(url)
         .header("authorization", format!("Bearer {token}"))
@@ -298,6 +298,36 @@ async fn forward_events(
             .context("forward an event chunk")?;
     }
     Ok(())
+}
+
+/// The daemon events URL for one session. The session id is device-supplied, so it is
+/// percent-encoded before interpolation; without that a crafted id like `s1&last_seq=9` or `s#f`
+/// would rewrite the daemon query instead of naming a session.
+fn events_url(base: &str, session: &str, last_seq: Option<u64>) -> String {
+    let mut url = format!(
+        "{}/events?session={}",
+        base.trim_end_matches('/'),
+        encode_query_value(session)
+    );
+    if let Some(seq) = last_seq {
+        url.push_str(&format!("&last_seq={seq}"));
+    }
+    url
+}
+
+/// Percent-encode one URL query value: RFC 3986 unreserved bytes pass through, everything else
+/// (including `&`, `=`, `#`, spaces, and multi-byte UTF-8) becomes `%XX`.
+fn encode_query_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 /// Parse an events request body: `<session>\n<lastSeq?>`.
@@ -324,6 +354,62 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn events_url_percent_encodes_a_crafted_session_id() {
+        assert_eq!(
+            events_url("http://127.0.0.1:7777/", "abc-DEF_123", Some(9)),
+            "http://127.0.0.1:7777/events?session=abc-DEF_123&last_seq=9"
+        );
+        assert_eq!(
+            events_url("http://127.0.0.1:7777", "s1&last_seq=9", None),
+            "http://127.0.0.1:7777/events?session=s1%26last_seq%3D9"
+        );
+        assert_eq!(
+            events_url("http://127.0.0.1:7777", "s#frag ment", Some(2)),
+            "http://127.0.0.1:7777/events?session=s%23frag%20ment&last_seq=2"
+        );
+        assert_eq!(encode_query_value("caf\u{e9}"), "caf%C3%A9");
+    }
+
+    #[tokio::test]
+    async fn bridge_refuses_devices_when_the_ledger_cannot_be_read() -> Result<()> {
+        let (base, http_task) = http_ok_server().await?;
+        let dir = scratch("corrupt-ledger");
+        std::fs::create_dir_all(&dir)?;
+        let ledger_path = dir.join("bridge.devices.json");
+        std::fs::write(&ledger_path, "{not json")?;
+
+        let home = Node::bind().await?;
+        let home_addr = home.loopback_addr()?;
+        let serving_home = home.clone();
+        let bridge_task = tokio::spawn(async move {
+            serving_home
+                .serve_bridge_with_devices(
+                    base,
+                    "test-token".to_string(),
+                    Some(ledger_path.clone()),
+                    None,
+                )
+                .await
+        });
+
+        let phone = Node::bind().await?;
+        let conn = phone.dial(home_addr).await?;
+        let result = Node::rpc_on(&conn, br#"{"method":"health","params":{}}"#).await;
+        assert!(
+            result.is_err(),
+            "an unreadable revocation ledger fails closed instead of proxying"
+        );
+
+        conn.close(0u8.into(), b"done");
+        home.close().await;
+        phone.close().await;
+        bridge_task.abort();
+        http_task.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn bridge_records_and_blocks_remote_device_ids() -> Result<()> {
