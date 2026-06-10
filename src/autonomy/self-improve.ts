@@ -10,7 +10,7 @@ import type { RuntimeServices } from "../runtime/services";
 import { recentActivity } from "../sessions/feed";
 import { listSessionSummaries } from "../sessions/summary";
 import { appendEvent } from "../sessions/store";
-import { readAutonomyState, writeAutonomyState } from "./store";
+import { mutateAutonomyState } from "./store";
 import type { SelfImprovementRecord } from "./store";
 
 export interface SelfImprovementInput {
@@ -219,11 +219,10 @@ export async function runSelfImprovement(input: SelfImprovementInput): Promise<S
     artifactId,
     ranAt: now,
   };
-  const previous = await readAutonomyState(input.statePath);
-  await writeAutonomyState(input.statePath, {
+  await mutateAutonomyState(input.statePath, (previous) => ({
     ...previous,
     lastSelfImprovementRunAt: now,
     latestSelfImprovement: record,
-  });
+  }));
   return record;
 }

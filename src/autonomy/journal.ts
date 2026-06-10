@@ -6,7 +6,7 @@ import { listSessionSummaries } from "../sessions/summary";
 import { appendEvent } from "../sessions/store";
 import type { RuntimeServices } from "../runtime/services";
 import { memoryPrivacyAllowsWrite } from "../memory/privacy";
-import { readAutonomyState, writeAutonomyState } from "./store";
+import { mutateAutonomyState } from "./store";
 import type { JournalRecord } from "./store";
 
 export interface NightlyJournalInput {
@@ -114,11 +114,11 @@ export async function runNightlyJournal(input: NightlyJournalInput): Promise<Jou
     artifactId,
     ranAt: input.now.toISOString(),
   };
-  const previous = await readAutonomyState(input.statePath);
-  await writeAutonomyState(input.statePath, {
+  // Through the lock: a goal run or app-event write landing mid-journal must not be clobbered.
+  await mutateAutonomyState(input.statePath, (previous) => ({
     ...previous,
     lastJournalRunAt: input.now.toISOString(),
     latestJournal: record,
-  });
+  }));
   return record;
 }

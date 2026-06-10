@@ -32,6 +32,20 @@ describe("browser/allowlist-store", () => {
     ]);
   });
 
+  test("concurrent mutations are serialized - neither edit is lost", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-browser-allowlist-race-"));
+    const path = join(dir, "browser-allowlist.json");
+    try {
+      await Promise.all([
+        mutateBrowserAllowlist(path, (store) => ({ hosts: [...store.hosts, "a.example.com"] })),
+        mutateBrowserAllowlist(path, (store) => ({ hosts: [...store.hosts, "b.example.com"] })),
+      ]);
+      expect((await readBrowserAllowlist(path)).hosts).toEqual(["a.example.com", "b.example.com"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("missing store reads as empty; mutation writes an atomic normalized document", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-browser-allowlist-"));
     const path = join(dir, "browser-allowlist.json");

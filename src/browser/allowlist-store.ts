@@ -75,11 +75,22 @@ export async function writeBrowserAllowlist(path: string, store: BrowserAllowlis
   await rename(tmp, path);
 }
 
+const locks = new Map<string, Promise<unknown>>();
+
+function withLock<T>(path: string, task: () => Promise<T>): Promise<T> {
+  const prior = locks.get(path) ?? Promise.resolve();
+  const run = prior.then(task, task);
+  locks.set(path, run.catch(() => undefined));
+  return run;
+}
+
 export async function mutateBrowserAllowlist(
   path: string,
   update: (store: BrowserAllowlistStore) => BrowserAllowlistStore,
 ): Promise<BrowserAllowlistStore> {
-  const next = update(await readBrowserAllowlist(path));
-  await writeBrowserAllowlist(path, next);
-  return readBrowserAllowlist(path);
+  return withLock(path, async () => {
+    const next = update(await readBrowserAllowlist(path));
+    await writeBrowserAllowlist(path, next);
+    return readBrowserAllowlist(path);
+  });
 }
