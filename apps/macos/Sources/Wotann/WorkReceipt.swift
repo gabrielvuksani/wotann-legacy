@@ -51,9 +51,10 @@ struct WorkReceipt: View {
         .disabled(isRunning) // while running it stays expanded, showing live progress
     }
 
-    // The latest action while running; a tidy tally once finished.
+    // A steady "Working" while running - the live list below already shows every step, and echoing
+    // the latest one here read as a duplicated row. A tidy tally once finished.
     private var summaryText: String {
-        if isRunning { return steps.last?.text ?? "Working" }
+        if isRunning { return "Working" }
         let n = steps.count
         let phrase = "\(n) step\(n == 1 ? "" : "s")"
         if let elapsed, elapsed >= 1 {

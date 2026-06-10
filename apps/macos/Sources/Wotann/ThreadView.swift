@@ -220,7 +220,9 @@ private struct EntryView: View {
             Spacer(minLength: 60)
             Text(text)
                 .font(.body)
-                .foregroundStyle(Theme.ink)
+                // Fixed dark ink on the fixed cream bubble: dark-mode Theme.ink is near-white,
+                // which made the message invisible here.
+                .foregroundStyle(Color(hex: 0x1C1916))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(Color(hex: 0xEFE9E1), in: RoundedRectangle(cornerRadius: 16))
