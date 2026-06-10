@@ -38,7 +38,39 @@ export const MODEL_CATALOG: readonly ModelOption[] = [
   { id: "gpt-5.5", label: "GPT-5.5", provider: "OpenAI", efforts: SPEED_LADDER, isDefault: true },
 ];
 
-/** The default model option (the one flagged default, or the first as a fallback). */
-export function defaultModel(): ModelOption {
-  return MODEL_CATALOG.find((m) => m.isDefault) ?? MODEL_CATALOG[0]!;
+// Anthropic models verified against the Messages API (2026-06): xhigh is Fable/Opus-only there, so
+// Sonnet/Haiku stop the pill ladder at High (the adapter would clamp anyway; the menu stays honest).
+const ANTHROPIC_LADDER_FULL = SPEED_LADDER;
+const ANTHROPIC_LADDER_NO_XHIGH: readonly EffortOption[] = SPEED_LADDER.filter((e) => e.value !== "xhigh");
+
+const ANTHROPIC_CATALOG: readonly ModelOption[] = [
+  { id: "claude-fable-5", label: "Claude Fable 5", provider: "Anthropic", efforts: ANTHROPIC_LADDER_FULL },
+  { id: "claude-opus-4-8", label: "Claude Opus 4.8", provider: "Anthropic", efforts: ANTHROPIC_LADDER_FULL },
+  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "Anthropic", efforts: ANTHROPIC_LADDER_NO_XHIGH, isDefault: true },
+  { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", provider: "Anthropic", efforts: [] },
+];
+
+// Gemini thinking maps the whole ladder onto low/high in the adapter; the pill offers the ladder
+// ends only, so what the user picks is what the wire actually expresses.
+const GEMINI_LADDER: readonly EffortOption[] = [
+  { value: "low", label: "Low" },
+  { value: "high", label: "High" },
+];
+
+const GEMINI_CATALOG: readonly ModelOption[] = [
+  { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", provider: "Google", efforts: GEMINI_LADDER },
+  { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash", provider: "Google", efforts: GEMINI_LADDER, isDefault: true },
+  { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", provider: "Google", efforts: GEMINI_LADDER },
+];
+
+/** The menu for the configured provider kind; unknown kinds fall back to the OpenAI-path catalog. */
+export function catalogForProvider(kind: string | undefined): readonly ModelOption[] {
+  if (kind === "anthropic") return ANTHROPIC_CATALOG;
+  if (kind === "gemini") return GEMINI_CATALOG;
+  return MODEL_CATALOG;
+}
+
+/** The default model option of a catalog (the one flagged default, or the first as a fallback). */
+export function defaultModel(catalog: readonly ModelOption[] = MODEL_CATALOG): ModelOption {
+  return catalog.find((m) => m.isDefault) ?? catalog[0]!;
 }
