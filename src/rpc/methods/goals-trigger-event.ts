@@ -1,8 +1,9 @@
 import { z } from "zod";
 
+import { knownAppEventKeys, recordObservedAppEvents } from "../../autonomy/app-event-log";
 import { goalCanRunWithSettings, runGoalDirect } from "../../autonomy/goals/run";
 import { autopilotRunsRemaining } from "../../autonomy/scheduler";
-import { readAutonomyState } from "../../autonomy/store";
+import { mutateAutonomyState, readAutonomyState } from "../../autonomy/store";
 import type { Json } from "../../shared/json";
 import { requireAutonomyPath } from "../goal-methods";
 import { defineMethod } from "../method";
@@ -22,6 +23,12 @@ export const method = defineMethod({
     const state = await readAutonomyState(statePath);
     const event = params.event;
     const now = new Date();
+    // Same durable dedup the scheduler uses: an event key that already triggered does not run
+    // matching goals again on every identical call.
+    if (knownAppEventKeys(state).has(event.trim())) {
+      return { event, matched: 0, runs: [], alreadySeen: true };
+    }
+    await mutateAutonomyState(statePath, (current) => recordObservedAppEvents(current, [{ event }], now.toISOString()));
     const remaining = autopilotRunsRemaining(state, now);
     const limit = Math.max(0, Math.min(params.limit ?? 3, Number.isFinite(remaining) ? remaining : 3));
     const goals = state.goals.filter((goal) =>
@@ -43,6 +50,6 @@ export const method = defineMethod({
       });
       runs.push({ goalId: result.goalId, sessionId: result.sessionId, ok: result.ok });
     }
-    return { event, matched: goals.length, runs };
+    return { event, matched: goals.length, runs, alreadySeen: false };
   },
 });

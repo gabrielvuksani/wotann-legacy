@@ -57,9 +57,14 @@ function dateArgs(date: Date): readonly string[] {
   ];
 }
 
+// One scheduler interval of backward margin: a start time that slips between ticks (sleep, a
+// long goal run holding the loop) is still observed; the event-id dedup absorbs the overlap.
+const LOOK_BACK_MINUTES = 15;
+
 function remindersWindowArgs(now: Date, lookAheadMinutes: number): readonly string[] {
+  const start = new Date(now.getTime() - LOOK_BACK_MINUTES * 60_000);
   const end = new Date(now.getTime() + lookAheadMinutes * 60_000);
-  return [...dateArgs(now), ...dateArgs(end)];
+  return [...dateArgs(start), ...dateArgs(end)];
 }
 
 function eventId(rawId: string, suffix: string, fallback: string): string {

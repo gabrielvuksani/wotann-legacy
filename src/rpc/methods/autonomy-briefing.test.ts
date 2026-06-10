@@ -76,6 +76,8 @@ describe("rpc autonomy briefing", () => {
     const now = new Date();
     const today = now.toISOString();
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+    const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
+    const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const duePrepare = makeGoal({
       id: "goal_prepare",
       title: "Prepare inbox",
@@ -113,7 +115,7 @@ describe("rpc autonomy briefing", () => {
         mode: "autopilot",
         hourLocal: 0,
         nightBudget: 25,
-        autopilotDailyLimit: 2,
+        autopilotDailyLimit: 3,
       },
       goals: [duePrepare, dueAct, eventGoal, pausedGoal],
       goalRuns: [
@@ -143,9 +145,25 @@ describe("rpc autonomy briefing", () => {
           source: "scheduler",
           accessLevel: "autopilot",
           outcome: "blocked",
-          finishedAt: yesterday,
+          finishedAt: twoHoursAgo,
           note: "Needs permission.",
-          ranAt: yesterday,
+          ranAt: twoHoursAgo,
+        },
+        {
+          // Old failures stay listed as history but no longer count as pending review.
+          id: "run_blocked_stale",
+          goalId: "goal_act",
+          goalTitle: "File receipts",
+          sessionId: "s_blocked_old",
+          mode: "act",
+          cadence: "daily",
+          trigger: { kind: "schedule" },
+          source: "scheduler",
+          accessLevel: "autopilot",
+          outcome: "blocked",
+          finishedAt: threeDaysAgo,
+          note: "Old failure.",
+          ranAt: threeDaysAgo,
         },
       ],
       appEvents: [
@@ -166,8 +184,8 @@ describe("rpc autonomy briefing", () => {
     const briefing = (res.result as { briefing: Record<string, unknown> }).briefing;
     expect(briefing).toMatchObject({
       mode: "autopilot",
-      autopilotDailyLimit: 2,
-      proactiveRunsToday: 1,
+      autopilotDailyLimit: 3,
+      proactiveRunsToday: 2,
       autopilotRunsRemaining: 1,
       activeGoalCount: 3,
       activeActGoalCount: 1,
@@ -184,10 +202,9 @@ describe("rpc autonomy briefing", () => {
       expect.objectContaining({ id: "goal_act", queueLabel: "Review boundary" }),
     ]);
     expect((briefing["waitingOnEvents"] as Array<{ id: string }>).map((goal) => goal.id)).toEqual(["goal_event"]);
-    expect((briefing["recentBlockedRuns"] as Array<{ id: string; note: string }>)[0]).toMatchObject({
-      id: "run_blocked",
-      note: "Needs permission.",
-    });
+    const blockedRuns = briefing["recentBlockedRuns"] as Array<{ id: string; note: string }>;
+    expect(blockedRuns[0]).toMatchObject({ id: "run_blocked", note: "Needs permission." });
+    expect(blockedRuns.map((run) => run.id)).toContain("run_blocked_stale"); // listed, but not counted above
     expect((briefing["recentAppEvents"] as Array<{ id: string; event: string; observedAt: string; seenCount: number }>)[0]).toEqual({
       id: "mail:linus:sender",
       event: "Mail: Linus unread",
