@@ -74,8 +74,6 @@ targets:
         NSLocationWhenInUseUsageDescription: Wotann uses your location only for location triggers you create, such as arriving somewhere and letting your Mac start a prepared task.
         NSLocationAlwaysAndWhenInUseUsageDescription: Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.
         NSLocationAlwaysUsageDescription: Wotann can watch location triggers while your iPhone is away from the app, then securely ask your paired Mac to run the matching goal.
-        UIBackgroundModes:
-          - location
         UILaunchScreen:
           UILaunchScreen: {}
         UISupportedInterfaceOrientations:

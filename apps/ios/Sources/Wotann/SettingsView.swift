@@ -363,7 +363,7 @@ struct SettingsView: View {
                     if app.chatImportBusy { ProgressView().controlSize(.small) }
                     Text(status)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(importStatusIsProblem(status) ? Ink.clayInk : Ink.ink3)
+                        .foregroundStyle(app.chatImportFailed ? Ink.clayInk : Ink.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -714,9 +714,6 @@ struct SettingsView: View {
         }
     }
 
-    private func importStatusIsProblem(_ status: String) -> Bool {
-        status.hasPrefix("Could") || status.hasPrefix("No ")
-    }
 }
 
 private struct ChatImportPreviewRow: View {

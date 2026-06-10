@@ -20,8 +20,6 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>WotannAppGroupIdentifier</key>
-	<string>$(WOTANN_APP_GROUP_IDENTIFIER)</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_wotann._tcp</string>
@@ -46,10 +44,6 @@
 	<string>Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UILaunchScreen</key>
@@ -61,5 +55,7 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>WotannAppGroupIdentifier</key>
+	<string>$(WOTANN_APP_GROUP_IDENTIFIER)</string>
 </dict>
 </plist>

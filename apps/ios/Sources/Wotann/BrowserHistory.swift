@@ -304,10 +304,8 @@ private struct BrowserScreenshotMissingPanel: View {
 
 private struct BrowserScreenshotVisualDiffCard: View {
     let review: BrowserScreenshotReview
-
-    private var diff: BrowserScreenshotVisualDiff? {
-        browserScreenshotVisualDiff(previous: review.previous?.screenshot, current: review.current.screenshot)
-    }
+    // Computed once per review, not per body pass - the diff decodes two images and samples pixels.
+    @State private var diff: BrowserScreenshotVisualDiff?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -349,6 +347,9 @@ private struct BrowserScreenshotVisualDiffCard: View {
         .padding(12)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+        .task(id: review.id + (review.previous?.id ?? "")) {
+            diff = browserScreenshotVisualDiff(previous: review.previous?.screenshot, current: review.current.screenshot)
+        }
     }
 
     private var routesChanged: Bool {

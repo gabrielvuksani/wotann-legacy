@@ -61,7 +61,7 @@ final class ShareViewController: UIViewController {
             .joined(separator: "\n\n")
 
         guard !clean.isEmpty else {
-            previewLabel.text = "This share does not contain readable text or a URL yet."
+            previewLabel.text = "Wotann can take text or a link from the share sheet. Photos and files aren't supported here yet."
             sendButton.isEnabled = false
             return
         }

@@ -628,7 +628,7 @@ struct SettingsView: View {
                         mode: goalMode,
                         cadence: goalCadence,
                         triggerKind: goalTriggerKind,
-                        triggerPath: goalTriggerPath
+                        triggerPath: goalTriggerKind == "schedule" ? "" : goalTriggerPath
                     )
                     resetGoalComposer()
                 } label: {

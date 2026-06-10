@@ -42,7 +42,9 @@ private func screenshotTarget(command: [String: Any]) -> (bounds: CGRect, app: S
     guard let requestedApp = command["app"] as? String, !requestedApp.isEmpty else {
         return (displayBounds, nil, nil)
     }
-    guard accessibilityTrusted(prompt: true) else {
+    // prompt:false - the capture itself needs Screen Recording; popping the Accessibility
+    // dialog here would ask for the wrong permission mid-screenshot.
+    guard accessibilityTrusted(prompt: false) else {
         return (
             displayBounds,
             nil,

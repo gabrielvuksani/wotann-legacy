@@ -40,6 +40,7 @@ final class AppModel {
     var chatImportPreview: ChatImportPreview?
     var chatImportBusy = false
     var chatImportStatus: String?
+    var chatImportFailed = false // styling never sniffs status wording
     var autonomyGoals: [AutonomyGoal] = []
     var autonomyGoalRuns: [AutonomyGoalRun] = []
     var latestJournal: JournalRecord?
@@ -763,18 +764,22 @@ final class AppModel {
         chatImportPath = path
         chatImportPreview = nil
         chatImportStatus = nil
+        chatImportFailed = false
         chatImportBusy = true
         defer { chatImportBusy = false }
         do {
             let result = try await link.rpc("imports.preview", ["path": path])
             guard let preview = ChatImportPreview(json: result) else {
                 chatImportStatus = "Could not read that file"
+                chatImportFailed = true
                 return
             }
             chatImportPreview = preview
             chatImportStatus = preview.messageCount == 0 ? "No messages found" : "Ready to import"
+            chatImportFailed = preview.messageCount == 0
         } catch {
             chatImportStatus = "Could not preview import"
+            chatImportFailed = true
         }
     }
 
@@ -784,11 +789,13 @@ final class AppModel {
         chatImportPath = path
         chatImportBusy = true
         chatImportStatus = nil
+        chatImportFailed = false
         defer { chatImportBusy = false }
         do {
             let resultJson = try await link.rpc("imports.run", ["path": path])
             guard let result = ChatImportResult(json: resultJson) else {
                 chatImportStatus = "Could not import"
+                chatImportFailed = true
                 return nil
             }
             chatImportPreview = result.preview
@@ -797,6 +804,7 @@ final class AppModel {
             return result
         } catch {
             chatImportStatus = "Could not import"
+            chatImportFailed = true
             return nil
         }
     }

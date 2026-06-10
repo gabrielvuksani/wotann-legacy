@@ -173,9 +173,11 @@ struct ActivityView: View {
         let currentHost = browserHistoryHostKey(entry.url)
         return browserHistory.dropFirst(index + 1).first { candidate in
             guard candidate.screenshot?.previewImageUrl != nil else { return false }
-            if !entry.sessionId.isEmpty, candidate.sessionId != entry.sessionId { return false }
-            let candidateHost = browserHistoryHostKey(candidate.url)
-            return currentHost.isEmpty || candidateHost.isEmpty || currentHost == candidateHost
+            // The before-image must provably share the conversation or the site; an empty
+            // id or host is not a wildcard, or an unrelated page becomes the baseline.
+            let sameSession = !entry.sessionId.isEmpty && candidate.sessionId == entry.sessionId
+            let sameHost = !currentHost.isEmpty && browserHistoryHostKey(candidate.url) == currentHost
+            return sameSession || sameHost
         }
     }
 }
