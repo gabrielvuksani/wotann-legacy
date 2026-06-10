@@ -49,7 +49,14 @@ export function startDaemon(options: DaemonOptions): RunningDaemon {
   // the SSE channel while turns started over /rpc stream their progress through it.
   const hub = createTurnHub();
   const ctx: RpcContext = {
-    services: { ...options.services, rpcMethodNames: methodNames() },
+    // No spread: provider/providerInfo are live getters and spreading would freeze them at boot.
+    services: Object.defineProperties(
+      {},
+      {
+        ...Object.getOwnPropertyDescriptors(options.services),
+        rpcMethodNames: { value: methodNames(), enumerable: true, configurable: true },
+      },
+    ) as RuntimeServices,
     turns: hub,
   };
   let boundPort = options.port ?? 7777;

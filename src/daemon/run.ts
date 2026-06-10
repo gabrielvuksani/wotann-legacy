@@ -24,7 +24,7 @@ export async function runDaemon(): Promise<void> {
   // Per-session browsers: two sessions browsing at once each get their own Chrome, not a shared window.
   const authSession = createAuthSession({
     initialConfig: config.provider,
-    resolve: () => resolveProvider(process.env),
+    resolve: () => resolveProvider(process.env, config.providerChoicePath),
   });
   const services = buildServices({ config, perSessionBrowser: true, authSession });
   const bridge = createBridgeManager({
@@ -52,15 +52,25 @@ export async function runDaemon(): Promise<void> {
       },
     }));
   }
+  // Compose WITHOUT spreading: services exposes provider/providerInfo as live getters over the
+  // auth session, and a spread would freeze them at their boot values (breaking live sign-in
+  // adoption and auth.useApiKey). Property descriptors keep the getters intact.
+  const daemonServices = Object.defineProperties(
+    {},
+    {
+      ...Object.getOwnPropertyDescriptors(services),
+      bridge: { value: bridge, enumerable: true, configurable: true },
+    },
+  ) as typeof services & { bridge: typeof bridge };
   const daemon = startDaemon({
-    services: { ...services, bridge },
+    services: daemonServices,
     token,
     port: config.port,
     allowedOrigins: config.allowedOrigins,
   });
   void bridge.start().catch((err) => console.error("phone bridge failed to start", err));
   const journalScheduler = startJournalScheduler({
-    services: { ...services, bridge },
+    services: daemonServices,
     statePath: config.autonomyPath,
     appEventProducers: defaultAppEventProducers(),
   });
