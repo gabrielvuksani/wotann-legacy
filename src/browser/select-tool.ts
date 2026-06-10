@@ -24,6 +24,14 @@ export const browseSelect = defineTool({
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
     const view = await ctx.browser.select({ role: args.role, name: args.name }, args.option);
+    if (view.url.startsWith("chrome-error")) {
+      return {
+        ok: false,
+        content:
+          `Selected "${args.option}", but the page then tried to navigate to a site that is not on the ` +
+          `allowed-sites list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
+      };
+    }
     emitStage(ctx, view, {
       verb: "select",
       intent: `Selecting "${args.option}" in "${args.name}"`,

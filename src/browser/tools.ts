@@ -242,6 +242,14 @@ export const browsePress = defineTool({
     const fresh = await requireFreshPageState(ctx, args.pageState);
     if (!fresh.ok) return fresh;
     const view = await ctx.browser.press(args.key);
+    if (view.url.startsWith("chrome-error")) {
+      return {
+        ok: false,
+        content:
+          `Pressed ${args.key}, but it tried to navigate to a site that is not on the allowed-sites ` +
+          `list, so the navigation was blocked. Use browse_read on an allowed site to continue.`,
+      };
+    }
     emitStage(ctx, view, { verb: "press", intent: `Pressing ${args.key}` });
     return {
       ok: true,
@@ -283,6 +291,14 @@ export const browseBack = defineTool({
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.back();
+    if (view.url.startsWith("chrome-error")) {
+      return {
+        ok: false,
+        content:
+          "Went back, but the previous page is not on the allowed-sites list, so it was blocked. " +
+          "Use browse_read on an allowed site to continue.",
+      };
+    }
     emitStage(ctx, view, { verb: "back", intent: "Going back" });
     return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
   },
@@ -299,6 +315,14 @@ export const browseUndo = defineTool({
   async run(_args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.undo();
+    if (view.url.startsWith("chrome-error")) {
+      return {
+        ok: false,
+        content:
+          "Tried to return to the previous page, but it is not on the allowed-sites list, so it was " +
+          "blocked. Use browse_read on an allowed site to continue.",
+      };
+    }
     emitStage(ctx, view, { verb: "undo", intent: "Undoing the last action" });
     const content = `Returned the browser to the page from before the last action. Now on ${view.url}\nNote: this only restores browser page state; it does not delete or reverse server-side changes.\n\n${formatPage(view)}`;
     const data = { url: view.url, pageState: view.state, undoScope: "browser_page_state", serverSideEffectsReversed: false };

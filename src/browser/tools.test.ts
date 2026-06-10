@@ -494,212 +494,37 @@ describe("browser/tools", () => {
     expect(res.data).toMatchObject({ sensitiveRequired: true, name: "Credit card number" });
     expect(typeCalls).toEqual([]);
   });
-
-  test("browse_execute runs a short browser plan and verifies the resulting page", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Search for ready content",
-        pageState: currentState,
-        steps: [
-          { action: "type", role: "textbox", name: "Search", text: "ready", replace: true },
-          { action: "press", key: "Enter" },
-          { action: "wait_for", text: "ready", timeoutMs: 500 },
-        ],
-        expect: { text: "found ready", urlIncludes: "/waited" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(true);
-    expect(res.content).toContain("Verification passed");
-    expect(res.content).toContain("- ok text \"found ready\"");
-    expect(res.content).toContain("- ok URL contains \"/waited\"");
-    expect(res.data).toMatchObject({
-      verified: true,
-      pageState: "page-waited",
-      completedActions: 2,
-      rollback: { attempted: false },
-      steps: [
-        { index: 0, action: "type", beforePageState: currentState, afterPageState: "page-typed", ok: true },
-        { index: 1, action: "press", beforePageState: "page-typed", afterPageState: "page-pressed", ok: true },
-        { index: 2, action: "wait_for", beforePageState: "page-pressed", afterPageState: "page-waited", ok: true },
-      ],
-    });
-    expect(typeCalls).toEqual([{ target: { role: "textbox", name: "Search" }, text: "ready", options: { replace: true } }]);
-    expect(undoCalls).toBe(0);
-  });
-
-  test("browse_execute can wait for transient text to disappear", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Wait for loading to finish",
-        pageState: currentState,
-        steps: [{ action: "wait_for", text: "loading", absent: true, timeoutMs: 500 }],
-        expect: { text: "loading gone" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(true);
-    expect(res.data).toMatchObject({
-      verified: true,
-      pageState: "page-waited-absent",
-      completedActions: 0,
-      steps: [
-        {
-          index: 0,
-          action: "wait_for",
-          intent: 'Waiting for "loading" to disappear',
-          beforePageState: currentState,
-          afterPageState: "page-waited-absent",
-          ok: true,
-        },
-      ],
-    });
-  });
-
-  test("browse_execute can select a native dropdown option and verify it", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Choose a plan",
-        pageState: currentState,
-        steps: [
-          { action: "select", role: "combobox", name: "Plan", option: "Pro" },
-          { action: "wait_for", text: "selected Pro", timeoutMs: 500 },
-        ],
-        expect: { text: "found selected Pro", urlIncludes: "/waited" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(true);
-    expect(res.data).toMatchObject({
-      verified: true,
-      pageState: "page-waited",
-      completedActions: 1,
-      steps: [
-        { index: 0, action: "select", beforePageState: currentState, afterPageState: "page-selected", ok: true },
-        { index: 1, action: "wait_for", beforePageState: "page-selected", afterPageState: "page-waited", ok: true },
-      ],
-    });
-    expect(selectCalls).toEqual([{ target: { role: "combobox", name: "Plan" }, option: "Pro" }]);
-  });
-
-  test("browse_execute can hover to reveal page state without adding an undo step", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Reveal account menu",
-        pageState: currentState,
-        steps: [{ action: "hover", role: "button", name: "Account" }],
-        expect: { text: "after hover" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(true);
-    expect(res.data).toMatchObject({
-      verified: true,
-      pageState: "page-hovered",
-      completedActions: 0,
-      steps: [{ index: 0, action: "hover", beforePageState: currentState, afterPageState: "page-hovered", ok: true }],
-    });
-    expect(hoverCalls).toEqual([{ role: "button", name: "Account" }]);
-  });
-
-  test("browse_execute refuses stale page state before any plan step runs", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Click sign in",
-        pageState: "page-old",
-        steps: [{ action: "click", role: "button", name: "Sign in" }],
-        expect: { text: "signed in" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(false);
-    expect(res.content).toContain("page changed");
-    expect(clickCalls).toEqual([]);
-  });
-
-  test("browse_execute refuses a sensitive plan before any browser action runs", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Sign in",
-        pageState: currentState,
-        steps: [
-          { action: "click", role: "button", name: "Sign in" },
-          { action: "type", role: "textbox", name: "Password", text: "correct horse battery staple" },
-        ],
-        expect: { text: "welcome" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(false);
-    expect(res.content).toContain("sensitive: true");
-    expect(res.data).toMatchObject({ sensitiveRequired: true, name: "Password" });
-    expect(clickCalls).toEqual([]);
-    expect(typeCalls).toEqual([]);
-  });
-
-  test("browse_execute rolls back when final verification fails", async () => {
-    const res = await browseExecute.invoke(
-      {
-        intent: "Click sign in",
-        pageState: currentState,
-        steps: [{ action: "click", role: "button", name: "Sign in" }],
-        expect: { text: "welcome back" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(false);
-    expect(res.content).toContain("Verification failed");
-    expect(res.content).toContain("- missing text \"welcome back\"");
-    expect(res.content).toContain("Rollback: undid 1/1 browser actions");
-    expect(res.content).toContain("undone content");
-    expect(res.data).toMatchObject({
-      verified: false,
-      pageState: "page-undo",
-      failedPageState: "page-clicked",
-      rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1, pageState: "page-undo" },
-      steps: [{ index: 0, action: "click", beforePageState: currentState, afterPageState: "page-clicked", ok: true }],
-    });
-    expect(undoCalls).toBe(1);
-  });
-
-  test("browse_execute rolls back earlier mutations when a later step fails", async () => {
-    typeFailureName = "Last name";
-    const res = await browseExecute.invoke(
-      {
-        intent: "Fill profile fields",
-        pageState: currentState,
-        steps: [
-          {
-            action: "fill_form",
-            fields: [
-              { role: "textbox", name: "First name", text: "Ada" },
-              { role: "textbox", name: "Last name", text: "Lovelace" },
-            ],
-          },
-        ],
-        expect: { text: "saved" },
-      },
-      { root: "/", browser: fakeBrowser },
-    );
-    expect(res.ok).toBe(false);
-    expect(res.content).toContain("Browser plan failed during fill_form");
-    expect(res.content).toContain("field Last name was not editable");
-    expect(res.content).toContain("Rollback: undid 1/1 browser actions");
-    expect(res.data).toMatchObject({
-      verified: false,
-      pageState: "page-undo",
-      rollback: { attempted: true, ok: true, actionCount: 1, undoneCount: 1 },
-      steps: [{ index: 0, action: "fill_form", beforePageState: currentState, afterPageState: null, ok: false, error: "field Last name was not editable" }],
-    });
-    expect(typeCalls).toEqual([{ target: { role: "textbox", name: "First name" }, text: "Ada", options: { replace: true } }]);
-    expect(undoCalls).toBe(1);
-  });
-
   test("browse_press sends the key through to the session (e.g. Enter to submit)", async () => {
     const res = await browsePress.invoke({ key: "Enter", pageState: currentState }, { root: "/", browser: fakeBrowser });
     expect(res.ok).toBe(true);
     expect(res.content).toContain("Pressed Enter");
     expect(res.content).toContain("after Enter");
+  });
+
+  test("press/select/back/undo report a blocked navigation as failure, not success", async () => {
+    const blockedView = { url: "chrome-error://chromewebdata/", title: "", state: "page-blocked", snapshot: "", text: "" };
+    const blocked: BrowserSession = {
+      ...fakeBrowser,
+      async press() { return blockedView; },
+      async select() { return blockedView; },
+      async back() { return blockedView; },
+      async undo() { return blockedView; },
+    };
+    const press = await browsePress.invoke({ key: "Enter", pageState: currentState }, { root: "/", browser: blocked });
+    expect(press.ok).toBe(false);
+    expect(press.content).toContain("blocked");
+    const select = await browseSelect.invoke(
+      { role: "combobox", name: "City", option: "Porto", pageState: currentState },
+      { root: "/", browser: blocked },
+    );
+    expect(select.ok).toBe(false);
+    expect(select.content).toContain("blocked");
+    const back = await browseBack.invoke({}, { root: "/", browser: blocked });
+    expect(back.ok).toBe(false);
+    expect(back.content).toContain("blocked");
+    const undo = await browseUndo.invoke({}, { root: "/", browser: blocked });
+    expect(undo.ok).toBe(false);
+    expect(undo.content).toContain("blocked");
   });
 
   test("browse_scroll (safe) scrolls the page; direction defaults to down", async () => {
