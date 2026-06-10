@@ -157,7 +157,7 @@ struct SettingsView: View {
     }
 
     private var isApiKeyProviderActive: Bool {
-        ["openai-compatible", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
+        ["openai-compatible", "gemini", "nvidia", "lmstudio", "ollama"].contains(app.auth?.provider ?? "")
     }
 
     private var header: some View {
@@ -975,16 +975,20 @@ private struct ApiKeySheet: View {
         ("openai-compatible", "OpenAI"),
         ("gemini", "Google"),
         ("nvidia", "NVIDIA"),
+        ("lmstudio", "LM Studio"),
+        ("ollama", "Ollama"),
     ]
 
+    private var isLocal: Bool { provider == "lmstudio" || provider == "ollama" }
+
     private var canSave: Bool {
-        apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
+        isLocal || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Use an API key")
+                Text(isLocal ? "Use a local model" : "Use an API key")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
@@ -999,19 +1003,23 @@ private struct ApiKeySheet: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            SecureField("API key", text: $apiKey)
+            if !isLocal {
+                SecureField("API key", text: $apiKey)
+                    .textFieldStyle(.roundedBorder)
+            }
+            TextField(isLocal ? "Model (optional - the server's first model otherwise)" : "Model (optional - the provider's default otherwise)", text: $model)
                 .textFieldStyle(.roundedBorder)
-            TextField("Model (optional - the provider's default otherwise)", text: $model)
+            TextField(isLocal ? "Base URL (optional - for a non-default port)" : "Base URL (optional - for gateways and local servers)", text: $baseUrl)
                 .textFieldStyle(.roundedBorder)
-            TextField("Base URL (optional - for gateways and local servers)", text: $baseUrl)
-                .textFieldStyle(.roundedBorder)
-            Text("The key is stored only on this Mac (owner-only file) and used directly against the provider. Switch back anytime with \"Use my plan instead\".")
+            Text(isLocal
+                ? "Runs entirely on this Mac through \(provider == "lmstudio" ? "LM Studio" : "Ollama") - keep it open with a model loaded. Nothing leaves your computer."
+                : "The key is stored only on this Mac (owner-only file) and used directly against the provider. Switch back anytime with \"Use my plan instead\".")
                 .font(.caption)
                 .foregroundStyle(Theme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Use this key") {
+                Button(isLocal ? "Use this server" : "Use this key") {
                     onSave()
                     dismiss()
                 }

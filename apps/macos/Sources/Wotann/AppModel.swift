@@ -238,7 +238,7 @@ final class AppModel {
 
     // Switch the engine to a pasted API key, then reload the catalog so every pill serves the new
     // provider's menu. The daemon persists the choice and adopts it live - no restart.
-    func useApiKey(provider: String, apiKey: String, model: String?, baseUrl: String?) {
+    func useApiKey(provider: String, apiKey: String?, model: String?, baseUrl: String?) {
         guard let client, !providerSwitching else { return }
         providerSwitching = true
         providerSwitchError = nil

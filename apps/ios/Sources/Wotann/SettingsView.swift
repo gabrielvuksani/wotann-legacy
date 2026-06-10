@@ -277,7 +277,7 @@ struct SettingsView: View {
     }
 
     private var isApiKeyProviderActive: Bool {
-        ["openai-compatible", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
+        ["openai-compatible", "gemini", "nvidia", "lmstudio", "ollama"].contains(app.auth?.provider ?? "")
     }
 
     private var browserAllowlistControl: some View {
@@ -893,10 +893,14 @@ private struct ApiKeySheet: View {
         ("openai-compatible", "OpenAI"),
         ("gemini", "Google"),
         ("nvidia", "NVIDIA"),
+        ("lmstudio", "LM Studio"),
+        ("ollama", "Ollama"),
     ]
 
+    private var isLocal: Bool { provider == "lmstudio" || provider == "ollama" }
+
     private var canSave: Bool {
-        apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
+        isLocal || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
     }
 
     var body: some View {
@@ -908,12 +912,14 @@ private struct ApiKeySheet: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                SecureField("API key", text: $apiKey)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.system(size: 14, design: .monospaced))
-                    .padding(11)
-                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                if !isLocal {
+                    SecureField("API key", text: $apiKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 14, design: .monospaced))
+                        .padding(11)
+                        .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                }
                 TextField("Model (optional)", text: $model)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -926,7 +932,9 @@ private struct ApiKeySheet: View {
                     .font(.system(size: 14, design: .monospaced))
                     .padding(11)
                     .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
-                Text("Runs your Mac's engine on your own key instead of a signed-in plan. The key is stored only on your Mac (owner-only file).")
+                Text(isLocal
+                    ? "Runs your Mac's engine through \(provider == "lmstudio" ? "LM Studio" : "Ollama") on the Mac itself - keep it open there with a model loaded. Nothing leaves your computer."
+                    : "Runs your Mac's engine on your own key instead of a signed-in plan. The key is stored only on your Mac (owner-only file).")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Ink.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -934,7 +942,7 @@ private struct ApiKeySheet: View {
                     onSave()
                     dismiss()
                 } label: {
-                    Label("Use this key", systemImage: "key")
+                    Label(isLocal ? "Use this server" : "Use this key", systemImage: isLocal ? "desktopcomputer" : "key")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

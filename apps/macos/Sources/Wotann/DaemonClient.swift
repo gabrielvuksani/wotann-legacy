@@ -194,8 +194,9 @@ actor DaemonClient {
 
     // Switch the engine to a pasted API key (the advanced path; the plan sign-in stays the default).
     // The daemon persists the choice owner-only and adopts it live; the returned status is the fresh one.
-    func useApiKey(provider: String, apiKey: String, model: String?, baseUrl: String?) async throws -> AuthStatus {
-        var params: [String: Any] = ["provider": provider, "apiKey": apiKey]
+    func useApiKey(provider: String, apiKey: String?, model: String?, baseUrl: String?) async throws -> AuthStatus {
+        var params: [String: Any] = ["provider": provider]
+        if let apiKey, !apiKey.isEmpty { params["apiKey"] = apiKey } // local servers are keyless
         if let model, !model.isEmpty { params["model"] = model }
         if let baseUrl, !baseUrl.isEmpty { params["baseUrl"] = baseUrl }
         return AuthStatus(json: try await rpc("auth.useApiKey", params))

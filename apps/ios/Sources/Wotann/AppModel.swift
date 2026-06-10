@@ -259,13 +259,14 @@ final class AppModel {
 
     // Switch the Mac's engine to a pasted API key (the advanced path; the plan stays the default).
     // The daemon persists the choice on the Mac and adopts it live.
-    func useApiKeyOnMac(provider: String, apiKey: String, model: String?, baseUrl: String?) {
+    func useApiKeyOnMac(provider: String, apiKey: String?, model: String?, baseUrl: String?) {
         guard case .connected = connection, !providerSwitching else { return }
         providerSwitching = true
         providerSwitchError = nil
         Task {
             do {
-                var params: [String: Any] = ["provider": provider, "apiKey": apiKey]
+                var params: [String: Any] = ["provider": provider]
+                if let apiKey, !apiKey.isEmpty { params["apiKey"] = apiKey } // local servers are keyless
                 if let model, !model.isEmpty { params["model"] = model }
                 if let baseUrl, !baseUrl.isEmpty { params["baseUrl"] = baseUrl }
                 auth = AuthStatus(json: try await link.rpc("auth.useApiKey", params))
