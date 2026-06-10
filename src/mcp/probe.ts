@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 import type { Json } from "../shared/json";
-import type { McpHttpServerSpec, McpRunnableServer, McpServerLaunchSpec } from "./discovery";
+import { isSecretValue, type McpHttpServerSpec, type McpRunnableServer, type McpServerLaunchSpec } from "./discovery";
 
 export interface McpAdvertisedTool {
   readonly name: string;
@@ -68,7 +68,10 @@ function clipText(value: string, max: number): { readonly text: string; readonly
 }
 
 function redactionNeedles(server: McpServerLaunchSpec, extra: readonly string[] = []): readonly string[] {
-  return [...Object.values(server.env), ...extra]
+  // Secrets can ride in the command args (a positional token, a DSN), not only env values. Include
+  // secret-shaped rawArgs so a tool that echoes its own arguments cannot leak them back to the model.
+  const secretArgs = server.rawArgs.filter((arg) => isSecretValue(arg));
+  return [...Object.values(server.env), ...secretArgs, ...extra]
     .map((value) => value.trim())
     .filter((value, index, all) => value.length >= 4 && all.indexOf(value) === index);
 }

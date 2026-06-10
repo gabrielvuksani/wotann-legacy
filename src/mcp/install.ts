@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -66,5 +66,9 @@ export async function installMcpServer(input: McpInstallInput): Promise<McpInsta
   const next = { ...config, mcpServers: servers };
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  // writeFile's mode only applies when the file is created. Updating a pre-existing config keeps its
+  // old (possibly group/world-readable) permissions, so tighten owner-only on every write since this
+  // file now holds env secrets. Mirrors token.ts; best-effort on platforms without POSIX modes.
+  await chmod(path, 0o600).catch(() => {});
   return { id: `user/wotann-install/${name}`, name, path, created, disabled: entry["disabled"] === true };
 }

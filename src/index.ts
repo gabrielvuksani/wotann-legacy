@@ -67,7 +67,6 @@ function providerFrom(config: ProviderConfig | null, allowUnconfigured: boolean)
  */
 export function buildServices(opts: BuildOptions): RuntimeServices {
   const { config } = opts;
-  const persona = loadPersona(config.personaPath);
   const memory = config.memoryEnabled ? openMemoryStore(config.memoryPath) : undefined;
   const memoryPrivacy = () => readMemoryPrivacy(config.memoryPrivacyPath);
   let browserAllowlist = mergeAllowlists(config.browserAllowlist, readBrowserAllowlistSync(config.browserAllowlistPath).hosts);
@@ -162,6 +161,10 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     composeSystemPrompt: async (userText: string) => {
       const privacy = await memoryPrivacy();
       pruneMemoryForPrivacy(memory, privacy);
+      // Read the persona fresh each turn (like projectInstructionsFor below). Self-improve and
+      // persona.revertLatest rewrite persona.json in-process, so a persona captured once at boot would
+      // leave those edits dead until the daemon restarts.
+      const persona = loadPersona(config.personaPath);
       return composeSystemPrompt(persona, config.systemPrompt, memory, { memoryLearning: privacy.learning })(userText);
     },
     historyMaxChars: config.historyMaxChars,

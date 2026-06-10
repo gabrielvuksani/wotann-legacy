@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -168,6 +168,28 @@ describe("rpc/mcp review methods", () => {
     expect(servers).toContainEqual(
       expect.objectContaining({ id: "user/wotann-install/linear", name: "linear", transport: "http", envKeys: ["LINEAR_API_KEY"] }),
     );
+  });
+
+  test("mcp.server.install tightens permissions on a pre-existing loose config", async () => {
+    const c = await ctx();
+    const installPath = join(c.services.workspaceRoot, "loose-mcp.json");
+    process.env["WOTANN_MCP_INSTALL_CONFIG"] = installPath;
+    // Simulate a config that already exists with group/world-readable permissions.
+    await writeFile(installPath, JSON.stringify({ mcpServers: {} }), { mode: 0o644 });
+    await chmod(installPath, 0o644);
+    expect((await stat(installPath)).mode & 0o777).toBe(0o644);
+
+    const installed = await dispatch({
+      id: "m",
+      method: "mcp.server.install",
+      params: { name: "linear", url: "https://mcp.example.test/sse", env: { LINEAR_API_KEY: "lin_secret_value" } },
+    }, c);
+    if (!installed.ok) throw new Error(installed.error.message);
+
+    // The secret-bearing config must end owner-only, not at the inherited 0644.
+    expect((await stat(installPath)).mode & 0o777).toBe(0o600);
+    const raw = await readFile(installPath, "utf8");
+    expect(raw).toContain("lin_secret_value");
   });
 
   test("mcp.server.install validates name and transport input", async () => {

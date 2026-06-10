@@ -313,9 +313,41 @@ function parseServers(source: McpSearchSource, text: string): Record<string, unk
   }
 }
 
+const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+// Redact credentials carried inside a URL: the userinfo segment (user:pass@) and any
+// secret-looking query parameter value. Connection strings and HTTP endpoints reach the
+// review surface verbatim, so a token in the query or a password in the authority must not.
+function redactUrlSecrets(value: string): string {
+  const withoutUserinfo = value.replace(
+    /^([a-z][a-z0-9+.-]*:\/\/)([^/@\s]+)@/i,
+    (_match, scheme: string) => `${scheme}<redacted>@`,
+  );
+  return withoutUserinfo.replace(
+    /([?&])([^=&\s#]*(?:key|token|secret|password|passwd|credential|auth|bearer|sig|signature)[^=&\s#]*)=([^&\s#]+)/gi,
+    (_match, separator: string, key: string) => `${separator}${key}=<redacted>`,
+  );
+}
+
+// Decide whether a raw string value is a secret and redact it. Order matters: URLs are handled
+// first (their credentials live in punctuation-heavy segments), then known token shapes, and only
+// genuine filesystem paths (those carrying a slash) are exempted. The previous guard exempted any
+// value containing a dot or colon, which let URL credentials, JWTs (eyJ..., dotted), and DSNs leak.
 function secretRedacted(value: string): string {
-  if (/[\/\\.:]/.test(value)) return value;
+  if (URL_SCHEME_RE.test(value)) return redactUrlSecrets(value);
+  if (/[\/\\]/.test(value)) return value;
   return SECRET_VALUE_RE.test(value) ? "<redacted>" : value;
+}
+
+// True when a bare value looks like a credential (known token prefix or a long opaque blob that is
+// not a filesystem path). Used both here for config review and by the live probe to build the set of
+// strings to scrub from a server's stdout before the model sees it.
+export function isSecretValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 8) return false;
+  if (URL_SCHEME_RE.test(trimmed)) return /[@]|[?&][^=&\s#]*(?:key|token|secret|password|auth|bearer)[^=&\s#]*=/i.test(trimmed);
+  if (/[\/\\]/.test(trimmed)) return false;
+  return SECRET_VALUE_RE.test(trimmed);
 }
 
 function redactArgs(args: readonly string[]): readonly string[] {
@@ -429,7 +461,7 @@ function normalizeServer(source: McpSearchSource, name: string, raw: unknown): M
     path: sourcePath(source),
     transport,
     ...(command ? { command } : {}),
-    ...(url ? { url: SECRET_KEY_RE.test(url) ? "<redacted>" : url } : {}),
+    ...(url ? { url: secretRedacted(url) } : {}),
     args,
     envKeys,
     disabled: raw["disabled"] === true,
