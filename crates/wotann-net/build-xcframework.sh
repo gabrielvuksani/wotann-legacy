@@ -16,13 +16,13 @@ SIM=aarch64-apple-ios-sim
 OUT=bindings
 
 echo "==> staticlib for $DEVICE (iPhone)"
-cargo rustc --lib --crate-type staticlib --target "$DEVICE" --release
+cargo rustc --locked --lib --crate-type staticlib --target "$DEVICE" --release
 echo "==> staticlib for $SIM (Simulator)"
-cargo rustc --lib --crate-type staticlib --target "$SIM" --release
+cargo rustc --locked --lib --crate-type staticlib --target "$SIM" --release
 
 echo "==> Swift bindings from the host dylib"
-cargo build --release
-cargo run --quiet --bin uniffi-bindgen -- generate \
+cargo build --locked --release
+cargo run --locked --quiet --bin uniffi-bindgen -- generate \
   --library target/release/libwotann_net.dylib --language swift --out-dir "$OUT/swift"
 
 echo "==> assemble headers (the FFI header + a module.modulemap)"

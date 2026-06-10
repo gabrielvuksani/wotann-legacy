@@ -1,0 +1,42 @@
+name: Native
+
+# The P2P transport and the macOS shell change rarely; gate them on their own paths so the
+# heavy Rust/Swift builds run only when native code actually moved.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "apps/macos/**"
+      - ".github/workflows/native.yml"
+  pull_request:
+    paths:
+      - "crates/**"
+      - "apps/macos/**"
+      - ".github/workflows/native.yml"
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/wotann-net/target
+          key: rust-${{ runner.os }}-${{ hashFiles('crates/wotann-net/Cargo.lock') }}
+
+      - name: Test the P2P transport against the committed lockfile
+        run: cargo test --locked --manifest-path crates/wotann-net/Cargo.toml
+
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Build the macOS app
+        run: swift build
+        working-directory: apps/macos

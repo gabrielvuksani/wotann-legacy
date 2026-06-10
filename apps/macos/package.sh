@@ -24,7 +24,7 @@ codesign --force --sign - "$DIST/wotann-daemon"
 echo "[2/5] Building the home P2P bridge binary (so the phone link needs no codebase)..."
 # The bridge lets a paired phone reach this Mac's daemon over iroh. Bundling it means the shipped app
 # spawns it from Contents/Resources (BridgeHost looks there first), with no cargo build on disk.
-cargo build --release --manifest-path "$REPO/crates/wotann-net/Cargo.toml" --bin wotann-bridge
+cargo build --locked --release --manifest-path "$REPO/crates/wotann-net/Cargo.toml" --bin wotann-bridge
 
 echo "[3/5] Building the macOS app (release)..."
 ( cd "$MACOS" && swift build -c release )
