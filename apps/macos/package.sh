@@ -41,9 +41,21 @@ cp "$MACOS/.build/release/wotann-cu" "$APP/Contents/Resources/wotann-cu"
 cp "$MACOS/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$MACOS/Resources/Info.plist" "$APP/Contents/Info.plist"
 
-echo "[5/5] Ad-hoc signing the app bundle..."
-codesign --force --deep --sign - "$APP"
+echo "[5/5] Signing the app bundle..."
+# A STABLE identity keeps TCC grants (Accessibility, Screen Recording) across rebuilds - the old
+# ad-hoc signature changed every build, so macOS treated each repackage as a brand-new app and
+# wiped its permissions. Uses WOTANN_SIGN_IDENTITY when set, else the first codesigning identity
+# in the keychain, else falls back to ad-hoc (grants then reset per build; #51 Developer ID is the
+# real distribution answer).
+SIGN_ID="${WOTANN_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk 'match($0, /[0-9A-F]{40}/) {print substr($0, RSTART, RLENGTH); exit}')}"
+if [ -n "$SIGN_ID" ]; then
+  codesign --force --deep --sign "$SIGN_ID" "$APP"
+  echo "Signed with identity $SIGN_ID - TCC permissions persist across rebuilds."
+else
+  codesign --force --deep --sign - "$APP"
+  echo "No codesigning identity found; ad-hoc signed (permissions reset on each rebuild)."
+fi
 
 echo ""
 echo "Done: $APP"
-echo "Run it:  open '$APP'   (first time: right-click -> Open to clear Gatekeeper, it is unsigned)"
+echo "Run it:  open '$APP'   (first launch: right-click -> Open to clear Gatekeeper)"
