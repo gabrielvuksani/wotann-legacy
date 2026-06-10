@@ -24,7 +24,10 @@ function rec(value: unknown): Record<string, unknown> {
 
 function oneLine(text: string): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
-  return collapsed.length > MAX_LEN ? collapsed.slice(0, MAX_LEN) : collapsed;
+  if (collapsed.length <= MAX_LEN) return collapsed;
+  const cut = collapsed.slice(0, MAX_LEN);
+  const word = cut.lastIndexOf(" ");
+  return `${word > MAX_LEN / 2 ? cut.slice(0, word) : cut}...`;
 }
 
 function capitalize(text: string): string {

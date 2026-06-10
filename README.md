@@ -25,7 +25,8 @@ is written to an append-only session log you can read back.
 ## Layout
 
 ```
-src/
+src/                the daemon's spine (plus access, artifacts, autonomy, bridge, mcp, projects,
+                    recipes, session-imports, shared, skills, stage, and upstreams alongside it)
   core/        the pure agent loop: a reducer over (state, event), neutral types, no I/O
   tools/       a typed tool registry, deterministic risk levels, path-confinement guards
   memory/      durable memory (bun:sqlite + FTS5): the store, recall, and the remember/recall tools
@@ -37,8 +38,8 @@ src/
   rpc/         the protocol and a generated dispatcher; chat.send/approve/cancel and a per-session event hub
   daemon/      a loopback HTTP server: POST /rpc plus an SSE /events channel that streams turns; token and Host/Origin checks
   cli/         the command-line clients, in-process and remote
-  config/      provider selection and workspace paths, the only place that names a provider
-scripts/       the build checks: file size, wired-or-deleted, core purity, dispatcher freshness
+  config/      provider selection and workspace paths
+scripts/       the immune system: file size, wired-or-deleted, core purity, generated freshness, and a dozen more contract guards
 ```
 
 ## Develop
@@ -52,7 +53,7 @@ bun run check       # the structural checks only
 bun run gen         # regenerate the RPC dispatcher
 bun run typecheck   # tsc --noEmit
 
-bun run cli --demo  # one find-and-summarize turn with the scripted brain, no API key needed
+bun run cli --demo "find my notes"  # one scripted-brain turn, no API key needed
 bun run cli "..."   # run against a real model once a provider is configured
 ```
 

@@ -146,7 +146,7 @@ function humanizeName(name: string): string {
  */
 export function categoryOf(name: string): ToolCategory {
   if (name.startsWith("files_")) return "files";
-  if (name.startsWith("browse_") || name === "open_website") return "browser";
+  if (name.startsWith("browse_")) return "browser"; // open_website is a pseudo-tool, never registered
   if (
     name.startsWith("desktop_") ||
     name.startsWith("clipboard_") ||

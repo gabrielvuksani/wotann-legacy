@@ -68,7 +68,7 @@ export async function runDaemon(): Promise<void> {
   console.log(`token file: ${config.tokenPath}`);
   console.log("local autonomy scheduler ready (off unless enabled in Settings or env)");
   if (config.provider === null) {
-    console.log("Not signed in yet - the daemon is up, but a turn needs a model. Sign in (or set OPENAI_API_KEY).");
+    console.log("Not signed in yet - the daemon is up, but a turn needs a model. Sign in from the app.");
   }
 
   // Shut down cleanly so we don't leave Chrome subprocesses behind.

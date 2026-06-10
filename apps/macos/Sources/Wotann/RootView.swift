@@ -115,25 +115,3 @@ struct RootView: View {
         }
     }
 }
-
-// A full-page wrapper around the ComingSoon card, for destinations not built out yet.
-private struct ComingSoonPage: View {
-    let title: String
-    let note: String
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(title)
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                ComingSoon(title: "Coming soon", note: note)
-            }
-            .padding(.horizontal, 40)
-            .padding(.top, 28)
-            .frame(maxWidth: 800, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
-        }
-        .background(Theme.paper)
-    }
-}
