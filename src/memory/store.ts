@@ -346,7 +346,19 @@ export function openMemoryStore(path: string): MemoryStore {
     update(id, input): MemoryRecord | null {
       const existing = getById.get(id);
       if (existing === null) return null;
-      update.run(input.kind ?? existing.kind, input.text ?? existing.text, id);
+      const next: MemoryInput = {
+        kind: (input.kind ?? existing.kind) as MemoryKind,
+        text: input.text ?? existing.text,
+        source: existing.source,
+      };
+      // Editing one memory into the wording of another merges them, the same dedup
+      // remember/suggest enforce - never two phrasings of one fact.
+      const duplicate = findDurableDuplicate(next);
+      if (duplicate !== null && duplicate.id !== id) {
+        remove.run(id);
+        return duplicate;
+      }
+      update.run(next.kind, next.text, id);
       const row = getById.get(id);
       return row === null ? null : toRecord(row);
     },

@@ -43,5 +43,10 @@ export async function selectNativeOption(input: {
     },
     sess,
   );
-  if (picked.exceptionDetails !== undefined) throw new Error(`could not select "${option}" in ${target.role} "${target.name}"`);
+  if (picked.exceptionDetails !== undefined) {
+    // Surface the in-page error: it carries the available-options list the model needs to retry.
+    const details = picked.exceptionDetails as { exception?: { description?: string }; text?: string };
+    const reason = (details.exception?.description ?? details.text ?? "").split("\n")[0]?.replace(/^Error:\s*/, "") ?? "";
+    throw new Error(`could not select "${option}" in ${target.role} "${target.name}"${reason ? `: ${reason}` : ""}`);
+  }
 }

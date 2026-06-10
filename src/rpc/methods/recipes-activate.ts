@@ -26,6 +26,8 @@ export const method = defineMethod({
       selected = next;
       return next;
     }));
-    return { activated: changed, recipe: selected === null ? null : recipeSummary(selected) };
+    // Unknown id is an error, matching get/export/run/schedule/preapprove - never a silent no-op.
+    if (selected === null) throw new RpcInvalidParams(`unknown recipe: ${params.id}`);
+    return { activated: changed, recipe: recipeSummary(selected) };
   },
 });
