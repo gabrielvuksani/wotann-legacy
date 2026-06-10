@@ -251,6 +251,10 @@ final class DaemonHost {
             // Shipped app: run the bundled, compiled daemon directly. No bun, no codebase needed.
             task.executableURL = daemon
             let logURL = URL(fileURLWithPath: Workspace.dataDir).appendingPathComponent("daemon.log")
+            // Keep the previous run's log as daemon.log.1 - after a crash it is the only evidence.
+            let previous = logURL.deletingLastPathComponent().appendingPathComponent("daemon.log.1")
+            try? FileManager.default.removeItem(at: previous)
+            try? FileManager.default.moveItem(at: logURL, to: previous)
             FileManager.default.createFile(atPath: logURL.path, contents: nil)
             if let handle = try? FileHandle(forWritingTo: logURL) {
                 task.standardOutput = handle

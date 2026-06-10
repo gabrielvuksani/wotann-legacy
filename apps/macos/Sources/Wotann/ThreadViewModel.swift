@@ -250,6 +250,9 @@ final class ThreadViewModel: Identifiable {
     func stop() {
         streamTask?.cancel()
         streamTask = nil
+        // No done frame can arrive on a cancelled stream, so reset the running UI here.
+        isRunning = false
+        for case let .agent(turn) in entries { turn.stage = nil }
     }
 
     // Load a past conversation so reopening shows not just what was said but what the agent DID: the

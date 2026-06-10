@@ -1163,7 +1163,8 @@ struct ConsoleComposer: View {
         }
         .onChange(of: draft) { _, value in
             guard let value else { return }
-            text = value
+            // Steer passes "" just to focus the field; only real draft text replaces what's typed.
+            if !value.isEmpty { text = value }
             draft = nil
             focused = true
         }

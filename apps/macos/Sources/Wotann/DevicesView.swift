@@ -5,7 +5,7 @@ import AppKit
 // that have actually connected to this Mac. Revoking a row marks that remote key blocked in the bridge
 // ledger, so future streams from that phone are refused before they can reach the daemon.
 struct DevicesView: View {
-    @State private var copied = false
+    @State private var copied: String? = nil // which value was just copied; clears after a beat
     @State private var devices: [BridgeDevice] = []
     @State private var ledgerError: String?
 
@@ -85,7 +85,7 @@ struct DevicesView: View {
                             Button {
                                 copy(payload)
                             } label: {
-                                Label(copied ? "Copied" : "Copy pairing link", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                Label(copied == payload ? "Copied" : "Copy pairing link", systemImage: copied == payload ? "checkmark" : "doc.on.doc")
                             }
                             .buttonStyle(OutlineButtonStyle())
                             .help("Copy the pairing link")
@@ -164,9 +164,9 @@ struct DevicesView: View {
             Button {
                 copy(id)
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                Image(systemName: copied == id ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 12))
-                    .foregroundStyle(copied ? Theme.ok : Theme.ink2)
+                    .foregroundStyle(copied == id ? Theme.ok : Theme.ink2)
             }
             .buttonStyle(.plain)
             .help("Copy the pairing id")
@@ -219,10 +219,14 @@ struct DevicesView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
     }
 
-    private func copy(_ id: String) {
+    private func copy(_ value: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(id, forType: .string)
-        copied = true
+        NSPasteboard.general.setString(value, forType: .string)
+        copied = value
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if copied == value { copied = nil }
+        }
     }
 
     private func loadDevices() {

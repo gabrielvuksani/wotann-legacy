@@ -194,12 +194,6 @@ struct SettingsView: View {
                     }
                 }
             }
-            if let status = app.mcpInstallStatus {
-                Text(status)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Ink.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         .settingCard()
     }
@@ -311,6 +305,12 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+            if let status = app.mcpInstallStatus {
+                Text(status)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .settingCard()

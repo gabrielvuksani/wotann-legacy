@@ -81,6 +81,9 @@ struct MissionControlView: View {
                                     onOpen: { openExisting(first) },
                                     onStop: { Task { await app.cancelSession(first.id) } }
                                 )
+                                // Fresh identity when the lead session changes, so the hero's live
+                                // stream re-subscribes instead of keeping the old session's state.
+                                .id(first.id)
                             } else {
                                 ReadyDeskHero { openNew() }
                             }

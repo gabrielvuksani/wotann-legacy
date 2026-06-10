@@ -91,6 +91,7 @@ private enum MemoryEditorMode: Identifiable {
 struct ActivityView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [ActivityItem] = []
+    @State private var unreachable = false
     @State private var browserItems: [BrowserHistoryItem] = []
     @State private var browserScope: BrowserReviewScope = .all
     @State private var browserQuery = ""
@@ -114,7 +115,9 @@ struct ActivityView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if items.isEmpty && browserItems.isEmpty && !browserFilterActive {
-                        EmptyNote(text: "Nothing yet. What your agent does will show up here.")
+                        EmptyNote(text: unreachable
+                            ? "Couldn't reach your Mac. Make sure it is awake, then pull to retry."
+                            : "Nothing yet. What your agent does will show up here.")
                     }
                     if !browserItems.isEmpty || browserFilterActive {
                         browserSectionHeader
@@ -221,8 +224,14 @@ struct ActivityView: View {
     }
 
     private func loadActivity() async {
-        guard let result = try? await app.link.rpc("activity.recent", ["limit": 60]) else { return }
-        items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+        do {
+            let result = try await app.link.rpc("activity.recent", ["limit": 60])
+            items = (result["activity"] as? [[String: Any]] ?? []).compactMap { ActivityItem(json: $0) }
+            unreachable = false
+        } catch {
+            // A dropped link must not masquerade as a genuinely empty history.
+            unreachable = items.isEmpty
+        }
     }
 
     private func loadBrowserDebounced() async {
@@ -269,6 +278,7 @@ struct ActivityView: View {
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [MemoryItem] = []
+    @State private var unreachable = false
     @State private var suggestions: [MemoryItem] = []
     @State private var recalls: [MemoryRecallItem] = []
     @State private var recallSummary = MemoryRecallSummaryItemSet()
@@ -335,7 +345,9 @@ struct MemoryView: View {
                     switch mode {
                     case .memory:
                         if items.isEmpty && searchQuery.isEmpty && !filtersActive {
-                            EmptyNote(text: "As your agent learns about you, it remembers here. You can forget anything.")
+                            EmptyNote(text: unreachable
+                                ? "Couldn't reach your Mac. Make sure it is awake, then pull to retry."
+                                : "As your agent learns about you, it remembers here. You can forget anything.")
                         } else if items.isEmpty {
                             EmptyNote(text: "No memory matches this view.")
                         }
@@ -673,8 +685,13 @@ struct MemoryView: View {
         var params: [String: Any] = trimmed.isEmpty ? ["limit": 300] : ["query": trimmed, "limit": 100]
         if let kind = kindFilter.param { params["kind"] = kind }
         if let sourceKind = sourceFilter.param { params["sourceKind"] = sourceKind }
-        guard let result = try? await app.link.rpc(method, params) else { return }
-        items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+        do {
+            let result = try await app.link.rpc(method, params)
+            items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+            unreachable = false
+        } catch {
+            unreachable = items.isEmpty
+        }
         await loadOverview()
     }
 
