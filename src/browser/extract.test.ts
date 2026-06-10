@@ -117,7 +117,7 @@ test("browserExtractExpression groups forms without leaking hidden fields", () =
   expect(result[0]?.["fields"]).not.toContain("csrf");
   expect(result[0]?.["fields"]).not.toContain("secret");
   expect(result[1]).toMatchObject({
-    name: "page fields",
+    name: "(fields outside any form)",
     fields: "Notes [textarea]",
     buttons: "Save draft",
     fieldCount: "1",

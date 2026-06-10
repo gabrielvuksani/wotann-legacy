@@ -284,3 +284,31 @@ describe("rpc/auth.useApiKey local providers", () => {
     }
   });
 });
+
+describe("rpc/auth.installCli failure reasons", () => {
+  test("a failed install carries the session's reason; a missing service says sign-in is unavailable", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-install-reason-"));
+    const base = {
+      provider: scriptedProvider([]),
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: dir,
+    };
+    try {
+      const failing: RpcContext = {
+        services: { ...base, auth: fakeAuth({ installCli: async () => false, error: () => "no network" }) },
+        turns: createTurnHub(),
+      };
+      const failed = await dispatch({ id: 1, method: "auth.installCli", params: {} }, failing);
+      expect(failed.ok).toBe(true);
+      if (failed.ok) expect(failed.result).toEqual({ ok: false, reason: "no network" });
+
+      const absent: RpcContext = { services: { ...base }, turns: createTurnHub() };
+      const unavailable = await dispatch({ id: 2, method: "auth.installCli", params: {} }, absent);
+      expect(unavailable.ok).toBe(true);
+      if (unavailable.ok) expect((unavailable.result as { reason?: string }).reason).toContain("isn't available");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

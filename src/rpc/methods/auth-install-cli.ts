@@ -11,8 +11,10 @@ export const method = defineMethod({
   params: z.object({}),
   async handle(_params, ctx) {
     const auth = ctx.services.auth;
-    if (!auth) return { ok: false };
+    // Distinguish "this daemon cannot sign in at all" from "the install itself failed".
+    if (!auth) return { ok: false, reason: "Sign-in isn't available on this daemon." };
     const ok = await auth.installCli();
-    return { ok };
+    const reason = ok ? undefined : (auth.error() ?? "The install didn't finish. Try again.");
+    return { ok, ...(reason !== undefined ? { reason } : {}) };
   },
 });

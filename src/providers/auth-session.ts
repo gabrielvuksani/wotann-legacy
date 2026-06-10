@@ -110,7 +110,20 @@ export function createAuthSession(opts: CreateAuthSessionOptions): AuthSession {
         return { ok: false, reason: lastError };
       }
     },
-    installCli: () => installCodexCli(deps),
+    // Tracked through phase/lastError like sign-in, so the wizard can show install progress and a
+    // real failure reason instead of a silent false.
+    async installCli() {
+      phase = "pending";
+      lastError = undefined;
+      const ok = await installCodexCli(deps);
+      if (ok) {
+        phase = "idle"; // installed; signing in is the next step
+      } else {
+        phase = "failed";
+        lastError = "The sign-in helper could not be installed.";
+      }
+      return ok;
+    },
     refresh() {
       const adopted = adopt();
       if (!adopted) {

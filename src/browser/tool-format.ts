@@ -16,6 +16,7 @@ function formatBlocked(view: PageView): string {
   if (blocked.length === 0) return "";
   const lines = blocked
     .slice(-8)
+    .reverse() // newest first - the host that just blocked is the one being asked about
     .map((b) => `- ${b.host} (${b.count} blocked request${b.count === 1 ? "" : "s"})`);
   return `\n\n## Blocked off-allowlist requests\n${lines.join("\n")}`;
 }

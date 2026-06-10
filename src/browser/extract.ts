@@ -31,9 +31,13 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
       const name = fieldLabel(field);
       const required = field.required === true || field.getAttribute("aria-required") === "true" ? "required" : "";
       const autocomplete = clean(field.getAttribute("autocomplete"));
-      const options = field instanceof HTMLSelectElement
-        ? Array.from(field.options).slice(0, 20).map((o) => clean(o.label || o.textContent || o.value)).filter(Boolean).join(" / ")
-        : "";
+      let options = "";
+      if (field instanceof HTMLSelectElement) {
+        const all = Array.from(field.options);
+        options = all.slice(0, 20).map((o) => clean(o.label || o.textContent || o.value)).filter(Boolean).join(" / ");
+        // A long dropdown says so, instead of silently looking like a complete list.
+        if (all.length > 20) options += " / ...and " + (all.length - 20) + " more";
+      }
       const details = [fieldType(field), required, autocomplete ? "autocomplete=" + autocomplete : "", options ? "options: " + options : ""].filter(Boolean).join(" ");
       return clean((name || field.tagName.toLowerCase()) + (details ? " [" + details + "]" : ""));
     };
@@ -72,7 +76,8 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
       const looseButtons = Array.from(document.querySelectorAll(formButtonSelector)).filter((button) => !button.closest("form") && !hidden(button));
       if (looseFields.length > 0 || looseButtons.length > 0) {
         items.push({
-          name: "page fields",
+          // Parenthesized so it can never read as a REAL form that happens to be named "page fields".
+          name: "(fields outside any form)",
           method: "",
           action: "",
           fields: looseFields.map(fieldSummary).filter(Boolean).slice(0, 20).join(" / "),
