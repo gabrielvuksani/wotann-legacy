@@ -70,3 +70,55 @@ export function catalogForProvider(kind: string | undefined): readonly ModelOpti
 export function defaultModel(catalog: readonly ModelOption[] = MODEL_CATALOG): ModelOption {
   return catalog.find((m) => m.isDefault) ?? catalog[0]!;
 }
+
+// The pill's group name per provider kind, for live-listed models the curated catalog has no entry for.
+const LIVE_GROUP_NAMES: Record<string, string> = {
+  "openai-compatible": "OpenAI",
+  gemini: "Google",
+  nvidia: "NVIDIA",
+};
+
+/** A readable label for a served id the catalog does not know: drop the vendor path prefix and
+ * let the id speak ("moonshotai/kimi-k2.5" -> "kimi-k2.5"). Honest over pretty - invented marketing
+ * names for unknown ids would be guessing. */
+function liveLabel(id: string): string {
+  const tail = id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id;
+  return tail.length > 0 ? tail : id;
+}
+
+/** The effort ladder a live-listed id can actually express on its provider's wire: the curated
+ * entry's ladder when we know the id; otherwise the kind's capability (gpt-5 family takes
+ * reasoning_effort, gemini maps the ladder ends onto thinking) - and none when unproven. */
+function liveEfforts(kind: string | undefined, id: string): readonly EffortOption[] {
+  if (kind === "gemini") return GEMINI_LADDER;
+  if (kind === "openai-compatible" && id.startsWith("gpt-5")) return SPEED_LADDER;
+  return [];
+}
+
+/**
+ * Merge ids served live by the provider with the curated catalog's metadata: a known id keeps its
+ * label and ladder, an unknown one gets honest fallbacks. The default prefers the configured model
+ * (what the user picked in Settings), then the curated default when served, then the first id.
+ */
+export function optionsForLiveIds(
+  kind: string | undefined,
+  ids: readonly string[],
+  configuredModel?: string | null,
+): readonly ModelOption[] {
+  const curated = catalogForProvider(kind);
+  const group = LIVE_GROUP_NAMES[kind ?? ""] ?? curated[0]?.provider ?? "Models";
+  const defaultId =
+    configuredModel != null && ids.includes(configuredModel)
+      ? configuredModel
+      : (ids.find((id) => curated.some((m) => m.id === id && (m.isDefault ?? false))) ?? ids[0]);
+  return ids.map((id) => {
+    const known = curated.find((m) => m.id === id);
+    return {
+      id,
+      label: known?.label ?? liveLabel(id),
+      provider: known?.provider ?? group,
+      efforts: known?.efforts ?? liveEfforts(kind, id),
+      isDefault: id === defaultId,
+    };
+  });
+}

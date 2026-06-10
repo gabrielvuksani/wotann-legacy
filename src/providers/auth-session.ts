@@ -4,6 +4,7 @@ import type { ModelProvider } from "./types";
 import { unconfiguredProvider } from "./unconfigured";
 import { providerInfoOf, type ProviderInfo } from "./status";
 import { isCodexCliAvailable, runCodexLogin, installCodexCli, type CodexLoginDeps } from "./codex-login";
+import { listLiveModelIds } from "./list-models";
 
 /** Where a sign-in attempt is: idle, the browser is open and we are waiting, signed in, or it failed. */
 export type LoginPhase = "idle" | "pending" | "ready" | "failed";
@@ -35,6 +36,9 @@ export interface AuthSession {
   installCli(): Promise<boolean>;
   /** Re-resolve the provider config and adopt it live (after a provider-choice write). */
   refresh(): boolean;
+  /** Served-model ids for the current provider, fetched live and briefly cached (null = no listing
+   * wire, or the fetch failed; the curated catalog serves). Resets whenever the provider changes. */
+  liveModels(): Promise<readonly string[] | null>;
 }
 
 export interface CreateAuthSessionOptions {
@@ -44,22 +48,34 @@ export interface CreateAuthSessionOptions {
   readonly resolve: () => ProviderConfig | null;
   /** Injected codex-login deps (locate/spawn); defaults to the real ones. */
   readonly loginDeps?: CodexLoginDeps;
+  /** Injectable fetch for the live model listing, for tests. */
+  readonly fetchImpl?: typeof fetch;
 }
 
 export function createAuthSession(opts: CreateAuthSessionOptions): AuthSession {
   const deps = opts.loginDeps ?? {};
+  let config = opts.initialConfig;
   let provider = opts.initialConfig ? createProvider(opts.initialConfig) : unconfiguredProvider();
   let info = providerInfoOf(opts.initialConfig);
   let phase: LoginPhase = "idle";
   let lastError: string | undefined;
+  // The live served-models cache: hits are kept a while, a failure only briefly, so a local server
+  // that just came up is offered quickly. Any provider change resets it.
+  let modelsCache: { ids: readonly string[] | null; at: number } | null = null;
+  let modelsInflight: Promise<readonly string[] | null> | null = null;
+  const MODELS_OK_TTL_MS = 10 * 60_000;
+  const MODELS_MISS_TTL_MS = 30_000;
 
   // Re-read the now-current credentials and swap in the real provider. Returns false when, despite a
   // successful login, no usable plan resolved (so we stay honestly not-signed-in rather than pretend).
   function adopt(): boolean {
-    const config = opts.resolve();
-    if (config === null) return false;
-    provider = createProvider(config);
-    info = providerInfoOf(config);
+    const resolved = opts.resolve();
+    if (resolved === null) return false;
+    config = resolved;
+    provider = createProvider(resolved);
+    info = providerInfoOf(resolved);
+    modelsCache = null;
+    modelsInflight = null;
     return true;
   }
 
@@ -99,10 +115,30 @@ export function createAuthSession(opts: CreateAuthSessionOptions): AuthSession {
       const adopted = adopt();
       if (!adopted) {
         // No usable config anymore (e.g. the explicit choice was cleared and no plan is present).
+        config = null;
         provider = unconfiguredProvider();
         info = undefined;
+        modelsCache = null;
+        modelsInflight = null;
       }
       return adopted;
+    },
+    async liveModels() {
+      if (config === null) return null;
+      const ttl = modelsCache?.ids === null ? MODELS_MISS_TTL_MS : MODELS_OK_TTL_MS;
+      if (modelsCache !== null && Date.now() - modelsCache.at < ttl) return modelsCache.ids;
+      if (modelsInflight !== null) return modelsInflight;
+      const asked = config;
+      modelsInflight = listLiveModelIds(asked, opts.fetchImpl)
+        .then((ids) => {
+          // Cache only if the provider has not changed mid-fetch - a switch must not poison the next menu.
+          if (config === asked) modelsCache = { ids, at: Date.now() };
+          return ids;
+        })
+        .finally(() => {
+          modelsInflight = null;
+        });
+      return modelsInflight;
     },
   };
 }

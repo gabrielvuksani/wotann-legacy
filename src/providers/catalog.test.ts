@@ -55,3 +55,30 @@ describe("providers/catalogForProvider", () => {
     expect(defaultModel(menu).id).toBe("nvidia/nemotron-3-ultra-550b-a55b");
   });
 });
+
+import { optionsForLiveIds } from "./catalog";
+
+describe("providers/catalog optionsForLiveIds", () => {
+  test("a known id keeps its curated label and ladder; unknown ids get honest fallbacks", () => {
+    const options = optionsForLiveIds("nvidia", ["nvidia/nemotron-3-ultra-550b-a55b", "deepseek-ai/deepseek-v4"]);
+    expect(options[0]!.label).toBe("Nemotron 3 Ultra");
+    expect(options[1]!.label).toBe("deepseek-v4");
+    expect(options[1]!.provider).toBe("NVIDIA");
+    expect(options[1]!.efforts).toEqual([]);
+  });
+
+  test("the configured model wins the default; else the curated default; else the first", () => {
+    const configured = optionsForLiveIds("gemini", ["gemini-3.1-flash-lite", "gemini-3.5-flash"], "gemini-3.1-flash-lite");
+    expect(configured.find((o) => o.isDefault)?.id).toBe("gemini-3.1-flash-lite");
+    const curatedDefault = optionsForLiveIds("gemini", ["gemini-3.1-flash-lite", "gemini-3.5-flash"]);
+    expect(curatedDefault.find((o) => o.isDefault)?.id).toBe("gemini-3.5-flash");
+    const first = optionsForLiveIds("nvidia", ["a/b", "c/d"]);
+    expect(first.find((o) => o.isDefault)?.id).toBe("a/b");
+  });
+
+  test("gpt-5 family ids on the openai path carry the effort ladder; others none", () => {
+    const options = optionsForLiveIds("openai-compatible", ["gpt-5.5-mini", "o4-classic"]);
+    expect(options[0]!.efforts.length).toBeGreaterThan(0);
+    expect(options[1]!.efforts).toEqual([]);
+  });
+});

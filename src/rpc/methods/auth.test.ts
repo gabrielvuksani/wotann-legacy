@@ -37,6 +37,7 @@ function fakeAuth(over: Partial<AuthSession> = {}): AuthSession {
     signIn: async () => ({ ok: true }),
     installCli: async () => true,
     refresh: () => true,
+    liveModels: async () => null,
     ...over,
   };
 }

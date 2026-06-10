@@ -63,3 +63,34 @@ describe("providers/auth-session", () => {
     expect(session.current().info).toBeUndefined();
   });
 });
+
+describe("auth session live models", () => {
+  test("caches served ids per provider and resets the cache on adopt", async () => {
+    let calls = 0;
+    let resolved: import("./factory").ProviderConfig = { kind: "openai-compatible", apiKey: "sk-x", model: "gpt-5.5" };
+    const fakeFetch = ((url: string | URL | Request) => {
+      calls += 1;
+      const body = String(url).includes("generativelanguage")
+        ? { models: [{ name: "models/gemini-3.5-flash", supportedGenerationMethods: ["generateContent"] }] }
+        : { data: [{ id: "gpt-5.5" }] };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }) as unknown as typeof fetch;
+    const session = createAuthSession({
+      initialConfig: resolved,
+      resolve: () => resolved,
+      fetchImpl: fakeFetch,
+    });
+    expect(await session.liveModels()).toEqual(["gpt-5.5"]);
+    expect(await session.liveModels()).toEqual(["gpt-5.5"]);
+    expect(calls).toBe(1); // second ask served from cache
+    resolved = { kind: "gemini", apiKey: "AIza-x", model: "gemini-3.5-flash" };
+    expect(session.refresh()).toBe(true);
+    expect(await session.liveModels()).toEqual(["gemini-3.5-flash"]);
+    expect(calls).toBe(2); // the switch reset the cache
+  });
+
+  test("an unconfigured session lists nothing", async () => {
+    const session = createAuthSession({ initialConfig: null, resolve: () => null });
+    expect(await session.liveModels()).toBeNull();
+  });
+});
