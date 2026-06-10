@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 
 import type { RuntimeServices } from "../runtime/services";
+import { memoryPrivacyAllowsWrite } from "../memory/privacy";
 import { confinePath } from "../tools/guards/path-confinement";
 import { knownAppEventKeys, recordObservedAppEvents } from "./app-event-log";
 import { mutateAutonomyState, readAutonomyState } from "./store";
@@ -36,6 +37,11 @@ function scheduledAt(now: Date, hourLocal: number): Date {
   const scheduled = new Date(now);
   scheduled.setHours(hourLocal, 0, 0, 0);
   return scheduled;
+}
+
+async function memoryWritesAllowed(services: RuntimeServices): Promise<boolean> {
+  const privacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
+  return privacy === undefined || memoryPrivacyAllowsWrite(privacy);
 }
 
 export function dueToRun(now: Date, lastRunAt: string | null, hourLocal: number): boolean {
@@ -225,7 +231,9 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
         });
         if (Number.isFinite(remainingAutopilotRuns)) remainingAutopilotRuns -= 1;
       }
-      if (appEventProducers.length > 0) {
+      // App events persist raw content (mail subjects, note titles), so the learning
+      // gate applies here the same way it does to the journal and self-improvement.
+      if (appEventProducers.length > 0 && (await memoryWritesAllowed(options.services))) {
         const events = await collectAppEvents(appEventProducers, startedAt);
         const stateBeforeEvents = await readAutonomyState(options.statePath);
         const knownBeforeThisTick = knownAppEventKeys(stateBeforeEvents);

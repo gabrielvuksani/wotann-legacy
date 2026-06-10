@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { scriptedProvider } from "../providers/scripted";
 import type { RuntimeServices } from "../runtime/services";
+import { defaultMemoryPrivacy } from "../memory/privacy";
 import { defaultRegistry } from "../tools/index";
 import { startJournalScheduler } from "./scheduler";
 import { readAutonomyState, writeAutonomyState } from "./store";
@@ -88,6 +89,40 @@ describe("journal scheduler app events", () => {
         observedAt: "2026-06-07T10:00:00.000Z",
         seenCount: 1,
       });
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test("skips app-event observation entirely when memory privacy disallows writes", async () => {
+    const { dir, workspace, statePath } = await makeFixture("scheduler-app-event-privacy");
+    const provider = scriptedProvider([{ content: "should not run", toolCalls: [] }]);
+    await writeAutonomyState(statePath, eventGoalState());
+
+    let producerCalls = 0;
+    const scheduler = startJournalScheduler({
+      services: {
+        ...services(dir, workspace, provider),
+        memoryPrivacy: async () => ({ ...defaultMemoryPrivacy, learning: "off" }),
+      },
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00.000Z"),
+      appEventProducers: [async () => {
+        producerCalls += 1;
+        return [{ id: "cal-1", event: "Calendar: meeting starts" }];
+      }],
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 70));
+      const state = await readAutonomyState(statePath);
+      scheduler.stop();
+      expect(producerCalls).toBe(0); // app content is not even read, let alone recorded
+      expect(state.appEvents ?? []).toEqual([]);
+      expect(state.goalRuns).toEqual([]);
+      expect(provider.calls).toHaveLength(0);
     } finally {
       scheduler.stop();
       await rm(dir, { recursive: true, force: true });
