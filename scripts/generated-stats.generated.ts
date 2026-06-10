@@ -2,8 +2,8 @@
 // Regenerate with: bun run gen
 
 export const GENERATED_STATS = {
-  engineProtocol: 99,
-  rpcMethodCount: 86,
+  engineProtocol: 100,
+  rpcMethodCount: 89,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -13,6 +13,9 @@ export const GENERATED_STATS = {
     "artifacts.upsert",
     "auth.installCli",
     "auth.login",
+    "auth.providers",
+    "auth.removeProvider",
+    "auth.setActive",
     "auth.status",
     "auth.useApiKey",
     "auth.usePlan",

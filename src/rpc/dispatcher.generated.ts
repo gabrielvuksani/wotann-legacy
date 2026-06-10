@@ -9,6 +9,9 @@ import { method as artifactsList } from "./methods/artifacts-list";
 import { method as artifactsUpsert } from "./methods/artifacts-upsert";
 import { method as authInstallCli } from "./methods/auth-install-cli";
 import { method as authLogin } from "./methods/auth-login";
+import { method as authProviders } from "./methods/auth-providers";
+import { method as authRemoveProvider } from "./methods/auth-remove-provider";
+import { method as authSetActive } from "./methods/auth-set-active";
 import { method as authStatus } from "./methods/auth-status";
 import { method as authUseApiKey } from "./methods/auth-use-api-key";
 import { method as authUsePlan } from "./methods/auth-use-plan";
@@ -97,6 +100,9 @@ export const methods: readonly RegisteredMethod[] = [
   artifactsUpsert,
   authInstallCli,
   authLogin,
+  authProviders,
+  authRemoveProvider,
+  authSetActive,
   authStatus,
   authUseApiKey,
   authUsePlan,

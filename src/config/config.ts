@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { ProviderConfig } from "../providers/factory";
 import { defaultCodexAuthPath, hasCodexSubscription } from "../providers/codex-auth";
-import { readProviderChoiceSync } from "../providers/choice";
+import { PLAN_KIND, readProviderStoreSync } from "../providers/store";
 
 /** Environment source (e.g. process.env). Read by key; only known keys are used. */
 export type Env = Record<string, string | undefined>;
@@ -184,22 +184,23 @@ export const DEFAULT_SYSTEM_PROMPT =
 export function resolveProvider(env: Env, providerChoicePath?: string): ProviderConfig | null {
   // An explicit, persisted user choice beats the subscription-first default. `kind: "plan"` is an
   // explicit revert and falls through to the normal chain.
-  const choice = providerChoicePath !== undefined ? readProviderChoiceSync(providerChoicePath) : null;
-  if (choice !== null && choice.kind !== "plan") {
-    if (choice.kind === "openai-compatible" || choice.kind === "gemini" || choice.kind === "nvidia") {
+  const store = providerChoicePath !== undefined ? readProviderStoreSync(providerChoicePath) : null;
+  const active = store !== null && store.active !== PLAN_KIND ? store.providers[store.active] : undefined;
+  if (active !== undefined && active.kind !== PLAN_KIND) {
+    if (active.kind === "openai-compatible" || active.kind === "gemini" || active.kind === "nvidia") {
       return {
-        kind: choice.kind,
-        apiKey: choice.apiKey,
-        model: choice.model,
-        ...(choice.baseUrl !== undefined ? { baseUrl: choice.baseUrl } : {}),
+        kind: active.kind,
+        apiKey: active.apiKey,
+        model: active.model,
+        ...(active.baseUrl !== undefined ? { baseUrl: active.baseUrl } : {}),
       };
     }
     // Local kinds (LM Studio, Ollama): keyless unless a fronting proxy demands one.
     return {
-      kind: choice.kind,
-      model: choice.model,
-      ...(choice.apiKey !== undefined ? { apiKey: choice.apiKey } : {}),
-      ...(choice.baseUrl !== undefined ? { baseUrl: choice.baseUrl } : {}),
+      kind: active.kind,
+      model: active.model,
+      ...(active.apiKey !== undefined ? { apiKey: active.apiKey } : {}),
+      ...(active.baseUrl !== undefined ? { baseUrl: active.baseUrl } : {}),
     };
   }
 

@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import { clearProviderChoice } from "../../providers/choice";
 import { describeAuth } from "../../providers/status";
+import { PLAN_KIND, readProviderStoreSync, setActiveProvider, writeProviderStore } from "../../providers/store";
 import { RpcInvalidParams } from "../errors";
 import { defineMethod } from "../method";
 
 /**
- * Revert to the default sign-in-with-your-plan path: forget the persisted API-key choice and
- * re-resolve (subscription first, then env keys). The status reflects honestly when nothing
- * usable remains, so Settings can route the user back to sign-in.
+ * Make the signed-in plan the active provider again. Every configured API key and local server
+ * STAYS in the store, so switching back later is one tap - only `active` moves. The status
+ * reflects honestly when no plan is signed in, so Settings can route the user to sign-in.
  */
 export const method = defineMethod({
   name: "auth.usePlan",
@@ -19,7 +19,8 @@ export const method = defineMethod({
     if (path === undefined || auth === undefined) {
       throw new RpcInvalidParams("provider choice is not available on this daemon");
     }
-    await clearProviderChoice(path);
+    const store = setActiveProvider(readProviderStoreSync(path), PLAN_KIND);
+    if (store !== null) await writeProviderStore(path, store);
     auth.refresh();
     return { ...describeAuth(auth.current().info ?? null) }; // fresh, not a boot snapshot
   },

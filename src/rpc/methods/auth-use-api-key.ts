@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { catalogForProvider, defaultModel } from "../../providers/catalog";
-import { writeProviderChoice, type ProviderChoice } from "../../providers/choice";
 import { listLiveModelIds } from "../../providers/list-models";
+import { readProviderStoreSync, upsertProvider, writeProviderStore, type ProviderEntry } from "../../providers/store";
 import { LMSTUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL } from "../../providers/local";
 import { describeAuth } from "../../providers/status";
 import { RpcInvalidParams } from "../errors";
@@ -37,7 +37,7 @@ export const method = defineMethod({
     if (path === undefined || auth === undefined) {
       throw new RpcInvalidParams("provider choice is not available on this daemon");
     }
-    let choice: ProviderChoice;
+    let entry: ProviderEntry;
     if (params.provider === "lmstudio" || params.provider === "ollama") {
       const name = params.provider === "lmstudio" ? "LM Studio" : "Ollama";
       const base = params.baseUrl ?? (params.provider === "lmstudio" ? LMSTUDIO_DEFAULT_BASE_URL : OLLAMA_DEFAULT_BASE_URL);
@@ -54,14 +54,14 @@ export const method = defineMethod({
         }
         model = ids[0]!;
       }
-      choice = {
+      entry = {
         kind: params.provider,
         model,
         ...(params.apiKey !== undefined ? { apiKey: params.apiKey } : {}),
         ...(params.baseUrl !== undefined ? { baseUrl: params.baseUrl } : {}),
       };
     } else {
-      choice = {
+      entry = {
         kind: params.provider,
         apiKey: params.apiKey!, // the refine above guarantees it for hosted providers
         // The provider's catalog default, so this RPC and models.list can never drift apart.
@@ -69,7 +69,8 @@ export const method = defineMethod({
         ...(params.baseUrl !== undefined ? { baseUrl: params.baseUrl } : {}),
       };
     }
-    await writeProviderChoice(path, choice);
+    // Upsert into the multi-provider store: this becomes active, every other saved provider stays.
+    await writeProviderStore(path, upsertProvider(readProviderStoreSync(path), entry));
     auth.refresh();
     return { ...describeAuth(auth.current().info ?? null) }; // fresh, not a boot snapshot
   },

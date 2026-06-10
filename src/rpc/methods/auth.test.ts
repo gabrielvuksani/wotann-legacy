@@ -11,7 +11,7 @@ import { defaultRegistry } from "../../tools/index";
 import type { ProviderInfo } from "../../providers/status";
 import type { AuthSession, LoginPhase } from "../../providers/auth-session";
 import { unconfiguredProvider } from "../../providers/unconfigured";
-import { readProviderChoiceSync } from "../../providers/choice";
+import { readProviderStoreSync } from "../../providers/store";
 
 function ctx(providerInfo?: ProviderInfo): RpcContext {
   return {
@@ -176,17 +176,25 @@ describe("rpc/auth.useApiKey and auth.usePlan", () => {
       );
       expect(set.ok).toBe(true);
       expect(refreshed).toBe(1);
-      expect(readProviderChoiceSync(choicePath)).toEqual({
-        kind: "gemini",
-        apiKey: "g-key-paste",
-        model: "gemini-3.5-flash",
+      expect(readProviderStoreSync(choicePath)).toEqual({
+        version: 2,
+        active: "gemini",
+        providers: { gemini: { kind: "gemini", apiKey: "g-key-paste", model: "gemini-3.5-flash" } },
       });
       expect((await stat(choicePath)).mode & 0o777).toBe(0o600);
 
       const revert = await dispatch({ id: "p", method: "auth.usePlan", params: {} }, rpcCtx);
       expect(revert.ok).toBe(true);
       expect(refreshed).toBe(2);
-      expect(readProviderChoiceSync(choicePath)).toBeNull();
+      // The key SURVIVES the revert now - only `active` moved to the plan.
+      expect(readProviderStoreSync(choicePath)).toEqual({
+        version: 2,
+        active: "chatgpt-subscription",
+        providers: {
+          gemini: { kind: "gemini", apiKey: "g-key-paste", model: "gemini-3.5-flash" },
+          "chatgpt-subscription": { kind: "chatgpt-subscription" },
+        },
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -212,10 +220,10 @@ describe("rpc/auth.useApiKey and auth.usePlan", () => {
         rpcCtx,
       );
       expect(set.ok).toBe(true);
-      expect(readProviderChoiceSync(choicePath)).toEqual({
-        kind: "nvidia",
-        apiKey: "nvapi-paste",
-        model: "nvidia/nemotron-3-ultra-550b-a55b",
+      expect(readProviderStoreSync(choicePath)).toEqual({
+        version: 2,
+        active: "nvidia",
+        providers: { nvidia: { kind: "nvidia", apiKey: "nvapi-paste", model: "nvidia/nemotron-3-ultra-550b-a55b" } },
       });
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -245,7 +253,11 @@ describe("rpc/auth.useApiKey local providers", () => {
         rpcCtx,
       );
       expect(set.ok).toBe(true);
-      expect(readProviderChoiceSync(choicePath)).toEqual({ kind: "lmstudio", model: "llama-3.3-8b" });
+      expect(readProviderStoreSync(choicePath)).toEqual({
+        version: 2,
+        active: "lmstudio",
+        providers: { lmstudio: { kind: "lmstudio", model: "llama-3.3-8b" } },
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
