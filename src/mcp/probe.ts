@@ -73,7 +73,9 @@ function redactionNeedles(server: McpServerLaunchSpec, extra: readonly string[] 
   const secretArgs = server.rawArgs.filter((arg) => isSecretValue(arg));
   return [...Object.values(server.env), ...secretArgs, ...extra]
     .map((value) => value.trim())
-    .filter((value, index, all) => value.length >= 4 && all.indexOf(value) === index);
+    // The 4-char floor keeps short config values ("true", "1") from being redacted everywhere, but
+    // a secret-SHAPED value is scrubbed at any length - short secrets must never leak either.
+    .filter((value, index, all) => (value.length >= 4 || (value.length > 0 && isSecretValue(value))) && all.indexOf(value) === index);
 }
 
 function runnableRedactionNeedles(server: McpRunnableServer, extra: readonly string[] = []): readonly string[] {

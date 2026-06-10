@@ -109,7 +109,7 @@ export async function readMemoryPrivacy(path: string): Promise<MemoryPrivacySett
 
 export async function writeMemoryPrivacy(path: string, settings: MemoryPrivacySettings): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`; // unique per writer: parallel processes must not clobber each other's staging file
   await writeFile(
     tmp,
     JSON.stringify(

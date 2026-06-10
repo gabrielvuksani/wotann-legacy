@@ -111,7 +111,7 @@ export function describeProviders(store: ProviderStore | null): readonly {
 
 export async function writeProviderStore(path: string, store: ProviderStore): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`; // unique per writer: parallel processes must not clobber each other's staging file
   await writeFile(tmp, JSON.stringify(storeSchema.parse(store), null, 2) + "\n", { mode: 0o600 });
   await rename(tmp, path);
   await chmod(path, 0o600).catch(() => undefined); // tighten pre-existing files too

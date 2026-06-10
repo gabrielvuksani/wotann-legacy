@@ -111,7 +111,7 @@ export async function readAutonomyState(path: string): Promise<AutonomyState> {
 export async function writeAutonomyState(path: string, state: AutonomyStateInput): Promise<void> {
   const parsed = autonomyStateSchema.parse(state);
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`; // unique per writer: parallel processes must not clobber each other's staging file
   await writeFile(tmp, JSON.stringify(parsed, null, 2) + "\n", "utf8");
   await rename(tmp, path);
 }

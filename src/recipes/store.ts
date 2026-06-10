@@ -27,7 +27,7 @@ export async function readRecipes(path: string): Promise<Recipe[]> {
 
 export async function writeRecipes(path: string, recipes: readonly Recipe[]): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`; // unique per writer: parallel processes must not clobber each other's staging file
   await writeFile(tmp, JSON.stringify(recipes, null, 2) + "\n", "utf8");
   await rename(tmp, path);
 }

@@ -194,8 +194,9 @@ function stringMap(value: unknown): Record<string, unknown> {
 function unquote(value: string): string {
   const trimmed = value.trim();
   if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    trimmed.length >= 2 && // a lone quote character is content, not an empty quoted string
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
   ) {
     return trimmed.slice(1, -1);
   }

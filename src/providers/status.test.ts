@@ -41,11 +41,13 @@ describe("providers/status", () => {
     expect(s.detail).toContain("gemini-self-hosted");
   });
 
-  test("an unknown provider kind is still reported as ready, labelled by its kind", () => {
+  test("an unknown provider kind is ready but speaks plain language, not the raw adapter id", () => {
     const s = describeAuth({ kind: "future-subscription", model: "model-x" });
     expect(s.ready).toBe(true);
-    expect(s.provider).toBe("future-subscription");
-    expect(s.label).toBe("future-subscription");
+    expect(s.provider).toBe("future-subscription"); // the machine field keeps the raw kind
+    expect(s.label).toBe("Custom provider");
+    expect(s.detail).not.toContain("future-subscription");
+    expect(s.detail).toContain("model-x");
   });
 
   test("local servers speak as themselves, with the privacy point made", () => {

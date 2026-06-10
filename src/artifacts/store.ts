@@ -40,7 +40,7 @@ export async function readArtifacts(path: string): Promise<Artifact[]> {
  */
 export async function writeArtifacts(path: string, artifacts: readonly Artifact[]): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
+  const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`; // unique per writer: parallel processes must not clobber each other's staging file
   await writeFile(tmp, JSON.stringify(artifacts, null, 2) + "\n", "utf8");
   await rename(tmp, path);
 }

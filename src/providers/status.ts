@@ -100,11 +100,13 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
   if (info.kind === "scripted") {
     return { ready: true, provider: info.kind, model, label: "Demo", detail: "Running in demo mode." };
   }
+  // A configured kind this build does not recognize by name (future adapters): it IS serving turns,
+  // so ready stays true, but the user sees plain language, not a raw adapter id.
   return {
     ready: true,
     provider: info.kind,
     model,
-    label: info.kind,
-    detail: model ? `Using ${info.kind} (${model}).` : `Using ${info.kind}.`,
+    label: "Custom provider",
+    detail: model ? `Using a custom provider, model ${model}.` : "Using a custom provider.",
   };
 }
