@@ -86,7 +86,8 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     s.remember({ kind: "profile", text: "The user's name is Gabriel.", source: "old" });
     s.close();
 
-    // Inject a near-duplicate by raw SQL, as a pre-dedup build would have left behind.
+    // Inject a near-duplicate by raw SQL, as a pre-dedup build would have left behind. Such a
+    // build also never stamped user_version, so reset it - that is what marks a legacy store.
     const raw = new Database(path);
     raw.run("INSERT INTO memories (id, kind, text, source, created_at) VALUES (?, ?, ?, ?, ?)", [
       "dup-1",
@@ -95,6 +96,7 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
       "old",
       "2099-01-01T00:00:00.000Z",
     ]);
+    raw.run("PRAGMA user_version = 0");
     raw.close();
 
     // Reopening triggers compaction.

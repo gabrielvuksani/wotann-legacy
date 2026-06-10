@@ -175,7 +175,13 @@ export function openMemoryStore(path: string): MemoryStore {
   db.run("PRAGMA journal_mode = WAL");
   db.run("PRAGMA busy_timeout = 5000");
   for (const stmt of SCHEMA_STATEMENTS) db.run(stmt);
-  compactDuplicates(db); // self-heal near-duplicates left by builds before write-time dedup
+  // One-time self-heal for stores written before write-time dedup existed; the user_version stamp
+  // keeps every later open from rescanning the whole table.
+  const healed = (db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0) >= 1;
+  if (!healed) {
+    compactDuplicates(db);
+    db.run("PRAGMA user_version = 1");
+  }
 
   const findDup = db.query<{ id: string }, [string, string]>(
     "SELECT id FROM memories WHERE kind = ? AND text = ? LIMIT 1",
@@ -298,10 +304,12 @@ export function openMemoryStore(path: string): MemoryStore {
 
       const ranked = new Map<string, { row: Row; score: number }>();
       const ftsRows = searchStmt.all(match, Math.max(limit * 4, limit));
-      for (let i = 0; i < ftsRows.length; i += 1) {
-        const row = ftsRows[i];
-        if (row === undefined) continue;
-        const score = 1 - i / (ftsRows.length + 1);
+      // bm25 magnitudes (lower = better, typically negative), normalized so the best match scores 1
+      // and a distant second scores like one - positional rank flattened real relevance gaps.
+      let best = 0;
+      for (const row of ftsRows) best = Math.max(best, -row.rank);
+      for (const row of ftsRows) {
+        const score = best > 0 ? Math.max(-row.rank, 0) / best : 1;
         ranked.set(row.id, { row, score });
       }
 
