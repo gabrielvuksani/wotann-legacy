@@ -228,6 +228,7 @@ struct MissionControlView: View {
             accessLevel: session.accessLevel,
             modelId: session.model,
             effort: session.effort,
+            providerKind: session.provider,
             projectId: session.projectId,
             pendingQuestion: app.questions.first { $0.sessionId == session.id },
             isNew: false
@@ -243,6 +244,7 @@ struct MissionControlView: View {
             accessLevel: summary?.accessLevel ?? "ask",
             modelId: summary?.model,
             effort: summary?.effort,
+            providerKind: summary?.provider,
             projectId: summary?.projectId,
             pendingQuestion: question,
             isNew: false

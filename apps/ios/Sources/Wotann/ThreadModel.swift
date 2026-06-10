@@ -156,8 +156,12 @@ final class ThreadModel: Identifiable {
     var accessLevel: String
     var modelId: String?
     var effort: String?
+    /// The provider kind this conversation is pinned to, or nil when it follows the active provider.
+    var providerKind: String?
     var projectId: String?
     var models: [ModelChoice] = ThreadModel.fallbackModels
+    /// Every configured provider's menu; with more than one, the pill shows provider sections.
+    var modelGroups: [ModelGroupChoice] = []
     var memoryScanning = false
     var memoryScanStatus: String?
 
@@ -174,7 +178,8 @@ final class ThreadModel: Identifiable {
 
     init(sessionId: String, title: String, link: HomeLink, initialText: String? = nil, seedText: String = "",
          accessLevel: String = "ask", modelId: String? = nil, effort: String? = nil,
-         projectId: String? = nil, pendingQuestion: PendingQuestion? = nil, isNew: Bool) {
+         providerKind: String? = nil, projectId: String? = nil, pendingQuestion: PendingQuestion? = nil,
+         isNew: Bool) {
         self.sessionId = sessionId
         self.title = title
         self.link = link
@@ -183,6 +188,7 @@ final class ThreadModel: Identifiable {
         self.accessLevel = accessLevel
         self.modelId = modelId
         self.effort = effort
+        self.providerKind = providerKind
         self.projectId = projectId
         self.isNew = isNew
         self.question = pendingQuestion
@@ -391,10 +397,12 @@ final class ThreadModel: Identifiable {
     // Load the model catalog the picker offers, and adopt the default if none is chosen yet. If the link
     // is slow or returns nothing, keep the built-in fallback so the picker never goes dead (the bug where
     // it stayed disabled on "Model"). The real catalog replaces the fallback the moment it arrives.
+    // {all:true} also brings every configured provider's menu, so the picker can group by provider.
     func loadModels() async {
-        guard let result = try? await link.rpc("models.list") else { return }
+        guard let result = try? await link.rpc("models.list", ["all": true]) else { return }
         let loaded = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
         if !loaded.isEmpty { models = loaded }
+        modelGroups = (result["groups"] as? [[String: Any]] ?? []).compactMap { ModelGroupChoice(json: $0) }
         if modelId == nil { modelId = (result["defaultModel"] as? String) ?? models.first(where: { $0.isDefault })?.id }
     }
 
@@ -408,12 +416,15 @@ final class ThreadModel: Identifiable {
         }
     }
 
-    // Set the conversation's model and reasoning effort. Optimistic locally, persisted on the daemon.
-    func setModel(_ id: String, effort newEffort: String?) {
+    // Set the conversation's model and reasoning effort, optionally pinning a provider (a pick from
+    // a non-active group in the grouped picker). Optimistic locally, persisted on the daemon.
+    func setModel(_ id: String, effort newEffort: String?, provider: String? = nil) {
         modelId = id
         effort = newEffort
+        providerKind = provider
         var params: [String: Any] = ["sessionId": sessionId, "model": id]
         if let newEffort { params["effort"] = newEffort }
+        if let provider { params["provider"] = provider }
         Task { [weak self] in
             guard let self else { return }
             _ = try? await self.link.rpc("session.model", params)
@@ -435,12 +446,24 @@ final class ThreadModel: Identifiable {
         let chosen = resolvedModelChoice
         let name = chosen?.label ?? resolvedModelId ?? "Model"
         let effortLabel = chosen?.efforts.first(where: { $0.value == resolvedEffort })?.label ?? resolvedEffort
-        if let effortLabel, !effortLabel.isEmpty { return "\(name) \u{00B7} \(effortLabel)" }
-        return name
+        var label = name
+        if let effortLabel, !effortLabel.isEmpty { label = "\(name) \u{00B7} \(effortLabel)" }
+        if let pinned = pinnedGroupLabel { label = "\(label) \u{00B7} \(pinned)" }
+        return label
+    }
+
+    /// The pinned provider's section name ("Ollama"), when this chat runs off the active provider.
+    var pinnedGroupLabel: String? {
+        guard let providerKind else { return nil }
+        return modelGroups.first { $0.kind == providerKind && !$0.active }?.label
     }
 
     private var resolvedModelChoice: ModelChoice? {
-        if let modelId { return models.first { $0.id == modelId } }
+        if let modelId {
+            // A pinned conversation's model may live outside the active menu - search the groups too.
+            return models.first { $0.id == modelId }
+                ?? modelGroups.flatMap(\.models).first { $0.id == modelId }
+        }
         return models.first(where: { $0.isDefault }) ?? models.first
     }
 

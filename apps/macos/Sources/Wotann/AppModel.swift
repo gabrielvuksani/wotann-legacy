@@ -123,11 +123,15 @@ final class AppModel {
     var configuredProviders: [ConfiguredProvider] = []
     /// The model catalog the entry composers' pills draw from (loaded once on connect).
     var models: [ModelOption] = []
+    /// Every configured provider's menu; with more than one, the pills show provider sections.
+    var modelGroups: [ModelGroup] = []
     var defaultModelId = ""
     /// The new-conversation draft config set from the Today composer's pills; applied when you ask.
     var draftAccess: AccessLevel = .ask
     var draftModel: String? = "gpt-5.5" // out-of-the-box seed; loadModels reseeds it to the configured provider's default
     var draftEffort: String? = "low"
+    /// The provider kind a draft pick outside the active group pins, or nil for the active provider.
+    var draftProvider: String?
     var draftProject: String?
     /// Whether the Mac has granted Wotann the Accessibility permission its computer-use needs. nil until
     /// first checked, true when granted, false when the user has not allowed it yet (so Today can offer to
@@ -217,8 +221,11 @@ final class AppModel {
         Task { [weak self] in
             guard let self, let catalog = try? await client.listModels() else { return }
             self.models = catalog.models
+            self.modelGroups = catalog.groups
             self.defaultModelId = catalog.defaultId
-            if !catalog.models.contains(where: { $0.id == self.draftModel }) {
+            // Reseed only a draft on the ACTIVE menu; a draft pinned to another provider's group
+            // (draftProvider set) is intentionally off that menu and must survive the reload.
+            if self.draftProvider == nil, !catalog.models.contains(where: { $0.id == self.draftModel }) {
                 self.draftModel = catalog.defaultId.isEmpty ? nil : catalog.defaultId
                 let efforts = catalog.models.first(where: { $0.id == catalog.defaultId })?.efforts ?? []
                 if let effort = self.draftEffort, !efforts.contains(where: { $0.value == effort }) {
@@ -574,6 +581,7 @@ final class AppModel {
             accessLevel: draftAccess,
             model: draftModel,
             effort: draftEffort,
+            provider: draftProvider,
             projectId: draftProject,
             isNew: true
         )
@@ -593,6 +601,7 @@ final class AppModel {
             accessLevel: summary.accessLevel,
             model: summary.model,
             effort: summary.effort,
+            provider: summary.provider,
             projectId: summary.projectId,
             initialQuestion: pendingQuestions.first { $0.sessionId == summary.id }
         )
@@ -613,6 +622,7 @@ final class AppModel {
             accessLevel: summary?.accessLevel ?? .ask,
             model: summary?.model,
             effort: summary?.effort,
+            provider: summary?.provider,
             projectId: summary?.projectId,
             initialQuestion: pendingQuestions.first { $0.sessionId == id }
         )
@@ -632,6 +642,7 @@ final class AppModel {
             accessLevel: summary?.accessLevel ?? .ask,
             model: summary?.model,
             effort: summary?.effort,
+            provider: summary?.provider,
             projectId: summary?.projectId,
             initialQuestion: question
         )

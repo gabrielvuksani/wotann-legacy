@@ -779,19 +779,24 @@ actor DaemonClient {
         _ = try await rpc("session.access", ["sessionId": sessionId, "level": level])
     }
 
-    // The models the composer pill can offer, plus the id of the default one, from models.list.
-    func listModels() async throws -> (models: [ModelOption], defaultId: String) {
-        let r = try await rpc("models.list", [:])
+    // The whole grouped model menu from models.list {all:true}: the active provider's flat menu
+    // (back-compat for callers that only want it) plus one group per configured provider, so the
+    // pill can offer every provider's models and pin a conversation to the picked one.
+    func listModels() async throws -> (models: [ModelOption], defaultId: String, groups: [ModelGroup]) {
+        let r = try await rpc("models.list", ["all": true])
         let raw = r["models"] as? [[String: Any]] ?? []
         let models = raw.compactMap { ModelOption(json: $0) }
-        return (models, r["defaultModel"] as? String ?? models.first?.id ?? "")
+        let groups = (r["groups"] as? [[String: Any]] ?? []).compactMap { ModelGroup(json: $0) }
+        return (models, r["defaultModel"] as? String ?? models.first?.id ?? "", groups)
     }
 
-    // Set a conversation's model and (optionally) reasoning effort. The next turn reads it from the
-    // session log and runs on it.
-    func setModel(sessionId: String, model: String, effort: String?) async throws {
+    // Set a conversation's model and (optionally) reasoning effort. A provider kind pins THIS
+    // conversation to that configured provider (the grouped pill sends it for picks outside the
+    // active group). The next turn reads all three from the session log and runs on them.
+    func setModel(sessionId: String, model: String, effort: String?, provider: String? = nil) async throws {
         var params: [String: Any] = ["sessionId": sessionId, "model": model]
         if let effort { params["effort"] = effort }
+        if let provider { params["provider"] = provider }
         _ = try await rpc("session.model", params)
     }
 

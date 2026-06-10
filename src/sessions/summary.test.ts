@@ -34,6 +34,7 @@ describe("sessions/summary", () => {
         accessLevel: "ask",
         model: null,
         effort: null,
+        provider: null,
       });
     });
 
@@ -47,6 +48,12 @@ describe("sessions/summary", () => {
       ]);
       expect(chosen?.model).toBe("gpt-5.5-codex");
       expect(chosen?.effort).toBe("high");
+      const pinned = summarizeEvents("s3", [
+        ev(1, "t1", "model_set", { model: "gemma4:e4b", provider: "ollama" }),
+        ev(2, "t2", "user_message", { text: "run it locally" }),
+      ]);
+      expect(pinned?.provider).toBe("ollama");
+      expect(none?.provider).toBeNull();
     });
 
     test("carries the conversation's access level (defaulting to ask)", () => {

@@ -105,13 +105,14 @@ private struct ThreadQuestionOrComposer: View {
                 accessLevel: model.accessLevel,
                 modelLabel: model.modelLabel,
                 models: model.models,
+                modelGroups: model.modelGroups,
                 modelId: model.modelId,
                 effort: model.effort,
                 seedText: model.seedText,
                 draft: $composerDraft,
                 autoFocus: model.isNew,
                 setAccess: { model.setAccess($0) },
-                setModel: { id, effort in model.setModel(id, effort: effort) },
+                setModel: { id, effort, provider in model.setModel(id, effort: effort, provider: provider) },
                 onStop: { model.cancelTurn() },
                 onSend: { text, images, attachments in model.send(text, images: images, attachments: attachments) }
             )
@@ -1007,13 +1008,16 @@ struct ConsoleComposer: View {
     let accessLevel: String
     let modelLabel: String
     let models: [ModelChoice]
+    // Every configured provider's menu; with more than one, the picker shows provider sections and
+    // a pick outside the active section pins the conversation to that provider.
+    var modelGroups: [ModelGroupChoice] = []
     let modelId: String?
     let effort: String?
     let seedText: String
     @Binding var draft: String?
     let autoFocus: Bool
     let setAccess: (String) -> Void
-    let setModel: (String, String?) -> Void
+    let setModel: (String, String?, String?) -> Void
     let onStop: () -> Void
     let onSend: (String, [ChatImageAttachment], [ChatFileAttachment]) -> Void
     @State private var text = ""
@@ -1039,8 +1043,14 @@ struct ConsoleComposer: View {
         default: return Ink.clay
         }
     }
+    private var visibleGroups: [ModelGroupChoice] {
+        modelGroups.filter { !$0.models.isEmpty }
+    }
     private var currentModel: ModelChoice? {
-        if let modelId { return models.first { $0.id == modelId } }
+        if let modelId {
+            // A pinned conversation's model may live outside the active menu - search the groups too.
+            return models.first { $0.id == modelId } ?? modelGroups.flatMap(\.models).first { $0.id == modelId }
+        }
         return models.first(where: { $0.isDefault }) ?? models.first
     }
     private var currentModelId: String? {
@@ -1114,17 +1124,18 @@ struct ConsoleComposer: View {
                 }
                 .layoutPriority(2)
                 Spacer(minLength: 6)
-                // The model + effort, in a pill (the locked detail). Tapping picks the model and reasoning.
+                // The model + effort, in a pill (the locked detail). Tapping picks the model and
+                // reasoning; with more than one configured provider the picker groups by provider,
+                // and a pick outside the active section pins the conversation to that provider.
                 Menu {
-                    ForEach(models) { choice in
-                        if choice.efforts.isEmpty {
-                            modelItem(choice.label, choice.id, nil, on: currentModelId == choice.id && currentEffort == nil)
-                        } else {
-                            ForEach(choice.efforts) { effort in
-                                modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value,
-                                          on: currentModelId == choice.id && currentEffort == effort.value)
+                    if visibleGroups.count > 1 {
+                        ForEach(visibleGroups) { group in
+                            Section(group.label) {
+                                modelEntries(group.models, provider: group.active ? nil : group.kind)
                             }
                         }
+                    } else {
+                        modelEntries(models, provider: nil)
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -1404,8 +1415,23 @@ struct ConsoleComposer: View {
         }
     }
 
-    private func modelItem(_ title: String, _ id: String, _ effort: String?, on: Bool) -> some View {
-        Button { setModel(id, effort) } label: {
+    // One provider's models as picker rows; provider is the kind to pin (nil = the active provider).
+    @ViewBuilder private func modelEntries(_ options: [ModelChoice], provider: String?) -> some View {
+        ForEach(options) { choice in
+            if choice.efforts.isEmpty {
+                modelItem(choice.label, choice.id, nil, provider: provider,
+                          on: currentModelId == choice.id && currentEffort == nil)
+            } else {
+                ForEach(choice.efforts) { effort in
+                    modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value, provider: provider,
+                              on: currentModelId == choice.id && currentEffort == effort.value)
+                }
+            }
+        }
+    }
+
+    private func modelItem(_ title: String, _ id: String, _ effort: String?, provider: String?, on: Bool) -> some View {
+        Button { setModel(id, effort, provider) } label: {
             if on { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }

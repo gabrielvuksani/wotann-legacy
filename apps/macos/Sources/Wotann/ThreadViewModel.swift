@@ -93,8 +93,12 @@ final class ThreadViewModel: Identifiable {
     var model: String?
     /// The conversation's chosen reasoning effort ("low"/"medium"/"high"), or nil for the default.
     var effort: String?
+    /// The provider kind this conversation is pinned to, or nil when it follows the active provider.
+    var provider: String?
     /// The models the composer pill can offer (the daemon's catalog), loaded once on open.
     var availableModels: [ModelOption] = []
+    /// Every configured provider's menu; with more than one, the pill shows provider sections.
+    var modelGroups: [ModelGroup] = []
     /// The default model id, so the pill can show it before the user picks anything.
     var defaultModelId: String = ""
     /// The project this conversation is filed under (nil = loose). Shown and changed in the composer.
@@ -141,6 +145,7 @@ final class ThreadViewModel: Identifiable {
         accessLevel: AccessLevel = .ask,
         model: String? = nil,
         effort: String? = nil,
+        provider: String? = nil,
         projectId: String? = nil,
         initialQuestion: PendingQuestion? = nil,
         isNew: Bool = false
@@ -151,6 +156,7 @@ final class ThreadViewModel: Identifiable {
         self.accessLevel = accessLevel
         self.model = model
         self.effort = effort
+        self.provider = provider
         self.projectId = projectId
         self.question = initialQuestion
         self.isNew = isNew
@@ -167,15 +173,19 @@ final class ThreadViewModel: Identifiable {
         }
     }
 
-    // Change this conversation's model and reasoning effort. Reflected immediately, then persisted;
-    // the next turn reads it from the session log and runs on it.
-    func setModel(_ modelId: String, effort: String?) {
-        guard modelId != model || effort != self.effort else { return }
+    // Change this conversation's model and reasoning effort, optionally pinning a provider (a pick
+    // from a non-active group in the grouped pill). Reflected immediately, then persisted; the next
+    // turn reads all three from the session log and runs on them.
+    func setModel(_ modelId: String, effort: String?, provider providerKind: String? = nil) {
+        guard modelId != model || effort != self.effort || providerKind != provider else { return }
         model = modelId
         self.effort = effort
+        provider = providerKind
         Task { [weak self] in
             guard let self else { return }
-            try? await self.client.setModel(sessionId: self.sessionId, model: modelId, effort: effort)
+            try? await self.client.setModel(
+                sessionId: self.sessionId, model: modelId, effort: effort, provider: providerKind
+            )
         }
     }
 
@@ -185,6 +195,7 @@ final class ThreadViewModel: Identifiable {
             guard let self else { return }
             guard let catalog = try? await self.client.listModels() else { return }
             self.availableModels = catalog.models
+            self.modelGroups = catalog.groups
             self.defaultModelId = catalog.defaultId
         }
     }
@@ -349,7 +360,9 @@ final class ThreadViewModel: Identifiable {
                 try? await self.client.setAccess(sessionId: self.sessionId, level: self.accessLevel.rawValue)
             }
             if let chosen = self.model {
-                try? await self.client.setModel(sessionId: self.sessionId, model: chosen, effort: self.effort)
+                try? await self.client.setModel(
+                    sessionId: self.sessionId, model: chosen, effort: self.effort, provider: self.provider
+                )
             }
             if let pid = self.projectId {
                 try? await self.client.assignSession(sessionId: self.sessionId, projectId: pid)

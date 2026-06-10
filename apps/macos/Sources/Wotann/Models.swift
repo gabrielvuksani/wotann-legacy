@@ -60,6 +60,27 @@ struct ModelOption: Identifiable, Sendable {
     }
 }
 
+// One configured provider's section of the grouped model menu, from models.list {all:true}. When
+// more than one group has models, the pill shows sections; picking outside the active group pins
+// the conversation to that provider via session.model {provider}.
+struct ModelGroup: Identifiable, Sendable {
+    let kind: String
+    let label: String
+    let active: Bool
+    let models: [ModelOption]
+    let defaultId: String
+    var id: String { kind }
+
+    init?(json: [String: Any]) {
+        guard let kind = json["kind"] as? String else { return nil }
+        self.kind = kind
+        self.label = json["label"] as? String ?? kind
+        self.active = json["active"] as? Bool ?? false
+        self.models = (json["models"] as? [[String: Any]] ?? []).compactMap { ModelOption(json: $0) }
+        self.defaultId = json["defaultModel"] as? String ?? ""
+    }
+}
+
 // A project (a context), as projects.list returns it: a name, a distinguishing color, optional
 // standing instructions, and for a code project a folder and branch. Drives the sidebar's project
 // blocks. The colored letter-tile is the name's first letter on the project's color.
@@ -1506,6 +1527,7 @@ struct SessionSummary: Identifiable, Sendable {
     let accessLevel: AccessLevel // how much this conversation may do on its own
     let model: String? // the conversation's chosen model, or nil to use the provider default
     let effort: String? // the conversation's chosen reasoning effort, or nil for the model default
+    let provider: String? // the conversation's pinned provider kind, or nil for the active provider
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -1522,6 +1544,7 @@ struct SessionSummary: Identifiable, Sendable {
         self.projectId = json["projectId"] as? String
         self.accessLevel = AccessLevel(raw: json["accessLevel"] as? String)
         self.model = json["model"] as? String
+        self.provider = json["provider"] as? String
         self.effort = json["effort"] as? String
     }
 }

@@ -319,6 +319,7 @@ struct SessionSummary: Identifiable, Sendable {
     let accessLevel: String
     let model: String?
     let effort: String?
+    let provider: String?   // the conversation's pinned provider kind, or nil for the active one
     let running: Bool   // a turn is in flight right now (the agent kept working after you closed it)
     let projectId: String?  // the context this chat is filed under, or nil for loose work
 
@@ -337,6 +338,7 @@ struct SessionSummary: Identifiable, Sendable {
         self.accessLevel = json["accessLevel"] as? String ?? "ask"
         self.model = json["model"] as? String
         self.effort = json["effort"] as? String
+        self.provider = json["provider"] as? String
         self.running = json["running"] as? Bool ?? false
         self.projectId = json["projectId"] as? String
     }
@@ -1240,6 +1242,27 @@ struct ModelChoice: Identifiable, Sendable {
             return EffortChoice(value: value, label: label)
         }
         self.isDefault = json["isDefault"] as? Bool ?? false
+    }
+}
+
+// One configured provider's section of the grouped model menu, from models.list {all:true}. With
+// more than one group the composer pill shows provider sections; picking outside the active group
+// pins the conversation to that provider via session.model {provider}.
+struct ModelGroupChoice: Identifiable, Sendable {
+    let kind: String
+    let label: String
+    let active: Bool
+    let models: [ModelChoice]
+    let defaultId: String
+    var id: String { kind }
+
+    init?(json: [String: Any]) {
+        guard let kind = json["kind"] as? String else { return nil }
+        self.kind = kind
+        self.label = json["label"] as? String ?? kind
+        self.active = json["active"] as? Bool ?? false
+        self.models = (json["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
+        self.defaultId = json["defaultModel"] as? String ?? ""
     }
 }
 

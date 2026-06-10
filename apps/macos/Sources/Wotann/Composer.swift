@@ -13,12 +13,16 @@ struct Composer: View {
     var accessLevel: AccessLevel? = nil
     var onAccessChange: ((AccessLevel) -> Void)? = nil
     // When models are provided, a model + reasoning pill joins the control row. The selection is the
-    // conversation's chosen model/effort (nil falls back to the default), and onModelChange persists it.
+    // conversation's chosen model/effort (nil falls back to the default), and onModelChange persists
+    // it - the third argument is the provider kind for a pick outside the active group (nil = the
+    // active provider), which pins the conversation to that provider.
     var models: [ModelOption] = []
+    var modelGroups: [ModelGroup] = []
     var selectedModel: String? = nil
     var selectedEffort: String? = nil
+    var selectedProvider: String? = nil
     var defaultModelId: String = ""
-    var onModelChange: ((String, String?) -> Void)? = nil
+    var onModelChange: ((String, String?, String?) -> Void)? = nil
     // When a project handler is provided, a project pill joins the row: file this conversation under
     // a project (or keep it loose). The selection is the conversation's project id (nil = loose).
     var projects: [Project] = []
@@ -79,16 +83,29 @@ struct Composer: View {
         .onDisappear { voice.stop() }
     }
 
-    // The model the pill currently reflects: the explicit selection, else the default.
+    // Provider sections with anything to offer; the menu groups only when there is a real choice.
+    private var visibleGroups: [ModelGroup] {
+        modelGroups.filter { !$0.models.isEmpty }
+    }
+
+    // The model the pill currently reflects: the explicit selection, else the default. A pinned
+    // conversation's model may live outside the active menu, so the groups are searched too.
     private var currentModel: ModelOption? {
         let id = selectedModel ?? defaultModelId
-        return models.first { $0.id == id }
+        return models.first { $0.id == id } ?? modelGroups.flatMap(\.models).first { $0.id == id }
     }
 
     // The plain-language label for the chosen effort ("Fast"/"High"/"Max"), or nil when none is set.
     private var currentEffortLabel: String? {
         guard let selectedEffort, let model = currentModel else { return nil }
         return model.efforts.first { $0.value == selectedEffort }?.label
+    }
+
+    // The pinned provider's section label ("Ollama"), shown on the pill so a conversation running
+    // off the active provider says so at a glance. Nil when the chat follows the active provider.
+    private var pinnedProviderLabel: String? {
+        guard let selectedProvider else { return nil }
+        return visibleGroups.first { $0.kind == selectedProvider && !$0.active }?.label
     }
 
     // The project this conversation is filed under, or nil for a loose chat.
@@ -139,15 +156,23 @@ struct Composer: View {
 
             if !models.isEmpty, let onModelChange {
                 Menu {
-                    ForEach(models) { option in
-                        Menu(option.label) {
-                            ForEach(option.efforts) { effort in
-                                Button(effort.label) { onModelChange(option.id, effort.value) }
+                    // With more than one configured provider the menu groups by provider; picking
+                    // outside the active section pins the conversation to that provider.
+                    if visibleGroups.count > 1 {
+                        ForEach(visibleGroups) { group in
+                            Section(group.label) {
+                                modelEntries(group.models, provider: group.active ? nil : group.kind, change: onModelChange)
                             }
                         }
+                    } else {
+                        modelEntries(models, provider: nil, change: onModelChange)
                     }
                 } label: {
-                    ModelPill(name: currentModel?.label ?? "Model", effort: currentEffortLabel)
+                    ModelPill(
+                        name: currentModel?.label ?? selectedModel ?? "Model",
+                        effort: currentEffortLabel,
+                        provider: pinnedProviderLabel
+                    )
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -161,6 +186,27 @@ struct Composer: View {
         .padding(.trailing, 8)
         .padding(.bottom, 8)
         .padding(.top, 2)
+    }
+
+    // One provider's models as menu entries. A model with an effort ladder opens a submenu of
+    // efforts; one without (local models, NVIDIA's hosted ids) is picked directly - an empty
+    // submenu used to make those models unselectable.
+    @ViewBuilder private func modelEntries(
+        _ options: [ModelOption],
+        provider: String?,
+        change: @escaping (String, String?, String?) -> Void
+    ) -> some View {
+        ForEach(options) { option in
+            if option.efforts.isEmpty {
+                Button(option.label) { change(option.id, nil, provider) }
+            } else {
+                Menu(option.label) {
+                    ForEach(option.efforts) { effort in
+                        Button(effort.label) { change(option.id, effort.value, provider) }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder private var actionButton: some View {
@@ -278,10 +324,12 @@ private struct ProjectPill: View {
 }
 
 // The model + reasoning pill in the composer. Quiet neutral ink (the model is plumbing, not a
-// warning): the model's name, and the chosen effort as a trailing detail when one is set.
+// warning): the model's name, the chosen effort as a trailing detail when one is set, and the
+// pinned provider's name when this conversation runs off the active provider.
 private struct ModelPill: View {
     let name: String
     let effort: String?
+    var provider: String? = nil
 
     var body: some View {
         HStack(spacing: 5) {
@@ -289,6 +337,9 @@ private struct ModelPill: View {
             Text(name).font(.system(size: 11.5, weight: .medium))
             if let effort {
                 Text(effort).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.ink3)
+            }
+            if let provider {
+                Text(provider).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.ink3)
             }
             Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.55)
         }

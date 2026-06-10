@@ -46,6 +46,8 @@ export interface SessionSummary {
   readonly model: string | null;
   /** The conversation's chosen reasoning effort, or null for the model's default. */
   readonly effort: string | null;
+  /** The conversation's pinned provider kind, or null when it follows the active provider. */
+  readonly provider: string | null;
 }
 
 /** Collapse whitespace to single spaces, trim, and bound the length so payloads stay small. */
@@ -108,6 +110,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
     accessLevel: accessOfSession(events),
     model: selection?.model ?? null,
     effort: selection?.effort ?? null,
+    provider: selection?.provider ?? null,
   };
 }
 
