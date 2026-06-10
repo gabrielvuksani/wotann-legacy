@@ -14,7 +14,7 @@ import { defineMethod } from "../method";
 export const method = defineMethod({
   name: "auth.useApiKey",
   params: z.object({
-    provider: z.enum(["openai-compatible", "anthropic", "gemini", "nvidia"]),
+    provider: z.enum(["openai-compatible", "gemini", "nvidia"]),
     apiKey: z.string().trim().min(8).max(4000),
     model: z.string().trim().min(1).max(120).optional(),
     baseUrl: z.string().trim().url().max(500).optional(),

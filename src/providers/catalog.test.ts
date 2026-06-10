@@ -34,7 +34,7 @@ describe("providers/catalog", () => {
 
 describe("providers/catalogForProvider", () => {
   test("each API-key provider gets a distinct menu with exactly one default", () => {
-    for (const kind of ["anthropic", "gemini", "nvidia"]) {
+    for (const kind of ["gemini", "nvidia"]) {
       const menu = catalogForProvider(kind);
       expect(menu.length).toBeGreaterThan(0);
       expect(menu.filter((m) => m.isDefault).length).toBe(1);

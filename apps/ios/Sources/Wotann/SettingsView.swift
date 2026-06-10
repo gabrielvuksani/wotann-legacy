@@ -277,7 +277,7 @@ struct SettingsView: View {
     }
 
     private var isApiKeyProviderActive: Bool {
-        ["openai-compatible", "anthropic", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
+        ["openai-compatible", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
     }
 
     private var browserAllowlistControl: some View {
@@ -891,7 +891,6 @@ private struct ApiKeySheet: View {
 
     private static let providers: [(value: String, title: String)] = [
         ("openai-compatible", "OpenAI"),
-        ("anthropic", "Anthropic"),
         ("gemini", "Google"),
         ("nvidia", "NVIDIA"),
     ]

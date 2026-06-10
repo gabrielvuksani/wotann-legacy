@@ -19,7 +19,6 @@ describe("providers/factory", () => {
   });
 
   test("creates the API-key adapters by kind", () => {
-    expect(createProvider({ kind: "anthropic", apiKey: "k", model: "m" }).id).toBe("anthropic");
     expect(createProvider({ kind: "gemini", apiKey: "k", model: "m" }).id).toBe("gemini");
     expect(createProvider({ kind: "nvidia", apiKey: "k", model: "m" }).id).toBe("nvidia");
   });

@@ -148,7 +148,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Advanced: run Wotann on your own OpenAI, Anthropic, Google, or NVIDIA key instead of a signed-in plan. The key stays on this Mac.")
+                Text("Advanced: run Wotann on your own OpenAI, Google, or NVIDIA key instead of a signed-in plan. The key stays on this Mac.")
                     .font(.caption)
                     .foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -157,7 +157,7 @@ struct SettingsView: View {
     }
 
     private var isApiKeyProviderActive: Bool {
-        ["openai-compatible", "anthropic", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
+        ["openai-compatible", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
     }
 
     private var header: some View {
@@ -973,7 +973,6 @@ private struct ApiKeySheet: View {
 
     private static let providers: [(value: String, title: String)] = [
         ("openai-compatible", "OpenAI"),
-        ("anthropic", "Anthropic"),
         ("gemini", "Google"),
         ("nvidia", "NVIDIA"),
     ]

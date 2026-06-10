@@ -214,17 +214,6 @@ export function resolveProvider(env: Env, providerChoicePath?: string): Provider
     };
   }
 
-  const anthropicKey = env["ANTHROPIC_API_KEY"];
-  if (anthropicKey !== undefined && anthropicKey.length > 0) {
-    const baseUrl = env["ANTHROPIC_BASE_URL"];
-    return {
-      kind: "anthropic",
-      apiKey: anthropicKey,
-      model: env["ANTHROPIC_MODEL"] ?? "claude-sonnet-4-6",
-      ...(baseUrl ? { baseUrl } : {}),
-    };
-  }
-
   const geminiKey = env["GEMINI_API_KEY"];
   if (geminiKey !== undefined && geminiKey.length > 0) {
     const baseUrl = env["GEMINI_BASE_URL"];

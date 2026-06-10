@@ -170,15 +170,15 @@ describe("rpc/auth.useApiKey and auth.usePlan", () => {
     };
     try {
       const set = await dispatch(
-        { id: "k", method: "auth.useApiKey", params: { provider: "anthropic", apiKey: "sk-ant-paste" } },
+        { id: "k", method: "auth.useApiKey", params: { provider: "gemini", apiKey: "g-key-paste" } },
         rpcCtx,
       );
       expect(set.ok).toBe(true);
       expect(refreshed).toBe(1);
       expect(readProviderChoiceSync(choicePath)).toEqual({
-        kind: "anthropic",
-        apiKey: "sk-ant-paste",
-        model: "claude-sonnet-4-6",
+        kind: "gemini",
+        apiKey: "g-key-paste",
+        model: "gemini-3.5-flash",
       });
       expect((await stat(choicePath)).mode & 0o777).toBe(0o600);
 

@@ -22,8 +22,8 @@ describe("providers/choice", () => {
   test("round-trips a choice owner-only; missing and corrupt read as no choice", async () => {
     expect(readProviderChoiceSync(path)).toBeNull();
 
-    await writeProviderChoice(path, { kind: "anthropic", apiKey: "sk-ant-x", model: "claude-sonnet-4-6" });
-    expect(readProviderChoiceSync(path)).toEqual({ kind: "anthropic", apiKey: "sk-ant-x", model: "claude-sonnet-4-6" });
+    await writeProviderChoice(path, { kind: "gemini", apiKey: "g-x", model: "gemini-3.5-flash" });
+    expect(readProviderChoiceSync(path)).toEqual({ kind: "gemini", apiKey: "g-x", model: "gemini-3.5-flash" });
     expect(((await stat(path)).mode & 0o777)).toBe(0o600);
 
     await writeFile(path, "{nope", "utf8");
@@ -50,8 +50,8 @@ describe("providers/choice", () => {
 
   test("the env chain resolves each key in order, ending at NVIDIA", () => {
     const base = { AGENT_CODEX_AUTH: join(dir, "no-auth.json") };
-    expect(resolveProvider({ ...base, ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n" }, path))
-      .toMatchObject({ kind: "anthropic", apiKey: "a" });
+    expect(resolveProvider({ ...base, OPENAI_API_KEY: "o", GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n" }, path))
+      .toMatchObject({ kind: "openai-compatible", apiKey: "o" });
     expect(resolveProvider({ ...base, GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n" }, path))
       .toMatchObject({ kind: "gemini", apiKey: "g" });
     expect(resolveProvider({ ...base, NVIDIA_API_KEY: "nvapi-x" }, path)).toEqual({

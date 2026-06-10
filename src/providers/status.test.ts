@@ -27,9 +27,9 @@ describe("providers/status", () => {
   });
 
   test("an unknown provider kind is still reported as ready, labelled by its kind", () => {
-    const s = describeAuth({ kind: "anthropic-subscription", model: "claude-4" });
+    const s = describeAuth({ kind: "future-subscription", model: "model-x" });
     expect(s.ready).toBe(true);
-    expect(s.provider).toBe("anthropic-subscription");
-    expect(s.label).toBe("anthropic-subscription");
+    expect(s.provider).toBe("future-subscription");
+    expect(s.label).toBe("future-subscription");
   });
 });

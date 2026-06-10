@@ -31,7 +31,7 @@ export interface AuthStatus {
   readonly detail: string;
 }
 
-const API_KEY_KINDS = new Set(["openai-compatible", "anthropic", "gemini", "nvidia"]);
+const API_KEY_KINDS = new Set(["openai-compatible", "gemini", "nvidia"]);
 
 /**
  * Turn a provider description (or null, when the daemon is running but not signed in) into the
