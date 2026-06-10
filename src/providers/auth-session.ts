@@ -33,6 +33,8 @@ export interface AuthSession {
   signIn(opts?: { deviceAuth?: boolean; accessTokenFromEnv?: boolean }): Promise<AuthOutcome>;
   /** Install the codex sign-in helper (the caller obtains consent first). */
   installCli(): Promise<boolean>;
+  /** Re-resolve the provider config and adopt it live (after a provider-choice write). */
+  refresh(): boolean;
 }
 
 export interface CreateAuthSessionOptions {
@@ -93,5 +95,14 @@ export function createAuthSession(opts: CreateAuthSessionOptions): AuthSession {
       }
     },
     installCli: () => installCodexCli(deps),
+    refresh() {
+      const adopted = adopt();
+      if (!adopted) {
+        // No usable config anymore (e.g. the explicit choice was cleared and no plan is present).
+        provider = unconfiguredProvider();
+        info = undefined;
+      }
+      return adopted;
+    },
   };
 }

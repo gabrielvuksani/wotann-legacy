@@ -64,6 +64,8 @@ describe("rpc/dispatch (generated router)", () => {
       "auth.installCli",
       "auth.login",
       "auth.status",
+      "auth.useApiKey",
+      "auth.usePlan",
       "autonomy.briefing",
       "autonomy.settings",
       "autonomy.updateSettings",

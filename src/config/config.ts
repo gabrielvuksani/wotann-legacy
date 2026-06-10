@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { ProviderConfig } from "../providers/factory";
 import { defaultCodexAuthPath, hasCodexSubscription } from "../providers/codex-auth";
+import { readProviderChoiceSync } from "../providers/choice";
 
 /** Environment source (e.g. process.env). Read by key; only known keys are used. */
 export type Env = Record<string, string | undefined>;
@@ -11,6 +12,8 @@ const DEFAULT_BROWSER_ALLOWLIST: readonly string[] = ["example.com", "wikipedia.
 export interface AppConfig {
   /** null when no model is configured (the CLI can still run a labeled --demo). */
   readonly provider: ProviderConfig | null;
+  /** JSON document for the user's explicit provider choice (owner-only; holds the API key). */
+  readonly providerChoicePath: string;
   readonly workspaceRoot: string;
   readonly sessionsDir: string;
   /** JSON document of the user's projects (a context: name, color, instructions, optional folder). */
@@ -178,7 +181,19 @@ export const DEFAULT_SYSTEM_PROMPT =
  * it live after the user signs in, swapping the unconfigured provider for the real
  * one without a restart.
  */
-export function resolveProvider(env: Env): ProviderConfig | null {
+export function resolveProvider(env: Env, providerChoicePath?: string): ProviderConfig | null {
+  // An explicit, persisted user choice beats the subscription-first default. `kind: "plan"` is an
+  // explicit revert and falls through to the normal chain.
+  const choice = providerChoicePath !== undefined ? readProviderChoiceSync(providerChoicePath) : null;
+  if (choice !== null && choice.kind !== "plan") {
+    return {
+      kind: choice.kind,
+      apiKey: choice.apiKey,
+      model: choice.model,
+      ...(choice.baseUrl !== undefined ? { baseUrl: choice.baseUrl } : {}),
+    };
+  }
+
   const codexAuthPath = env["AGENT_CODEX_AUTH"] ?? defaultCodexAuthPath();
   if (hasCodexSubscription(codexAuthPath)) {
     return {
@@ -244,7 +259,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     ? allowlistEnv.split(",").map((s) => s.trim()).filter((s) => s.length > 0)
     : DEFAULT_BROWSER_ALLOWLIST;
   return {
-    provider: resolveProvider(env),
+    provider: resolveProvider(env, join(home, "provider.json")),
     workspaceRoot,
     sessionsDir: join(home, "sessions"),
     projectsPath: join(home, "projects.json"),
@@ -257,6 +272,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     bridgePairingCodePath: env["AGENT_BRIDGE_PAIRING_CODE_PATH"] ?? join(home, "bridge.pairing-code"),
     bridgeNodePath: env["AGENT_BRIDGE_NODE_PATH"] ?? join(home, "bridge.node"),
     tokenPath: join(home, "token"),
+    providerChoicePath: join(home, "provider.json"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,
     memoryEnabled: env["AGENT_MEMORY"] !== "off",

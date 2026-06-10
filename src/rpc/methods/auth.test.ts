@@ -1,4 +1,7 @@
 import { test, expect, describe } from "bun:test";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { dispatch } from "../dispatch";
 import type { RpcContext } from "../method";
@@ -8,6 +11,7 @@ import { defaultRegistry } from "../../tools/index";
 import type { ProviderInfo } from "../../providers/status";
 import type { AuthSession, LoginPhase } from "../../providers/auth-session";
 import { unconfiguredProvider } from "../../providers/unconfigured";
+import { readProviderChoiceSync } from "../../providers/choice";
 
 function ctx(providerInfo?: ProviderInfo): RpcContext {
   return {
@@ -32,6 +36,7 @@ function fakeAuth(over: Partial<AuthSession> = {}): AuthSession {
     error: () => undefined,
     signIn: async () => ({ ok: true }),
     installCli: async () => true,
+    refresh: () => true,
     ...over,
   };
 }
@@ -143,5 +148,46 @@ describe("rpc/auth.installCli", () => {
     if (!res.ok) throw new Error("auth.installCli failed");
     expect(res.result).toEqual({ ok: true });
     expect(installs).toBe(1);
+  });
+});
+
+describe("rpc/auth.useApiKey and auth.usePlan", () => {
+  test("persists the explicit choice owner-only, adopts live, and reverts to plan", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-auth-choice-"));
+    const choicePath = join(dir, "provider.json");
+    let refreshed = 0;
+    const auth = fakeAuth({ refresh: () => { refreshed += 1; return true; } });
+    const rpcCtx: RpcContext = {
+      services: {
+        provider: scriptedProvider([]),
+        auth,
+        registry: defaultRegistry(),
+        sessionsDir: dir,
+        workspaceRoot: dir,
+        providerChoicePath: choicePath,
+      },
+      turns: createTurnHub(),
+    };
+    try {
+      const set = await dispatch(
+        { id: "k", method: "auth.useApiKey", params: { provider: "anthropic", apiKey: "sk-ant-paste" } },
+        rpcCtx,
+      );
+      expect(set.ok).toBe(true);
+      expect(refreshed).toBe(1);
+      expect(readProviderChoiceSync(choicePath)).toEqual({
+        kind: "anthropic",
+        apiKey: "sk-ant-paste",
+        model: "claude-sonnet-4-6",
+      });
+      expect((await stat(choicePath)).mode & 0o777).toBe(0o600);
+
+      const revert = await dispatch({ id: "p", method: "auth.usePlan", params: {} }, rpcCtx);
+      expect(revert.ok).toBe(true);
+      expect(refreshed).toBe(2);
+      expect(readProviderChoiceSync(choicePath)).toBeNull();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

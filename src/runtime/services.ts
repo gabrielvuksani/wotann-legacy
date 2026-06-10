@@ -29,6 +29,8 @@ export interface RuntimeServices {
    * so a fresh sign-in is adopted without a restart. The driver never reads this - the provider speaks.
    */
   readonly auth?: AuthSession;
+  /** JSON document for the user's explicit provider choice (owner-only; holds the API key). */
+  readonly providerChoicePath?: string;
   readonly registry: ToolRegistry;
   /** Names of RPC methods exposed by this daemon build, for live health/adoption checks. */
   readonly rpcMethodNames?: readonly string[];

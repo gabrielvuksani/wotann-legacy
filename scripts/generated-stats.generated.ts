@@ -3,7 +3,7 @@
 
 export const GENERATED_STATS = {
   engineProtocol: 95,
-  rpcMethodCount: 84,
+  rpcMethodCount: 86,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -14,6 +14,8 @@ export const GENERATED_STATS = {
     "auth.installCli",
     "auth.login",
     "auth.status",
+    "auth.useApiKey",
+    "auth.usePlan",
     "autonomy.briefing",
     "autonomy.settings",
     "autonomy.updateSettings",
