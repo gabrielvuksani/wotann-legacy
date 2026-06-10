@@ -56,7 +56,7 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       detail: model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.",
     };
   }
-  if (info.kind === "openai-compatible") {
+  if (info.kind === "openai-compatible" || info.kind === "anthropic") {
     return {
       ready: true,
       provider: info.kind,

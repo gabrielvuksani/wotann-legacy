@@ -199,6 +199,17 @@ export function resolveProvider(env: Env): ProviderConfig | null {
     };
   }
 
+  const anthropicKey = env["ANTHROPIC_API_KEY"];
+  if (anthropicKey !== undefined && anthropicKey.length > 0) {
+    const baseUrl = env["ANTHROPIC_BASE_URL"];
+    return {
+      kind: "anthropic",
+      apiKey: anthropicKey,
+      model: env["ANTHROPIC_MODEL"] ?? "claude-sonnet-4-6",
+      ...(baseUrl ? { baseUrl } : {}),
+    };
+  }
+
   return null;
 }
 

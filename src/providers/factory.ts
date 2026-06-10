@@ -1,6 +1,7 @@
 import type { ModelResponse } from "../core/types";
 import type { ModelProvider } from "./types";
 import { scriptedProvider } from "./scripted";
+import { anthropicProvider } from "./anthropic";
 import { openAICompatibleProvider } from "./openai-compatible";
 import { chatgptSubscriptionProvider } from "./chatgpt-subscription";
 
@@ -9,6 +10,12 @@ export type ProviderConfig =
   | { readonly kind: "scripted"; readonly replies: readonly ModelResponse[] }
   | {
       readonly kind: "openai-compatible";
+      readonly apiKey: string;
+      readonly model: string;
+      readonly baseUrl?: string;
+    }
+  | {
+      readonly kind: "anthropic";
       readonly apiKey: string;
       readonly model: string;
       readonly baseUrl?: string;
@@ -26,6 +33,8 @@ export function createProvider(config: ProviderConfig): ModelProvider {
       return scriptedProvider(config.replies);
     case "openai-compatible":
       return openAICompatibleProvider(config);
+    case "anthropic":
+      return anthropicProvider(config);
     case "chatgpt-subscription":
       return chatgptSubscriptionProvider(config);
     default: {
