@@ -18,6 +18,10 @@ export const method = defineMethod({
     artifactId: z.string().optional(),
   }),
   async handle(params, ctx) {
+    // A caller-chosen id that collides with a session mid-turn would interleave two histories.
+    if (params.newSessionId !== undefined && ctx.turns.isActive(params.newSessionId)) {
+      throw new RpcInvalidParams("that conversation is busy - wait for its turn to finish");
+    }
     let forked: Awaited<ReturnType<typeof forkBeforeUserMessage>>;
     try {
       forked = await forkBeforeUserMessage(ctx.services.sessionsDir, params.sourceSessionId, params.userSeq, params.newSessionId);

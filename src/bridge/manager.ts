@@ -201,7 +201,9 @@ export class BridgeManager {
   }
 
   async refreshPairingCode(): Promise<string | null> {
-    this.pairingCode = await readPairingCode(this.config.pairingCodePath);
+    const fresh = await readPairingCode(this.config.pairingCodePath);
+    // A torn read mid-rotation must not blank a code we already hold; keep the last good one.
+    if (fresh !== null) this.pairingCode = fresh;
     return this.pairingCode;
   }
 }

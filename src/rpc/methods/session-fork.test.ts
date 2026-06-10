@@ -83,4 +83,15 @@ describe("rpc session forks and message edits", () => {
     expect(userTexts).toEqual(["first", "second, edited"]);
     expect(edited.map((e) => e.kind)).toContain("assistant_message");
   });
+
+  test("chat.edit refuses a newSessionId that is mid-turn instead of interleaving histories", async () => {
+    await seed();
+    const c = ctx();
+    c.turns.begin("busy"); // an active turn now owns that session id
+    const res = await dispatch(
+      { id: 9, method: "chat.edit", params: { sourceSessionId: "source", userSeq: 3, text: "x", newSessionId: "busy" } },
+      c,
+    );
+    expect(res.ok).toBe(false);
+  });
 });

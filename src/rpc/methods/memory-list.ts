@@ -5,8 +5,10 @@ import { filterMemoryReview, memoryFiltersActive, memoryKindFilterSchema, memory
 import { sessionSummaryMap, wireMemory } from "../memory-review";
 
 /**
- * What the agent remembers about you, most recent first, for the Memory tab. Read-only. Empty when
- * durable memory is disabled (the store is absent), rather than an error.
+ * What the agent remembers about you, most recent first, for the Memory tab. Empty when durable
+ * memory is disabled (the store is absent), rather than an error. One deliberate side effect:
+ * before listing, rows the CURRENT privacy settings exclude are pruned from the store - privacy
+ * wins over history, so a tightened setting takes effect the moment the tab is opened.
  */
 export const method = defineMethod({
   name: "memory.list",

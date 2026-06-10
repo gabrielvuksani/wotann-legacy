@@ -16,7 +16,8 @@ export const method = defineMethod({
     const now = new Date().toISOString();
     const next = await mutateRecipes(path, (recipes) => {
       const current = recipes.find((recipe) => recipe.id === params.id);
-      if (current === undefined) return [...recipes];
+      // Throwing here aborts BEFORE the store is rewritten - an unknown id must not touch the file.
+      if (current === undefined) throw new RpcInvalidParams(`unknown recipe: ${params.id}`);
       if (params.enabled && current.status !== "active") throw new RpcInvalidParams(`recipe is not active: ${params.id}`);
       return setRecipePreapproval(recipes, params.id, params.enabled, now);
     });

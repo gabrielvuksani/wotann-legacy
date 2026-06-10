@@ -37,3 +37,28 @@ describe("recipes/store", () => {
     await expect(readRecipes(path)).rejects.toThrow("corrupt recipes store");
   });
 });
+
+import { mkdtemp as mkdtempPre, rm as rmPre, stat as statPre, writeFile as writeFilePre } from "node:fs/promises";
+import { tmpdir as tmpdirPre } from "node:os";
+import { join as joinPre } from "node:path";
+
+describe("recipes/store mutate abort", () => {
+  test("a transform that throws leaves the store file untouched", async () => {
+    const dir = await mkdtempPre(joinPre(tmpdirPre(), "agentic-recipes-abort-"));
+    const path = joinPre(dir, "recipes.json");
+    try {
+      await writeFilePre(path, JSON.stringify([]), "utf8");
+      const before = await statPre(path);
+      await expect(
+        mutateRecipes(path, () => {
+          throw new Error("unknown recipe");
+        }),
+      ).rejects.toThrow("unknown recipe");
+      const after = await statPre(path);
+      expect(after.mtimeMs).toBe(before.mtimeMs); // never rewritten on a refused mutation
+      expect(await readRecipes(path)).toEqual([]);
+    } finally {
+      await rmPre(dir, { recursive: true, force: true });
+    }
+  });
+});
