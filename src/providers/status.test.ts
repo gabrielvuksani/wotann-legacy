@@ -47,4 +47,13 @@ describe("providers/status", () => {
     expect(s.provider).toBe("future-subscription");
     expect(s.label).toBe("future-subscription");
   });
+
+  test("local servers speak as themselves, with the privacy point made", () => {
+    const s = describeAuth({ kind: "lmstudio", model: "llama-3.3-8b" });
+    expect(s.ready).toBe(true);
+    expect(s.label).toBe("LM Studio");
+    expect(s.detail).toContain("locally");
+    expect(s.detail).toContain("llama-3.3-8b");
+    expect(describeAuth({ kind: "ollama", model: "qwen3:8b" }).label).toBe("Ollama");
+  });
 });

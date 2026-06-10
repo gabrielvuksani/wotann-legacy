@@ -40,6 +40,12 @@ const API_KEY_LABELS: Record<string, string> = {
   nvidia: "NVIDIA key",
 };
 
+// Local servers get their own voice: they are not "keys", and privacy is the point.
+const LOCAL_LABELS: Record<string, string> = {
+  lmstudio: "LM Studio",
+  ollama: "Ollama",
+};
+
 /**
  * Turn a provider description (or null, when the daemon is running but not signed in) into the
  * status the app renders. Plain-language and honest: a not-signed-in daemon says so, rather than
@@ -63,6 +69,20 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       model,
       label: "ChatGPT",
       detail: model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.",
+    };
+  }
+  const localLabel = LOCAL_LABELS[info.kind];
+  if (localLabel !== undefined) {
+    const friendly = model !== null ? (catalogForProvider(info.kind).find((m) => m.id === model)?.label ?? model) : null;
+    return {
+      ready: true,
+      provider: info.kind,
+      model,
+      label: localLabel,
+      detail:
+        friendly !== null
+          ? `Running locally with ${localLabel}, model ${friendly}. Nothing leaves this Mac.`
+          : `Running locally with ${localLabel}. Nothing leaves this Mac.`,
     };
   }
   const keyLabel = API_KEY_LABELS[info.kind];

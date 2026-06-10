@@ -49,7 +49,8 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${config.apiKey}`,
+            // Local servers (LM Studio, Ollama) speak this wire keyless; only send auth when a key exists.
+            ...(config.apiKey.length > 0 ? { authorization: `Bearer ${config.apiKey}` } : {}),
           },
           body: JSON.stringify(body),
           signal, // the kill switch and the timeout, combined

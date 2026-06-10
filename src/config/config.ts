@@ -186,10 +186,19 @@ export function resolveProvider(env: Env, providerChoicePath?: string): Provider
   // explicit revert and falls through to the normal chain.
   const choice = providerChoicePath !== undefined ? readProviderChoiceSync(providerChoicePath) : null;
   if (choice !== null && choice.kind !== "plan") {
+    if (choice.kind === "openai-compatible" || choice.kind === "gemini" || choice.kind === "nvidia") {
+      return {
+        kind: choice.kind,
+        apiKey: choice.apiKey,
+        model: choice.model,
+        ...(choice.baseUrl !== undefined ? { baseUrl: choice.baseUrl } : {}),
+      };
+    }
+    // Local kinds (LM Studio, Ollama): keyless unless a fronting proxy demands one.
     return {
       kind: choice.kind,
-      apiKey: choice.apiKey,
       model: choice.model,
+      ...(choice.apiKey !== undefined ? { apiKey: choice.apiKey } : {}),
       ...(choice.baseUrl !== undefined ? { baseUrl: choice.baseUrl } : {}),
     };
   }

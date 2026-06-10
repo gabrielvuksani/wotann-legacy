@@ -1,4 +1,5 @@
 import type { ProviderConfig } from "./factory";
+import { LMSTUDIO_DEFAULT_BASE_URL, OLLAMA_DEFAULT_BASE_URL } from "./local";
 
 /**
  * Served-model ids fetched live from the configured provider, so the pill's menu is what the
@@ -73,6 +74,10 @@ export async function listLiveModelIds(
         return await openAIWireIds(config.baseUrl ?? NVIDIA_DEFAULT_BASE, config.apiKey, doFetch);
       case "gemini":
         return await geminiIds(config.baseUrl ?? GEMINI_DEFAULT_BASE, config.apiKey, doFetch);
+      case "lmstudio":
+        return await openAIWireIds(config.baseUrl ?? LMSTUDIO_DEFAULT_BASE_URL, config.apiKey, doFetch);
+      case "ollama":
+        return await openAIWireIds(config.baseUrl ?? OLLAMA_DEFAULT_BASE_URL, config.apiKey, doFetch);
       default:
         return null;
     }

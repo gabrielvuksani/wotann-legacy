@@ -59,10 +59,16 @@ const NVIDIA_CATALOG: readonly ModelOption[] = [
   { id: "moonshotai/kimi-k2.5", label: "Kimi K2.5", provider: "NVIDIA", efforts: [] },
 ];
 
+// Local servers have no curated menu at all: whatever the user pulled into LM Studio or Ollama IS
+// the menu, served live; an empty fallback here keeps us from inventing model ids.
+const LOCAL_KINDS = new Set(["lmstudio", "ollama"]);
+const EMPTY_CATALOG: readonly ModelOption[] = [];
+
 /** The menu for the configured provider kind; unknown kinds fall back to the OpenAI-path catalog. */
 export function catalogForProvider(kind: string | undefined): readonly ModelOption[] {
   if (kind === "gemini") return GEMINI_CATALOG;
   if (kind === "nvidia") return NVIDIA_CATALOG;
+  if (kind !== undefined && LOCAL_KINDS.has(kind)) return EMPTY_CATALOG;
   return MODEL_CATALOG;
 }
 
@@ -76,6 +82,8 @@ const LIVE_GROUP_NAMES: Record<string, string> = {
   "openai-compatible": "OpenAI",
   gemini: "Google",
   nvidia: "NVIDIA",
+  lmstudio: "LM Studio",
+  ollama: "Ollama",
 };
 
 /** A readable label for a served id the catalog does not know: drop the vendor path prefix and

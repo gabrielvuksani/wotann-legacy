@@ -19,6 +19,16 @@ const providerChoiceSchema = z.union([
       baseUrl: z.string().min(1).optional(),
     })
     .strict(),
+  // Local servers (LM Studio, Ollama) are keyless by default; the model was resolved from the
+  // server's live listing when the choice was made, so it is always present here.
+  z
+    .object({
+      kind: z.enum(["lmstudio", "ollama"]),
+      model: z.string().min(1),
+      apiKey: z.string().min(1).optional(),
+      baseUrl: z.string().min(1).optional(),
+    })
+    .strict(),
 ]);
 
 export type ProviderChoice = z.infer<typeof providerChoiceSchema>;

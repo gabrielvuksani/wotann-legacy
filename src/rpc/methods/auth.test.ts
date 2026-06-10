@@ -222,3 +222,53 @@ describe("rpc/auth.useApiKey and auth.usePlan", () => {
     }
   });
 });
+
+describe("rpc/auth.useApiKey local providers", () => {
+  test("a keyless LM Studio switch with an explicit model persists and adopts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-auth-local-"));
+    const choicePath = join(dir, "provider.json");
+    const auth = fakeAuth({ refresh: () => true });
+    const rpcCtx: RpcContext = {
+      services: {
+        provider: scriptedProvider([]),
+        auth,
+        registry: defaultRegistry(),
+        sessionsDir: dir,
+        workspaceRoot: dir,
+        providerChoicePath: choicePath,
+      },
+      turns: createTurnHub(),
+    };
+    try {
+      const set = await dispatch(
+        { id: "l", method: "auth.useApiKey", params: { provider: "lmstudio", model: "llama-3.3-8b" } },
+        rpcCtx,
+      );
+      expect(set.ok).toBe(true);
+      expect(readProviderChoiceSync(choicePath)).toEqual({ kind: "lmstudio", model: "llama-3.3-8b" });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a hosted provider still requires the key", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-auth-keyless-"));
+    const rpcCtx: RpcContext = {
+      services: {
+        provider: scriptedProvider([]),
+        auth: fakeAuth(),
+        registry: defaultRegistry(),
+        sessionsDir: dir,
+        workspaceRoot: dir,
+        providerChoicePath: join(dir, "provider.json"),
+      },
+      turns: createTurnHub(),
+    };
+    try {
+      const refused = await dispatch({ id: "x", method: "auth.useApiKey", params: { provider: "nvidia" } }, rpcCtx);
+      expect(refused.ok).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

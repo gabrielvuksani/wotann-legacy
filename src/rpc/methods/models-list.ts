@@ -30,6 +30,9 @@ export const method = defineMethod({
     const live = (await ctx.services.auth?.liveModels().catch(() => null)) ?? null;
     const catalog: readonly ModelOption[] =
       live !== null && live.length > 0 ? optionsForLiveIds(info?.kind, live, info?.model) : catalogForProvider(info?.kind);
+    // Local kinds have no curated fallback: when the server is unreachable the menu is honestly
+    // empty and the pill keeps showing the configured model.
+    if (catalog.length === 0) return { models: [], defaultModel: info?.model ?? "" };
     return { models: catalog.map(toWire), defaultModel: defaultModel(catalog).id };
   },
 });
