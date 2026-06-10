@@ -20,10 +20,8 @@ export const systemDnsLookup: DnsLookup = async (host) => {
  * cloud metadata IP. Blocks if ANY resolved address is internal.
  *
  * Cached per host: DNS is the slow path and a host's classification is stable within a session.
- * Only successful resolutions are cached. A resolution failure is treated as NOT internal for THIS
- * request (the browser would fail it anyway, and a transient DNS error must never block legitimate,
- * already-allowlisted traffic) but is never cached - otherwise one induced SERVFAIL would pin a
- * "not internal" verdict for the whole session and reopen the rebinding window it exists to close.
+ * Failures are allowed through (the browser fails a dead host anyway) but never cached, so one
+ * induced SERVFAIL cannot pin a not-internal verdict for the rest of the session.
  */
 export async function resolvesToInternal(
   host: string,
@@ -37,7 +35,7 @@ export async function resolvesToInternal(
     const addresses = await resolve(host);
     internal = addresses.some((address) => isInternalHost(address));
   } catch {
-    return false; // resolution failed: do not block on our own DNS error, and re-resolve next time
+    return false; // our DNS error, not the host's fault - and not cached, so we re-resolve next time
   }
   if (cache.size >= 1024) cache.clear(); // bound the per-session cache
   cache.set(host, internal);

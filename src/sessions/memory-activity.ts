@@ -50,8 +50,7 @@ function isMissing(err: unknown): boolean {
 
 /**
  * Learning ledger events in one session, newest-proof fields preserved for native review surfaces.
- * When `liveIds` is given, saved/suggested rows whose memory the user has since forgotten (or that
- * retention pruned, or a suggestion that was resolved) are dropped so deleted text never resurfaces.
+ * With `liveIds`, saved/suggested rows for forgotten or resolved memories are dropped.
  */
 export function memoryActivityForSession(
   sessionId: string,

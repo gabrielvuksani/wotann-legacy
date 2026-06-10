@@ -14,15 +14,13 @@ export async function sessionSummaryMap(sessionsDir: string): Promise<ReadonlyMa
   return new Map((await listSessionSummaries(sessionsDir)).map((s) => [s.id, s]));
 }
 
-/** High enough to cover every memory a personal store holds; still a bounded SQL LIMIT. */
+/** Generous for one personal store; all()/suggestions() would otherwise default to 200/100. */
 const LIVE_ID_SCAN_LIMIT = 100_000;
 
 /**
- * Ids that may still be re-shown on review surfaces: every durable memory plus every pending
- * suggestion, after the retention policy has pruned. The recall/summary/activity surfaces replay
- * frozen memory text from the append-only session log, so without this cross-check a memory the
- * user forgot (or retention pruned) keeps resurfacing there. Undefined when durable memory is
- * disabled, so callers skip filtering instead of treating everything as forgotten.
+ * Ids still in the store (memories + pending suggestions) after retention pruning. Review surfaces
+ * replay frozen text from the append-only session log; this set lets them drop entries the user
+ * has since forgotten. Undefined when durable memory is disabled.
  */
 export async function liveMemoryIdSet(
   store: MemoryStore | undefined,

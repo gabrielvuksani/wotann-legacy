@@ -48,9 +48,8 @@ impl Node {
                 let remote_id = conn.remote_id().to_string();
                 let mut checked_in = true;
                 if let Some(path) = devices_path.as_ref() {
-                    // Fail closed: a ledger that cannot be read (corrupt or unreadable) refuses the
-                    // connection. A missing ledger reads as an empty one, so first-run pairing is
-                    // unaffected; only revocation state that cannot be verified errs to revoked.
+                    // Fail closed: an unreadable ledger refuses the connection. A missing
+                    // ledger reads as empty, so first-run pairing still works.
                     if device_is_blocked(path, &remote_id).unwrap_or(true) {
                         conn.close(0u8.into(), b"revoked");
                         return;
@@ -300,9 +299,8 @@ async fn forward_events(
     Ok(())
 }
 
-/// The daemon events URL for one session. The session id is device-supplied, so it is
-/// percent-encoded before interpolation; without that a crafted id like `s1&last_seq=9` or `s#f`
-/// would rewrite the daemon query instead of naming a session.
+/// The daemon events URL for one session. Session ids are device-supplied, so they are
+/// percent-encoded - a raw `s1&last_seq=9` would otherwise rewrite the query.
 fn events_url(base: &str, session: &str, last_seq: Option<u64>) -> String {
     let mut url = format!(
         "{}/events?session={}",
@@ -315,8 +313,7 @@ fn events_url(base: &str, session: &str, last_seq: Option<u64>) -> String {
     url
 }
 
-/// Percent-encode one URL query value: RFC 3986 unreserved bytes pass through, everything else
-/// (including `&`, `=`, `#`, spaces, and multi-byte UTF-8) becomes `%XX`.
+/// Percent-encode a URL query value: RFC 3986 unreserved bytes pass through, the rest become %XX.
 fn encode_query_value(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {

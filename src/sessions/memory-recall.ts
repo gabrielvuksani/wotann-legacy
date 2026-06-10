@@ -92,8 +92,7 @@ function isMissing(err: unknown): boolean {
 
 /**
  * Memory recall events in one session, newest-proof fields preserved for native review surfaces.
- * When `liveIds` is given, memories the user has since forgotten (or retention pruned) are dropped
- * from the visible list and counted as omitted instead, so deleted text never resurfaces here.
+ * With `liveIds`, forgotten or pruned memories are dropped from the list and counted as omitted.
  */
 export function memoryRecallForSession(
   sessionId: string,

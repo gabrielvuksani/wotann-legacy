@@ -91,8 +91,7 @@ describe("rpc/memory recall and activity reviews", () => {
   }
 
   test("memory.recentRecall shows which memories were used across sessions", async () => {
-    // A memory_recalled event always carries ids that exist in the store at recall time, so the
-    // fixtures remember first and embed the real store ids the way the turn driver does.
+    // Recall events carry real store ids in production, so remember() first and reuse those ids.
     const toronto = memory.remember({
       kind: "profile",
       text: "Gabriel lives in Toronto.",
@@ -202,7 +201,6 @@ describe("rpc/memory recall and activity reviews", () => {
   });
 
   test("memory.activity shows saved, suggested, scan, and recall receipts", async () => {
-    // Captured/suggested events log the ids the store just assigned, so the fixtures mirror that.
     const saved = memory.remember({ kind: "preference", text: "Gabriel prefers morning calls.", source: "learning-chat" });
     const queued = memory.suggest({ kind: "fact", text: "Gabriel is testing memory review.", source: "learning-chat" });
     if (queued === null) throw new Error("suggestion was not queued");
@@ -307,8 +305,7 @@ describe("rpc/memory recall and activity reviews", () => {
   });
 
   test("forgotten memories stop resurfacing in recall, summary, and activity reviews", async () => {
-    // The session log is append-only, so recall/summary/activity replay frozen memory text. The
-    // live-store cross-check must hide a memory the user forgot from all three review surfaces.
+    // The log is append-only; forgetting must still hide the memory from every review surface.
     const kept = memory.remember({
       kind: "preference",
       text: "Gabriel prefers espresso before deep work.",
