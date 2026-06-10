@@ -179,6 +179,9 @@ function appEventKey(event: ObservedAppEvent): string {
 
 export function startJournalScheduler(options: JournalSchedulerOptions): RunningJournalScheduler {
   const now = options.now ?? (() => new Date());
+  // Captured at boot: startup recovery parks only runs that were already "running" BEFORE this
+  // process started. A goal run started over RPC after boot but before the first tick is live.
+  const bootedAt = now().toISOString();
   const appEventProducers = options.appEventProducers ?? [];
   const seenAppEvents = new Set<string>();
   let running = false;
@@ -190,7 +193,7 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
       const startedAt = now();
       if (!recoveredInterruptedRuns) {
         recoveredInterruptedRuns = true;
-        await recoverInterruptedGoalRuns(options.statePath, startedAt.toISOString());
+        await recoverInterruptedGoalRuns(options.statePath, startedAt.toISOString(), { startedBefore: bootedAt });
       }
       const state = await readAutonomyState(options.statePath);
       if (state.settings.mode === "off") return;

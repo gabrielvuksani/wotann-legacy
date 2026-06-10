@@ -209,6 +209,80 @@ describe("journal scheduler", () => {
     }
   });
 
+  test("startup recovery spares a run started this boot (e.g. over RPC before the first tick)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-spare-"));
+    const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-spare-ws-"));
+    const statePath = join(dir, "autonomy.json");
+    const provider = scriptedProvider([{ content: "should not run", toolCalls: [] }]);
+    const services: RuntimeServices = {
+      provider,
+      registry: defaultRegistry(),
+      sessionsDir: dir,
+      workspaceRoot: workspace,
+    };
+    const goalShape = {
+      prompt: "Keep going later.",
+      status: "active" as const,
+      cadence: "daily" as const,
+      trigger: { kind: "schedule" as const },
+      mode: "prepare" as const,
+      projectId: null,
+      recipeId: null,
+      createdAt: "2026-06-07T00:00:00.000Z",
+      updatedAt: "2026-06-07T00:00:00.000Z",
+      runCount: 1,
+    };
+    const runShape = {
+      mode: "prepare" as const,
+      cadence: "daily" as const,
+      trigger: { kind: "schedule" as const },
+      source: "scheduler" as const,
+      accessLevel: "read" as const,
+      outcome: "running" as const,
+      finishedAt: null,
+      note: "",
+    };
+    await writeAutonomyState(statePath, {
+      lastJournalRunAt: null,
+      latestJournal: null,
+      lastSelfImprovementRunAt: null,
+      latestSelfImprovement: null,
+      settings: { mode: "off", hourLocal: 6, nightBudget: 6, autopilotDailyLimit: 6 },
+      goals: [
+        { ...goalShape, id: "g-stale", title: "Stale goal", lastRunAt: "2026-06-07T07:00:00.000Z", lastSessionId: "goal-stale" },
+        { ...goalShape, id: "g-fresh", title: "Fresh goal", lastRunAt: "2026-06-07T10:00:00.000Z", lastSessionId: "goal-fresh" },
+      ],
+      goalRuns: [
+        // Started before this boot: a crash leftover, recovered as blocked (also the tick evidence).
+        { ...runShape, id: "gr-stale", goalId: "g-stale", goalTitle: "Stale goal", sessionId: "goal-stale", ranAt: "2026-06-07T07:00:00.000Z" },
+        // Started AT boot time (an RPC goals.run racing the first tick): live, must stay running.
+        { ...runShape, id: "gr-fresh", goalId: "g-fresh", goalTitle: "Fresh goal", sessionId: "goal-fresh", ranAt: "2026-06-07T10:00:00.000Z" },
+      ],
+    });
+
+    const scheduler = startJournalScheduler({
+      services,
+      statePath,
+      intervalMs: 60_000,
+      now: () => new Date("2026-06-07T10:00:00.000Z"),
+    });
+    try {
+      let state = await readAutonomyState(statePath);
+      for (let i = 0; state.goalRuns.find((r) => r.id === "gr-stale")?.outcome !== "blocked" && i < 20; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        state = await readAutonomyState(statePath);
+      }
+      scheduler.stop();
+      expect(state.goalRuns.find((r) => r.id === "gr-stale")?.outcome).toBe("blocked");
+      expect(state.goalRuns.find((r) => r.id === "gr-fresh")?.outcome).toBe("running");
+      expect(state.goals.find((g) => g.id === "g-fresh")?.status).toBe("active");
+    } finally {
+      scheduler.stop();
+      await rm(dir, { recursive: true, force: true });
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
   test("does not run when persisted autonomy mode is off", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-"));
     const workspace = await mkdtemp(join(tmpdir(), "agentic-scheduler-off-ws-"));

@@ -307,6 +307,11 @@ final class ThreadViewModel: Identifiable {
                     // Fold the work exactly as the live stream does (handleStep reads {kind, data} by id).
                     let turn = turnForWork()
                     self.handleStep(turnId: turn.turnId, data: ["kind": event.kind, "data": data])
+                case "error":
+                    // The live stream surfaces this as the turn's failure text; replay must too, or
+                    // a failed turn reads as a silent empty turn on reopen.
+                    let turn = turnForWork()
+                    turn.failure = (data["message"] as? String) ?? "Something went wrong."
                 default:
                     break
                 }

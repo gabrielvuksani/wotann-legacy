@@ -154,11 +154,14 @@ struct Composer: View {
 
             Spacer(minLength: 0)
 
-            if !models.isEmpty, let onModelChange {
+            // Offered when the active provider has a menu OR any configured provider does - a local
+            // server that is down must not hide the pill and strand the user on it.
+            if !models.isEmpty || !visibleGroups.isEmpty, let onModelChange {
                 Menu {
                     // With more than one configured provider the menu groups by provider; picking
-                    // outside the active section pins the conversation to that provider.
-                    if visibleGroups.count > 1 {
+                    // outside the active section pins the conversation to that provider. Groups also
+                    // render when the active menu is empty, so the headers explain what remains.
+                    if visibleGroups.count > 1 || models.isEmpty {
                         ForEach(visibleGroups) { group in
                             Section(group.label) {
                                 modelEntries(group.models, provider: group.active ? nil : group.kind, change: onModelChange)

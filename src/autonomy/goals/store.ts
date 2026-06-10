@@ -142,13 +142,19 @@ export async function finishGoalRun(
 export async function recoverInterruptedGoalRuns(
   path: string,
   now: string,
-  note = "Interrupted before completion. Review the conversation, then resume the goal if it is still useful.",
+  opts: { readonly note?: string; readonly startedBefore?: string } = {},
 ): Promise<number> {
+  const note =
+    opts.note ??
+    "Interrupted before completion. Review the conversation, then resume the goal if it is still useful.";
   let recovered = 0;
   await mutateAutonomyState(path, (state) => {
     const interruptedGoalIds = new Set<string>();
     const goalRuns = state.goalRuns.map((run) => {
       if (run.outcome !== "running") return run;
+      // A run started THIS boot (e.g. over RPC moments after startup) is live, not a crash
+      // leftover - blank-pausing it would park healthy in-flight work. ISO strings order lexically.
+      if (opts.startedBefore !== undefined && run.ranAt >= opts.startedBefore) return run;
       recovered += 1;
       interruptedGoalIds.add(run.goalId);
       return finishGoalRunRecord(run, "blocked", now, note);
