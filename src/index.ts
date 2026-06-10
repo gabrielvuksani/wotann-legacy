@@ -110,8 +110,9 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     // The Canvas revise tool exists only where artifacts do (the daemon). The driver still gates it to
     // turns with an open document, so it never appears unless the user is actually looking at one.
     ...(config.artifactsPath ? [updateArtifact, makeComparison, makeAdminCase] : []),
-    // The general shell verb - the most powerful tool, so it always asks (ALWAYS_PROMPT) and can be
-    // removed entirely with AGENT_SHELL=off. Offered only when enabled.
+    // The general shell verb - the most powerful tool. It asks every time at ask/read; at full/autopilot
+    // routine commands are session-preapproved while hard-to-undo, secret-env, and outbound-upload
+    // commands still ask (see access/human-loop). Removable entirely with AGENT_SHELL=off.
     ...(config.shellEnabled ? [runCommand] : []),
   ]);
   const rest = {

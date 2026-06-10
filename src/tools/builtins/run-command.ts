@@ -4,9 +4,11 @@ import { defineTool } from "../define";
 /**
  * Run a shell command on the user's computer - the agent's general way to actually operate the machine
  * when no dedicated tool fits (zip, convert, git, search, install, ...). It is the most powerful verb,
- * so it leans on the consent gate: it is `caution` AND always asks (see access/level), and the model
- * must supply a plain-language `purpose` shown to the user with the exact command underneath, so a
- * non-technical person sees "what" before "how". It runs in the turn's working folder.
+ * so it leans on the consent gate: it is `caution`, and the model must supply a plain-language `purpose`
+ * shown to the user with the exact command underneath, so a non-technical person sees "what" before
+ * "how". It runs in the turn's working folder. At ask/read it asks every time; at full/autopilot a
+ * routine command is session-preapproved, but a hard-to-undo, secret-env, or outbound-upload command
+ * still routes back through the consent gate (see access/level and access/human-loop).
  *
  * Two structural guards back the consent gate. (1) The command runs with the agent's OWN credentials
  * and config scrubbed from its environment (scrubbedEnv), so an approved command can never read back
@@ -79,7 +81,7 @@ const USER_SECRET_ENV_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const USER_SECRET_ENV_PATTERN =
-  /(^|_)(API[_-]?KEY|AUTH[_-]?TOKEN|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|SESSION[_-]?TOKEN|TOKEN|SECRET|CLIENT[_-]?SECRET|PASSWORD|PASS|PWD|PRIVATE[_-]?KEY|CREDENTIALS?)($|_)/i;
+  /(^|_)(API[_-]?KEY|AUTH[_-]?TOKEN|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|SESSION[_-]?TOKEN|TOKEN|SECRET|CLIENT[_-]?SECRET|PASSWORD|PASS|PWD|PRIVATE[_-]?KEY|KEY|CREDENTIALS?)($|_)/i;
 const USER_SECRET_URL_PATTERN = /(^|_)(DATABASE|POSTGRES|POSTGRESQL|MYSQL|REDIS|MONGO|MONGODB|SUPABASE|NEON)[_-]?(URL|URI)($|_)/i;
 
 function isUserSecretKey(key: string): boolean {

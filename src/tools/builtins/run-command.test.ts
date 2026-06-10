@@ -122,6 +122,26 @@ describe("scrubbedEnv", () => {
     expect(out["MY_PROJECT_VAR"]).toBe("keep-me");
   });
 
+  test("withholds bare *_KEY secrets, not just API_KEY", () => {
+    const out = scrubbedEnv({
+      STRIPE_KEY: "sk_live_x",
+      SSH_KEY: "-----BEGIN-----",
+      OPENAI_KEY: "sk-x",
+      ENCRYPTION_KEY: "e",
+      GPG_KEY: "g",
+      PATH: "/bin",
+      PARTITION_COUNT: "8",
+    });
+    expect(out["STRIPE_KEY"]).toBeUndefined();
+    expect(out["SSH_KEY"]).toBeUndefined();
+    expect(out["OPENAI_KEY"]).toBeUndefined();
+    expect(out["ENCRYPTION_KEY"]).toBeUndefined();
+    expect(out["GPG_KEY"]).toBeUndefined();
+    // A non-secret var that merely contains a different word is preserved.
+    expect(out["PATH"]).toBe("/bin");
+    expect(out["PARTITION_COUNT"]).toBe("8");
+  });
+
   test("does not mutate the source environment (immutability)", () => {
     const src = { OPENAI_API_KEY: "sk", PATH: "/bin" };
     const out = scrubbedEnv(src);

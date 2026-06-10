@@ -179,6 +179,12 @@ function browserActionText(args: JsonObject): string {
 const hardToUndoShellPattern =
   /\b(sudo|su\s+-|rm\s+-[^\n;|&]*r[^\n;|&]*|git\s+reset\s+--hard|git\s+clean\s+-[^\n;|&]*f|diskutil\s+(?:erase|partition|apfs\s+delete)|mkfs(?:\.|\b)|dd\s+if=|chmod\s+-R|chown\s+-R|security\s+delete-|curl\b[^\n]*\|\s*(?:sh|bash|zsh|python|ruby)|wget\b[^\n]*\|\s*(?:sh|bash|zsh|python|ruby))\b/i;
 
+// An outbound POST/upload of a local file: curl/wget reading a file (-d @file, --data-binary @file,
+// -F field=@file) or uploading one (-T file, --upload-file file). A poisoned page could otherwise
+// induce a benign-looking run_command to exfiltrate credentials, so it must confirm even at full access.
+const shellExfilPattern =
+  /\b(?:curl|wget)\b[^\n]*?(?:(?:--data(?:-ascii|-binary|-raw|-urlencode)?|--form|-d|-F)\b[^\n]*?@|(?:--upload-file|-T)\s+\S)/i;
+
 function shellText(args: JsonObject): string {
   return [stringField(args, "purpose"), stringField(args, "command")].filter((part) => part.length > 0).join("\n");
 }
@@ -220,6 +226,7 @@ export function highStakesHumanLoopReason(call: ToolCall): string | null {
   if (call.name === "run_command" && hasStringArrayItem(args["secretEnv"])) return "credential environment use";
   if (call.name === "mcp_server_tool_call" && hasStringArrayItem(args["sensitiveArgumentKeys"])) return "private MCP argument";
   if (call.name === "run_command" && hardToUndoShellPattern.test(shellText(args))) return "hard-to-undo shell command";
+  if (call.name === "run_command" && shellExfilPattern.test(shellText(args))) return "outbound data upload";
 
   if (
     (call.name === "files_write" || call.name === "files_restore" || call.name === "files_move") &&
@@ -262,7 +269,10 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  if (name === "open_website" || name === "mcp_server_tools_probe" || name === "mcp_server_tool_call") return "per_action";
+  // open_item hands a URL or app to the system default opener, which reaches the user's real browser
+  // (outside the contained-browser egress allowlist) or launches an app. Like open_website it stays a
+  // per-action prompt at every access level, so full/autopilot cannot silently launch or open anything.
+  if (name === "open_website" || name === "open_item" || name === "mcp_server_tools_probe" || name === "mcp_server_tool_call") return "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

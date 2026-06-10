@@ -86,6 +86,28 @@ describe("access/level", () => {
       expect(seen).toEqual(["open_website"]);
     });
 
+    test("full still prompts before opening anything on the machine (open_item)", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      const approve = approverFor("full", base);
+      expect(await approve(call("open_item", { target: "https://example.com" }), "caution")).toBe(false);
+      expect(seen).toEqual(["open_item"]);
+    });
+
+    test("autopilot still prompts before opening anything on the machine (open_item)", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      const approve = approverFor("autopilot", base);
+      expect(await approve(call("open_item", { target: "/Applications/Calculator.app" }), "caution")).toBe(false);
+      expect(seen).toEqual(["open_item"]);
+    });
+
     test("full still prompts for high-stakes browser writes", async () => {
       const seen: string[] = [];
       const base = (c: ToolCall) => {
