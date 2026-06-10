@@ -20,10 +20,17 @@ export function parseSse(buffer: string): { frames: SseFrame[]; rest: string } {
     if (raw.length === 0) continue;
     let event = "message";
     let data = "";
+    let sawField = false;
     for (const line of raw.split("\n")) {
-      if (line.startsWith("event: ")) event = line.slice("event: ".length);
-      else if (line.startsWith("data: ")) data = line.slice("data: ".length);
+      if (line.startsWith("event: ")) {
+        event = line.slice("event: ".length);
+        sawField = true;
+      } else if (line.startsWith("data: ")) {
+        data = line.slice("data: ".length);
+        sawField = true;
+      }
     }
+    if (!sawField) continue; // comment-only block, like the `: keep-alive` heartbeat
     frames.push({ event, data: (data ? JSON.parse(data) : {}) as Json });
   }
   return { frames, rest };
@@ -35,6 +42,8 @@ export interface DaemonClient {
   send(sessionId: string, text: string): Promise<{ turnId?: string; accepted?: boolean; queued?: boolean; reason?: string }>;
   /** Answer a pending consent request. */
   approve(callId: string, approved: boolean): Promise<void>;
+  /** Answer a question the agent asked mid-turn. */
+  answer(callId: string, answer: string): Promise<void>;
   /** Stop the session's active turn. */
   cancel(sessionId: string): Promise<void>;
   /** Open the session's event channel; call `onFrame` per event until `signal` aborts or it ends.
@@ -67,6 +76,9 @@ export function createDaemonClient(baseUrl: string, token: string): DaemonClient
     },
     async approve(callId, approved) {
       await rpc("chat.approve", { callId, decision: approved ? "approve" : "deny" });
+    },
+    async answer(callId, answer) {
+      await rpc("chat.answer", { callId, answer });
     },
     async cancel(sessionId) {
       await rpc("chat.cancel", { sessionId });

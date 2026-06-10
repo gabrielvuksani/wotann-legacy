@@ -4,7 +4,7 @@ import { loadOrCreateToken } from "../daemon/token";
 import { createDaemonClient } from "./daemon-client";
 import type { SseFrame } from "./daemon-client";
 import { printStep, PRINTED_STEP_KINDS } from "./render";
-import { cliApprove } from "./consent";
+import { cliApprove, cliAskQuestion } from "./consent";
 import { runRepl } from "./repl";
 import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
@@ -102,6 +102,17 @@ async function runRemoteMessage(
         const call: ToolCall = { id: d.callId ?? "", name: d.name ?? "", arguments: d.arguments ?? {} };
         const ok = await cliApprove(call, d.risk ?? "caution", approvalAborter.signal);
         await client.approve(d.callId ?? "", ok);
+        return;
+      }
+      case "question_request": {
+        if (turnId !== myTurnId) return;
+        const d = f.data as { callId?: string; question?: string; options?: string[] };
+        if (midLine) {
+          process.stdout.write("\n");
+          midLine = false;
+        }
+        const answer = await cliAskQuestion(d.question ?? "", d.options ?? [], approvalAborter.signal);
+        if (answer !== null) await client.answer(d.callId ?? "", answer);
         return;
       }
       case "done": {

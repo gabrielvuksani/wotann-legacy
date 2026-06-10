@@ -231,6 +231,23 @@ export async function confirmYesNo(question: string, signal?: AbortSignal): Prom
   return (await readLine(signal)).trim().toLowerCase().startsWith("y");
 }
 
+/** Ask the agent's mid-turn question at the terminal. Options answer by number or text; an empty
+ * or aborted read returns null so the caller leaves the question parked instead of sending "". */
+export async function cliAskQuestion(
+  question: string,
+  options: readonly string[],
+  signal?: AbortSignal,
+): Promise<string | null> {
+  console.log(`\n?  ${question}`);
+  options.forEach((option, i) => console.log(`   ${i + 1}. ${option}`));
+  process.stdout.write(options.length > 0 ? "Answer (number or text): " : "Answer: ");
+  const raw = (await readLine(signal)).trim();
+  if (raw === "") return null;
+  const pick = Number.parseInt(raw, 10);
+  if (Number.isInteger(pick) && pick >= 1 && pick <= options.length) return options[pick - 1] ?? raw;
+  return raw;
+}
+
 /** The trust gate: preview a consequential action and ask the user to confirm it. Shared by the
  * in-process CLI and the remote client, so consent looks identical whether the turn runs here or in
  * the daemon. `signal` (Ctrl-C) makes a waiting prompt resolve to deny rather than hanging. */
