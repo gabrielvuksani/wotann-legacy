@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  codexCredentialsInKeyring,
   decodeJwtExp,
   isExpired,
   hasCodexSubscription,
@@ -162,5 +163,21 @@ describe("providers/codex-auth", () => {
     test("rejects a missing file with a re-login hint", async () => {
       await expect(loadCredentials({ authPath: join(dir, "gone.json"), now })).rejects.toThrow(/codex login/);
     });
+  });
+});
+
+describe("codex keyring storage detection (#57)", () => {
+  test("detects keyring storage from the sibling config.toml", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-codex-keyring-"));
+    const authPath = join(dir, "auth.json");
+    try {
+      expect(codexCredentialsInKeyring(authPath)).toBe(false); // no config.toml
+      await writeFile(join(dir, "config.toml"), 'model = "gpt-5.5"\ncli_auth_credentials_store = "keyring"\n', "utf8");
+      expect(codexCredentialsInKeyring(authPath)).toBe(true);
+      await writeFile(join(dir, "config.toml"), 'cli_auth_credentials_store = "file"\n', "utf8");
+      expect(codexCredentialsInKeyring(authPath)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

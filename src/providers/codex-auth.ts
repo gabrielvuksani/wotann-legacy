@@ -1,7 +1,7 @@
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 
 /**
@@ -65,6 +65,26 @@ export function isExpired(accessToken: string, nowMs: number, skewSeconds = REFR
   const exp = decodeJwtExp(accessToken);
   if (exp === null) return false;
   return exp * 1000 <= nowMs + skewSeconds * 1000;
+}
+
+/**
+ * Whether the codex CLI is configured to keep credentials in the OS keyring instead of auth.json
+ * (`cli_auth_credentials_store = "keyring"` in the sibling config.toml). Wotann cannot read the
+ * keyring, so a signed-in user would otherwise look signed-out with no explanation (#57).
+ */
+export function codexCredentialsInKeyring(authPath: string): boolean {
+  try {
+    const configPath = join(dirname(authPath), "config.toml");
+    if (!existsSync(configPath)) return false;
+    const raw = readFileSync(configPath, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const match = /^\s*cli_auth_credentials_store\s*=\s*"?([A-Za-z]+)"?/.exec(line);
+      if (match) return match[1]?.toLowerCase() === "keyring";
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /** Sync, defensive check used by config to prefer the subscription when present. */
