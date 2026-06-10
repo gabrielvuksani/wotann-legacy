@@ -243,6 +243,33 @@ struct SettingsView: View {
             }
             .disabled(app.providerSwitching)
             .opacity(app.providerSwitching ? 0.45 : 1)
+            // Saved-but-inactive providers on the Mac: everything configured stays one tap away.
+            let saved = app.configuredProviders.filter { !$0.active }
+            if !saved.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(saved) { provider in
+                        HStack(spacing: 7) {
+                            Text(provider.displayName)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Ink.ink2)
+                            if let model = provider.model {
+                                Text(model)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Ink.ink3)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer()
+                            ModeButton(title: "Use", active: false) { app.switchProviderOnMac(kind: provider.kind) }
+                            if provider.removable {
+                                ModeButton(title: "Forget", active: false) { app.forgetProviderOnMac(kind: provider.kind) }
+                            }
+                        }
+                    }
+                }
+                .disabled(app.providerSwitching)
+                .opacity(app.providerSwitching ? 0.45 : 1)
+            }
             if app.providerSwitching {
                 Text("Switching...")
                     .font(.system(size: 11.5, weight: .medium))

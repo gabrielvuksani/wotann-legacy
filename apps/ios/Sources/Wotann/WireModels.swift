@@ -60,6 +60,41 @@ struct AuthStatus: Sendable, Equatable {
     }
 }
 
+// One provider configured in the Mac daemon's store (from auth.providers) - non-secret: keys never
+// cross the link. `active` marks the one serving turns; the rest are saved for one-tap switching.
+struct ConfiguredProvider: Identifiable, Sendable, Equatable {
+    let kind: String
+    let model: String?
+    let baseUrl: String?
+    let active: Bool
+
+    var id: String { kind }
+
+    /// The provider's display name for list rows. Mirrors the macOS app.
+    var displayName: String {
+        switch kind {
+        case "chatgpt-subscription": return "ChatGPT plan"
+        case "openai-compatible": return "OpenAI key"
+        case "gemini": return "Google key"
+        case "nvidia": return "NVIDIA key"
+        case "lmstudio": return "LM Studio"
+        case "ollama": return "Ollama"
+        default: return kind
+        }
+    }
+
+    /// The plan's credentials are the codex sign-in on the Mac, not a stored key - not removable here.
+    var removable: Bool { kind != "chatgpt-subscription" }
+
+    init?(json: [String: Any]) {
+        guard let kind = json["kind"] as? String, !kind.isEmpty else { return nil }
+        self.kind = kind
+        self.model = json["model"] as? String
+        self.baseUrl = json["baseUrl"] as? String
+        self.active = json["active"] as? Bool ?? false
+    }
+}
+
 struct SignInStart: Sendable, Equatable {
     let started: Bool
     let needsCli: Bool

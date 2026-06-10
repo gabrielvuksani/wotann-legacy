@@ -52,6 +52,8 @@ final class AppModel {
     /// Provider switching from Settings (auth.useApiKey / auth.usePlan): in-flight and the last error.
     var providerSwitching = false
     var providerSwitchError: String?
+    // Every provider configured in the Mac's store (non-secret), for the Settings list.
+    var configuredProviders: [ConfiguredProvider] = []
     /// The daemon's served default model and its first effort (provider-aware), so a new phone
     /// conversation starts on a model the configured provider actually serves. nil until loaded.
     var defaultModelId: String?
@@ -236,6 +238,7 @@ final class AppModel {
 
     func loadAuth() async {
         guard case .connected = connection else { return }
+        loadProviders()
         if let result = try? await link.rpc("auth.status") {
             auth = AuthStatus(json: result)
             if auth?.ready == true {
@@ -271,6 +274,7 @@ final class AppModel {
                 if let baseUrl, !baseUrl.isEmpty { params["baseUrl"] = baseUrl }
                 auth = AuthStatus(json: try await link.rpc("auth.useApiKey", params))
                 await loadModelDefaults()
+                loadProviders()
             } catch {
                 providerSwitchError = "Could not switch the model provider. Check the key and try again."
             }
@@ -288,8 +292,56 @@ final class AppModel {
             do {
                 auth = AuthStatus(json: try await link.rpc("auth.usePlan"))
                 await loadModelDefaults()
+                loadProviders()
             } catch {
                 providerSwitchError = "Could not switch back. Try again."
+            }
+            providerSwitching = false
+        }
+    }
+
+    // The configured-provider list from the Mac (saved keys and local servers, active one flagged).
+    func loadProviders() {
+        guard case .connected = connection else { return }
+        Task {
+            guard let result = try? await link.rpc("auth.providers") else { return }
+            let raw = result["providers"] as? [[String: Any]] ?? []
+            configuredProviders = raw.compactMap { ConfiguredProvider(json: $0) }
+        }
+    }
+
+    // One-tap switch to an already-configured provider on the Mac; nothing is forgotten.
+    func switchProviderOnMac(kind: String) {
+        guard case .connected = connection, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task {
+            do {
+                let result = try await link.rpc("auth.setActive", ["provider": kind])
+                let raw = result["providers"] as? [[String: Any]] ?? []
+                configuredProviders = raw.compactMap { ConfiguredProvider(json: $0) }
+                auth = AuthStatus(json: result["status"] as? [String: Any] ?? [:])
+                await loadModelDefaults()
+            } catch {
+                providerSwitchError = "Could not switch. Try again."
+            }
+            providerSwitching = false
+        }
+    }
+
+    // Forget a configured provider (and its stored key) on the Mac.
+    func forgetProviderOnMac(kind: String) {
+        guard case .connected = connection, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task {
+            do {
+                let result = try await link.rpc("auth.removeProvider", ["provider": kind])
+                let raw = result["providers"] as? [[String: Any]] ?? []
+                configuredProviders = raw.compactMap { ConfiguredProvider(json: $0) }
+                auth = AuthStatus(json: result["status"] as? [String: Any] ?? [:])
+            } catch {
+                providerSwitchError = "Could not remove that provider. Try again."
             }
             providerSwitching = false
         }
