@@ -97,6 +97,27 @@ describe("session JSONL imports", () => {
     expect(await readEvents(dir, first.sessionId)).toHaveLength(3);
   });
 
+  test("a grown export of the same conversation maps to the same session", async () => {
+    const original = [
+      { type: "user", sessionId: "688a-grow", timestamp: "2026-06-02T12:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "Fix the onboarding" }] } },
+      { type: "assistant", sessionId: "688a-grow", timestamp: "2026-06-02T12:00:01.000Z", message: { role: "assistant", content: [{ type: "text", text: "I'll inspect it." }] } },
+    ];
+    const path = join(dir, "claude-grow.jsonl");
+    await writeFile(path, jsonl(original), "utf8");
+    const first = await importConversationFile(dir, path);
+    expect(first.imported).toBe(true);
+
+    // The same conversation, exported again after one more exchange.
+    await writeFile(path, jsonl([
+      ...original,
+      { type: "user", sessionId: "688a-grow", timestamp: "2026-06-02T12:05:00.000Z", message: { role: "user", content: [{ type: "text", text: "Thanks" }] } },
+    ]), "utf8");
+    const second = await importConversationFile(dir, path);
+    expect(second.sessionId).toBe(first.sessionId);
+    expect(second.imported).toBe(false);
+    expect(second.skippedReason).toBe("already_imported");
+  });
+
   test("previews OpenClaw session JSONL with numeric timestamps", () => {
     const preview = previewConversationImportFromText(jsonl([
       {

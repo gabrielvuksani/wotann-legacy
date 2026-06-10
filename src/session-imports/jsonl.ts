@@ -244,17 +244,13 @@ function stableSessionId(input: {
   readonly importPath?: string;
   readonly text: string;
 }): string {
-  const hash = createHash("sha256")
-    .update(input.source)
-    .update("\0")
-    .update(input.originalId ?? "")
-    .update("\0")
-    .update(input.importPath ?? "")
-    .update("\0")
-    .update(input.text)
-    .digest("hex")
-    .slice(0, 20);
-  return `import-${input.source}-${hash}`;
+  // With an originalId, identity is source+id alone, so re-importing a grown export of the same
+  // conversation maps to the same session (already_imported) instead of duplicating it.
+  const hash = createHash("sha256").update(input.source).update("\0").update(input.originalId ?? "").update("\0");
+  if (input.originalId === null) {
+    hash.update(input.importPath ?? "").update("\0").update(input.text);
+  }
+  return `import-${input.source}-${hash.digest("hex").slice(0, 20)}`;
 }
 
 function previewFromMessages(input: {
