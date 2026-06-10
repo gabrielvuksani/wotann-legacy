@@ -48,8 +48,16 @@ function isMissing(err: unknown): boolean {
   );
 }
 
-/** Learning ledger events in one session, newest-proof fields preserved for native review surfaces. */
-export function memoryActivityForSession(sessionId: string, events: readonly SessionEvent[]): RecentMemoryActivity[] {
+/**
+ * Learning ledger events in one session, newest-proof fields preserved for native review surfaces.
+ * When `liveIds` is given, saved/suggested rows whose memory the user has since forgotten (or that
+ * retention pruned, or a suggestion that was resolved) are dropped so deleted text never resurfaces.
+ */
+export function memoryActivityForSession(
+  sessionId: string,
+  events: readonly SessionEvent[],
+  liveIds?: ReadonlySet<string>,
+): RecentMemoryActivity[] {
   const title = summarizeEvents(sessionId, events)?.title ?? "Conversation";
   const activity: RecentMemoryActivity[] = [];
 
@@ -59,6 +67,7 @@ export function memoryActivityForSession(sessionId: string, events: readonly Ses
       const memoryText = text(data["text"]);
       const memoryId = text(data["id"]);
       if (memoryText === "") continue;
+      if (liveIds !== undefined && memoryId !== "" && !liveIds.has(memoryId)) continue;
       activity.push({
         id: `${sessionId}-${event.seq}`,
         sessionId,
@@ -104,7 +113,11 @@ export function memoryActivityForSession(sessionId: string, events: readonly Ses
 }
 
 /** Recent memory learning/use activity across sessions, newest first. */
-export async function recentMemoryActivity(dir: string, limit = 60): Promise<RecentMemoryActivity[]> {
+export async function recentMemoryActivity(
+  dir: string,
+  limit = 60,
+  liveIds?: ReadonlySet<string>,
+): Promise<RecentMemoryActivity[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -118,7 +131,7 @@ export async function recentMemoryActivity(dir: string, limit = 60): Promise<Rec
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const id = name.slice(0, -FILE_SUFFIX.length);
     try {
-      all.push(...memoryActivityForSession(id, await readEvents(dir, id)));
+      all.push(...memoryActivityForSession(id, await readEvents(dir, id), liveIds));
     } catch {
       continue;
     }

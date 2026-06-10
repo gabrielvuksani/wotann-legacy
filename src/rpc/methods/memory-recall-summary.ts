@@ -3,6 +3,7 @@ import { z } from "zod";
 import { memoryRecallSummary } from "../../sessions/memory-recall";
 import type { Json } from "../../shared/json";
 import { defineMethod } from "../method";
+import { liveMemoryIdSet } from "../memory-review";
 
 /** Aggregated recent memory use: which remembered details and sources keep influencing answers. */
 export const method = defineMethod({
@@ -11,7 +12,8 @@ export const method = defineMethod({
     limit: z.number().int().positive().max(500).optional(),
   }),
   async handle(params, ctx) {
-    const summary = await memoryRecallSummary(ctx.services.sessionsDir, params.limit ?? 200);
+    const liveIds = await liveMemoryIdSet(ctx.services.memory, ctx.services.memoryPrivacyPath);
+    const summary = await memoryRecallSummary(ctx.services.sessionsDir, params.limit ?? 200, liveIds);
     const topMemories: readonly Json[] = summary.topMemories.map((memory) => ({
       id: memory.id,
       kind: memory.kind,

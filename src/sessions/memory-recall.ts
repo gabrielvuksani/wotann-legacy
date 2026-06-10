@@ -90,16 +90,26 @@ function isMissing(err: unknown): boolean {
   );
 }
 
-/** Memory recall events in one session, newest-proof fields preserved for native review surfaces. */
-export function memoryRecallForSession(sessionId: string, events: readonly SessionEvent[]): RecentMemoryRecall[] {
+/**
+ * Memory recall events in one session, newest-proof fields preserved for native review surfaces.
+ * When `liveIds` is given, memories the user has since forgotten (or retention pruned) are dropped
+ * from the visible list and counted as omitted instead, so deleted text never resurfaces here.
+ */
+export function memoryRecallForSession(
+  sessionId: string,
+  events: readonly SessionEvent[],
+  liveIds?: ReadonlySet<string>,
+): RecentMemoryRecall[] {
   const title = summarizeEvents(sessionId, events)?.title ?? "Conversation";
   const recall: RecentMemoryRecall[] = [];
 
   for (const event of events) {
     if (event.kind !== "memory_recalled") continue;
     const data = rec(event.data);
-    const memories = recalledMemories(data["memories"]);
-    const totalCount = count(data["totalCount"], memories.length);
+    const logged = recalledMemories(data["memories"]);
+    const memories = liveIds === undefined ? logged : logged.filter((memory) => liveIds.has(memory.id));
+    const dropped = logged.length - memories.length;
+    const totalCount = count(data["totalCount"], logged.length);
     if (totalCount === 0 && memories.length === 0) continue;
     recall.push({
       id: `${sessionId}-${event.seq}`,
@@ -109,7 +119,7 @@ export function memoryRecallForSession(sessionId: string, events: readonly Sessi
       profileCount: count(data["profileCount"]),
       relevantCount: count(data["relevantCount"]),
       totalCount,
-      omittedCount: count(data["omittedCount"], Math.max(0, totalCount - memories.length)),
+      omittedCount: count(data["omittedCount"], Math.max(0, totalCount - logged.length)) + dropped,
       memories,
     });
   }
@@ -118,7 +128,11 @@ export function memoryRecallForSession(sessionId: string, events: readonly Sessi
 }
 
 /** Recent memory recall across sessions, newest first. A missing or corrupt session never sinks the feed. */
-export async function recentMemoryRecall(dir: string, limit = 40): Promise<RecentMemoryRecall[]> {
+export async function recentMemoryRecall(
+  dir: string,
+  limit = 40,
+  liveIds?: ReadonlySet<string>,
+): Promise<RecentMemoryRecall[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -132,7 +146,7 @@ export async function recentMemoryRecall(dir: string, limit = 40): Promise<Recen
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const id = name.slice(0, -FILE_SUFFIX.length);
     try {
-      all.push(...memoryRecallForSession(id, await readEvents(dir, id)));
+      all.push(...memoryRecallForSession(id, await readEvents(dir, id), liveIds));
     } catch {
       continue;
     }
@@ -142,8 +156,12 @@ export async function recentMemoryRecall(dir: string, limit = 40): Promise<Recen
 }
 
 /** Aggregate recent recall receipts into the memories and sources most often influencing answers. */
-export async function memoryRecallSummary(dir: string, limit = 200): Promise<MemoryRecallSummary> {
-  const recall = await recentMemoryRecall(dir, limit);
+export async function memoryRecallSummary(
+  dir: string,
+  limit = 200,
+  liveIds?: ReadonlySet<string>,
+): Promise<MemoryRecallSummary> {
+  const recall = await recentMemoryRecall(dir, limit, liveIds);
   const byMemory = new Map<string, { memory: RecentRecallMemory; useCount: number; sessions: Set<string>; lastUsedAt: string }>();
   const bySource = new Map<string, { useCount: number; memories: Set<string>; lastUsedAt: string }>();
   let memoryUseCount = 0;

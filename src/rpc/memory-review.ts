@@ -1,6 +1,7 @@
 import { listSessionSummaries } from "../sessions/summary";
 import type { SessionSummary } from "../sessions/summary";
-import type { MemoryRecord, MemorySuggestion } from "../memory/types";
+import { pruneMemoryForPrivacy, readMemoryPrivacy } from "../memory/privacy";
+import type { MemoryRecord, MemoryStore, MemorySuggestion } from "../memory/types";
 
 export interface SourceReview {
   readonly sourceKind: "conversation" | "manual" | "agent" | "scheduled" | "source";
@@ -11,6 +12,30 @@ export interface SourceReview {
 
 export async function sessionSummaryMap(sessionsDir: string): Promise<ReadonlyMap<string, SessionSummary>> {
   return new Map((await listSessionSummaries(sessionsDir)).map((s) => [s.id, s]));
+}
+
+/** High enough to cover every memory a personal store holds; still a bounded SQL LIMIT. */
+const LIVE_ID_SCAN_LIMIT = 100_000;
+
+/**
+ * Ids that may still be re-shown on review surfaces: every durable memory plus every pending
+ * suggestion, after the retention policy has pruned. The recall/summary/activity surfaces replay
+ * frozen memory text from the append-only session log, so without this cross-check a memory the
+ * user forgot (or retention pruned) keeps resurfacing there. Undefined when durable memory is
+ * disabled, so callers skip filtering instead of treating everything as forgotten.
+ */
+export async function liveMemoryIdSet(
+  store: MemoryStore | undefined,
+  privacyPath: string | undefined,
+): Promise<ReadonlySet<string> | undefined> {
+  if (store === undefined) return undefined;
+  if (privacyPath !== undefined) {
+    pruneMemoryForPrivacy(store, await readMemoryPrivacy(privacyPath));
+  }
+  const ids = new Set<string>();
+  for (const record of store.all(LIVE_ID_SCAN_LIMIT)) ids.add(record.id);
+  for (const suggestion of store.suggestions(LIVE_ID_SCAN_LIMIT)) ids.add(suggestion.id);
+  return ids;
 }
 
 export function sourceReview(source: string, sessions: ReadonlyMap<string, SessionSummary>): SourceReview {

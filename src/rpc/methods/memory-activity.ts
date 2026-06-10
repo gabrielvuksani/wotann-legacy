@@ -4,6 +4,7 @@ import { memoryActivityForSession, recentMemoryActivity } from "../../sessions/m
 import { readEvents } from "../../sessions/store";
 import type { Json } from "../../shared/json";
 import { defineMethod } from "../method";
+import { liveMemoryIdSet } from "../memory-review";
 import { memoryScanSessionIdSchema } from "../memory-scan";
 
 /** Recent durable-memory learning and use receipts: saved, suggested, rescanned, and recalled. */
@@ -15,9 +16,10 @@ export const method = defineMethod({
   }).optional(),
   async handle(params, ctx) {
     const limit = params?.limit ?? 60;
+    const liveIds = await liveMemoryIdSet(ctx.services.memory, ctx.services.memoryPrivacyPath);
     const entries = params?.sessionId
-      ? memoryActivityForSession(params.sessionId, await readEvents(ctx.services.sessionsDir, params.sessionId)).slice(-limit).reverse()
-      : await recentMemoryActivity(ctx.services.sessionsDir, limit);
+      ? memoryActivityForSession(params.sessionId, await readEvents(ctx.services.sessionsDir, params.sessionId), liveIds).slice(-limit).reverse()
+      : await recentMemoryActivity(ctx.services.sessionsDir, limit, liveIds);
     const activity: readonly Json[] = entries.map((entry) => ({
       id: entry.id,
       sessionId: entry.sessionId,
