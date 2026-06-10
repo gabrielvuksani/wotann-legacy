@@ -499,8 +499,15 @@ export async function runTurn(
         }
       : {}),
   };
-  const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: userMessageData });
-  services.onEvent?.("user_message", { ...userMessageData, seq: userEvent.seq });
+  // A same-message retry (reactive re-login) already logged and rendered this message on the
+  // first attempt; appending again would duplicate it in the durable history.
+  const loggedByPriorAttempt = services.reuseLoggedUserMessage === true
+    ? [...priorEvents].reverse().find((event) => event.kind === "user_message" && (event.data as { text?: string }).text === userText)
+    : undefined;
+  if (loggedByPriorAttempt === undefined) {
+    const userEvent = await appendEvent(services.sessionsDir, sessionId, { kind: "user_message", data: userMessageData });
+    services.onEvent?.("user_message", { ...userMessageData, seq: userEvent.seq });
+  }
   if (promptMemories.totalCount > 0) {
     await log("memory_recalled", {
       profileCount: promptMemories.profileCount,

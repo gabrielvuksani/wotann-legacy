@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Json } from "../shared/json";
+import { ProviderAuthError } from "../providers/errors";
+import { scriptedProvider } from "../providers/scripted";
 import type { ModelProvider } from "../providers/types";
+import { readEvents } from "../sessions/store";
 import { defaultRegistry } from "../tools";
 import { runTurn } from "./driver";
 import type { RuntimeServices } from "./services";
@@ -61,5 +64,27 @@ describe("runtime/driver retry delta reset", () => {
       attempt: 1,
       chars: "stale draft ".length,
     });
+  });
+
+  test("a same-message retry does not append user_message twice", async () => {
+    const failing: ModelProvider = {
+      id: "failing-auth",
+      async complete() {
+        throw new ProviderAuthError("token revoked");
+      },
+    };
+    const base = { registry: defaultRegistry(), sessionsDir: dir, workspaceRoot: ws };
+    const first = await runTurn({ ...base, provider: failing }, "retry-auth", "hello again");
+    expect(first.errorKind).toBe("auth");
+
+    // The reactive re-login path retries the same message with reuseLoggedUserMessage set.
+    const second = await runTurn(
+      { ...base, provider: scriptedProvider([{ content: "Welcome back.", toolCalls: [] }]), reuseLoggedUserMessage: true },
+      "retry-auth",
+      "hello again",
+    );
+    expect(second.ok).toBe(true);
+    const events = await readEvents(dir, "retry-auth");
+    expect(events.filter((event) => event.kind === "user_message")).toHaveLength(1);
   });
 });

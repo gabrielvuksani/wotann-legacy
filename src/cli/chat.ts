@@ -159,7 +159,11 @@ async function runLocalMessage(configInput: AppConfig, sessionId: string, messag
         await services.closeBrowsers?.();
         config = loadConfig(process.env, process.cwd());
         services = buildServices({ config, approve: (call, risk) => cliApprove(call, risk, aborter.signal) });
-        result = await runTurn({ ...services, onEvent, onDelta, signal: aborter.signal }, sessionId, message);
+        result = await runTurn(
+          { ...services, onEvent, onDelta, signal: aborter.signal, reuseLoggedUserMessage: true },
+          sessionId,
+          message,
+        );
       }
     }
 

@@ -135,6 +135,8 @@ export interface RuntimeServices {
    * where the tool reports it cannot ask. Resolves to the answer text, or null if unanswered.
    */
   readonly askUser?: (question: string, options: readonly string[]) => Promise<string | null>;
+  /** A same-message retry (e.g. after re-auth): the first attempt already logged user_message. */
+  readonly reuseLoggedUserMessage?: boolean;
   /**
    * When true, a second model call verifies the final answer against what the agent
    * actually did (anti-silent-failure), surfacing a confidence verdict. Runs only on
