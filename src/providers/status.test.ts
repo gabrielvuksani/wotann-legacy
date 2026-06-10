@@ -19,11 +19,26 @@ describe("providers/status", () => {
     expect(s.detail).toContain("gpt-5.5");
   });
 
-  test("an API key provider is ready and labelled as a key", () => {
+  test("an API key provider is ready and labelled by its provider name", () => {
     const s = describeAuth({ kind: "openai-compatible", model: "gpt-4o-mini" });
     expect(s.ready).toBe(true);
-    expect(s.label).toBe("API key");
+    expect(s.label).toBe("OpenAI key");
     expect(s.model).toBe("gpt-4o-mini");
+    expect(s.detail).toContain("OpenAI key");
+  });
+
+  test("a catalog model id reads as its friendly name in the detail, raw id preserved in model", () => {
+    const s = describeAuth({ kind: "nvidia", model: "nvidia/nemotron-3-ultra-550b-a55b" });
+    expect(s.label).toBe("NVIDIA key");
+    expect(s.model).toBe("nvidia/nemotron-3-ultra-550b-a55b");
+    expect(s.detail).toContain("Nemotron 3 Ultra");
+    expect(s.detail).not.toContain("550b");
+  });
+
+  test("an off-catalog model id falls back to the raw id in the detail", () => {
+    const s = describeAuth({ kind: "gemini", model: "gemini-self-hosted" });
+    expect(s.label).toBe("Google key");
+    expect(s.detail).toContain("gemini-self-hosted");
   });
 
   test("an unknown provider kind is still reported as ready, labelled by its kind", () => {

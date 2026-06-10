@@ -1,4 +1,5 @@
 import type { ProviderConfig } from "./factory";
+import { catalogForProvider } from "./catalog";
 
 /**
  * A non-secret description of the configured model provider, for status surfaces (the first screen,
@@ -31,7 +32,13 @@ export interface AuthStatus {
   readonly detail: string;
 }
 
-const API_KEY_KINDS = new Set(["openai-compatible", "gemini", "nvidia"]);
+// Per-provider key labels, so Settings says WHICH key serves turns ("NVIDIA key"), not a generic
+// "API key" the user has to puzzle out after switching providers.
+const API_KEY_LABELS: Record<string, string> = {
+  "openai-compatible": "OpenAI key",
+  gemini: "Google key",
+  nvidia: "NVIDIA key",
+};
 
 /**
  * Turn a provider description (or null, when the daemon is running but not signed in) into the
@@ -58,13 +65,16 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       detail: model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.",
     };
   }
-  if (API_KEY_KINDS.has(info.kind)) {
+  const keyLabel = API_KEY_LABELS[info.kind];
+  if (keyLabel !== undefined) {
+    // The detail speaks the catalog's friendly model name; the raw id stays in `model` for clients.
+    const friendly = model !== null ? (catalogForProvider(info.kind).find((m) => m.id === model)?.label ?? model) : null;
     return {
       ready: true,
       provider: info.kind,
       model,
-      label: "API key",
-      detail: model ? `Using your API key, model ${model}.` : "Using your API key.",
+      label: keyLabel,
+      detail: friendly !== null ? `Using your ${keyLabel}, model ${friendly}.` : `Using your ${keyLabel}.`,
     };
   }
   if (info.kind === "scripted") {
