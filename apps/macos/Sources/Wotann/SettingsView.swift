@@ -26,12 +26,18 @@ struct SettingsView: View {
     @State private var mcpAddUrl = ""
     @State private var mcpAddArgs = ""
     @State private var mcpAddEnv = ""
+    @State private var apiKeyPresented = false
+    @State private var apiKeyProvider = "openai-compatible"
+    @State private var apiKeyValue = ""
+    @State private var apiKeyModel = ""
+    @State private var apiKeyBaseUrl = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 appearanceControls
+                modelProviderSection
                 permissionsSection
                 browserAllowlistControls
                 mcpServersSection
@@ -82,6 +88,76 @@ struct SettingsView: View {
                 mcpAddEnv = ""
             }
         }
+        .sheet(isPresented: $apiKeyPresented) {
+            ApiKeySheet(
+                provider: $apiKeyProvider,
+                apiKey: $apiKeyValue,
+                model: $apiKeyModel,
+                baseUrl: $apiKeyBaseUrl
+            ) {
+                let model = apiKeyModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                let base = apiKeyBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                app.useApiKey(
+                    provider: apiKeyProvider,
+                    apiKey: apiKeyValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                    model: model.isEmpty ? nil : model,
+                    baseUrl: base.isEmpty ? nil : base
+                )
+                apiKeyPresented = false
+                apiKeyValue = "" // never keep a pasted secret in view state
+            }
+        }
+    }
+
+    // The advanced path: run on your own API key instead of the signed-in plan. The current status row
+    // is honest about which provider and model actually serve turns right now.
+    private var modelProviderSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Model provider")
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: "key")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink2)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(app.auth?.label ?? "Not signed in")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text(app.auth?.detail ?? "Sign in with your AI plan to start.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if app.providerSwitching {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Use an API key...") { apiKeyPresented = true }
+                        .buttonStyle(OutlineButtonStyle())
+                        .disabled(app.providerSwitching)
+                    if isApiKeyProviderActive {
+                        Button("Use my plan instead") { app.usePlan() }
+                            .buttonStyle(OutlineButtonStyle())
+                            .disabled(app.providerSwitching)
+                    }
+                }
+                if let error = app.providerSwitchError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Advanced: run Wotann on your own OpenAI, Anthropic, Google, or NVIDIA key instead of a signed-in plan. The key stays on this Mac.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var isApiKeyProviderActive: Bool {
+        ["openai-compatible", "anthropic", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
     }
 
     private var header: some View {
@@ -884,6 +960,69 @@ private struct BrowserHostRow: View {
         .padding(10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).strokeBorder(Theme.hair, lineWidth: 0.5))
+    }
+}
+
+private struct ApiKeySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var provider: String
+    @Binding var apiKey: String
+    @Binding var model: String
+    @Binding var baseUrl: String
+    let onSave: () -> Void
+
+    private static let providers: [(value: String, title: String)] = [
+        ("openai-compatible", "OpenAI"),
+        ("anthropic", "Anthropic"),
+        ("gemini", "Google"),
+        ("nvidia", "NVIDIA"),
+    ]
+
+    private var canSave: Bool {
+        apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Use an API key")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.ink3)
+            }
+            Picker("Provider", selection: $provider) {
+                ForEach(Self.providers, id: \.value) { choice in
+                    Text(choice.title).tag(choice.value)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            SecureField("API key", text: $apiKey)
+                .textFieldStyle(.roundedBorder)
+            TextField("Model (optional - the provider's default otherwise)", text: $model)
+                .textFieldStyle(.roundedBorder)
+            TextField("Base URL (optional - for gateways and local servers)", text: $baseUrl)
+                .textFieldStyle(.roundedBorder)
+            Text("The key is stored only on this Mac (owner-only file) and used directly against the provider. Switch back anytime with \"Use my plan instead\".")
+                .font(.caption)
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Use this key") {
+                    onSave()
+                    dismiss()
+                }
+                .buttonStyle(InkButtonStyle())
+                .disabled(!canSave)
+            }
+        }
+        .padding(18)
+        .frame(width: 430)
+        .background(Theme.paper)
     }
 }
 

@@ -26,6 +26,11 @@ struct SettingsView: View {
     @State private var mcpAddUrl = ""
     @State private var mcpAddArgs = ""
     @State private var mcpAddEnv = ""
+    @State private var apiKeyPresented = false
+    @State private var apiKeyProvider = "openai-compatible"
+    @State private var apiKeyValue = ""
+    @State private var apiKeyModel = ""
+    @State private var apiKeyBaseUrl = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,6 +39,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
                     appLockControl
+                    modelProviderControl
                     browserAllowlistControl
                     mcpServersControl
                     chatImportControl
@@ -218,6 +224,60 @@ struct SettingsView: View {
         }
         .settingCard()
         .task { appLock.refreshAvailability() }
+    }
+
+    // The advanced path: run the Mac's engine on your own API key instead of the signed-in plan. The
+    // status line is honest about which provider and model actually serve turns right now.
+    private var modelProviderControl: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingTitle(symbol: "key", title: "Model provider", value: app.auth?.label ?? "Not signed in")
+            Text(app.auth?.detail ?? "Sign in on your Mac to start.")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Ink.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                ModeButton(title: "Use an API key", active: false) { apiKeyPresented = true }
+                if isApiKeyProviderActive {
+                    ModeButton(title: "Use my plan", active: false) { app.usePlanOnMac() }
+                }
+            }
+            .disabled(app.providerSwitching)
+            .opacity(app.providerSwitching ? 0.45 : 1)
+            if app.providerSwitching {
+                Text("Switching...")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+            }
+            if let error = app.providerSwitchError {
+                Text(error)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Ink.clayInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .settingCard()
+        .sheet(isPresented: $apiKeyPresented) {
+            ApiKeySheet(
+                provider: $apiKeyProvider,
+                apiKey: $apiKeyValue,
+                model: $apiKeyModel,
+                baseUrl: $apiKeyBaseUrl
+            ) {
+                let model = apiKeyModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                let base = apiKeyBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                app.useApiKeyOnMac(
+                    provider: apiKeyProvider,
+                    apiKey: apiKeyValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                    model: model.isEmpty ? nil : model,
+                    baseUrl: base.isEmpty ? nil : base
+                )
+                apiKeyValue = "" // never keep a pasted secret in view state
+            }
+        }
+    }
+
+    private var isApiKeyProviderActive: Bool {
+        ["openai-compatible", "anthropic", "gemini", "nvidia"].contains(app.auth?.provider ?? "")
     }
 
     private var browserAllowlistControl: some View {
@@ -818,6 +878,80 @@ private struct BrowserHostRow: View {
         .padding(10)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct ApiKeySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var provider: String
+    @Binding var apiKey: String
+    @Binding var model: String
+    @Binding var baseUrl: String
+    let onSave: () -> Void
+
+    private static let providers: [(value: String, title: String)] = [
+        ("openai-compatible", "OpenAI"),
+        ("anthropic", "Anthropic"),
+        ("gemini", "Google"),
+        ("nvidia", "NVIDIA"),
+    ]
+
+    private var canSave: Bool {
+        apiKey.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Provider", selection: $provider) {
+                    ForEach(Self.providers, id: \.value) { choice in
+                        Text(choice.title).tag(choice.value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                SecureField("API key", text: $apiKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                TextField("Model (optional)", text: $model)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                TextField("Base URL (optional)", text: $baseUrl)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .padding(11)
+                    .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
+                Text("Runs your Mac's engine on your own key instead of a signed-in plan. The key is stored only on your Mac (owner-only file).")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    onSave()
+                    dismiss()
+                } label: {
+                    Label("Use this key", systemImage: "key")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canSave)
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .background(Ink.paper)
+            .navigationTitle("Use an API key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
     }
 }
 

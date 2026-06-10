@@ -116,12 +116,15 @@ final class AppModel {
     var signingIn = false
     var signInError: String?
     var needsCli = false
+    /// Provider switching from Settings (auth.useApiKey / auth.usePlan): in-flight and the last error.
+    var providerSwitching = false
+    var providerSwitchError: String?
     /// The model catalog the entry composers' pills draw from (loaded once on connect).
     var models: [ModelOption] = []
     var defaultModelId = ""
     /// The new-conversation draft config set from the Today composer's pills; applied when you ask.
     var draftAccess: AccessLevel = .ask
-    var draftModel: String? = "gpt-5.5" // the default the daemon also runs; the pill shows it out of the box
+    var draftModel: String? = "gpt-5.5" // out-of-the-box seed; loadModels reseeds it to the configured provider's default
     var draftEffort: String? = "low"
     var draftProject: String?
     /// Whether the Mac has granted Wotann the Accessibility permission its computer-use needs. nil until
@@ -205,13 +208,21 @@ final class AppModel {
         loadModels()
     }
 
-    // Load the model catalog once so the entry composers (Today, the first screen) can offer it.
+    // Load the model catalog so the entry composers (Today, the first screen) can offer it. Reseeds the
+    // Today draft when its model is not on the served menu (the configured provider changed under it).
     func loadModels() {
         guard let client else { return }
         Task { [weak self] in
-            guard let catalog = try? await client.listModels() else { return }
-            self?.models = catalog.models
-            self?.defaultModelId = catalog.defaultId
+            guard let self, let catalog = try? await client.listModels() else { return }
+            self.models = catalog.models
+            self.defaultModelId = catalog.defaultId
+            if !catalog.models.contains(where: { $0.id == self.draftModel }) {
+                self.draftModel = catalog.defaultId.isEmpty ? nil : catalog.defaultId
+                let efforts = catalog.models.first(where: { $0.id == catalog.defaultId })?.efforts ?? []
+                if let effort = self.draftEffort, !efforts.contains(where: { $0.value == effort }) {
+                    self.draftEffort = efforts.first?.value
+                }
+            }
         }
     }
 
@@ -222,6 +233,44 @@ final class AppModel {
         Task { [weak self] in
             self?.auth = try? await client.authStatus()
             if self?.auth?.ready == true { self?.checkMacPermissions() }
+        }
+    }
+
+    // Switch the engine to a pasted API key, then reload the catalog so every pill serves the new
+    // provider's menu. The daemon persists the choice and adopts it live - no restart.
+    func useApiKey(provider: String, apiKey: String, model: String?, baseUrl: String?) {
+        guard let client, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.auth = try await client.useApiKey(provider: provider, apiKey: apiKey, model: model, baseUrl: baseUrl)
+                self.loadModels()
+                self.openThread?.loadModels()
+            } catch {
+                self.providerSwitchError = "Could not switch the model provider. Check the key and try again."
+            }
+            self.providerSwitching = false
+        }
+    }
+
+    // Go back to the signed-in plan (or an env key). Honest when nothing usable remains: auth turns
+    // not-ready and the gate offers sign-in again.
+    func usePlan() {
+        guard let client, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.auth = try await client.usePlan()
+                self.loadModels()
+                self.openThread?.loadModels()
+            } catch {
+                self.providerSwitchError = "Could not switch back. Try again."
+            }
+            self.providerSwitching = false
         }
     }
 

@@ -192,6 +192,20 @@ actor DaemonClient {
         AuthStatus(json: try await rpc("auth.status", [:]))
     }
 
+    // Switch the engine to a pasted API key (the advanced path; the plan sign-in stays the default).
+    // The daemon persists the choice owner-only and adopts it live; the returned status is the fresh one.
+    func useApiKey(provider: String, apiKey: String, model: String?, baseUrl: String?) async throws -> AuthStatus {
+        var params: [String: Any] = ["provider": provider, "apiKey": apiKey]
+        if let model, !model.isEmpty { params["model"] = model }
+        if let baseUrl, !baseUrl.isEmpty { params["baseUrl"] = baseUrl }
+        return AuthStatus(json: try await rpc("auth.useApiKey", params))
+    }
+
+    // Forget the API-key choice and return to the plan (or env-key) sign-in path.
+    func usePlan() async throws -> AuthStatus {
+        AuthStatus(json: try await rpc("auth.usePlan", [:]))
+    }
+
     // Start signing in with the user's existing ChatGPT plan. The daemon launches the browser OAuth
     // and returns immediately; the app then polls authStatus() until it reports ready, so a slow
     // sign-in never holds this call open. `needsCli` means the sign-in helper isn't installed yet.

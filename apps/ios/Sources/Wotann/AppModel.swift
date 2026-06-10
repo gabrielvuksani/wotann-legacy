@@ -49,6 +49,13 @@ final class AppModel {
     var signingIn = false
     var signInError: String?
     var needsCli = false
+    /// Provider switching from Settings (auth.useApiKey / auth.usePlan): in-flight and the last error.
+    var providerSwitching = false
+    var providerSwitchError: String?
+    /// The daemon's served default model and its first effort (provider-aware), so a new phone
+    /// conversation starts on a model the configured provider actually serves. nil until loaded.
+    var defaultModelId: String?
+    var defaultEffort: String?
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
     let locationTriggers = LocationTriggerCoordinator()
@@ -173,6 +180,7 @@ final class AppModel {
                 return
             }
             await loadTools()
+            await loadModelDefaults()
             await refresh()
             await flushLocationTriggers()
         } catch {
@@ -235,6 +243,54 @@ final class AppModel {
                 needsCli = false
                 signInError = nil
             }
+        }
+    }
+
+    // The daemon's provider-aware default, so Mission Control seeds new threads honestly instead of
+    // hardcoding one provider's model.
+    func loadModelDefaults() async {
+        guard let result = try? await link.rpc("models.list") else { return }
+        let models = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
+        let defaultId = (result["defaultModel"] as? String) ?? models.first?.id
+        guard let defaultId, !defaultId.isEmpty else { return }
+        defaultModelId = defaultId
+        defaultEffort = models.first(where: { $0.id == defaultId })?.efforts.first?.value
+    }
+
+    // Switch the Mac's engine to a pasted API key (the advanced path; the plan stays the default).
+    // The daemon persists the choice on the Mac and adopts it live.
+    func useApiKeyOnMac(provider: String, apiKey: String, model: String?, baseUrl: String?) {
+        guard case .connected = connection, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task {
+            do {
+                var params: [String: Any] = ["provider": provider, "apiKey": apiKey]
+                if let model, !model.isEmpty { params["model"] = model }
+                if let baseUrl, !baseUrl.isEmpty { params["baseUrl"] = baseUrl }
+                auth = AuthStatus(json: try await link.rpc("auth.useApiKey", params))
+                await loadModelDefaults()
+            } catch {
+                providerSwitchError = "Could not switch the model provider. Check the key and try again."
+            }
+            providerSwitching = false
+        }
+    }
+
+    // Go back to the plan (or env key) on the Mac. Honest when nothing usable remains: auth turns
+    // not-ready and the app offers sign-in again.
+    func usePlanOnMac() {
+        guard case .connected = connection, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task {
+            do {
+                auth = AuthStatus(json: try await link.rpc("auth.usePlan"))
+                await loadModelDefaults()
+            } catch {
+                providerSwitchError = "Could not switch back. Try again."
+            }
+            providerSwitching = false
         }
     }
 

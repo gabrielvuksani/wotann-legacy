@@ -168,8 +168,9 @@ struct MissionControlView: View {
             title: "New",
             link: app.link,
             seedText: seed,
-            modelId: "gpt-5.5",
-            effort: "low", // the default the daemon also runs; the pill shows GPT-5.5 / Low out of the box
+            // The configured provider's default (loaded on connect), so the pill is honest out of the box.
+            modelId: app.defaultModelId ?? "gpt-5.5",
+            effort: app.defaultModelId == nil ? "low" : app.defaultEffort,
             projectId: app.selectedProjectId,
             isNew: true
         )
@@ -187,8 +188,8 @@ struct MissionControlView: View {
             title: "New",
             link: app.link,
             initialText: shared.prompt,
-            modelId: "gpt-5.5",
-            effort: "low",
+            modelId: app.defaultModelId ?? "gpt-5.5",
+            effort: app.defaultModelId == nil ? "low" : app.defaultEffort,
             projectId: app.selectedProjectId,
             isNew: true
         )
