@@ -123,9 +123,9 @@ export function recipeFromShare(
 }
 
 export function scheduledRecipePrompt(recipe: Recipe): string {
-  const prompt =
-    `Run this scheduled recipe for the user: ${recipe.name}.\n\n` +
-    `${recipe.prompt}`;
+  // The recipe prompt already names itself ("Repeat this saved recipe... NAME"); this wrapper only
+  // adds the scheduling context, so the model never sees the name announced twice.
+  const prompt = `This is a scheduled run of the saved recipe below; execute it now.\n\n${recipe.prompt}`;
   if (prompt.length <= MAX_SCHEDULED_PROMPT) return prompt;
   return `${prompt.slice(0, MAX_SCHEDULED_PROMPT - 32).trimEnd()}\n...[recipe prompt truncated]`;
 }

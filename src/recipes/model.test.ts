@@ -1,7 +1,7 @@
 import { test, expect, describe } from "bun:test";
 
 import type { SessionEvent } from "../sessions/types";
-import { recipeFromSession, markRecipeRun, exportRecipe, recipeFromShare, setRecipePreapproval } from "./model";
+import { recipeFromSession, markRecipeRun, exportRecipe, recipeFromShare, setRecipePreapproval, scheduledRecipePrompt } from "./model";
 
 const events: SessionEvent[] = [
   { seq: 1, at: "t1", kind: "user_message", data: { text: "Book my usual demo prep" } },
@@ -10,6 +10,16 @@ const events: SessionEvent[] = [
 ];
 
 describe("recipes/model", () => {
+  test("the consent-gate clause survives into scheduled prompts and the name appears once", () => {
+    const recipe = recipeFromSession("s1", events, { now: "now", id: "r9" });
+    expect(recipe.prompt).toContain("normal consent gate");
+    const scheduled = scheduledRecipePrompt(recipe);
+    expect(scheduled).toContain("normal consent gate");
+    const inPrompt = recipe.prompt.split(recipe.name).length - 1;
+    const inScheduled = scheduled.split(recipe.name).length - 1;
+    expect(inScheduled).toBe(inPrompt); // the scheduling wrapper never re-announces the name
+  });
+
   test("recipeFromSession captures demonstrated user asks and consequential actions", () => {
     const recipe = recipeFromSession("s1", events, { now: "now", id: "r1" });
     expect(recipe.name).toBe("Book my usual demo prep");

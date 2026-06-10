@@ -141,7 +141,7 @@ describe("rpc recipes", () => {
     expect(result.goal.title).toBe("Weekly summary");
     expect(result.goal.cadence).toBe("weekdays");
     expect(result.goal.mode).toBe("prepare");
-    expect(result.goal.prompt).toContain("Run this scheduled recipe");
+    expect(result.goal.prompt).toContain("scheduled run of the saved recipe");
     expect(result.goal.prompt).toContain("Repeat this saved recipe");
 
     const goals = await dispatch({ id: 12, method: "goals.list", params: {} }, c);
