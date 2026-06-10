@@ -209,7 +209,7 @@ export function resolveProvider(env: Env, providerChoicePath?: string): Provider
     return {
       kind: "openai-compatible",
       apiKey,
-      model: env["OPENAI_MODEL"] ?? "gpt-4o-mini",
+      model: env["OPENAI_MODEL"] ?? "gpt-5.5",
       ...(baseUrl ? { baseUrl } : {}),
     };
   }

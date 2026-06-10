@@ -44,7 +44,8 @@ describe("providers/choice", () => {
     expect(resolveProvider(env, path)).toMatchObject({ kind: "openai-compatible", apiKey: "sk-openai" });
 
     await clearProviderChoice(path);
-    expect(resolveProvider(env, path)).toMatchObject({ kind: "openai-compatible" });
+    // The env path serves the same default as the subscription and RPC paths (no gpt-4o-mini relic).
+    expect(resolveProvider(env, path)).toMatchObject({ kind: "openai-compatible", model: "gpt-5.5" });
   });
 
   test("the env chain resolves each key in order, ending at NVIDIA", () => {
