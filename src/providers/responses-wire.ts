@@ -133,6 +133,7 @@ function createAccumulator(onDelta?: (text: string) => void): ResponsesAccumulat
   const toolCalls: ToolCall[] = [];
   let completed = false;
   let failure: string | null = null;
+  let truncated = false;
 
   return {
     push(payload: string): void {
@@ -170,14 +171,19 @@ function createAccumulator(onDelta?: (text: string) => void): ResponsesAccumulat
         case "response.failed":
         case "response.incomplete":
           failure = ev.response?.error?.message ?? ev.incomplete_details?.reason ?? "model response failed";
+          truncated = ev.type === "response.incomplete";
           break;
         default:
           break;
       }
     },
     result(): ModelResponse {
-      if (failure !== null) throw new Error(`subscription model error: ${failure}`);
-      if (!completed && textParts.length === 0 && toolCalls.length === 0 && messageFallback.length === 0) {
+      // A truncated stream keeps the text the user already watched arrive; throwing here would
+      // replace a visible partial answer with an error. A failed stream is a real error and throws.
+      if (failure !== null && !(truncated && textParts.length > 0)) {
+        throw new Error(`subscription model error: ${failure}`);
+      }
+      if (!completed && failure === null && textParts.length === 0 && toolCalls.length === 0 && messageFallback.length === 0) {
         throw new Error("subscription stream closed before response.completed with no content");
       }
       return { content: textParts.length > 0 ? textParts.join("") : messageFallback, toolCalls };

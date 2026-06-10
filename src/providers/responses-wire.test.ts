@@ -120,6 +120,30 @@ describe("providers/responses-wire", () => {
     expect(() => parseResponsesStream(stream)).toThrow(/closed before response.completed/);
   });
 
+  test("response.incomplete keeps partial text the user already saw stream", () => {
+    const stream = sse(
+      { type: "response.output_text.delta", delta: "The answer is " },
+      { type: "response.output_text.delta", delta: "forty-" },
+      { type: "response.incomplete", incomplete_details: { reason: "max_output_tokens" } },
+    );
+    const res = parseResponsesStream(stream);
+    expect(res.content).toBe("The answer is forty-");
+    expect(res.toolCalls).toEqual([]);
+  });
+
+  test("response.incomplete with no streamed text still throws", () => {
+    const stream = sse({ type: "response.incomplete", incomplete_details: { reason: "max_output_tokens" } });
+    expect(() => parseResponsesStream(stream)).toThrow(/max_output_tokens/);
+  });
+
+  test("response.failed throws even after streamed deltas (retry clears the draft)", () => {
+    const stream = sse(
+      { type: "response.output_text.delta", delta: "partial" },
+      { type: "response.failed", response: { error: { message: "server_error" } } },
+    );
+    expect(() => parseResponsesStream(stream)).toThrow(/server_error/);
+  });
+
   test("parseResponsesStream fires onDelta for each text delta", () => {
     const stream = sse(
       { type: "response.output_text.delta", delta: "a" },
