@@ -45,7 +45,13 @@ export async function runOsascript(
       // should not accumulate even short-lived stream handles - see the #76 runtime-leak watch).
       void proc.stdout.cancel?.();
       void proc.stderr.cancel?.();
-      return { ok: false, output: "", error: `timed out after ${timeoutMs}ms` };
+      // The app may have finished the action before the kill landed, so the message must not read
+      // as a clean failure - there is no dedup, and a blind retry could double the side effect.
+      return {
+        ok: false,
+        output: "",
+        error: `timed out after ${timeoutMs}ms - the app may have completed the action anyway, so check before retrying`,
+      };
     }
 
     const output = (await new Response(proc.stdout).text()).trim();
@@ -53,6 +59,7 @@ export async function runOsascript(
       const stderr = (await new Response(proc.stderr).text()).trim();
       return { ok: false, output, error: stderr || `exit code ${code}` };
     }
+    void proc.stderr.cancel?.(); // release the unread pipe on success too (#76 leak watch)
     return { ok: true, output };
   } catch (err) {
     return { ok: false, output: "", error: err instanceof Error ? err.message : String(err) };

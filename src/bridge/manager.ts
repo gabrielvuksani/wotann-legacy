@@ -161,7 +161,9 @@ export class BridgeManager {
     void drainText(readableStreamOrNull(proc.stdout), (text) => this.captureStdout(text));
     void drainText(readableStreamOrNull(proc.stderr), (text) => {
       const trimmed = text.trim();
-      if (trimmed.length > 0) this.unavailable = trimmed.slice(0, 240);
+      // Stderr is user-facing status only until the node id proves a healthy start; after that it
+      // is just logging and must not flip a running bridge to a scary "unavailable".
+      if (trimmed.length > 0 && this.nodeId === null) this.unavailable = trimmed.slice(0, 240);
     });
     void proc.exited.then(() => this.handleExit(proc));
   }
