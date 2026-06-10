@@ -20,6 +20,7 @@ interface SessionWire {
   readonly projectId: string | null;
   readonly model: string | null;
   readonly effort: string | null;
+  readonly provider: string | null;
 }
 
 describe("rpc/sessions.list wire shape", () => {
@@ -47,7 +48,7 @@ describe("rpc/sessions.list wire shape", () => {
 
   test("carries each conversation's model, effort, access level, and project", async () => {
     const dir = join(home, "sessions");
-    await appendEvent(dir, "s1", { kind: "model_set", data: { model: "gpt-5.5-codex", effort: "high" } });
+    await appendEvent(dir, "s1", { kind: "model_set", data: { model: "gpt-5.5-codex", effort: "high", provider: "ollama" } });
     await appendEvent(dir, "s1", { kind: "access_set", data: { level: "full" } });
     await appendEvent(dir, "s1", { kind: "project_assigned", data: { projectId: "p1" } });
     await appendEvent(dir, "s1", { kind: "user_message", data: { text: "build it" } });
@@ -59,6 +60,7 @@ describe("rpc/sessions.list wire shape", () => {
     expect(s1).toBeDefined();
     expect(s1?.model).toBe("gpt-5.5-codex");
     expect(s1?.effort).toBe("high");
+    expect(s1?.provider).toBe("ollama");
     expect(s1?.accessLevel).toBe("full");
     expect(s1?.projectId).toBe("p1");
   });
@@ -72,6 +74,7 @@ describe("rpc/sessions.list wire shape", () => {
     const s2 = (res.result as unknown as { sessions: SessionWire[] }).sessions.find((s) => s.id === "s2");
     expect(s2?.model).toBeNull();
     expect(s2?.effort).toBeNull();
+    expect(s2?.provider).toBeNull();
     expect(s2?.accessLevel).toBe("ask");
   });
 });
