@@ -54,14 +54,6 @@ struct PairingView: View {
                     .padding(.top, 18)
 
                 Spacer(minLength: 0)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "house").font(.system(size: 11))
-                    Text("on your Mac").foregroundStyle(Ink.ink)
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Ink.ink2)
-                .padding(.bottom, 28)
             }
         }
         .task { await refreshPermissions() }
