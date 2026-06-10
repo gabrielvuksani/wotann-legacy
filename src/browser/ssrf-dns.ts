@@ -19,9 +19,11 @@ export const systemDnsLookup: DnsLookup = async (host) => {
  * guard cannot catch: an allowlisted host whose DNS record points at loopback, a private range, or the
  * cloud metadata IP. Blocks if ANY resolved address is internal.
  *
- * Cached per host: DNS is the slow path and a host's classification is stable within a session. A
- * resolution failure is treated as NOT internal - the browser would fail the request itself, and a
- * transient DNS error must never block legitimate, already-allowlisted traffic.
+ * Cached per host: DNS is the slow path and a host's classification is stable within a session.
+ * Only successful resolutions are cached. A resolution failure is treated as NOT internal for THIS
+ * request (the browser would fail it anyway, and a transient DNS error must never block legitimate,
+ * already-allowlisted traffic) but is never cached - otherwise one induced SERVFAIL would pin a
+ * "not internal" verdict for the whole session and reopen the rebinding window it exists to close.
  */
 export async function resolvesToInternal(
   host: string,
@@ -30,12 +32,12 @@ export async function resolvesToInternal(
 ): Promise<boolean> {
   const cached = cache.get(host);
   if (cached !== undefined) return cached;
-  let internal = false;
+  let internal: boolean;
   try {
     const addresses = await resolve(host);
     internal = addresses.some((address) => isInternalHost(address));
   } catch {
-    internal = false; // resolution failed: do not block on our own DNS error
+    return false; // resolution failed: do not block on our own DNS error, and re-resolve next time
   }
   if (cache.size >= 1024) cache.clear(); // bound the per-session cache
   cache.set(host, internal);

@@ -51,4 +51,18 @@ describe("browser/ssrf-dns (DNS-rebinding guard)", () => {
     expect(await resolvesToInternal("int.test", counting, cache)).toBe(true);
     expect(calls).toBe(1); // the second call is served from the cache
   });
+
+  test("never caches a failure - an induced SERVFAIL cannot pin a not-internal verdict", async () => {
+    const cache = new Map<string, boolean>();
+    let calls = 0;
+    const flaky: DnsLookup = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("SERVFAIL");
+      return ["127.0.0.1"]; // the host rebinds to loopback after the induced failure
+    };
+    expect(await resolvesToInternal("rebind.test", flaky, cache)).toBe(false);
+    expect(cache.has("rebind.test")).toBe(false); // the failure verdict was not cached
+    expect(await resolvesToInternal("rebind.test", flaky, cache)).toBe(true); // re-resolved and blocked
+    expect(calls).toBe(2);
+  });
 });
