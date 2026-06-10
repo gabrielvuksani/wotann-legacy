@@ -236,6 +236,17 @@ export function resolveProvider(env: Env, providerChoicePath?: string): Provider
     };
   }
 
+  const nvidiaKey = env["NVIDIA_API_KEY"];
+  if (nvidiaKey !== undefined && nvidiaKey.length > 0) {
+    const baseUrl = env["NVIDIA_BASE_URL"];
+    return {
+      kind: "nvidia",
+      apiKey: nvidiaKey,
+      model: env["NVIDIA_MODEL"] ?? "nvidia/nemotron-3-ultra-550b-a55b",
+      ...(baseUrl ? { baseUrl } : {}),
+    };
+  }
+
   return null;
 }
 

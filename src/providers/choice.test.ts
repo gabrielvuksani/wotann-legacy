@@ -46,4 +46,27 @@ describe("providers/choice", () => {
     await clearProviderChoice(path);
     expect(resolveProvider(env, path)).toMatchObject({ kind: "openai-compatible" });
   });
+
+  test("the env chain resolves each key in order, ending at NVIDIA", () => {
+    const base = { AGENT_CODEX_AUTH: join(dir, "no-auth.json") };
+    expect(resolveProvider({ ...base, ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n" }, path))
+      .toMatchObject({ kind: "anthropic", apiKey: "a" });
+    expect(resolveProvider({ ...base, GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n" }, path))
+      .toMatchObject({ kind: "gemini", apiKey: "g" });
+    expect(resolveProvider({ ...base, NVIDIA_API_KEY: "nvapi-x" }, path)).toEqual({
+      kind: "nvidia",
+      apiKey: "nvapi-x",
+      model: "nvidia/nemotron-3-ultra-550b-a55b",
+    });
+    expect(resolveProvider(base, path)).toBeNull();
+  });
+
+  test("a persisted nvidia choice round-trips and resolves", async () => {
+    await writeProviderChoice(path, { kind: "nvidia", apiKey: "nvapi-y", model: "moonshotai/kimi-k2.5" });
+    expect(resolveProvider({ AGENT_CODEX_AUTH: join(dir, "no-auth.json") }, path)).toEqual({
+      kind: "nvidia",
+      apiKey: "nvapi-y",
+      model: "moonshotai/kimi-k2.5",
+    });
+  });
 });

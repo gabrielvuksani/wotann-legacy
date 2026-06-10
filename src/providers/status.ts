@@ -31,6 +31,8 @@ export interface AuthStatus {
   readonly detail: string;
 }
 
+const API_KEY_KINDS = new Set(["openai-compatible", "anthropic", "gemini", "nvidia"]);
+
 /**
  * Turn a provider description (or null, when the daemon is running but not signed in) into the
  * status the app renders. Plain-language and honest: a not-signed-in daemon says so, rather than
@@ -56,7 +58,7 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       detail: model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.",
     };
   }
-  if (info.kind === "openai-compatible" || info.kind === "anthropic" || info.kind === "gemini") {
+  if (API_KEY_KINDS.has(info.kind)) {
     return {
       ready: true,
       provider: info.kind,

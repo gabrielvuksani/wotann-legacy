@@ -63,10 +63,19 @@ const GEMINI_CATALOG: readonly ModelOption[] = [
   { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", provider: "Google", efforts: GEMINI_LADDER },
 ];
 
+// NVIDIA's hosted catalog (build.nvidia.com) behind the OpenAI wire. reasoning_effort is not part
+// of that contract, so these offer no effort ladder and the adapter never sends one (2026-06 ids, #82).
+const NVIDIA_CATALOG: readonly ModelOption[] = [
+  { id: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra", provider: "NVIDIA", efforts: [], isDefault: true },
+  { id: "nvidia/nemotron-3-super-120b-a12b", label: "Nemotron 3 Super", provider: "NVIDIA", efforts: [] },
+  { id: "moonshotai/kimi-k2.5", label: "Kimi K2.5", provider: "NVIDIA", efforts: [] },
+];
+
 /** The menu for the configured provider kind; unknown kinds fall back to the OpenAI-path catalog. */
 export function catalogForProvider(kind: string | undefined): readonly ModelOption[] {
   if (kind === "anthropic") return ANTHROPIC_CATALOG;
   if (kind === "gemini") return GEMINI_CATALOG;
+  if (kind === "nvidia") return NVIDIA_CATALOG;
   return MODEL_CATALOG;
 }
 

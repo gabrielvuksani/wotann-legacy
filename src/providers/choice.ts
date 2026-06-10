@@ -13,7 +13,7 @@ const providerChoiceSchema = z.union([
   z.object({ kind: z.literal("plan") }).strict(),
   z
     .object({
-      kind: z.enum(["openai-compatible", "anthropic", "gemini"]),
+      kind: z.enum(["openai-compatible", "anthropic", "gemini", "nvidia"]),
       apiKey: z.string().min(1),
       model: z.string().min(1),
       baseUrl: z.string().min(1).optional(),

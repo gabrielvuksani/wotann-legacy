@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { MODEL_CATALOG, defaultModel } from "./catalog";
+import { MODEL_CATALOG, catalogForProvider, defaultModel } from "./catalog";
 import { isReasoningEffort } from "./effort";
 
 describe("providers/catalog", () => {
@@ -29,5 +29,29 @@ describe("providers/catalog", () => {
     const ladder = defaultModel().efforts;
     expect(ladder.map((e) => e.value)).toEqual(["low", "medium", "high", "xhigh"]);
     expect(ladder.find((e) => e.value === "xhigh")?.label).toBe("Extra High");
+  });
+});
+
+describe("providers/catalogForProvider", () => {
+  test("each API-key provider gets a distinct menu with exactly one default", () => {
+    for (const kind of ["anthropic", "gemini", "nvidia"]) {
+      const menu = catalogForProvider(kind);
+      expect(menu.length).toBeGreaterThan(0);
+      expect(menu.filter((m) => m.isDefault).length).toBe(1);
+      const ids = menu.map((m) => m.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const m of menu) for (const e of m.efforts) expect(isReasoningEffort(e.value)).toBe(true);
+    }
+  });
+
+  test("unknown and undefined kinds fall back to the OpenAI-path catalog", () => {
+    expect(catalogForProvider(undefined)).toBe(MODEL_CATALOG);
+    expect(catalogForProvider("chatgpt-subscription")).toBe(MODEL_CATALOG);
+  });
+
+  test("nvidia offers no effort ladder (not part of the NIM contract)", () => {
+    const menu = catalogForProvider("nvidia");
+    for (const m of menu) expect(m.efforts).toEqual([]);
+    expect(defaultModel(menu).id).toBe("nvidia/nemotron-3-ultra-550b-a55b");
   });
 });

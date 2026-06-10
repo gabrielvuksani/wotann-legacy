@@ -3,6 +3,7 @@ import type { ModelProvider } from "./types";
 import { scriptedProvider } from "./scripted";
 import { anthropicProvider } from "./anthropic";
 import { geminiProvider } from "./gemini";
+import { nvidiaProvider } from "./nvidia";
 import { openAICompatibleProvider } from "./openai-compatible";
 import { chatgptSubscriptionProvider } from "./chatgpt-subscription";
 
@@ -28,6 +29,12 @@ export type ProviderConfig =
       readonly baseUrl?: string;
     }
   | {
+      readonly kind: "nvidia";
+      readonly apiKey: string;
+      readonly model: string;
+      readonly baseUrl?: string;
+    }
+  | {
       readonly kind: "chatgpt-subscription";
       readonly model: string;
       readonly authPath?: string;
@@ -44,6 +51,8 @@ export function createProvider(config: ProviderConfig): ModelProvider {
       return anthropicProvider(config);
     case "gemini":
       return geminiProvider(config);
+    case "nvidia":
+      return nvidiaProvider(config);
     case "chatgpt-subscription":
       return chatgptSubscriptionProvider(config);
     default: {

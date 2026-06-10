@@ -1,15 +1,10 @@
 import { z } from "zod";
 
+import { catalogForProvider, defaultModel } from "../../providers/catalog";
 import { writeProviderChoice } from "../../providers/choice";
 import { describeAuth } from "../../providers/status";
 import { RpcInvalidParams } from "../errors";
 import { defineMethod } from "../method";
-
-const DEFAULT_MODELS: Record<string, string> = {
-  "openai-compatible": "gpt-5.5",
-  anthropic: "claude-sonnet-4-6",
-  gemini: "gemini-3.5-flash",
-};
 
 /**
  * Switch the daemon to a raw API key the user pasted in Settings (the advanced path; signing in
@@ -19,7 +14,7 @@ const DEFAULT_MODELS: Record<string, string> = {
 export const method = defineMethod({
   name: "auth.useApiKey",
   params: z.object({
-    provider: z.enum(["openai-compatible", "anthropic", "gemini"]),
+    provider: z.enum(["openai-compatible", "anthropic", "gemini", "nvidia"]),
     apiKey: z.string().trim().min(8).max(4000),
     model: z.string().trim().min(1).max(120).optional(),
     baseUrl: z.string().trim().url().max(500).optional(),
@@ -33,7 +28,8 @@ export const method = defineMethod({
     await writeProviderChoice(path, {
       kind: params.provider,
       apiKey: params.apiKey,
-      model: params.model ?? DEFAULT_MODELS[params.provider] ?? "",
+      // The provider's catalog default, so this RPC and models.list can never drift apart.
+      model: params.model ?? defaultModel(catalogForProvider(params.provider)).id,
       ...(params.baseUrl !== undefined ? { baseUrl: params.baseUrl } : {}),
     });
     auth.refresh();

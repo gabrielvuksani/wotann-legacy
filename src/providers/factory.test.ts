@@ -17,4 +17,10 @@ describe("providers/factory", () => {
       createProvider({ kind: "chatgpt-subscription", model: "gpt-5.5", authPath: "/tmp/x.json" }).id,
     ).toBe("chatgpt-subscription");
   });
+
+  test("creates the API-key adapters by kind", () => {
+    expect(createProvider({ kind: "anthropic", apiKey: "k", model: "m" }).id).toBe("anthropic");
+    expect(createProvider({ kind: "gemini", apiKey: "k", model: "m" }).id).toBe("gemini");
+    expect(createProvider({ kind: "nvidia", apiKey: "k", model: "m" }).id).toBe("nvidia");
+  });
 });

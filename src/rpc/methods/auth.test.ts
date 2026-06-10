@@ -190,4 +190,34 @@ describe("rpc/auth.useApiKey and auth.usePlan", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  test("fills the provider's catalog default model when none is given (nvidia)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agentic-auth-choice-"));
+    const choicePath = join(dir, "provider.json");
+    const rpcCtx: RpcContext = {
+      services: {
+        provider: scriptedProvider([]),
+        auth: fakeAuth(),
+        registry: defaultRegistry(),
+        sessionsDir: dir,
+        workspaceRoot: dir,
+        providerChoicePath: choicePath,
+      },
+      turns: createTurnHub(),
+    };
+    try {
+      const set = await dispatch(
+        { id: "n", method: "auth.useApiKey", params: { provider: "nvidia", apiKey: "nvapi-paste" } },
+        rpcCtx,
+      );
+      expect(set.ok).toBe(true);
+      expect(readProviderChoiceSync(choicePath)).toEqual({
+        kind: "nvidia",
+        apiKey: "nvapi-paste",
+        model: "nvidia/nemotron-3-ultra-550b-a55b",
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
