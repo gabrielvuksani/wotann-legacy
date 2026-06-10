@@ -168,10 +168,13 @@ struct Composer: View {
                         modelEntries(models, provider: nil, change: onModelChange)
                     }
                 } label: {
+                    // One composed string: trailing sibling Texts inside a borderless Menu label
+                    // render unreliably on macOS, which silently dropped the provider hint.
                     ModelPill(
-                        name: currentModel?.label ?? selectedModel ?? "Model",
-                        effort: currentEffortLabel,
-                        provider: pinnedProviderLabel
+                        name: [currentModel?.label ?? selectedModel ?? "Model", pinnedProviderLabel]
+                            .compactMap { $0 }
+                            .joined(separator: " \u{00B7} "),
+                        effort: currentEffortLabel
                     )
                 }
                 .menuStyle(.borderlessButton)
@@ -324,12 +327,11 @@ private struct ProjectPill: View {
 }
 
 // The model + reasoning pill in the composer. Quiet neutral ink (the model is plumbing, not a
-// warning): the model's name, the chosen effort as a trailing detail when one is set, and the
-// pinned provider's name when this conversation runs off the active provider.
+// warning): the model's name - with the pinned provider's name composed in when this conversation
+// runs off the active provider - and the chosen effort as a trailing detail when one is set.
 private struct ModelPill: View {
     let name: String
     let effort: String?
-    var provider: String? = nil
 
     var body: some View {
         HStack(spacing: 5) {
@@ -337,9 +339,6 @@ private struct ModelPill: View {
             Text(name).font(.system(size: 11.5, weight: .medium))
             if let effort {
                 Text(effort).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.ink3)
-            }
-            if let provider {
-                Text(provider).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.ink3)
             }
             Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).opacity(0.55)
         }

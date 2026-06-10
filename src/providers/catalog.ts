@@ -89,7 +89,7 @@ const LIVE_GROUP_NAMES: Record<string, string> = {
 /** The human name for a provider kind: the grouped menu's section header and the "this conversation
  * is set to X" phrasing. Falls back to the kind itself rather than inventing a name. */
 export function providerGroupName(kind: string | undefined): string {
-  if (kind === "chatgpt-subscription") return "your ChatGPT plan";
+  if (kind === "chatgpt-subscription") return "ChatGPT plan";
   return LIVE_GROUP_NAMES[kind ?? ""] ?? kind ?? "Models";
 }
 
