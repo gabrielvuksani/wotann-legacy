@@ -15,3 +15,22 @@ export function unconfiguredProvider(): ModelProvider {
     },
   };
 }
+
+/**
+ * A stand-in for a conversation pinned to a provider that is no longer configured. Failing the
+ * turn is deliberate: silently falling back to the active provider would run a chat the user set
+ * to a local model on a cloud one. A plain Error, not an auth error - signing in would not help.
+ */
+export function unavailableProvider(name: string): ModelProvider {
+  return {
+    id: "unavailable",
+    complete(_request: CompletionRequest): Promise<never> {
+      return Promise.reject(
+        new Error(
+          `This conversation is set to ${name}, which isn't set up anymore. ` +
+            `Pick another model from the model menu, or add the provider back in Settings.`,
+        ),
+      );
+    },
+  };
+}

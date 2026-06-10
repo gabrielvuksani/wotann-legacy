@@ -63,4 +63,19 @@ describe("sessions/fork", () => {
     expect(events[1]?.data).toEqual({ level: "full" });
     expect(events[2]?.data).toEqual({ model: "m1", effort: "high" });
   });
+
+  test("forkBeforeUserMessage carries a provider pin chosen after the edited message", async () => {
+    await appendEvent(dir, "pinned", { kind: "user_message", data: { text: "first" }, at: "2026-01-01T00:00:00Z" });
+    await appendEvent(dir, "pinned", { kind: "assistant_message", data: { text: "answer" }, at: "2026-01-01T00:00:01Z" });
+    await appendEvent(dir, "pinned", { kind: "user_message", data: { text: "second" }, at: "2026-01-01T00:00:02Z" });
+    await appendEvent(dir, "pinned", {
+      kind: MODEL_SET,
+      data: { model: "gemma4:e4b", provider: "ollama" },
+      at: "2026-01-01T00:00:03Z",
+    });
+    await forkBeforeUserMessage(dir, "pinned", 3, "pin-edit");
+    const events = await readEvents(dir, "pin-edit");
+    const modelEvent = events.find((e) => e.kind === MODEL_SET);
+    expect(modelEvent?.data).toEqual({ model: "gemma4:e4b", provider: "ollama" });
+  });
 });

@@ -1,6 +1,7 @@
 import { loadConfig, resolveProvider } from "../config/config";
 import { buildServices } from "../index";
 import { createAuthSession } from "../providers/auth-session";
+import { createProviderRouter } from "../providers/router";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
 import { startJournalScheduler } from "../autonomy/scheduler";
@@ -26,7 +27,10 @@ export async function runDaemon(): Promise<void> {
     initialConfig: config.provider,
     resolve: () => resolveProvider(process.env, config.providerChoicePath),
   });
-  const services = buildServices({ config, perSessionBrowser: true, authSession });
+  // The router resolves ANY configured provider (not just the active one) for per-conversation
+  // provider pins and the grouped model menu.
+  const providerRouter = createProviderRouter({ choicePath: config.providerChoicePath, env: process.env });
+  const services = buildServices({ config, perSessionBrowser: true, authSession, providerRouter });
   const bridge = createBridgeManager({
     ...(config.bridgeBinPath !== undefined ? { binPath: config.bridgeBinPath } : {}),
     baseUrl: `http://127.0.0.1:${config.port}`,

@@ -4,6 +4,7 @@ import type { ModelProvider } from "./providers/types";
 import { unconfiguredProvider } from "./providers/unconfigured";
 import { providerInfoOf } from "./providers/status";
 import type { AuthSession } from "./providers/auth-session";
+import type { ProviderRouter } from "./providers/router";
 import { createRegistry, defaultTools } from "./tools/index";
 import {
   openMemoryStore,
@@ -49,6 +50,11 @@ export interface BuildOptions {
    * are read through it, so a fresh sign-in is adopted without a restart. The CLI omits it.
    */
   readonly authSession?: AuthSession;
+  /**
+   * Resolves any configured provider by kind (the daemon passes this), so a conversation can pin
+   * its own provider and the model menu can serve every configured provider. The CLI omits it.
+   */
+  readonly providerRouter?: ProviderRouter;
 }
 
 function providerFrom(config: ProviderConfig | null, allowUnconfigured: boolean): ModelProvider {
@@ -196,6 +202,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     // Verify only with a real model - a scripted/demo provider can't judge an answer.
     verify: config.verifyEnabled && opts.providerOverride === undefined,
     maxModelCalls: config.maxModelCalls,
+    ...(opts.providerRouter !== undefined ? { providerRouter: opts.providerRouter } : {}),
   };
 
   // The daemon hands in a live sign-in session, so `provider` and `providerInfo` are read through it
@@ -206,7 +213,12 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
       ...rest,
       auth,
       ...(memory
-        ? { extractMemory: (input: MemoryExtractionInput) => extractMemoriesWithModel(auth.current().provider, input) }
+        ? {
+            // The driver passes the turn's provider when the conversation pins one, so extraction
+            // never sends a local-model chat's transcript to the cloud provider.
+            extractMemory: (input: MemoryExtractionInput, turnProvider?: ModelProvider) =>
+              extractMemoriesWithModel(turnProvider ?? auth.current().provider, input),
+          }
         : {}),
       get provider() {
         return auth.current().provider;
@@ -222,7 +234,10 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     provider,
     providerInfo: providerInfoOf(config.provider),
     ...(memory && opts.providerOverride === undefined
-      ? { extractMemory: (input: MemoryExtractionInput) => extractMemoriesWithModel(provider, input) }
+      ? {
+          extractMemory: (input: MemoryExtractionInput, turnProvider?: ModelProvider) =>
+            extractMemoriesWithModel(turnProvider ?? provider, input),
+        }
       : {}),
   };
 }

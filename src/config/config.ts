@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { ProviderConfig } from "../providers/factory";
 import { defaultCodexAuthPath, hasCodexSubscription } from "../providers/codex-auth";
-import { PLAN_KIND, readProviderStoreSync } from "../providers/store";
+import { PLAN_KIND, configFromEntry, readProviderStoreSync } from "../providers/store";
 
 /** Environment source (e.g. process.env). Read by key; only known keys are used. */
 export type Env = Record<string, string | undefined>;
@@ -181,37 +181,30 @@ export const DEFAULT_SYSTEM_PROMPT =
  * it live after the user signs in, swapping the unconfigured provider for the real
  * one without a restart.
  */
+/** The ChatGPT-plan config when the codex sign-in is present, else null. Exported for the provider
+ * router, so a conversation pinned to the plan resolves it exactly like the global default does. */
+export function planProviderConfig(env: Env): ProviderConfig | null {
+  const codexAuthPath = env["AGENT_CODEX_AUTH"] ?? defaultCodexAuthPath();
+  if (!hasCodexSubscription(codexAuthPath)) return null;
+  return {
+    kind: "chatgpt-subscription",
+    model: env["AGENT_MODEL"] ?? env["OPENAI_MODEL"] ?? "gpt-5.5",
+    authPath: codexAuthPath,
+  };
+}
+
 export function resolveProvider(env: Env, providerChoicePath?: string): ProviderConfig | null {
   // An explicit, persisted user choice beats the subscription-first default. `kind: "plan"` is an
   // explicit revert and falls through to the normal chain.
   const store = providerChoicePath !== undefined ? readProviderStoreSync(providerChoicePath) : null;
   const active = store !== null && store.active !== PLAN_KIND ? store.providers[store.active] : undefined;
-  if (active !== undefined && active.kind !== PLAN_KIND) {
-    if (active.kind === "openai-compatible" || active.kind === "gemini" || active.kind === "nvidia") {
-      return {
-        kind: active.kind,
-        apiKey: active.apiKey,
-        model: active.model,
-        ...(active.baseUrl !== undefined ? { baseUrl: active.baseUrl } : {}),
-      };
-    }
-    // Local kinds (LM Studio, Ollama): keyless unless a fronting proxy demands one.
-    return {
-      kind: active.kind,
-      model: active.model,
-      ...(active.apiKey !== undefined ? { apiKey: active.apiKey } : {}),
-      ...(active.baseUrl !== undefined ? { baseUrl: active.baseUrl } : {}),
-    };
+  if (active !== undefined) {
+    const fromStore = configFromEntry(active);
+    if (fromStore !== null) return fromStore;
   }
 
-  const codexAuthPath = env["AGENT_CODEX_AUTH"] ?? defaultCodexAuthPath();
-  if (hasCodexSubscription(codexAuthPath)) {
-    return {
-      kind: "chatgpt-subscription",
-      model: env["AGENT_MODEL"] ?? env["OPENAI_MODEL"] ?? "gpt-5.5",
-      authPath: codexAuthPath,
-    };
-  }
+  const plan = planProviderConfig(env);
+  if (plan !== null) return plan;
 
   const apiKey = env["OPENAI_API_KEY"];
   if (apiKey !== undefined && apiKey.length > 0) {

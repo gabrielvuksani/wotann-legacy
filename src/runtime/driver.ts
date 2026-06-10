@@ -13,7 +13,9 @@ import { highStakesHumanLoopReason } from "../access/human-loop";
 import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
-import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview, memoryPrivacyAllowsWrite } from "../memory/privacy";
+import { unavailableProvider } from "../providers/unconfigured";
+import { providerGroupName } from "../providers/catalog";
+import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
 import type { MemoryRecord, MemoryStore } from "../memory/types";
 import type { Json } from "../shared/json";
@@ -290,6 +292,19 @@ async function resolveFileRoot(events: readonly SessionEvent[], services: Runtim
 }
 
 /**
+ * The provider this turn runs on: the conversation's pinned provider when one is set and still
+ * configured, else the globally active one. A pin whose provider was since removed fails honestly
+ * at the first model call - it must NEVER silently fall back, or a chat the user set to a local
+ * model would quietly run on a cloud provider.
+ */
+function resolveTurnProvider(services: RuntimeServices, pinned: string | undefined): ModelProvider {
+  if (pinned === undefined || pinned === services.providerInfo?.kind) return services.provider;
+  if (services.providerRouter === undefined) return services.provider; // CLI: one provider, no pins offered
+  const routed = services.providerRouter.providerFor(pinned);
+  return routed !== null ? routed.provider : unavailableProvider(providerGroupName(pinned));
+}
+
+/**
  * Run one full turn: feed the user message into the pure reducer, then interpret
  * each `NextStep` it returns by performing the corresponding I/O - calling the
  * model, running tools (with risk-gated approval), and appending every step to
@@ -320,8 +335,10 @@ export async function runTurn(
   const modelOpts = selection
     ? { model: selection.model, effort: selection.effort ?? DEFAULT_EFFORT }
     : { effort: DEFAULT_EFFORT };
+  // A pinned provider routes the WHOLE turn - main model calls, verification, subagents, and
+  // memory extraction - so a conversation set to a local model never sends a token to a cloud one.
+  const turnProvider = resolveTurnProvider(services, selection?.provider);
   const memoryPrivacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
-  const memoryWritesAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsWrite(memoryPrivacy);
   const memoryCaptureAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsCapture(memoryPrivacy);
   const memoryReviewRequired = memoryPrivacy !== undefined && memoryPrivacyRequiresReview(memoryPrivacy);
   // Where the file tools may read and write this turn: the project's folder for a code project,
@@ -382,11 +399,14 @@ export async function runTurn(
     for (const candidate of services.captureMemory?.(userText) ?? []) add(candidate);
     if (services.extractMemory !== undefined) {
       try {
-        for (const candidate of await services.extractMemory({
-          userText,
-          assistantText,
-          ...(services.signal ? { signal: services.signal } : {}),
-        })) {
+        for (const candidate of await services.extractMemory(
+          {
+            userText,
+            assistantText,
+            ...(services.signal ? { signal: services.signal } : {}),
+          },
+          turnProvider,
+        )) {
           add(candidate);
         }
       } catch {
@@ -418,7 +438,7 @@ export async function runTurn(
     if (services.verify !== true || actions.length === 0) return undefined;
     const verifyOnce = async (attempt: number): Promise<Verdict> => {
       try {
-        const response = await services.provider.complete(
+        const response = await turnProvider.complete(
           { messages: buildVerifyMessages(userText, actions, answer), tools: [] },
           services.signal ? { signal: services.signal } : undefined,
         );
@@ -558,7 +578,7 @@ export async function runTurn(
               streamedChars += text.length;
               services.onDelta?.(text);
             };
-            response = await services.provider.complete(
+            response = await turnProvider.complete(
               { messages: step.messages, tools: toolSchemas },
               { onDelta, ...modelOpts, ...(services.signal ? { signal: services.signal } : {}) },
             );
@@ -657,7 +677,7 @@ export async function runTurn(
                   count: required,
                   agents: input.agents.map((agent) => ({ name: agent.name, focus: agent.focus })),
                 });
-                const results = await runReadOnlySubagents(services.provider, input, {
+                const results = await runReadOnlySubagents(turnProvider, input, {
                   ...modelOpts,
                   ...(services.signal ? { signal: services.signal } : {}),
                 });

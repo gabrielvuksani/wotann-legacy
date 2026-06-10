@@ -86,6 +86,13 @@ const LIVE_GROUP_NAMES: Record<string, string> = {
   ollama: "Ollama",
 };
 
+/** The human name for a provider kind: the grouped menu's section header and the "this conversation
+ * is set to X" phrasing. Falls back to the kind itself rather than inventing a name. */
+export function providerGroupName(kind: string | undefined): string {
+  if (kind === "chatgpt-subscription") return "your ChatGPT plan";
+  return LIVE_GROUP_NAMES[kind ?? ""] ?? kind ?? "Models";
+}
+
 /** A readable label for a served id the catalog does not know: drop the vendor path prefix and
  * let the id speak ("moonshotai/kimi-k2.5" -> "kimi-k2.5"). Honest over pretty - invented marketing
  * names for unknown ids would be guessing. */

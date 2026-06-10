@@ -4,6 +4,8 @@ import { writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 
+import type { ProviderConfig } from "./factory";
+
 /**
  * The multi-provider store at `AGENT_HOME/provider.json` (owner-only): every provider the user has
  * configured, keyed by kind, plus which one is ACTIVE. Switching providers updates `active` and
@@ -94,6 +96,31 @@ export function removeProvider(store: ProviderStore, kind: string): ProviderStor
 
 /** The non-secret view for the app: which providers are configured and which serves turns. Keys
  * never leave the daemon. */
+/**
+ * A stored entry as a runnable provider config. The one conversion site - resolveProvider uses it
+ * for the active entry and the router uses it for per-conversation pins, so they can never drift.
+ * The plan entry returns null: it resolves through the codex credentials, not the store.
+ */
+export function configFromEntry(entry: ProviderEntry): ProviderConfig | null {
+  if (entry.kind === "openai-compatible" || entry.kind === "gemini" || entry.kind === "nvidia") {
+    return {
+      kind: entry.kind,
+      apiKey: entry.apiKey,
+      model: entry.model,
+      ...(entry.baseUrl !== undefined ? { baseUrl: entry.baseUrl } : {}),
+    };
+  }
+  if (entry.kind === "lmstudio" || entry.kind === "ollama") {
+    return {
+      kind: entry.kind,
+      model: entry.model,
+      ...(entry.apiKey !== undefined ? { apiKey: entry.apiKey } : {}),
+      ...(entry.baseUrl !== undefined ? { baseUrl: entry.baseUrl } : {}),
+    };
+  }
+  return null;
+}
+
 export function describeProviders(store: ProviderStore | null): readonly {
   kind: string;
   model: string | null;

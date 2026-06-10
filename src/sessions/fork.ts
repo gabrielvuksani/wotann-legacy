@@ -35,9 +35,16 @@ async function appendCurrentSettings(
   const copiedModel = modelOfSession(copiedEvents);
   if (
     model !== null &&
-    (copiedModel === null || copiedModel.model !== model.model || copiedModel.effort !== model.effort)
+    (copiedModel === null ||
+      copiedModel.model !== model.model ||
+      copiedModel.effort !== model.effort ||
+      copiedModel.provider !== model.provider)
   ) {
-    const data: Record<string, Json> = { model: model.model, ...(model.effort ? { effort: model.effort } : {}) };
+    const data: Record<string, Json> = {
+      model: model.model,
+      ...(model.effort ? { effort: model.effort } : {}),
+      ...(model.provider !== undefined ? { provider: model.provider } : {}),
+    };
     await appendEvent(dir, targetId, { kind: MODEL_SET, data });
   }
 }

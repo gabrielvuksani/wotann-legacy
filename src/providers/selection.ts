@@ -7,12 +7,15 @@ import { isReasoningEffort } from "./effort";
 export const MODEL_SET = "model_set";
 
 /**
- * A conversation's chosen model, with an optional reasoning effort. A projection returning `null`
- * means nothing was chosen, so the provider's configured default model is used.
+ * A conversation's chosen model, with an optional reasoning effort and an optional provider pin.
+ * A projection returning `null` means nothing was chosen, so the provider's configured default
+ * model is used. A pinned `provider` (a configured kind, e.g. "ollama") routes THIS conversation's
+ * turns to that provider while the rest of the app stays on the globally active one.
  */
 export interface ModelSelection {
   readonly model: string;
   readonly effort?: ReasoningEffort;
+  readonly provider?: string;
 }
 
 function readSelection(data: Json): ModelSelection | undefined {
@@ -20,7 +23,12 @@ function readSelection(data: Json): ModelSelection | undefined {
   const model = (data as { model?: unknown }).model;
   if (typeof model !== "string" || model.length === 0) return undefined;
   const effort = (data as { effort?: unknown }).effort;
-  return isReasoningEffort(effort) ? { model, effort } : { model };
+  const provider = (data as { provider?: unknown }).provider;
+  return {
+    model,
+    ...(isReasoningEffort(effort) ? { effort } : {}),
+    ...(typeof provider === "string" && provider.length > 0 ? { provider } : {}),
+  };
 }
 
 /**

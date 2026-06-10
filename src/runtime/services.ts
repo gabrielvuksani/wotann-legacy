@@ -3,6 +3,7 @@ import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ProviderInfo } from "../providers/status";
 import type { AuthSession } from "../providers/auth-session";
+import type { ProviderRouter } from "../providers/router";
 import type { ToolRegistry } from "../tools/registry";
 import type { MemoryStore } from "../memory/types";
 import type { MemoryPrivacySettings } from "../memory/privacy";
@@ -31,6 +32,12 @@ export interface RuntimeServices {
   readonly auth?: AuthSession;
   /** JSON document for the user's explicit provider choice (owner-only; holds the API key). */
   readonly providerChoicePath?: string;
+  /**
+   * Resolves any CONFIGURED provider by kind (daemon only). The driver routes a conversation's
+   * provider pin through it, and `models.list` serves the grouped multi-provider menu from it.
+   * Absent on the CLI, where there is one provider and pins are not offered.
+   */
+  readonly providerRouter?: ProviderRouter;
   readonly registry: ToolRegistry;
   /** Names of RPC methods exposed by this daemon build, for live health/adoption checks. */
   readonly rpcMethodNames?: readonly string[];
@@ -114,8 +121,13 @@ export interface RuntimeServices {
    * say "remember ...". The driver calls it only after a completed turn, only
    * when durable memory exists, and only when privacy allows capture. In review
    * mode, candidates are queued for approval instead of written as durable memory.
+   * The driver passes the turn's provider so a conversation pinned to a local
+   * model never sends its transcript to the cloud one for extraction.
    */
-  readonly extractMemory?: (input: MemoryExtractionInput) => Promise<readonly CapturedMemory[]>;
+  readonly extractMemory?: (
+    input: MemoryExtractionInput,
+    provider?: ModelProvider,
+  ) => Promise<readonly CapturedMemory[]>;
   /** A single shared browser (the CLI uses this, keeping one logged-in profile across runs). */
   readonly browser?: BrowserSession;
   /** A per-session browser resolver (the daemon uses this so parallel sessions browse in isolation). */

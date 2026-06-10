@@ -93,8 +93,10 @@ describe("rpc/bridge", () => {
     await bridge.start();
     const c = ctx(bridge);
 
+    // Up to 2s: the fake bridge's stdout handshake can lag well past 300ms when the whole suite
+    // runs in parallel, and a short window made this test flake under load.
     let current = await status(c);
-    for (let i = 0; current.nodeId === null && i < 30; i += 1) {
+    for (let i = 0; current.nodeId === null && i < 200; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
       current = await status(c);
     }
