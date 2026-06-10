@@ -39,3 +39,6 @@ build/
 
 # Local design mockups (exploration, not shipped)
 apps/macos/design/
+
+# Local website/app design explorations (Gabriel picks before anything ships)
+design-explorations/
