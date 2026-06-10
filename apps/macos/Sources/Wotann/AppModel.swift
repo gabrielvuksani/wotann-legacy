@@ -330,9 +330,19 @@ final class AppModel {
 
     func checkNotifications() {
         Task { [weak self] in
-            let settings = await UNUserNotificationCenter.current().notificationSettings()
-            let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            let status = await Self.notificationAuthorization()
+            let allowed = status == .authorized || status == .provisional
             await MainActor.run { self?.notificationsReady = allowed }
+        }
+    }
+
+    /// Fetched via the callback API so only the Sendable status enum crosses the actor boundary;
+    /// the settings object itself is not Sendable and newer compilers reject awaiting it here.
+    private static func notificationAuthorization() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
         }
     }
 
@@ -405,8 +415,8 @@ final class AppModel {
         Task { [weak self] in
             let center = UNUserNotificationCenter.current()
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
-            let settings = await center.notificationSettings()
-            let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            let status = await Self.notificationAuthorization()
+            let allowed = status == .authorized || status == .provisional
             await MainActor.run {
                 self?.notificationsReady = allowed
                 self?.requestingNotifications = false

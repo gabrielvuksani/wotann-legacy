@@ -363,8 +363,13 @@ enum IPhoneNotificationPermissionState: Sendable, Equatable {
     }
 
     static func current() async -> IPhoneNotificationPermissionState {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        switch settings.authorizationStatus {
+        // Callback API: only the Sendable status enum crosses the actor boundary.
+        let status = await withCheckedContinuation { (continuation: CheckedContinuation<UNAuthorizationStatus, Never>) in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
+            }
+        }
+        switch status {
         case .notDetermined: return .notDetermined
         case .denied: return .denied
         case .authorized: return .authorized
