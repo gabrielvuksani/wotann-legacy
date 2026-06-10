@@ -210,6 +210,17 @@ export function resolveProvider(env: Env): ProviderConfig | null {
     };
   }
 
+  const geminiKey = env["GEMINI_API_KEY"];
+  if (geminiKey !== undefined && geminiKey.length > 0) {
+    const baseUrl = env["GEMINI_BASE_URL"];
+    return {
+      kind: "gemini",
+      apiKey: geminiKey,
+      model: env["GEMINI_MODEL"] ?? "gemini-3.5-flash",
+      ...(baseUrl ? { baseUrl } : {}),
+    };
+  }
+
   return null;
 }
 
