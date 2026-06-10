@@ -453,17 +453,22 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     return { url, title, state: pageState(url, title, stitched, text), snapshot: stitched, text, ...meta, blockedRequests: blockedList() };
   }
 
-  async function tabList(c: CdpClient): Promise<readonly BrowserTab[]> {
+  // Each row keeps its backing session: visible indices compact past detached tabs, so an index
+  // alone cannot be mapped back onto the raw `pages` array.
+  async function tabList(c: CdpClient): Promise<readonly { tab: BrowserTab; sess: string }[]> {
     const active = current();
-    const out: BrowserTab[] = [];
+    const out: { tab: BrowserTab; sess: string }[] = [];
     for (const sess of pages) {
       try {
         await ready.get(sess);
         out.push({
-          index: out.length + 1,
-          url: await evalString(c, sess, "location.href"),
-          title: await evalString(c, sess, "document.title"),
-          active: sess === active,
+          sess,
+          tab: {
+            index: out.length + 1,
+            url: await evalString(c, sess, "location.href"),
+            title: await evalString(c, sess, "document.title"),
+            active: sess === active,
+          },
         });
       } catch {
         /* tab detached mid-list - skip it */
@@ -595,19 +600,17 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
     async tabs(): Promise<readonly BrowserTab[]> {
       const { c } = await ensure();
-      return tabList(c);
+      return (await tabList(c)).map((row) => row.tab);
     },
 
     async switchToTab(index: number): Promise<PageView> {
       const { c } = await ensure();
-      const tabs = await tabList(c);
-      const tab = tabs.find((t) => t.index === index);
-      if (tab === undefined) throw new Error(`there is no browser tab ${index}.`);
-      const sess = pages[index - 1];
-      if (sess === undefined) throw new Error(`there is no browser tab ${index}.`);
-      pages.splice(index - 1, 1);
-      pages.push(sess);
-      await c.send("Page.bringToFront", {}, sess);
+      const row = (await tabList(c)).find((r) => r.tab.index === index);
+      const at = row === undefined ? -1 : pages.indexOf(row.sess);
+      if (row === undefined || at === -1) throw new Error(`there is no browser tab ${index}.`);
+      pages.splice(at, 1);
+      pages.push(row.sess);
+      await c.send("Page.bringToFront", {}, row.sess);
       return snapshot(c);
     },
 
