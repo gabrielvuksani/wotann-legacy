@@ -564,6 +564,41 @@ struct AuthStatus: Sendable {
     }
 }
 
+// One provider the user has configured (from auth.providers) - non-secret: the daemon never sends
+// keys. `active` marks the one serving turns; the rest are saved for one-tap switching.
+struct ConfiguredProvider: Identifiable, Sendable {
+    let kind: String
+    let model: String?
+    let baseUrl: String?
+    let active: Bool
+
+    var id: String { kind }
+
+    /// The provider's display name for list rows (the active one also gets the daemon's own label).
+    var displayName: String {
+        switch kind {
+        case "chatgpt-subscription": return "ChatGPT plan"
+        case "openai-compatible": return "OpenAI key"
+        case "gemini": return "Google key"
+        case "nvidia": return "NVIDIA key"
+        case "lmstudio": return "LM Studio"
+        case "ollama": return "Ollama"
+        default: return kind
+        }
+    }
+
+    /// The plan's credentials are the codex sign-in, not a stored key - it cannot be removed here.
+    var removable: Bool { kind != "chatgpt-subscription" }
+
+    init?(json: [String: Any]) {
+        guard let kind = json["kind"] as? String, !kind.isEmpty else { return nil }
+        self.kind = kind
+        self.model = json["model"] as? String
+        self.baseUrl = json["baseUrl"] as? String
+        self.active = json["active"] as? Bool ?? false
+    }
+}
+
 // A retained, editable thing the agent made - a draft or document today. Opened and edited in the
 // Canvas, listed on the artifacts page. The full object (with the current content) from artifacts.get
 // or an upsert reply. Also the Canvas's open state.

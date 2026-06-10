@@ -202,9 +202,30 @@ actor DaemonClient {
         return AuthStatus(json: try await rpc("auth.useApiKey", params))
     }
 
-    // Forget the API-key choice and return to the plan (or env-key) sign-in path.
+    // Make the plan active again. Configured keys and local servers stay saved for one-tap returns.
     func usePlan() async throws -> AuthStatus {
         AuthStatus(json: try await rpc("auth.usePlan", [:]))
+    }
+
+    // Every provider the user has configured (non-secret), with the active one flagged.
+    func listProviders() async throws -> (providers: [ConfiguredProvider], status: AuthStatus) {
+        let r = try await rpc("auth.providers", [:])
+        let raw = r["providers"] as? [[String: Any]] ?? []
+        return (raw.compactMap { ConfiguredProvider(json: $0) }, AuthStatus(json: r["status"] as? [String: Any] ?? [:]))
+    }
+
+    // One-tap switch among configured providers; the daemon adopts it live.
+    func setActiveProvider(kind: String) async throws -> (providers: [ConfiguredProvider], status: AuthStatus) {
+        let r = try await rpc("auth.setActive", ["provider": kind])
+        let raw = r["providers"] as? [[String: Any]] ?? []
+        return (raw.compactMap { ConfiguredProvider(json: $0) }, AuthStatus(json: r["status"] as? [String: Any] ?? [:]))
+    }
+
+    // Forget one configured provider (and its stored key).
+    func removeProvider(kind: String) async throws -> (providers: [ConfiguredProvider], status: AuthStatus) {
+        let r = try await rpc("auth.removeProvider", ["provider": kind])
+        let raw = r["providers"] as? [[String: Any]] ?? []
+        return (raw.compactMap { ConfiguredProvider(json: $0) }, AuthStatus(json: r["status"] as? [String: Any] ?? [:]))
     }
 
     // Start signing in with the user's existing ChatGPT plan. The daemon launches the browser OAuth

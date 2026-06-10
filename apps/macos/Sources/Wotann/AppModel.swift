@@ -119,6 +119,8 @@ final class AppModel {
     /// Provider switching from Settings (auth.useApiKey / auth.usePlan): in-flight and the last error.
     var providerSwitching = false
     var providerSwitchError: String?
+    // Every provider configured in the daemon's store (non-secret), for the Settings list.
+    var configuredProviders: [ConfiguredProvider] = []
     /// The model catalog the entry composers' pills draw from (loaded once on connect).
     var models: [ModelOption] = []
     var defaultModelId = ""
@@ -234,6 +236,55 @@ final class AppModel {
             self?.auth = try? await client.authStatus()
             if self?.auth?.ready == true { self?.checkMacPermissions() }
         }
+        loadProviders()
+    }
+
+    // The configured-provider list for Settings (saved keys and local servers, active one flagged).
+    func loadProviders() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self, let listed = try? await client.listProviders() else { return }
+            self.configuredProviders = listed.providers
+        }
+    }
+
+    // One-tap switch to an already-configured provider; nothing is forgotten.
+    func switchProvider(kind: String) {
+        guard let client, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await client.setActiveProvider(kind: kind)
+                self.configuredProviders = result.providers
+                self.auth = result.status
+                self.loadModels()
+                self.openThread?.loadModels()
+            } catch {
+                self.providerSwitchError = "Could not switch. Try again."
+            }
+            self.providerSwitching = false
+        }
+    }
+
+    // Forget a configured provider (and its stored key). Removing the active one falls back to the plan.
+    func forgetProvider(kind: String) {
+        guard let client, !providerSwitching else { return }
+        providerSwitching = true
+        providerSwitchError = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await client.removeProvider(kind: kind)
+                self.configuredProviders = result.providers
+                self.auth = result.status
+                self.loadModels()
+            } catch {
+                self.providerSwitchError = "Could not remove that provider. Try again."
+            }
+            self.providerSwitching = false
+        }
     }
 
     // Switch the engine to a pasted API key, then reload the catalog so every pill serves the new
@@ -247,6 +298,7 @@ final class AppModel {
             do {
                 self.auth = try await client.useApiKey(provider: provider, apiKey: apiKey, model: model, baseUrl: baseUrl)
                 self.loadModels()
+                self.loadProviders()
                 self.openThread?.loadModels()
             } catch {
                 self.providerSwitchError = "Could not switch the model provider. Check the key and try again."
@@ -266,6 +318,7 @@ final class AppModel {
             do {
                 self.auth = try await client.usePlan()
                 self.loadModels()
+                self.loadProviders()
                 self.openThread?.loadModels()
             } catch {
                 self.providerSwitchError = "Could not switch back. Try again."

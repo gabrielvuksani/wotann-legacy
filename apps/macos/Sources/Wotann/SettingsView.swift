@@ -148,12 +148,43 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Advanced: run Wotann on your own OpenAI, Google, or NVIDIA key instead of a signed-in plan. The key stays on this Mac.")
+                // Saved-but-inactive providers: everything configured stays one tap away.
+                let saved = app.configuredProviders.filter { !$0.active }
+                if !saved.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(saved) { provider in
+                            HStack(spacing: 8) {
+                                Text(provider.displayName)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Theme.ink2)
+                                if let model = provider.model {
+                                    Text(model)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.ink3)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                Spacer()
+                                Button("Use") { app.switchProvider(kind: provider.kind) }
+                                    .buttonStyle(OutlineButtonStyle())
+                                    .disabled(app.providerSwitching)
+                                if provider.removable {
+                                    Button("Forget") { app.forgetProvider(kind: provider.kind) }
+                                        .buttonStyle(OutlineButtonStyle())
+                                        .disabled(app.providerSwitching)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                Text("Advanced: run Wotann on your own OpenAI, Google, or NVIDIA key - or a local model through LM Studio or Ollama. Everything you set up stays saved for one-tap switching, and keys never leave this Mac.")
                     .font(.caption)
                     .foregroundStyle(Theme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onAppear { app.loadProviders() }
     }
 
     private var isApiKeyProviderActive: Bool {
