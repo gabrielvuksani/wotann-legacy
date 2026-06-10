@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, rename, unlink } from "node:fs/promises";
+import { chmod, mkdir, rename } from "node:fs/promises";
 import { writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -115,8 +115,4 @@ export async function writeProviderStore(path: string, store: ProviderStore): Pr
   await writeFile(tmp, JSON.stringify(storeSchema.parse(store), null, 2) + "\n", { mode: 0o600 });
   await rename(tmp, path);
   await chmod(path, 0o600).catch(() => undefined); // tighten pre-existing files too
-}
-
-export async function clearProviderStore(path: string): Promise<void> {
-  await unlink(path).catch(() => undefined);
 }

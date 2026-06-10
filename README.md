@@ -33,7 +33,7 @@ src/                the daemon's spine (plus access, artifacts, autonomy, bridge
   persona/     identity, soul, and voice: a value type, a pure renderer, a loader
   browser/     browser control over raw CDP: a dedicated profile, accessibility-tree perception, a default-deny allowlist
   sessions/    the append-only JSONL event log, source of truth and audit trail
-  providers/   the ModelProvider interface and its adapters (scripted, openai-compatible, chatgpt-subscription)
+  providers/   the ModelProvider interface and its adapters (chatgpt-subscription, openai-compatible, gemini, nvidia, LM Studio/Ollama local, scripted) plus the multi-provider store and live model listings
   runtime/     the imperative shell: interprets each step, builds the prompt, calls the model and tools, persists
   rpc/         the protocol and a generated dispatcher; chat.send/approve/cancel and a per-session event hub
   daemon/      a loopback HTTP server: POST /rpc plus an SSE /events channel that streams turns; token and Host/Origin checks
