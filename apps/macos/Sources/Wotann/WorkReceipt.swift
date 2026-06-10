@@ -8,6 +8,9 @@ struct WorkReceipt: View {
     let steps: [TurnStep]
     let elapsed: TimeInterval?
     let isRunning: Bool
+    /// The answer has streamed but the turn is still settling (memory capture etc.) - several real
+    /// seconds where "Working" after a finished-looking reply read as stuck.
+    let hasAnswer: Bool
     @State private var expanded = false
 
     var body: some View {
@@ -54,7 +57,7 @@ struct WorkReceipt: View {
     // A steady "Working" while running - the live list below already shows every step, and echoing
     // the latest one here read as a duplicated row. A tidy tally once finished.
     private var summaryText: String {
-        if isRunning { return "Working" }
+        if isRunning { return hasAnswer ? "Finishing up" : "Working" }
         let n = steps.count
         let phrase = "\(n) step\(n == 1 ? "" : "s")"
         if let elapsed, elapsed >= 1 {

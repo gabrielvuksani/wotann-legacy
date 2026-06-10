@@ -330,7 +330,7 @@ private struct AgentTurnView: View {
 
             // Layer 1: the collapsible work-receipt (only when the agent actually used tools).
             if !turn.steps.isEmpty {
-                WorkReceipt(steps: turn.steps, elapsed: turn.elapsed, isRunning: isWorking)
+                WorkReceipt(steps: turn.steps, elapsed: turn.elapsed, isRunning: isWorking, hasAnswer: !turn.answer.isEmpty)
             }
 
             // Layer 2: the clean answer. Hidden in the rail while this turn is open in the Canvas - the
