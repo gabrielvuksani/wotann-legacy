@@ -1107,7 +1107,7 @@ struct ConsoleComposer: View {
                     accessItem("Ask first", "ask")
                     accessItem("Read only", "read")
                     accessItem("Full access", "full")
-                    Text("Opening a website or app, email, and the shell always ask, even on Full.")
+                    Text("Opening a new website or anything on your Mac always asks, even on Full.")
                 } label: {
                     AccessShieldIcon(level: accessLevel, tint: accessTint)
                         .frame(width: 30, height: 30)

@@ -1217,6 +1217,9 @@ struct ApprovalRequest: Identifiable, Sendable {
     let risk: String
     let summary: String
     let humanLoopReason: String?
+    // The exact thing being approved, shown verbatim beneath the summary when it matters for
+    // trust - the shell command for run_command - matching the Mac's consent card.
+    let detail: String?
 
     init?(json: [String: Any]) {
         guard let callId = json["callId"] as? String else { return nil }
@@ -1227,6 +1230,16 @@ struct ApprovalRequest: Identifiable, Sendable {
         self.humanLoopReason = json["humanLoopReason"] as? String
         let args = json["arguments"] as? [String: Any] ?? [:]
         self.summary = ApprovalRequest.describe(name: self.name, args: args)
+        self.detail = ApprovalRequest.verbatimDetail(name: self.name, args: args)
+    }
+
+    private static func verbatimDetail(name: String, args: [String: Any]) -> String? {
+        if name == "run_command", let command = args["command"] as? String, !command.isEmpty {
+            let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+            guard !secretEnv.isEmpty else { return command }
+            return "\(command)\nEnv: \(secretEnv.joined(separator: ", "))"
+        }
+        return nil
     }
 
     // A plain-language summary so the user reads what will happen, never a tool name. Mirrors the
@@ -1333,8 +1346,8 @@ struct ApprovalRequest: Identifiable, Sendable {
         }
         if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
         if name == "browse_press" { return "Press \((args["key"] as? String) ?? "a key") on the page" }
-        if let path = args["path"] as? String { return "\(name): \(path)" }
-        return name.replacingOccurrences(of: "_", with: " ")
+        if let path = args["path"] as? String { return "Work with \(path)" }
+        return "Do something on your computer"
     }
 }
 

@@ -429,7 +429,7 @@ private struct ConsentCard: View {
                 }
                 .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Needs your ok")
+                    Text("Wotann needs your OK")
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.4)
                         .foregroundStyle(Theme.accent)
@@ -465,8 +465,8 @@ private struct ConsentCard: View {
             .padding(13)
             HStack(spacing: 8) {
                 Spacer()
-                Button("Not now") { decide(false) }.buttonStyle(GhostButtonStyle())
-                Button("Approve") { decide(true) }.buttonStyle(InkButtonStyle())
+                Button("Don't allow") { decide(false) }.buttonStyle(GhostButtonStyle())
+                Button("Allow") { decide(true) }.buttonStyle(InkButtonStyle())
             }
             .padding(.horizontal, 13)
             .padding(.bottom, 11)

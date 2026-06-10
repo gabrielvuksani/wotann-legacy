@@ -292,7 +292,7 @@ struct ConsentGate: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     ClayGlyph(symbol: "checkmark.shield")
-                    Text("Wotann needs your ok").font(.serif(16)).foregroundStyle(Ink.ink)
+                    Text("Wotann needs your OK").font(.serif(16)).foregroundStyle(Ink.ink)
                 }
                 Text(approval.summary).font(.system(size: 14)).foregroundStyle(Ink.ink2)
                 if let reason = approval.humanLoopReason {
@@ -300,9 +300,22 @@ struct ConsentGate: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Ink.clay)
                 }
+                if let detail = approval.detail {
+                    Text(detail)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(Ink.ink2)
+                        .lineLimit(6)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if approval.name == "run_command" {
+                    Text("A command can read or change files and reach the internet. Approve only what you understand.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Ink.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: 10) {
                     Button { deny() } label: {
-                        Text("Not now").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink)
+                        Text("Don't allow").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain)

@@ -260,7 +260,7 @@ private struct NeedsYouCard: View {
             .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Waiting for your ok")
+                Text("Wotann needs your OK")
                     .font(.system(size: 10.5, weight: .semibold))
                     .tracking(0.4)
                     .foregroundStyle(Theme.accent)
@@ -277,8 +277,8 @@ private struct NeedsYouCard: View {
             Spacer(minLength: 12)
 
             HStack(spacing: 8) {
-                Button("Not now") { onDecide(false) }.buttonStyle(OutlineButtonStyle())
-                Button("Approve") { onDecide(true) }.buttonStyle(InkButtonStyle())
+                Button("Don't allow") { onDecide(false) }.buttonStyle(OutlineButtonStyle())
+                Button("Allow") { onDecide(true) }.buttonStyle(InkButtonStyle())
             }
         }
         .padding(18)

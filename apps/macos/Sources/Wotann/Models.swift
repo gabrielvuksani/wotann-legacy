@@ -503,7 +503,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "run_command": return "Run a command"
         case "mcp_server_tools_probe": return "Check MCP tools"
         case "mcp_server_tool_call": return "Call an MCP tool"
-        default: return "Run \(name)"
+        default: return "Do something on your computer"
         }
     }
 }

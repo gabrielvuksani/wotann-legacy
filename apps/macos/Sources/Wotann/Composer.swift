@@ -107,6 +107,7 @@ struct Composer: View {
                     ForEach(AccessLevel.allCases) { option in
                         Button { onAccessChange(option) } label: { Label(option.label, systemImage: option.symbol) }
                     }
+                    Text("Opening a new website or anything on your Mac always asks, even on Full.")
                 } label: {
                     AccessPill(level: accessLevel)
                 }

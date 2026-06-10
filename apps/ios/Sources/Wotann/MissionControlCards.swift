@@ -159,7 +159,7 @@ struct RunningTile: View {
 }
 
 // A parked consent request (the design's .needs). A clay warning, the plain-language intent, and Allow,
-// with a quiet "Not now". This is the egress / irreversible gate, so the summary states exactly what will
+// with a quiet "Don't allow" (it sends a real deny). This is the egress / irreversible gate, so the summary states exactly what will
 // happen and the card carries the clay tint that means "you decide".
 struct NeedsYouCard: View {
     let approval: ApprovalRequest
@@ -176,7 +176,13 @@ struct NeedsYouCard: View {
                         .foregroundStyle(Ink.clay)
                         .lineLimit(1)
                 }
-                Text("needs your ok").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
+                if let detail = approval.detail {
+                    Text(detail)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Ink.ink2)
+                        .lineLimit(2)
+                }
+                Text("Wotann needs your OK").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
             }
             Spacer(minLength: 8)
             VStack(spacing: 5) {
@@ -186,7 +192,7 @@ struct NeedsYouCard: View {
                         .background(Ink.clay, in: RoundedRectangle(cornerRadius: 9))
                 }.buttonStyle(.plain)
                 Button { respond(false) } label: {
-                    Text("Not now").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.ink3)
+                    Text("Don't allow").font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.ink3)
                 }.buttonStyle(.plain)
             }
         }
