@@ -6,6 +6,7 @@ import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { emitStage, formatPage } from "./tool-format";
 import { defineTool } from "../tools/define";
 import { confinePath } from "../tools/guards/path-confinement";
+import { blockedNavigationResult, isBlockedNavigation } from "./blocked-navigation";
 
 const MAX_UPLOAD_FILES = 6;
 
@@ -54,6 +55,7 @@ export const browseUploadFile = defineTool({
     if (!files.ok) return { ok: false, content: files.content };
 
     const view = await ctx.browser.upload({ role: args.role, name: args.name }, files.absolute);
+    if (isBlockedNavigation(view)) return blockedNavigationResult(`Attached ${files.display.length} ${files.display.length === 1 ? "file" : "files"} to ${args.role} "${args.name}"`);
     const fileWord = files.display.length === 1 ? "file" : "files";
     emitStage(ctx, view, {
       verb: "upload",

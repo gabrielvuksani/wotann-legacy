@@ -12,6 +12,7 @@ import { isAllowed } from "./allowlist";
 
 const currentState = "page-current";
 const readState = "page-read";
+const blockedView = { url: "chrome-error://chromewebdata/", title: "", state: "page-blocked", snapshot: "", text: "" };
 let lastType: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions } | undefined;
 let typeCalls: { target: { role: string; name: string }; text: string; options?: BrowserTypeOptions }[] = [];
 let lastSelect: { target: { role: string; name: string }; option: string } | undefined;
@@ -366,6 +367,27 @@ describe("browser/tools", () => {
     expect(lastType).toEqual({ target: { role: "textbox", name: "Search" }, text: "gpt-5.5", options: { replace: true } });
   });
 
+  test("browse_type reports a blocked navigation as failure, not success", async () => {
+    const blocked: BrowserSession = {
+      ...fakeBrowser,
+      async type(target, text, options) {
+        lastType = { target, text, options };
+        typeCalls.push(lastType);
+        return blockedView;
+      },
+    };
+    const res = await browseType.invoke(
+      { role: "textbox", name: "Search", text: "off-list.example", pageState: currentState, replace: true },
+      { root: "/", browser: blocked },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("blocked");
+    expect(res.content).toContain("allowed-sites list");
+    expect(typeCalls).toEqual([
+      { target: { role: "textbox", name: "Search" }, text: "off-list.example", options: { replace: true } },
+    ]);
+  });
+
   test("browse_type refuses sensitive fields unless they are explicitly acknowledged", async () => {
     const res = await browseType.invoke(
       { role: "textbox", name: "Password", text: "correct horse battery staple", pageState: currentState, replace: true },
@@ -411,6 +433,31 @@ describe("browser/tools", () => {
       expect(res.ok).toBe(true);
       expect(res.content).toContain('Attached 1 file to button "Upload resume"');
       expect(res.data).toMatchObject({ pageState: "page-uploaded", paths: ["resume.txt"] });
+      expect(uploadCalls).toEqual([{ target: { role: "button", name: "Upload resume" }, files: [path] }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("browse_upload_file reports a blocked navigation as failure, not success", async () => {
+    const root = mkdtempSync(join(tmpdir(), "agentic-browser-upload-"));
+    const path = join(root, "resume.txt");
+    writeFileSync(path, "hello", "utf8");
+    const blocked: BrowserSession = {
+      ...fakeBrowser,
+      async upload(target, files) {
+        uploadCalls.push({ target, files });
+        return blockedView;
+      },
+    };
+    try {
+      const res = await browseUploadFile.invoke(
+        { role: "button", name: "Upload resume", paths: ["resume.txt"], pageState: currentState },
+        { root, browser: blocked },
+      );
+      expect(res.ok).toBe(false);
+      expect(res.content).toContain("blocked");
+      expect(res.content).toContain("allowed-sites list");
       expect(uploadCalls).toEqual([{ target: { role: "button", name: "Upload resume" }, files: [path] }]);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -468,6 +515,33 @@ describe("browser/tools", () => {
     ]);
   });
 
+  test("browse_fill_form reports a blocked navigation and stops typing later fields", async () => {
+    const blocked: BrowserSession = {
+      ...fakeBrowser,
+      async type(target, text, options) {
+        lastType = { target, text, options };
+        typeCalls.push(lastType);
+        return blockedView;
+      },
+    };
+    const res = await browseFillForm.invoke(
+      {
+        pageState: currentState,
+        fields: [
+          { role: "textbox", name: "First name", text: "Ada" },
+          { role: "textbox", name: "Bio", text: "Should not type" },
+        ],
+      },
+      { root: "/", browser: blocked },
+    );
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain("blocked");
+    expect(res.content).toContain("allowed-sites list");
+    expect(typeCalls).toEqual([
+      { target: { role: "textbox", name: "First name" }, text: "Ada", options: { replace: true } },
+    ]);
+  });
+
   test("browse_fill_form refuses stale page state before typing anything", async () => {
     const res = await browseFillForm.invoke(
       { pageState: "page-old", fields: [{ role: "textbox", name: "First name", text: "Ada" }] },
@@ -502,7 +576,6 @@ describe("browser/tools", () => {
   });
 
   test("press/select/back/undo report a blocked navigation as failure, not success", async () => {
-    const blockedView = { url: "chrome-error://chromewebdata/", title: "", state: "page-blocked", snapshot: "", text: "" };
     const blocked: BrowserSession = {
       ...fakeBrowser,
       async press() { return blockedView; },

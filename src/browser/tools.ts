@@ -27,6 +27,7 @@ import { browseHover } from "./hover-tool";
 import { browseUploadFile } from "./upload-tool";
 import { browseDownloadFile } from "./download-tool";
 import { browseExecute } from "./execute-tool";
+import { blockedNavigationResult, isBlockedNavigation } from "./blocked-navigation";
 
 export { browseSelect } from "./select-tool";
 export { browseHover } from "./hover-tool";
@@ -141,6 +142,7 @@ export const browseType = defineTool({
     if (browserEntryNeedsSensitiveAck(args)) return sensitiveRefusal(args, "type into this browser field");
     const replace = args.replace === true;
     const view = await ctx.browser.type({ role: args.role, name: args.name }, args.text, { replace });
+    if (isBlockedNavigation(view)) return blockedNavigationResult(`${replace ? "Replaced text in" : "Typed into"} ${args.role} "${args.name}"`);
     emitStage(ctx, view, {
       verb: "type",
       intent: `${replace ? "Replacing text in" : "Typing into"} "${args.name}"`,
@@ -203,9 +205,11 @@ export const browseFillForm = defineTool({
     for (const field of args.fields) {
       const replace = field.replace !== false;
       view = await ctx.browser.type({ role: field.role, name: field.name }, field.text, { replace });
+      if (isBlockedNavigation(view)) return blockedNavigationResult(`Filled ${args.fields.length} browser form ${args.fields.length === 1 ? "field" : "fields"}`);
     }
 
     if (view === undefined) return { ok: false, content: "No fields were provided." };
+    if (isBlockedNavigation(view)) return blockedNavigationResult(`Filled ${args.fields.length} browser form ${args.fields.length === 1 ? "field" : "fields"}`);
     const names = args.fields.map((field) => `${field.role} "${field.name}"`);
     emitStage(ctx, view, {
       verb: "type",
