@@ -198,15 +198,16 @@ private struct ThreadConversation: View {
     // live work sits below this scroll view, right above the composer, while a turn is running.
     @ViewBuilder var body: some View {
         if model.turns.isEmpty {
+            let emptyState = emptyConversationState
             EmptyConversation(
-                macName: app.macName ?? "your Mac",
-                projectName: app.selectedProject?.name ?? "All work",
-                needCount: app.approvals.count + app.questions.count,
-                runningCount: app.sessions.filter(\.running).count,
-                recentCount: app.sessions.filter { !$0.running && $0.id != model.sessionId }.count,
+                macName: emptyState.macName,
+                projectName: emptyState.projectName,
+                needCount: emptyState.needCount,
+                runningCount: emptyState.runningCount,
+                recentCount: emptyState.recentCount,
                 accessLabel: model.accessLabel,
                 modelLabel: model.modelLabel,
-                recent: Array(app.sessions.filter { !$0.running && $0.id != model.sessionId }.prefix(3)),
+                recent: emptyState.recent,
                 pick: { text in composerDraft = text },
                 openSession: { session in openSession?(session.id, session.title) }
             )
@@ -229,25 +230,37 @@ private struct ThreadConversation: View {
                     .padding(.horizontal, 16).padding(.top, 14)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                // Follow conversation-level changes from the parent. Streaming text is handled by the row
-                // on a coarse latest-turn signal, not by installing scroll observers on every row.
-                .onChange(of: scrollSignal) { _, _ in scrollDown(proxy, animated: !model.running) }
-                .onChange(of: liveFollowSignal) { _, _ in scrollDown(proxy, animated: false) }
+                .background {
+                    ConversationScrollFollower(model: model) { animated in
+                        scrollDown(proxy, animated: animated)
+                    }
+                }
                 .onAppear { scrollDown(proxy, animated: false) }
             }
         }
     }
 
-    // A compact value for conversation-level growth. Do not include streaming answer length here; that made
-    // the entire ThreadView re-render and animate on every incoming token.
-    private var scrollSignal: String {
-        let t = model.latest
-        return "\(model.turns.count).\(t?.finished ?? false).\(model.running).\(model.question?.callId ?? "")"
-    }
-
-    private var liveFollowSignal: String {
-        guard let turn = model.latest, turn.running else { return "idle" }
-        return "\(turn.id).\(turn.answerScrollBucket).\(turn.steps.count).\(turn.actionStepCount)"
+    private var emptyConversationState: EmptyConversationState {
+        let sessions = app.sessions
+        var runningCount = 0
+        var recentCount = 0
+        var recent: [SessionSummary] = []
+        for session in sessions {
+            if session.running {
+                runningCount += 1
+            } else if session.id != model.sessionId {
+                recentCount += 1
+                if recent.count < 3 { recent.append(session) }
+            }
+        }
+        return EmptyConversationState(
+            macName: app.macName ?? "your Mac",
+            projectName: app.selectedProject?.name ?? "All work",
+            needCount: app.approvals.count + app.questions.count,
+            runningCount: runningCount,
+            recentCount: recentCount,
+            recent: recent
+        )
     }
 
     private func scrollDown(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -266,6 +279,40 @@ private struct ThreadConversation: View {
     private func openEdited(_ seq: Int, _ text: String) async {
         guard let id = await model.editFrom(seq: seq, text: text) else { return }
         openSession?(id, "Edited")
+    }
+}
+
+private struct EmptyConversationState {
+    let macName: String
+    let projectName: String
+    let needCount: Int
+    let runningCount: Int
+    let recentCount: Int
+    let recent: [SessionSummary]
+}
+
+private struct ConversationScrollFollower: View {
+    let model: ThreadModel
+    let scroll: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            // Follow conversation-level changes from a tiny observer, not from the scroll container that
+            // owns every turn row. Streaming text stays on a coarse bucket so token cadence does not
+            // rebuild the LazyVStack just to keep the bottom pinned.
+            .onChange(of: settledSignal) { _, _ in scroll(!model.running) }
+            .onChange(of: liveSignal) { _, _ in scroll(false) }
+    }
+
+    private var settledSignal: String {
+        let t = model.latest
+        return "\(model.turns.count).\(t?.finished ?? false).\(model.running).\(model.question?.callId ?? "")"
+    }
+
+    private var liveSignal: String {
+        guard let turn = model.latest, turn.running else { return "idle" }
+        return "\(turn.id).\(turn.answerScrollBucket).\(turn.steps.count).\(turn.actionStepCount)"
     }
 }
 
