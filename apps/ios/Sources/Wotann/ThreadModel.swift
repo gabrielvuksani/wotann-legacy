@@ -886,6 +886,7 @@ func symbolFor(_ tool: String) -> String {
     switch tool {
     case "files_search": return "magnifyingglass"
     case "finder_selection", "reveal_in_finder": return "folder"
+    case "finder_open_selection": return "arrow.up.forward.app"
     case "spotlight_search": return "magnifyingglass.circle"
     case "files_read", "files_read_many": return "doc.text"
     case "files_write": return "square.and.pencil"
@@ -950,6 +951,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     switch tool {
     case "files_search": return s("query").map { "Searching for \(shortArg($0))" } ?? "Searching your files"
     case "finder_selection": return "Reading Finder selection"
+    case "finder_open_selection": return "Opening Finder selection"
     case "reveal_in_finder": return s("path").map { "Showing \(baseName($0)) in Finder" } ?? "Showing it in Finder"
     case "spotlight_search": return s("query").map { "Searching your Mac for \(shortArg($0))" } ?? "Searching your Mac"
     case "files_read", "files_read_many": return "Reading \(s("path").map(baseName) ?? "a file")"
@@ -1098,6 +1100,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "mcp_server_tools_probe": return "Checked"
     case "mcp_server_tool_call": return "Called"
     case "open_item": return "Opened"
+    case "finder_open_selection": return "Opened"
     case "reveal_in_finder": return "Showed"
     case "desktop_click", "desktop_click_point": return "Clicked"
     case "desktop_double_click_point": return "Double-clicked"
@@ -1147,6 +1150,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "files_read", "files_read_many", "files_write": return s("path").map(baseName) ?? ""
     case "files_search", "spotlight_search": return s("query").map(shortArg) ?? ""
     case "finder_selection": return "Finder selection"
+    case "finder_open_selection": return "Finder selection"
     case "reveal_in_finder": return s("path").map(baseName) ?? "Finder"
     case "run_command": return s("command").map(shortArg) ?? ""
     case "mcp_servers_list": return s("scope") ?? "servers"

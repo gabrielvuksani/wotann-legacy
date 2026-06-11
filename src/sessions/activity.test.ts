@@ -211,6 +211,8 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(27, "tool_result", { id: "x", ok: true, content: "Completed desktop plan: Add a checklist item.", data: null }),
     ev(28, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
     ev(29, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(30, "tool_call", { id: "fo", name: "finder_open_selection", arguments: { limit: 1 } }),
+    ev(31, "tool_result", { id: "fo", ok: true, content: "Opened 1 selected Finder item.", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
@@ -230,6 +232,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(out).toContain("scrolled down on screen");
     expect(out).toContain("ran desktop plan: Add a checklist item");
     expect(out).toContain("read the clipboard");
+    expect(out).toContain("opened the Finder selection");
   });
 
   test("marks the invasive screen + clipboard verbs consequential; a screen read is not", () => {
@@ -245,6 +248,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     const read = out.split("\n").find((l) => l.includes("read the screen")) ?? "";
     const controls = out.split("\n").find((l) => l.includes("listed screen controls")) ?? "";
     const clip = out.split("\n").find((l) => l.includes("read the clipboard")) ?? "";
+    const finderOpen = out.split("\n").find((l) => l.includes("opened the Finder selection")) ?? "";
     expect(click.trimStart().startsWith("*")).toBe(true);
     expect(doubleClick.trimStart().startsWith("*")).toBe(true);
     expect(rightClick.trimStart().startsWith("*")).toBe(true);
@@ -254,14 +258,15 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(shortcut.trimStart().startsWith("*")).toBe(true);
     expect(scroll.trimStart().startsWith("*")).toBe(true);
     expect(clip.trimStart().startsWith("*")).toBe(true); // reading the clipboard exposes private data
+    expect(finderOpen.trimStart().startsWith("*")).toBe(true);
     expect(read.trimStart().startsWith("*")).toBe(false); // a screen read is perception, not an action
     expect(controls.trimStart().startsWith("*")).toBe(false); // control inventory is perception too
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_focus_window + desktop_close_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll + desktop_execute are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
+    // desktop_focus_window + desktop_close_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll + desktop_execute + finder_open_selection are machine actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
-    expect(s.appActions).toBe(10);
+    expect(s.appActions).toBe(11);
     expect(s.pagesRead).toBe(4);
   });
 });

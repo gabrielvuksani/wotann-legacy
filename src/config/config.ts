@@ -112,7 +112,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "path and the user approves the follow-up action. " +
   "When the user refers to the files or folders they selected in Finder, use finder_selection to read " +
   "the selected paths and metadata. It does not open or read file contents; ask before revealing, opening, " +
-  "or otherwise acting on any selected item. " +
+  "or otherwise acting on any selected item, and use finder_open_selection when the user explicitly asks to open the selected item. " +
   "On macOS you can act on the user's apps: add_reminder (Reminders), add_calendar_event (Calendar), " +
   "create_note (Notes), draft_email (opens a Mail draft for the user to review and send - you never " +
   "send it), show_notification (native Mac notifications), and music_control (play/pause/next/previous " +
@@ -148,7 +148,7 @@ export const DEFAULT_SYSTEM_PROMPT =
   "load more content (infinite feeds), browse_back to return to the previous page, and browse_undo to " +
   "return the browser to the page URL from before the last click/type/select/upload/download/key action. " +
   "That may clear an unsubmitted form or undo a wrong navigation, but it cannot delete or reverse a server-side submission or created record; ask the user or use the site's own delete/cancel control for that. " +
-  "When an app has no script and no web page, you can operate its screen directly on macOS: desktop_list_windows " +
+  "When an app has no script and no web page, you can operate its screen directly on macOS: finder_selection reads the user's current Finder selection, finder_open_selection opens selected Finder items with confirmation, spotlight_search finds local files without reading contents, desktop_list_windows " +
   "shows running apps/windows so you can choose a target; desktop_focus_window brings a chosen running app/window forward before frontmost-only work; desktop_list_controls " +
   "shows actionable controls in a target app; desktop_read " +
   "shows what is on screen in an app (its controls by role and name); then desktop_click clicks an element " +

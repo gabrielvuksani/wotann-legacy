@@ -245,6 +245,7 @@ export function checkAlwaysPromptPolicy(): CheckResult {
   const violations: string[] = [];
   const required = [
     "open_item",
+    "finder_open_selection",
     "files_move",
     "add_reminder",
     "add_calendar_event",

@@ -20,6 +20,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "draft_email",
   "show_notification",
   "music_control",
+  "finder_open_selection",
   "run_command",
   // Deep computer-use: clicking, typing, and key presses act on the real screen; reading the clipboard
   // exposes private data and writing it changes it. All worth an audit mark.
@@ -38,6 +39,7 @@ const CONSEQUENTIAL: ReadonlySet<string> = new Set([
   "desktop_shortcut",
   "clipboard_read",
   "clipboard_write",
+  "finder_open_selection",
 ]);
 
 /** Deep computer-use verbs that act on the user's actual screen - tallied as machine actions. */
@@ -56,6 +58,7 @@ const SCREEN_ACTIONS: ReadonlySet<string> = new Set([
   "desktop_scroll",
   "desktop_shortcut",
   "clipboard_write",
+  "finder_open_selection",
 ]);
 
 /** The native-app automation verbs - acting on the user's real apps/personal data, tallied together. */
@@ -251,6 +254,8 @@ export function describeAction(name: string, args: Record<string, unknown>): str
       return "copied to the clipboard";
     case "reveal_in_finder":
       return `revealed ${s("path")} in Finder`;
+    case "finder_open_selection":
+      return "opened the Finder selection";
     case "make_comparison":
       return `built a comparison: ${truncate(s("title"), 60)}`;
     default:

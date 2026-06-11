@@ -24,7 +24,7 @@ import { desktopFocusWindow } from "./desktop-focus";
 import { desktopContext, desktopListWindows } from "./desktop-windows";
 import { desktopListControls } from "./desktop-controls";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
-import { finderSelection } from "./finder";
+import { finderOpenSelection, finderSelection } from "./finder";
 import { showNotification } from "./notifications";
 import { musicControl } from "./music";
 import { spotlightSearch } from "./spotlight";
@@ -72,6 +72,7 @@ export function macosTools(): readonly RegisteredTool[] {
     clipboardWrite,
     revealInFinder,
     finderSelection,
+    finderOpenSelection,
     spotlightSearch,
     showNotification,
     musicControl,

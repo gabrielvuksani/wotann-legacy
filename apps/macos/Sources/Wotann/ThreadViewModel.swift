@@ -825,6 +825,7 @@ private func stepLabel(for tool: String) -> String {
     case "clipboard_read": return "Reading the clipboard"
     case "clipboard_write": return "Copying to the clipboard"
     case "finder_selection": return "Reading Finder selection"
+    case "finder_open_selection": return "Opening Finder selection"
     case "spotlight_search": return "Searching your Mac"
     case "reveal_in_finder": return "Showing it in Finder"
     default: return "Working (\(tool))"
@@ -930,6 +931,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
         return "Copy to your clipboard"
     case "finder_selection":
         return "Read Finder selection"
+    case "finder_open_selection":
+        return "Open Finder selection"
     case "spotlight_search":
         if let query = text("query") { return "Search your Mac for \(firstLine(query))" }
         return "Search your Mac"

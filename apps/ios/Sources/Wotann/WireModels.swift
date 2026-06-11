@@ -1415,6 +1415,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         if name == "clipboard_read" { return "Read your clipboard" }
         if name == "clipboard_write" { return "Copy to your clipboard" }
         if name == "finder_selection" { return "Read Finder selection" }
+        if name == "finder_open_selection" { return "Open Finder selection" }
         if name == "spotlight_search" {
             if let query = args["query"] as? String { return "Search your Mac for \(query)" }
             return "Search your Mac"

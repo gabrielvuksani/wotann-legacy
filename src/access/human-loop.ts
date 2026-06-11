@@ -71,6 +71,7 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
   files_restore: "workspace_write",
   files_search: "read",
   files_write: "workspace_write",
+  finder_open_selection: "desktop_control",
   finder_selection: "desktop_observe",
   forget: "local_memory",
   make_admin_case: "local_artifact",
@@ -271,10 +272,16 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  // open_item hands a URL or app to the system default opener, which reaches the user's real browser
-  // (outside the contained-browser egress allowlist) or launches an app. Like open_website it stays a
-  // per-action prompt at every access level, so full/autopilot cannot silently launch or open anything.
-  if (name === "open_website" || name === "open_item" || name === "mcp_server_tools_probe" || name === "mcp_server_tool_call") return "per_action";
+  // open_item and finder_open_selection hand files, apps, or URLs to system default handlers. Like
+  // open_website they stay per-action prompts at every access level, so full/autopilot cannot silently
+  // launch or open anything.
+  if (
+    name === "open_website" ||
+    name === "open_item" ||
+    name === "finder_open_selection" ||
+    name === "mcp_server_tools_probe" ||
+    name === "mcp_server_tool_call"
+  ) return "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

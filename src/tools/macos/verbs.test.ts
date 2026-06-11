@@ -5,7 +5,7 @@ import { noteArgv, textToNoteHtml, createNote } from "./notes";
 import { mailArgv, draftEmail } from "./mail";
 import { notificationArgv, showNotification } from "./notifications";
 import { musicArgv, musicControl } from "./music";
-import { finderSelection } from "./finder";
+import { finderOpenSelection, finderSelection } from "./finder";
 import { spotlightSearch } from "./spotlight";
 import { macosTools } from "./index";
 
@@ -122,6 +122,7 @@ describe("macosTools", () => {
         "clipboard_write",
         "reveal_in_finder",
         "finder_selection",
+        "finder_open_selection",
         "spotlight_search",
         "show_notification",
         "music_control",
@@ -132,6 +133,7 @@ describe("macosTools", () => {
         expect(t.risk).toBe("caution");
       }
       expect(macosTools().find((t) => t.name === "finder_selection")).toBe(finderSelection);
+      expect(macosTools().find((t) => t.name === "finder_open_selection")).toBe(finderOpenSelection);
       expect(macosTools().find((t) => t.name === "spotlight_search")).toBe(spotlightSearch);
     } else {
       expect(names).toEqual([]);

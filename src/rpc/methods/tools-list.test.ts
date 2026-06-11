@@ -287,6 +287,7 @@ describe("rpc/tools.list", () => {
     if (process.platform !== "darwin") return;
     process.env["AGENT_CU_BIN"] = "/no/such/wotann-cu";
     const selection = (await list()).find((t) => t.name === "finder_selection");
+    const openSelection = (await list()).find((t) => t.name === "finder_open_selection");
     expect(selection).toMatchObject({
       label: "Read Finder selection",
       category: "desktop",
@@ -294,6 +295,13 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(selection?.description).toContain("Finder");
+    expect(openSelection).toMatchObject({
+      label: "Open Finder selection",
+      category: "desktop",
+      risk: "caution",
+      available: true,
+    });
+    expect(openSelection?.description).toContain("default Mac app");
   });
 
   test("describes admin case files as a plain-language Canvas ability", async () => {

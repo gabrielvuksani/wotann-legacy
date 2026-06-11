@@ -196,6 +196,8 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         return ("doc.on.clipboard", "Copied to your clipboard", nil)
     case "finder_selection":
         return ("folder", "Read Finder selection", nil)
+    case "finder_open_selection":
+        return ("arrow.up.forward.app", "Opened Finder selection", nil)
     case "spotlight_search":
         return ("magnifyingglass.circle", "Searched your Mac", s("query").map { "Query: \(quoted($0))" })
     case "reveal_in_finder":

@@ -35,21 +35,22 @@ const SITE_ACCESS = "open_website";
 /**
  * The containment-crossing actions that ALWAYS route through the real consent gate, even under Full
  * access and Autopilot, so a session-level approval never silently widens the blast radius and prompt
- * injection cannot quietly act. `open_website` is the browser egress boundary; `open_item` hands a URL
- * or app to the system default opener, which reaches the user's real browser (outside the contained
- * profile's allowlist) or launches an app, so it carries the same always-ask weight.
+ * injection cannot quietly act. `open_website` is the browser egress boundary; `open_item` and
+ * `finder_open_selection` hand files, apps, or URLs to system default handlers, so they carry the same
+ * always-ask weight.
  */
-const ALWAYS_PROMPT: ReadonlySet<string> = new Set([SITE_ACCESS, "open_item"]);
+const ALWAYS_PROMPT: ReadonlySet<string> = new Set([SITE_ACCESS, "open_item", "finder_open_selection"]);
 
 /**
  * Actions that cross a containment boundary out of the sandbox onto the wider world: opening something
- * on the machine (open_item), moving files, shell/app actions, and the site-access pseudo-tool above.
+ * on the machine, moving files, shell/app actions, and the site-access pseudo-tool above.
  * Read-only conversations can still widen only the browser allowlist through consent; Full/Autopilot are
  * session-level approvals for routine work, except SITE_ACCESS and high-stakes backstops below.
  */
 const READ_LEVEL_PROMPT: ReadonlySet<string> = new Set([
   SITE_ACCESS,
   "open_item",
+  "finder_open_selection",
   "files_move",
   "add_reminder",
   "add_calendar_event",

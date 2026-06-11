@@ -8,8 +8,11 @@ import type { ToolContext, ToolResult } from "../types";
 import { runOsascript, type OsascriptResult } from "./osascript";
 
 type FinderRunner = (script: string, args: readonly string[]) => Promise<OsascriptResult>;
+type FinderOpenRunner = (path: string) => Promise<{ readonly ok: boolean; readonly error?: string }>;
 
 const DEFAULT_LIMIT = 20;
+const DEFAULT_OPEN_LIMIT = 1;
+const MAX_OPEN_LIMIT = 5;
 
 export const FINDER_SELECTION_SCRIPT = `tell application "Finder"
 set selectedItems to selection as alias list
@@ -65,6 +68,33 @@ function formatFinderSelection(paths: readonly string[], truncated: boolean): st
   return lines.join("\n");
 }
 
+async function openPathWithDefaultHandler(path: string): Promise<{ readonly ok: boolean; readonly error?: string }> {
+  try {
+    const proc = Bun.spawn(["/usr/bin/open", path], { stdout: "pipe", stderr: "pipe" });
+    const stdout = new Response(proc.stdout).text();
+    const stderr = new Response(proc.stderr).text();
+    const code = await proc.exited;
+    const [, err] = await Promise.all([stdout, stderr]);
+    if (code !== 0) return { ok: false, error: err.trim() || `open exited with code ${code}` };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function formatFinderOpenSelection(paths: readonly string[], selectedCount: number, truncated: boolean): string {
+  if (paths.length === 0) return "Finder has no selected files or folders to open.";
+  const lines = [`Opened ${paths.length} selected Finder item${paths.length === 1 ? "" : "s"}:`];
+  for (const [index, path] of paths.entries()) {
+    lines.push(`${index + 1}. ${basename(path)} - ${dirname(path)}`);
+  }
+  if (truncated) {
+    const skipped = selectedCount - paths.length;
+    lines.push(`${skipped} additional selected item${skipped === 1 ? "" : "s"} ${skipped === 1 ? "was" : "were"} not opened.`);
+  }
+  return lines.join("\n");
+}
+
 const finderSelectionSchema = z.object({
   limit: z.number().int().min(1).max(50).optional(),
 });
@@ -102,5 +132,69 @@ export const finderSelection = defineTool({
   schema: finderSelectionSchema,
   async run(args, ctx) {
     return finderSelectionWithRunner(args, ctx);
+  },
+});
+
+const finderOpenSelectionSchema = z.object({
+  limit: z.number().int().min(1).max(MAX_OPEN_LIMIT).optional(),
+});
+
+type FinderOpenSelectionInput = z.infer<typeof finderOpenSelectionSchema>;
+
+export async function finderOpenSelectionWithRunners(
+  args: FinderOpenSelectionInput,
+  _ctx: ToolContext,
+  selectionRunner: FinderRunner = runOsascript,
+  openRunner: FinderOpenRunner = openPathWithDefaultHandler,
+): Promise<ToolResult> {
+  const limit = args.limit ?? DEFAULT_OPEN_LIMIT;
+  const result = await selectionRunner(FINDER_SELECTION_SCRIPT, []);
+  if (!result.ok) return { ok: false, content: `Could not read the Finder selection: ${result.error ?? "unknown error"}` };
+
+  const allPaths = parseFinderSelection(result.output, Number.MAX_SAFE_INTEGER);
+  const paths = allPaths.slice(0, limit);
+  const opened: string[] = [];
+  for (const path of paths) {
+    const openedPath = await openRunner(path);
+    if (!openedPath.ok) {
+      return {
+        ok: false,
+        content:
+          `Opened ${opened.length} selected Finder item${opened.length === 1 ? "" : "s"}, then could not open ${path}: ` +
+          `${openedPath.error ?? "unknown error"}`,
+        data: {
+          selectedCount: allPaths.length,
+          openedCount: opened.length,
+          failedPath: path,
+          opened: opened.map(statSelection),
+        },
+      };
+    }
+    opened.push(path);
+  }
+
+  const truncated = allPaths.length > opened.length;
+  return {
+    ok: true,
+    content: formatFinderOpenSelection(opened, allPaths.length, truncated),
+    data: {
+      selectedCount: allPaths.length,
+      openedCount: opened.length,
+      truncated,
+      opened: opened.map(statSelection),
+    },
+  };
+}
+
+export const finderOpenSelection = defineTool({
+  name: "finder_open_selection",
+  description:
+    "Open the files, folders, or apps currently selected in Finder with their default Mac handlers. " +
+    "Opens one selected item by default, or up to five with `limit`. It never reads file contents, " +
+    "but it launches things on the user's Mac, so it always asks first.",
+  risk: "caution",
+  schema: finderOpenSelectionSchema,
+  async run(args, ctx) {
+    return finderOpenSelectionWithRunners(args, ctx);
   },
 });

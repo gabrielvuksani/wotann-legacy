@@ -45,6 +45,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("desktop_context")).toBe("desktop_observe");
     expect(humanLoopClass("desktop_list_windows")).toBe("desktop_observe");
     expect(humanLoopClass("finder_selection")).toBe("desktop_observe");
+    expect(humanLoopClass("finder_open_selection")).toBe("desktop_control");
     expect(humanLoopClass("spotlight_search")).toBe("desktop_observe");
     expect(humanLoopClass("add_calendar_event")).toBe("personal_app_write");
     expect(humanLoopClass("run_command")).toBe("shell_escape");
@@ -165,6 +166,11 @@ describe("access/human-loop policy", () => {
   test("open_item always prompts, even at full access", () => {
     expect(humanLoopRequirement("full", "open_item", "caution")).toBe("per_action");
     expect(humanLoopRequirement("ask", "open_item", "caution")).toBe("per_action");
+  });
+
+  test("finder_open_selection always prompts, even at full access", () => {
+    expect(humanLoopRequirement("full", "finder_open_selection", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("ask", "finder_open_selection", "caution")).toBe("per_action");
   });
 
   test("an outbound curl/wget file upload is high-stakes", () => {

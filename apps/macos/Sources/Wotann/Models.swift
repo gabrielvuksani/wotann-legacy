@@ -513,6 +513,7 @@ struct ApprovalRequest: Identifiable, Sendable {
         case "files_write": return "Write a file"
         case "files_restore": return "Undo a file change"
         case "finder_selection": return "Read Finder selection"
+        case "finder_open_selection": return "Open Finder selection"
         case "spotlight_search": return "Search your Mac"
         case "open_website": return "Open a website"
         case "open_item": return "Open something on your Mac"
