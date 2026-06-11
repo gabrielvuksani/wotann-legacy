@@ -199,6 +199,8 @@ private struct ThreadConversation: View {
         if model.turns.isEmpty {
             EmptyConversation(
                 macName: app.macName ?? "your Mac",
+                accessLabel: model.accessLabel,
+                modelLabel: model.modelLabel,
                 recent: Array(app.sessions.filter { !$0.running && $0.id != model.sessionId }.prefix(3)),
                 pick: { text in composerDraft = text },
                 openSession: { session in openSession?(session.id, session.title) }
@@ -304,6 +306,8 @@ private struct ConversationProjectMenu: View {
 
 private struct EmptyConversation: View {
     let macName: String
+    let accessLabel: String
+    let modelLabel: String
     let recent: [SessionSummary]
     let pick: (String) -> Void
     let openSession: (SessionSummary) -> Void
@@ -312,7 +316,7 @@ private struct EmptyConversation: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    NewThreadPrimer(macName: macName, pick: pick)
+                    NewThreadPrimer(macName: macName, accessLabel: accessLabel, modelLabel: modelLabel, pick: pick)
                     if !recent.isEmpty {
                         RecentConversationPickups(sessions: recent, open: openSession)
                     }
@@ -330,6 +334,8 @@ private struct EmptyConversation: View {
 
 private struct NewThreadPrimer: View {
     let macName: String
+    let accessLabel: String
+    let modelLabel: String
     let pick: (String) -> Void
 
     private let starters = [
@@ -358,7 +364,7 @@ private struct NewThreadPrimer: View {
                 Spacer(minLength: 0)
             }
 
-            NewThreadStatusGrid()
+            NewThreadStatusGrid(accessLabel: accessLabel, modelLabel: modelLabel)
 
             VStack(spacing: 7) {
                 ForEach(starters, id: \.self) { starter in
@@ -401,15 +407,18 @@ private struct NewThreadPrimer: View {
 }
 
 private struct NewThreadStatusGrid: View {
+    let accessLabel: String
+    let modelLabel: String
+
     var body: some View {
         Grid(horizontalSpacing: 7, verticalSpacing: 7) {
             GridRow {
                 NewThreadStatus(symbol: "macwindow", title: "Local Mac", value: "Online")
-                NewThreadStatus(symbol: "shield", title: "Access", value: "Ask first")
+                NewThreadStatus(symbol: "shield", title: "Access", value: accessLabel)
             }
             GridRow {
                 NewThreadStatus(symbol: "dot.radiowaves.left.and.right", title: "Watch", value: "Live")
-                NewThreadStatus(symbol: "cpu", title: "Model", value: "GPT-5.5")
+                NewThreadStatus(symbol: "cpu", title: "Model", value: modelLabel)
             }
         }
     }
@@ -436,8 +445,9 @@ private struct NewThreadStatus: View {
                 Text(value)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(Ink.ink2)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.82)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
