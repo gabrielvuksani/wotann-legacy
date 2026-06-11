@@ -4,6 +4,7 @@ import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import { browserTrustData, emitStage, formatBrowserTrustBoundary, formatPage } from "./tool-format";
 import type { BlockedRequest } from "./session";
+import type { ElementTarget } from "./session-types";
 
 interface BlockedHostSummary {
   readonly host: string;
@@ -25,6 +26,11 @@ function formatItems(items: readonly Record<string, string>[]): string {
       return `${index + 1}. ${parts.join(" | ")}`;
     })
     .join("\n");
+}
+
+function formatTarget(target: ElementTarget): string {
+  const clipped = target.name.length > 80 ? `${target.name.slice(0, 77)}...` : target.name;
+  return `${target.role} "${clipped}"`;
 }
 
 export const browseGetText = defineTool({
@@ -69,12 +75,21 @@ export const browseFindText = defineTool({
     const result = await ctx.browser.findText(args.query, args);
     const { view, matches } = result;
     emitStage(ctx, view, { verb: "find", intent: `Finding "${args.query}" on the page` });
-    const lines = matches.map((match, index) => `${index + 1}. ${match.excerpt}`);
+    const lines = matches.map((match, index) => {
+      const target = match.target !== undefined ? ` (action target: ${formatTarget(match.target)})` : "";
+      return `${index + 1}. ${match.excerpt}${target}`;
+    });
     const found = matches.length > 0;
     const prefix = found
       ? `Found ${matches.length} visible ${matches.length === 1 ? "match" : "matches"} for "${args.query}".`
       : `No visible text matching "${args.query}" was found on this page.`;
     const scrolled = result.scrolledTo !== undefined ? ` Scrolled to match ${result.scrolledTo}.` : "";
+    const matchData: Json = matches.map((match, index): Json => ({
+      number: index + 1,
+      index: match.index,
+      excerpt: match.excerpt,
+      ...(match.target !== undefined ? { target: { role: match.target.role, name: match.target.name } } : {}),
+    }));
     return {
       ok: true,
       content:
@@ -88,7 +103,7 @@ export const browseFindText = defineTool({
         pageState: view.state,
         query: args.query,
         matchCount: matches.length,
-        matches: matches.map((match, index) => ({ number: index + 1, index: match.index, excerpt: match.excerpt })),
+        matches: matchData,
         ...(result.scrolledTo !== undefined ? { scrolledTo: result.scrolledTo } : {}),
         ...browserTrustData(view),
       },

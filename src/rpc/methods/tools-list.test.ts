@@ -130,6 +130,7 @@ describe("rpc/tools.list", () => {
       risk: "safe",
       available: true,
     });
+    expect(find?.description).toContain("action targets");
     expect(find?.description).toContain("scroll to a match");
   });
 

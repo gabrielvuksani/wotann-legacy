@@ -63,6 +63,7 @@ export interface BrowserDownload {
 export interface BrowserTextMatch {
   readonly index: number;
   readonly excerpt: string;
+  readonly target?: ElementTarget;
 }
 
 export interface BrowserWaitTarget {

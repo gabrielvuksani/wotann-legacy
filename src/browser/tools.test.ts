@@ -43,7 +43,7 @@ const fakeBrowser: BrowserSession = {
     return {
       view: { url: "https://example.com/current", title: "Current", state: currentState, snapshot: '- RootWebArea "Current"', text: "current text target current" },
       matches: [
-        { index: 13, excerpt: `current text ${query}` },
+        { index: 13, excerpt: `current text ${query}`, target: { role: "button", name: "Target action" } },
         { index: 28, excerpt: `${query} current` },
       ],
       ...(options?.scrollTo !== undefined ? { scrolledTo: options.scrollTo } : {}),
@@ -295,7 +295,14 @@ describe("browser/tools", () => {
     expect(res.content).toContain('Found 2 visible matches for "target"');
     expect(res.content).toContain("Scrolled to match 2");
     expect(res.content).toContain("1. current text target");
+    expect(res.content).toContain('action target: button "Target action"');
     expect(res.data).toMatchObject({ pageState: currentState, query: "target", matchCount: 2, scrolledTo: 2 });
+    expect(res.data).toMatchObject({
+      matches: [
+        { number: 1, target: { role: "button", name: "Target action" } },
+        { number: 2 },
+      ],
+    });
   });
 
   test("browse_wait_for waits for text or an element and returns the resulting page", async () => {

@@ -15,23 +15,10 @@ import { selectAllKeyEvents, type BrowserTypeOptions } from "./typing";
 import { browserExtractExpression, type BrowserExtract, type BrowserExtractKind } from "./extract";
 import { findTextMatches } from "./find-text";
 import { textMatchScrollExpression } from "./text-scroll";
+import { textMatchTargetsExpression, withTextMatchTargets } from "./text-targets";
 import { selectNativeOption } from "./select";
 import { hoverElement } from "./hover";
-import type {
-  BlockedRequest,
-  BrowserDownload,
-  BrowserFindTextOptions,
-  BrowserFindTextResult,
-  BrowserOptions,
-  BrowserReadOptions,
-  BrowserScreenshot,
-  BrowserSession,
-  BrowserTab,
-  BrowserWaitTarget,
-  ElementTarget,
-  PageView,
-  ScrollDirection,
-} from "./session-types";
+import type { BlockedRequest, BrowserDownload, BrowserFindTextOptions, BrowserFindTextResult, BrowserOptions, BrowserReadOptions, BrowserScreenshot, BrowserSession, BrowserTab, BrowserWaitTarget, ElementTarget, PageView, ScrollDirection } from "./session-types";
 
 export type { BlockedRequest, BrowserDownload, BrowserFindTextOptions, BrowserFindTextResult, BrowserOptions, BrowserReadOptions, BrowserScreenshot, BrowserSession, BrowserTab, BrowserWaitTarget, ElementTarget, PageView, ScrollDirection } from "./session-types";
 const CHROME_CANDIDATES: readonly string[] = [
@@ -527,6 +514,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       await waitForNetworkIdle(250, 1000);
       let view = await snapshot(c);
       const matches = findTextMatches(view.text, query, options);
+      const targetedMatches = matches.length === 0 ? matches : withTextMatchTargets(matches, await evalJson<unknown[]>(c, sess, textMatchTargetsExpression(query, matches.length)));
       let scrolledTo: number | undefined;
       if (options.scrollTo !== undefined && matches.length > 0) {
         const wanted = Math.max(1, Math.min(matches.length, Math.trunc(options.scrollTo)));
@@ -536,7 +524,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
           view = await snapshot(c);
         }
       }
-      return { view, matches, ...(scrolledTo !== undefined ? { scrolledTo } : {}) };
+      return { view, matches: targetedMatches, ...(scrolledTo !== undefined ? { scrolledTo } : {}) };
     },
 
     async waitFor(target: BrowserWaitTarget): Promise<PageView> {

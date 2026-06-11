@@ -1,6 +1,11 @@
+import type { TargetCandidate } from "./perception";
+
+export type BrowserTextMatchTarget = TargetCandidate;
+
 export interface BrowserTextMatch {
   readonly index: number;
   readonly excerpt: string;
+  readonly target?: BrowserTextMatchTarget;
 }
 
 export interface BrowserFindTextOptions {
