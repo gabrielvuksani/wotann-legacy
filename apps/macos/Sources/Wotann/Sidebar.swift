@@ -29,7 +29,8 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
 
 // The projects-first sidebar: a prominent "New conversation", the three nav destinations, then the
 // user's projects (each a colored letter-tile with its chats hanging off a guide line, reorderable,
-// with a per-project new-chat) and a loose Chats section, over a Settings + identity footer.
+// with a per-project new-chat) and a loose Chats section, over an identity-style Pair button plus
+// the bottom-right Settings gear.
 struct Sidebar: View {
     @Bindable var app: AppModel
     let section: SidebarSection
@@ -181,23 +182,28 @@ private struct SidebarFooter: View {
     var body: some View {
         HStack(spacing: 10) {
             Button(action: onPair) {
-                HStack(spacing: 9) {
-                    ZStack {
-                        Circle().fill(pairSelected || pairHover ? Theme.accent : Theme.ink)
-                        Image(systemName: "iphone")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(pairSelected || pairHover ? Theme.onAccent : Theme.onInk)
-                    }
-                    .frame(width: 22, height: 22)
-                    Text("Pair").font(.system(size: 12.5, weight: .medium))
+                ZStack(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(pairSelected || pairHover ? Theme.accent : Theme.ink)
+                    Text("W")
+                        .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                        .foregroundStyle(pairSelected || pairHover ? Theme.onAccent : Theme.onInk)
+                    Circle()
+                        .fill(Theme.paper)
+                        .frame(width: 12, height: 12)
+                        .overlay {
+                            Image(systemName: "iphone")
+                                .font(.system(size: 7, weight: .bold))
+                                .foregroundStyle(pairSelected || pairHover ? Theme.accent : Theme.ink2)
+                        }
                 }
-                .foregroundStyle(pairSelected ? Theme.accent : Theme.ink2)
-                .padding(.horizontal, 7).padding(.vertical, 4)
+                .frame(width: 30, height: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 7)
+                    Circle()
                         .fill(pairSelected ? Theme.accentSoft : (pairHover ? Theme.ink.opacity(0.05) : .clear))
+                        .padding(-4)
                 )
-                .contentShape(Rectangle())
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .onHover { pairHover = $0 }
