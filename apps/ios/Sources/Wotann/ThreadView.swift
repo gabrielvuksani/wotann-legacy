@@ -111,7 +111,7 @@ private struct ThreadQuestionOrComposer: View {
                 providerKind: model.providerKind,
                 seedText: model.seedText,
                 draft: $composerDraft,
-                autoFocus: model.isNew,
+                autoFocus: model.isNew && !model.seedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 setAccess: { model.setAccess($0) },
                 setModel: { id, effort, provider in model.setModel(id, effort: effort, provider: provider) },
                 onStop: { model.cancelTurn() },
