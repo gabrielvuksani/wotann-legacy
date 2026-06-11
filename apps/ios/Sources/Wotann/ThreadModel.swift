@@ -883,7 +883,7 @@ final class ThreadModel: Identifiable {
 func symbolFor(_ tool: String) -> String {
     switch tool {
     case "files_search": return "magnifyingglass"
-    case "finder_selection": return "folder"
+    case "finder_selection", "reveal_in_finder": return "folder"
     case "spotlight_search": return "magnifyingglass.circle"
     case "files_read", "files_read_many": return "doc.text"
     case "files_write": return "square.and.pencil"
@@ -909,7 +909,7 @@ func symbolFor(_ tool: String) -> String {
     case "run_command": return "terminal"
     case "mcp_servers_list", "mcp_server_read", "mcp_server_tools_probe", "mcp_server_tool_call": return "puzzlepiece.extension"
     case "desktop_read": return "macwindow"
-    case "desktop_list_controls": return "list.bullet.rectangle"
+    case "desktop_list_windows", "desktop_list_controls": return "list.bullet.rectangle"
     case "desktop_focus_window": return "rectangle.on.rectangle"
     case "desktop_screenshot": return "camera.viewfinder"
     case "desktop_wait_for": return "hourglass"
@@ -946,6 +946,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     switch tool {
     case "files_search": return s("query").map { "Searching for \(shortArg($0))" } ?? "Searching your files"
     case "finder_selection": return "Reading Finder selection"
+    case "reveal_in_finder": return s("path").map { "Showing \(baseName($0)) in Finder" } ?? "Showing it in Finder"
     case "spotlight_search": return s("query").map { "Searching your Mac for \(shortArg($0))" } ?? "Searching your Mac"
     case "files_read", "files_read_many": return "Reading \(s("path").map(baseName) ?? "a file")"
     case "files_write": return "Writing \(s("path").map(baseName) ?? "a file")"
@@ -975,6 +976,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "mcp_server_read": return "Reading MCP config"
     case "mcp_server_tools_probe": return "Checking MCP tools for \(s("id") ?? "server")"
     case "mcp_server_tool_call": return "Calling MCP tool \(s("toolName") ?? "tool")"
+    case "desktop_list_windows": return "Listing app windows"
     case "desktop_read": return s("app").map { "Reading the screen in \($0)" } ?? "Reading the screen"
     case "desktop_list_controls": return s("app").map { "Listing controls in \($0)" } ?? "Listing screen controls"
     case "desktop_focus_window":
@@ -1050,7 +1052,7 @@ private func isPlaceholderThreadTitle(_ title: String) -> Bool {
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.
 func ledgerVerb(_ tool: String) -> String {
     switch tool {
-    case "browse_read", "browse_find_text", "files_read", "files_read_many", "files_search", "finder_selection", "spotlight_search": return "Read"
+    case "browse_read", "browse_find_text", "files_read", "files_read_many", "files_search", "finder_selection", "spotlight_search", "desktop_list_windows": return "Read"
     case "browse_hover": return "Hovered"
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
@@ -1071,14 +1073,17 @@ func ledgerVerb(_ tool: String) -> String {
     case "mcp_server_tools_probe": return "Checked"
     case "mcp_server_tool_call": return "Called"
     case "open_item": return "Opened"
+    case "reveal_in_finder": return "Showed"
     case "desktop_click", "desktop_click_point": return "Clicked"
     case "desktop_double_click_point": return "Double-clicked"
     case "desktop_right_click_point": return "Right-clicked"
     case "desktop_drag_point": return "Dragged"
     case "desktop_focus_window": return "Focused"
+    case "desktop_type": return "Typed"
     case "desktop_set_value": return "Set"
-    case "desktop_read", "desktop_list_controls", "desktop_wait_for": return "Read"
-    case "desktop_shortcut": return "Pressed"
+    case "desktop_read", "desktop_list_controls", "desktop_wait_for", "clipboard_read": return "Read"
+    case "desktop_key", "desktop_shortcut": return "Pressed"
+    case "clipboard_write": return "Copied"
     default: return "Did"
     }
 }
@@ -1116,6 +1121,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "files_read", "files_read_many", "files_write": return s("path").map(baseName) ?? ""
     case "files_search", "spotlight_search": return s("query").map(shortArg) ?? ""
     case "finder_selection": return "Finder selection"
+    case "reveal_in_finder": return s("path").map(baseName) ?? "Finder"
     case "run_command": return s("command").map(shortArg) ?? ""
     case "mcp_servers_list": return s("scope") ?? "servers"
     case "mcp_server_read", "mcp_server_tools_probe": return s("id") ?? "server"
@@ -1126,6 +1132,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_double_click_point", "desktop_right_click_point": return "\(s("x") ?? "?"),\(s("y") ?? "?")"
     case "desktop_drag_point": return "\(s("fromX") ?? "?"),\(s("fromY") ?? "?") to \(s("toX") ?? "?"),\(s("toY") ?? "?")"
     case "desktop_execute": return s("intent").map(shortArg) ?? "Mac app plan"
+    case "desktop_list_windows": return "app windows"
     case "desktop_read", "desktop_list_controls": return s("app") ?? ""
     case "desktop_focus_window":
         if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }
@@ -1134,10 +1141,16 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_set_value":
         if (args["sensitive"] as? Bool) == true { return "sensitive text" }
         return s("title") ?? s("role") ?? ""
+    case "desktop_type":
+        if (args["sensitive"] as? Bool) == true { return "sensitive text" }
+        return s("text").map(shortArg) ?? ""
+    case "desktop_key": return s("key") ?? ""
     case "desktop_shortcut":
         let modifiers = (args["modifiers"] as? [String] ?? []).joined(separator: "-")
         return "\(modifiers)-\(s("key") ?? "?")"
     case "desktop_scroll": return s("direction") ?? "down"
+    case "clipboard_read": return "clipboard"
+    case "clipboard_write": return "clipboard"
     default: return ""
     }
 }
