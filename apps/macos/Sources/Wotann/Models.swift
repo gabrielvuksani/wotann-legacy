@@ -1322,6 +1322,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     let cadence: String
     let source: String
     let accessLevel: String
+    let resumedRunId: String?
     let outcome: String
     let finishedAt: String?
     let note: String
@@ -1341,6 +1342,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         self.cadence = json["cadence"] as? String ?? "daily"
         self.source = json["source"] as? String ?? "rpc"
         self.accessLevel = json["accessLevel"] as? String ?? "read"
+        self.resumedRunId = json["resumedRunId"] as? String
         self.outcome = json["outcome"] as? String ?? "completed"
         self.finishedAt = json["finishedAt"] as? String
         self.note = json["note"] as? String ?? ""
@@ -1350,6 +1352,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
 
     var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
     var sourceTitle: String {
+        if resumedRunId != nil { return "Resumed" }
         switch source {
         case "scheduler": return "Scheduled"
         case "trigger": return "Triggered"

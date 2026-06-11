@@ -1390,7 +1390,7 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             _ = try? await client.updateGoal(id: run.goalId, status: "active")
-            guard let sessionId = try? await client.runGoal(id: run.goalId) else {
+            guard let sessionId = try? await client.runGoal(id: run.goalId, resumeRunId: run.id) else {
                 self.refreshAutonomyReview()
                 return
             }
@@ -1406,7 +1406,7 @@ final class AppModel {
         Task { [weak self] in
             guard let self else { return }
             _ = try? await client.updateGoal(id: run.goalId, status: "active")
-            guard let sessionId = try? await client.runGoal(id: run.goalId) else {
+            guard let sessionId = try? await client.runGoal(id: run.goalId, resumeRunId: run.id) else {
                 self.refreshAutonomyReview()
                 return
             }

@@ -105,4 +105,24 @@ describe("autonomy goals model", () => {
     expect(goalPrompt(goal)).toContain("Continue this standing goal: Ship app");
     expect(goalPrompt(goal)).toContain("Close the next useful task.");
   });
+
+  test("renders resume context for a blocked run", () => {
+    const goal = makeGoal({ id: "g1", title: "Ship app", prompt: "Close the next useful task." }, now);
+    const prompt = goalPrompt(goal, {
+      resume: {
+        runId: "run_blocked",
+        sessionId: "old-session",
+        outcome: "blocked",
+        ranAt: "2026-06-07T08:00:00.000Z",
+        finishedAt: "2026-06-07T08:03:00.000Z",
+        note: "Needed user approval for a native app action.",
+      },
+    });
+
+    expect(prompt).toContain("Resume context:");
+    expect(prompt).toContain("Previous run: blocked (run_blocked)");
+    expect(prompt).toContain("Previous session: old-session");
+    expect(prompt).toContain("Needed user approval");
+    expect(prompt).toContain("avoid repeating completed work");
+  });
 });

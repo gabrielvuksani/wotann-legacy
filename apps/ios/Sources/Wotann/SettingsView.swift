@@ -793,7 +793,7 @@ struct SettingsView: View {
 
     private func resumeBriefingRun(_ run: AutonomyBriefingRun) {
         Task {
-            guard let sessionId = await app.resumeAutonomyGoalRun(goalId: run.goalId) else { return }
+            guard let sessionId = await app.resumeAutonomyGoalRun(goalId: run.goalId, resumeRunId: run.id) else { return }
             openThread(ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false))
         }
     }

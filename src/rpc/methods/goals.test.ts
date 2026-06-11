@@ -209,6 +209,27 @@ describe("rpc goals", () => {
 
     const paused = await dispatch({ id: 91, method: "goals.update", params: { id, status: "paused" } }, c);
     expect(paused.ok).toBe(true);
+    const pausedState = await readAutonomyState(autonomyPath);
+    await writeAutonomyState(autonomyPath, {
+      ...pausedState,
+      goalRuns: [{
+        id: "run_blocked",
+        goalId: id,
+        goalTitle: "Daily research",
+        sessionId: "blocked-session",
+        mode: "prepare",
+        cadence: "daily",
+        trigger: { kind: "schedule" },
+        source: "scheduler",
+        accessLevel: "read",
+        resumedRunId: null,
+        outcome: "blocked",
+        finishedAt: "2026-06-07T07:05:00.000Z",
+        note: "Needed user approval for a native app action.",
+        ranAt: "2026-06-07T07:00:00.000Z",
+        reviewedAt: null,
+      }],
+    });
 
     const refused = await dispatch({ id: 92, method: "goals.run", params: { id, sessionId: "resume-refused" } }, c);
     expect(refused.ok).toBe(false);
@@ -230,9 +251,19 @@ describe("rpc goals", () => {
       });
     });
 
-    const run = await dispatch({ id: 94, method: "goals.run", params: { id, sessionId: "resume-run" } }, c);
+    const run = await dispatch({ id: 94, method: "goals.run", params: { id, sessionId: "resume-run", resumeRunId: "run_blocked" } }, c);
     expect(run.ok).toBe(true);
     await done;
+
+    const events = await readEvents(dir, "resume-run");
+    expect(events.find((e) => e.kind === "goal_run")?.data).toMatchObject({
+      resumedRunId: "run_blocked",
+      resumeSessionId: "blocked-session",
+      resumeOutcome: "blocked",
+    });
+    const sentPrompt = events.find((e) => e.kind === "user_message")?.data;
+    expect(JSON.stringify(sentPrompt)).toContain("Previous session: blocked-session");
+    expect(JSON.stringify(sentPrompt)).toContain("Needed user approval");
 
     const runs = await dispatch({ id: 95, method: "goals.runs", params: { goalId: id } }, c);
     expect(runs.ok).toBe(true);
@@ -241,8 +272,49 @@ describe("rpc goals", () => {
       goalId: id,
       sessionId: "resume-run",
       source: "rpc",
+      resumedRunId: "run_blocked",
       outcome: "running",
     });
+  });
+
+  test("goals.run validates resume run anchors", async () => {
+    const c = ctx();
+    const id = await createGoal(c);
+    const otherId = await createGoal(c);
+    const state = await readAutonomyState(autonomyPath);
+    const baseRun = {
+      goalTitle: "Daily research",
+      sessionId: "anchor-session",
+      mode: "prepare" as const,
+      cadence: "daily" as const,
+      trigger: { kind: "schedule" as const },
+      source: "scheduler" as const,
+      accessLevel: "read" as const,
+      resumedRunId: null,
+      finishedAt: "2026-06-07T07:05:00.000Z",
+      note: "Needs a human decision.",
+      ranAt: "2026-06-07T07:00:00.000Z",
+      reviewedAt: null,
+    };
+    await writeAutonomyState(autonomyPath, {
+      ...state,
+      goalRuns: [
+        { ...baseRun, id: "run_completed", goalId: id, outcome: "completed" as const },
+        { ...baseRun, id: "run_other", goalId: otherId, outcome: "blocked" as const },
+      ],
+    });
+
+    for (const [resumeRunId, expected] of [
+      ["missing", "unknown goal run"],
+      ["run_completed", "only blocked or failed"],
+      ["run_other", "does not belong"],
+    ] as const) {
+      const result = await dispatch({ id: `bad-${resumeRunId}`, method: "goals.run", params: { id, resumeRunId } }, c);
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error("unreachable");
+      expect(result.error.code).toBe("invalid_params");
+      expect(result.error.message).toContain(expected);
+    }
   });
 
   test("goals.reviewRun marks blocked runs reviewed and refuses non-review runs", async () => {

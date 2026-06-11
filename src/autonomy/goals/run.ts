@@ -16,6 +16,20 @@ export interface PreparedGoalRun {
   readonly prompt: string;
 }
 
+export interface GoalResumeContext {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly outcome: GoalRunOutcome;
+  readonly ranAt: string;
+  readonly finishedAt: string | null;
+  readonly note: string;
+}
+
+export interface GoalPromptContext {
+  readonly triggerReason?: string;
+  readonly resume?: GoalResumeContext;
+}
+
 export interface DirectGoalRunResult {
   readonly sessionId: string;
   readonly goalId: string;
@@ -27,11 +41,24 @@ function safeSegment(text: string): string {
   return cleaned.slice(0, 40) || "goal";
 }
 
-export function goalPrompt(goal: AutonomyGoal, triggerReason?: string): string {
-  const trigger = triggerReason === undefined ? "" : `Trigger: ${triggerReason}\n\n`;
+export function goalPrompt(goal: AutonomyGoal, context: GoalPromptContext = {}): string {
+  const trigger = context.triggerReason === undefined ? "" : `Trigger: ${context.triggerReason}\n\n`;
+  const resume = context.resume === undefined
+    ? ""
+    : (
+        "Resume context:\n" +
+        `Previous run: ${context.resume.outcome} (${context.resume.runId})\n` +
+        `Previous session: ${context.resume.sessionId}\n` +
+        `Previous ran at: ${context.resume.ranAt}\n` +
+        (context.resume.finishedAt === null ? "" : `Previous finished at: ${context.resume.finishedAt}\n`) +
+        `Previous note: ${context.resume.note.trim() || "No note recorded."}\n\n` +
+        "Continue from that blocker instead of restarting from scratch. Inspect the previous conversation if useful, " +
+        "avoid repeating completed work, and stop cleanly if the same blocker still needs the user.\n\n"
+      );
   return (
     `Continue this standing goal: ${goal.title}\n\n` +
     trigger +
+    resume +
     `${goal.prompt}\n\n` +
     "Work within the current access level. If you are in prepare mode, produce useful research, " +
     "planning, drafts, or next-step recommendations without taking irreversible action."
@@ -62,6 +89,7 @@ export async function prepareGoalRun(
   source: GoalRunSource,
   accessLevel: GoalRunAccessLevel = accessLevelForGoalRun(goal),
   preapprovedRecipe: PreapprovedRecipeScope | null = null,
+  context: GoalPromptContext = {},
 ): Promise<PreparedGoalRun> {
   if (goal.projectId !== null) {
     await appendEvent(services.sessionsDir, sessionId, {
@@ -82,6 +110,14 @@ export async function prepareGoalRun(
       cadence: goal.cadence,
       trigger: goal.trigger,
       source,
+      ...(context.resume !== undefined
+        ? {
+            resumedRunId: context.resume.runId,
+            resumeSessionId: context.resume.sessionId,
+            resumeOutcome: context.resume.outcome,
+            resumeNote: context.resume.note,
+          }
+        : {}),
       ...(preapprovedRecipe !== null
         ? {
             recipeId: preapprovedRecipe.recipeId,
@@ -91,7 +127,7 @@ export async function prepareGoalRun(
         : {}),
     },
   });
-  return { sessionId, prompt: goalPrompt(goal) };
+  return { sessionId, prompt: goalPrompt(goal, context) };
 }
 
 export async function preapprovedRecipeScopeForGoal(services: RuntimeServices, goal: AutonomyGoal): Promise<PreapprovedRecipeScope | null> {
@@ -118,7 +154,15 @@ export async function runGoalDirect(input: {
   const sessionId = `goal-${input.now.toISOString().slice(0, 10)}-${safeSegment(input.goal.id)}-${randomUUID()}`;
   const accessLevel = accessLevelForGoalRun(input.goal, input.autopilot === true);
   const preapprovedRecipe = await preapprovedRecipeScopeForGoal(input.services, input.goal);
-  const prepared = await prepareGoalRun(input.services, input.goal, sessionId, input.source, accessLevel, preapprovedRecipe);
+  const prepared = await prepareGoalRun(
+    input.services,
+    input.goal,
+    sessionId,
+    input.source,
+    accessLevel,
+    preapprovedRecipe,
+    input.triggerReason === undefined ? {} : { triggerReason: input.triggerReason },
+  );
   await markGoalStarted(input.statePath, input.goal.id, input.now.toISOString(), sessionId, input.source, accessLevel);
   const result = await runTurn(
     {
@@ -128,7 +172,7 @@ export async function runGoalDirect(input: {
       maxModelCalls: Math.max(1, Math.min(input.services.maxModelCalls ?? 8, input.nightBudget)),
     },
     sessionId,
-    input.triggerReason === undefined ? prepared.prompt : goalPrompt(input.goal, input.triggerReason),
+    prepared.prompt,
   );
   const outcome = outcomeForTurn(result);
   await finishGoalRun(input.statePath, {

@@ -664,8 +664,10 @@ actor DaemonClient {
         return r["deleted"] as? Bool ?? false
     }
 
-    func runGoal(id: String) async throws -> String? {
-        let r = try await rpc("goals.run", ["id": id])
+    func runGoal(id: String, resumeRunId: String? = nil) async throws -> String? {
+        var params: [String: Any] = ["id": id]
+        if let resumeRunId { params["resumeRunId"] = resumeRunId }
+        let r = try await rpc("goals.run", params)
         return r["sessionId"] as? String
     }
 

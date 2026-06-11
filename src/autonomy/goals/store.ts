@@ -97,13 +97,14 @@ export async function markGoalStarted(
   sessionId: string,
   source: GoalRunSource,
   accessLevel?: GoalRunAccessLevel,
+  resumedRunId: string | null = null,
 ): Promise<AutonomyGoal | null> {
   let updated: AutonomyGoal | undefined;
   await mutateAutonomyState(path, (state) => {
     let record: AutonomyGoalRun | undefined;
     const goals = state.goals.map((goal) => {
       if (goal.id !== id) return goal;
-      record = makeGoalRunRecord(goal, now, sessionId, source, accessLevel);
+      record = makeGoalRunRecord(goal, now, sessionId, source, accessLevel, resumedRunId);
       updated = markGoalRun(goal, now, sessionId);
       return updated;
     });

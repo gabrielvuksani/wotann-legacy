@@ -46,6 +46,7 @@ export const autonomyGoalRunSchema = z.object({
   trigger: goalTriggerSchema,
   source: goalRunSourceSchema,
   accessLevel: goalRunAccessLevelSchema,
+  resumedRunId: z.string().min(1).nullable().default(null),
   outcome: goalRunOutcomeSchema.default("completed"),
   finishedAt: z.string().min(1).nullable().default(null),
   note: z.string().max(500).default(""),

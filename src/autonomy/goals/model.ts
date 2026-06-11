@@ -105,6 +105,7 @@ export function makeGoalRunRecord(
   sessionId: string,
   source: GoalRunSource,
   accessLevel: GoalRunAccessLevel = goal.mode === "act" ? "full" : "read",
+  resumedRunId: string | null = null,
 ): AutonomyGoalRun {
   return {
     id: `goalrun_${randomUUID()}`,
@@ -116,6 +117,7 @@ export function makeGoalRunRecord(
     trigger: goal.trigger,
     source,
     accessLevel,
+    resumedRunId,
     outcome: "running",
     finishedAt: null,
     note: "",

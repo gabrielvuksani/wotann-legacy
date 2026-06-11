@@ -43,6 +43,7 @@ export interface AutonomyBriefingRun {
   readonly sessionId: string;
   readonly mode: string;
   readonly source: string;
+  readonly resumedRunId: string | null;
   readonly outcome: string;
   readonly note: string;
   readonly ranAt: string;
@@ -202,6 +203,7 @@ function briefingRun(run: AutonomyGoalRun): AutonomyBriefingRun {
     sessionId: run.sessionId,
     mode: run.mode,
     source: run.source,
+    resumedRunId: run.resumedRunId,
     outcome: run.outcome,
     note: run.note,
     ranAt: run.ranAt,

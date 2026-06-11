@@ -7,6 +7,8 @@ import Foundation
 @MainActor
 @Observable
 final class AppModel {
+    private static let requiredEngineProtocol = 105
+
     enum Connection: Equatable {
         case idle
         case connecting
@@ -180,6 +182,11 @@ final class AppModel {
                 deviceID = remoteID
             }
             let health = try await link.rpc("health")
+            guard let engineProtocol = health["engineProtocol"] as? Int,
+                  engineProtocol >= Self.requiredEngineProtocol
+            else {
+                throw LinkError.transport("Your Mac is running an older Wotann engine. Restart Wotann on your Mac, then reconnect.")
+            }
             connection = .connected
             if let name = (health["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 macName = name
@@ -693,8 +700,10 @@ final class AppModel {
         return await runAutonomyGoal(id: goal.id, refreshReview: true)
     }
 
-    func runAutonomyGoal(id: String, refreshReview: Bool = false) async -> String? {
-        guard let result = try? await link.rpc("goals.run", ["id": id]),
+    func runAutonomyGoal(id: String, refreshReview: Bool = false, resumeRunId: String? = nil) async -> String? {
+        var params: [String: Any] = ["id": id]
+        if let resumeRunId { params["resumeRunId"] = resumeRunId }
+        guard let result = try? await link.rpc("goals.run", params),
               let sessionId = result["sessionId"] as? String else { return nil }
         await refresh()
         if refreshReview {
@@ -713,12 +722,14 @@ final class AppModel {
 
     func resumeAutonomyGoalRun(_ run: AutonomyGoalRun) async -> String? {
         guard run.canResume else { return nil }
-        return await resumeAutonomyGoalRun(goalId: run.goalId, refreshReview: true)
+        return await resumeAutonomyGoalRun(goalId: run.goalId, resumeRunId: run.id, refreshReview: true)
     }
 
-    func resumeAutonomyGoalRun(goalId: String, refreshReview: Bool = true) async -> String? {
+    func resumeAutonomyGoalRun(goalId: String, resumeRunId: String? = nil, refreshReview: Bool = true) async -> String? {
         _ = try? await link.rpc("goals.update", ["id": goalId, "status": "active"])
-        guard let result = try? await link.rpc("goals.run", ["id": goalId]),
+        var params: [String: Any] = ["id": goalId]
+        if let resumeRunId { params["resumeRunId"] = resumeRunId }
+        guard let result = try? await link.rpc("goals.run", params),
               let sessionId = result["sessionId"] as? String else {
             if refreshReview { await loadAutonomyReview() }
             return nil
