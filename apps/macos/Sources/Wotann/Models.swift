@@ -466,6 +466,9 @@ struct ApprovalRequest: Identifiable, Sendable {
     let risk: String
     let summary: String
     let humanLoopReason: String?
+    // The exact thing being approved, shown verbatim beneath the summary when it matters for
+    // trust - the shell command for run_command - matching the conversation consent card.
+    let detail: String?
 
     init?(json: [String: Any]) {
         guard let callId = json["callId"] as? String else { return nil }
@@ -477,11 +480,26 @@ struct ApprovalRequest: Identifiable, Sendable {
         self.humanLoopReason = json["humanLoopReason"] as? String
         let args = json["arguments"] as? [String: Any] ?? [:]
         self.summary = ApprovalRequest.describe(name: name, args: args)
+        self.detail = ApprovalRequest.verbatimDetail(name: name, args: args)
+    }
+
+    private static func verbatimDetail(name: String, args: [String: Any]) -> String? {
+        if name == "run_command", let command = args["command"] as? String, !command.isEmpty {
+            let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+            guard !secretEnv.isEmpty else { return command }
+            return "\(command)\nEnv: \(secretEnv.joined(separator: ", "))"
+        }
+        return nil
     }
 
     private static func describe(name: String, args: [String: Any]) -> String {
         if name == "open_website", let host = args["host"] as? String { return "Open \(host)" }
         if name == "open_item" { return "Open \(openTarget(args))" }
+        if name == "run_command", let purpose = args["purpose"] as? String {
+            let secretEnv = (args["secretEnv"] as? [String] ?? []).filter { !$0.isEmpty }
+            guard !secretEnv.isEmpty else { return purpose }
+            return "\(purpose) using env \(secretEnv.joined(separator: ", "))"
+        }
         if name == "browse_execute" { return "Run and verify a web plan: \((args["intent"] as? String) ?? "browser task")" }
         if name == "mcp_server_tools_probe" {
             let id = (args["id"] as? String) ?? "an MCP server"

@@ -48,7 +48,8 @@ export interface AppConfig {
   /** Whether the browser capability is available (Chrome launches lazily on first use). */
   readonly browserEnabled: boolean;
   /** Whether the `run_command` shell tool is offered. On by default; `AGENT_SHELL=off` removes it - a
-   * kill-switch for the most powerful verb (it still always asks per call when enabled). */
+   * kill-switch for the most powerful verb. Routine shell may be session-preapproved at Full/Autopilot,
+   * while high-stakes shell still asks per action. */
   readonly shellEnabled: boolean;
   /** Default-deny site allowlist enforced before any browser navigation. */
   readonly browserAllowlist: readonly string[];

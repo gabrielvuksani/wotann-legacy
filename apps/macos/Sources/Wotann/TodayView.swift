@@ -274,6 +274,22 @@ private struct NeedsYouCard: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                 }
+                if let detail = request.detail {
+                    Text(detail)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.ink2)
+                        .textSelection(.enabled)
+                        .lineLimit(3)
+                        .padding(.top, 3)
+                }
+                if request.name == "run_command" {
+                    Text("A command can read or change files and reach the internet. Approve only what you understand.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 3)
+                }
             }
 
             Spacer(minLength: 12)

@@ -182,6 +182,13 @@ struct NeedsYouCard: View {
                         .foregroundStyle(Ink.ink2)
                         .lineLimit(2)
                 }
+                if approval.name == "run_command" {
+                    Text("A command can read or change files and reach the internet. Approve only what you understand.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Wotann needs your OK").font(.system(size: 10.5)).foregroundStyle(Ink.ink3)
             }
             Spacer(minLength: 8)
