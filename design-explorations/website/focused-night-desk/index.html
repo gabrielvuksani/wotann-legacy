@@ -514,6 +514,30 @@
     font-size: 11px;
     white-space: nowrap;
   }
+  .gate__chain {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--hair);
+    border-bottom: 1px solid var(--hair);
+  }
+  .gate__chain span {
+    min-width: 0;
+    background: rgba(14, 11, 9, 0.34);
+    padding: 12px 14px;
+    color: var(--cream-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .gate__chain b {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--clay);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
 
   /* the receipt, a note on the desk: cream ink on warm black, dotted leaders */
   .receipt {
@@ -586,6 +610,8 @@
   .dx-s-cream { stroke: #CDC5B9; fill: none; }
   .dx-s-clay  { stroke: #CE7245; fill: none; }
   .dx-s-hair  { stroke: rgba(239,233,225,0.26); fill: none; }
+  .dx-s-glow  { stroke: #CE7245; fill: none; opacity: 0.18; }
+  .dx-s-ok    { stroke: #B4C091; fill: none; }
   .dx-t    { font-family: var(--mono); fill: #EFE9E1; font-size: 12px; }
   .dx-t-b  { font-family: var(--sans); fill: #EFE9E1; font-size: 13px; font-weight: 700; }
   .dx-t-sm { font-family: var(--mono); fill: #B4AC9C; font-size: 10.5px; }
@@ -602,6 +628,30 @@
   }
   .p2p-cap span {
     color: var(--cream-faint);
+  }
+  .p2p-proof {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--hair);
+    border-top: 1px solid var(--hair);
+  }
+  .p2p-proof span {
+    min-width: 0;
+    background: rgba(14, 11, 9, 0.34);
+    padding: 12px 14px;
+    color: var(--cream-dim);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .p2p-proof b {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--cream);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
   /* ============ SCENE 4: BRING YOUR OWN MODEL ============ */
@@ -711,6 +761,10 @@
       white-space: normal;
     }
     .gate__preview { grid-template-columns: 1fr; }
+    .gate__chain,
+    .p2p-proof {
+      grid-template-columns: 1fr;
+    }
     .receipt dd { white-space: normal; overflow-wrap: anywhere; }
     /* the ledger row reflows: glyph + message on top, timestamp + status beneath */
     .row {
@@ -774,7 +828,7 @@
       </div>
       <p class="label reveal d1">A personal agent · on your Mac</p>
       <h1 class="reveal d2">It works <span class="soft">while you sleep.</span></h1>
-      <p class="lede reveal d3">Give it a goal. Wotann can browse, use Mac apps, edit files, remember context, and keep going while you sleep. You stay in control from your phone.</p>
+      <p class="lede reveal d3">Give it a goal. Wotann can browse, use Mac apps, edit files, remember context, and keep going while you sleep. Your Mac does the work; your phone keeps the final say in your hand.</p>
       <div class="hero-actions reveal d4" aria-label="Primary actions">
         <a class="button button--primary" href="https://github.com/gabrielvuksani/wotann/releases">
           Download for Mac
@@ -886,7 +940,7 @@
     <div class="trust__copy">
       <p class="label label--clay reveal">The consent gate</p>
       <h2 id="trust-h" class="reveal d1">It can prepare the work. You decide when it acts.</h2>
-      <p class="lede lede--wide reveal d2">Wotann reads, drafts, compares, and gets ready without ceremony. The moment a step would change something outside your machine, it stops and shows a plain-language preview.</p>
+      <p class="lede lede--wide reveal d2">Wotann reads, drafts, compares, and gets ready without ceremony. The moment a step would change something outside your machine, it stops at a checkpoint with the exact action, target, and outcome it expects.</p>
     </div>
     <div class="trust__stage">
       <section class="consent-gate reveal d1" aria-label="Consent gate preview for a consequential action">
@@ -906,6 +960,11 @@
             <span>If approved</span>
             <p>It submits once, verifies the confirmation page, and saves the exact receipt to your review log.</p>
           </div>
+        </div>
+        <div class="gate__chain" aria-hidden="true">
+          <span><b>preview</b>what changes, where, and why</span>
+          <span><b>approve</b>one clear yes from you</span>
+          <span><b>receipt</b>proof saved after the action</span>
         </div>
         <div class="gate__actions" aria-hidden="true">
           <span class="gate__choice gate__choice--approve">
@@ -983,16 +1042,23 @@
     <div class="phone__copy">
       <p class="label reveal">From the nightstand</p>
       <h2 id="phone-h" class="reveal d1">Your phone is the control room.</h2>
-      <p class="lede lede--wide reveal d2">The iPhone app is a live companion, not a mirror. See the work as it happens, steer the next step, approve an action, or stop the run. The Mac and iPhone pair directly, peer to peer.</p>
+      <p class="lede lede--wide reveal d2">The iPhone app is a live companion, not a mirror. See the work as it happens, steer the next step, approve an action, or stop the run. Your Mac stays the worker. Your phone becomes the direct control surface.</p>
     </div>
     <div class="phone__stage">
       <figure class="dia-frame p2p-frame reveal d1" style="margin:0;">
         <div class="dia-bar"><span>PEER-TO-PEER LINK</span><span>direct control · no relay</span></div>
         <div class="dia-scroll">
-          <svg class="dia" viewBox="0 0 820 420" role="img" aria-labelledby="p2p-t p2p-d">
+          <svg class="dia" viewBox="0 0 820 452" role="img" aria-labelledby="p2p-t p2p-d">
             <title id="p2p-t">Mac to iPhone peer-to-peer link</title>
             <desc id="p2p-d">A Mac on the left and an iPhone on the right are joined by a direct encrypted link. Three lanes carry live work, your commands, and receipts. A crossed-out relay card above the link shows no cloud relay is in the path.</desc>
             <defs>
+              <filter id="p2p-glow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="7" result="blur"/>
+                <feMerge>
+                  <feMergeNode in="blur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
               <marker id="arrow-clay" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                 <path d="M0 0 L8 4 L0 8 z" fill="#CE7245"/>
               </marker>
@@ -1000,14 +1066,15 @@
                 <path d="M0 0 L8 4 L0 8 z" fill="#CDC5B9"/>
               </marker>
             </defs>
-            <rect x="24" y="34" width="772" height="352" rx="14" fill="#0B0908" opacity="0.35"/>
+            <rect x="24" y="34" width="772" height="384" rx="14" fill="#0B0908" opacity="0.35"/>
             <path d="M324 104 C386 70 444 70 504 104" class="dx-s-hair" stroke-width="1.5" stroke-dasharray="5 5"/>
-            <g transform="translate(337,32)">
-              <rect x="0" y="0" width="154" height="68" rx="10" class="dx-fill-panel dx-s-hair" stroke-width="1.4"/>
-              <path d="M37 30 a14 14 0 0 1 27 -6 a12 12 0 0 1 14 12 a10 10 0 0 1 -3 20 H39 a13 13 0 0 1 -2 -26 z" class="dx-s-hair" stroke-width="1.4"/>
-              <line x1="22" y1="58" x2="86" y2="10" class="dx-s-clay" stroke-width="2.2"/>
-              <text x="114" y="29" class="dx-t-clay" text-anchor="middle">NO</text>
-              <text x="114" y="46" class="dx-t-sm" text-anchor="middle">relay</text>
+            <g transform="translate(320,28)">
+              <rect x="0" y="0" width="186" height="76" rx="12" class="dx-fill-panel dx-s-hair" stroke-width="1.4"/>
+              <path d="M40 31 a15 15 0 0 1 29 -7 a13 13 0 0 1 15 13 a10 10 0 0 1 -4 20 H41 a14 14 0 0 1 -1 -26 z" class="dx-s-hair" stroke-width="1.5"/>
+              <line x1="19" y1="64" x2="95" y2="12" class="dx-s-clay" stroke-width="3.2"/>
+              <line x1="95" y1="64" x2="19" y2="12" class="dx-s-clay" stroke-width="2.3" opacity="0.72"/>
+              <text x="138" y="31" class="dx-t-clay" text-anchor="middle">NO CLOUD</text>
+              <text x="138" y="50" class="dx-t-sm" text-anchor="middle">relay in the path</text>
             </g>
             <!-- Mac -->
             <g transform="translate(52,132)">
@@ -1036,21 +1103,35 @@
               <text x="68" y="219" class="dx-t-sm" text-anchor="middle">in your pocket</text>
             </g>
             <!-- Lanes -->
-            <path d="M280 166 C374 128 512 128 612 166" class="dx-s-clay" stroke-width="2.8" marker-end="url(#arrow-clay)"/>
+            <path d="M280 166 C374 128 512 128 612 166" class="dx-s-glow" stroke-width="18" filter="url(#p2p-glow)"/>
+            <path d="M280 166 C374 128 512 128 612 166" class="dx-s-clay" stroke-width="4.2" marker-end="url(#arrow-clay)"/>
             <text x="446" y="135" class="dx-t-clay" text-anchor="middle">live work stream</text>
-            <path d="M612 214 C514 262 378 262 280 214" class="dx-s-cream" stroke-width="2" marker-end="url(#arrow-cream)"/>
+            <path d="M612 214 C514 262 378 262 280 214" class="dx-s-cream" stroke-width="2.6" marker-end="url(#arrow-cream)"/>
             <text x="446" y="277" class="dx-t-sm" text-anchor="middle">steer · approve · stop</text>
-            <path d="M288 314 C402 356 500 356 604 314" class="dx-s-hair" stroke-width="1.7" stroke-dasharray="4 5" marker-end="url(#arrow-cream)"/>
+            <path d="M288 314 C402 356 500 356 604 314" class="dx-s-ok" stroke-width="2.1" stroke-dasharray="5 6" marker-end="url(#arrow-cream)"/>
             <text x="446" y="354" class="dx-t-sm" text-anchor="middle">receipts sync back to review</text>
             <g transform="translate(342,174)">
-              <rect x="0" y="0" width="208" height="74" rx="9" class="dx-fill-panel dx-s-clay" stroke-width="1.6"/>
-              <text x="104" y="24" class="dx-t" font-size="12" font-weight="700" text-anchor="middle">encrypted direct link</text>
-              <text x="104" y="45" class="dx-t-sm" text-anchor="middle">local discovery · paired devices</text>
-              <text x="104" y="63" class="dx-t-sm" text-anchor="middle">no account in the middle</text>
+              <rect x="0" y="0" width="208" height="82" rx="10" class="dx-fill-panel dx-s-clay" stroke-width="1.8"/>
+              <circle cx="24" cy="24" r="5" fill="#CE7245"/>
+              <circle cx="184" cy="24" r="5" fill="#CE7245"/>
+              <path d="M31 24 H177" class="dx-s-clay" stroke-width="2.4" stroke-dasharray="3 6"/>
+              <text x="104" y="43" class="dx-t" font-size="12" font-weight="700" text-anchor="middle">encrypted direct link</text>
+              <text x="104" y="62" class="dx-t-sm" text-anchor="middle">paired devices · local key</text>
+              <text x="104" y="78" class="dx-t-sm" text-anchor="middle">no account in the middle</text>
+            </g>
+            <g transform="translate(94,356)">
+              <rect x="0" y="0" width="632" height="38" rx="9" fill="#221C18" stroke="rgba(239,233,225,0.14)"/>
+              <text x="22" y="24" class="dx-t-sm">Mac engine keeps custody of files, browser, memory, and app control.</text>
+              <text x="610" y="24" class="dx-t-clay" text-anchor="end">phone approves, stops, steers</text>
             </g>
           </svg>
         </div>
         <figcaption class="dia-cap p2p-cap"><b>P2P LINK</b><span>The Mac keeps doing the work. The phone is a direct control surface for watching, steering, approving, and stopping.</span></figcaption>
+        <div class="p2p-proof" aria-hidden="true">
+          <span><b>local worker</b>Your files, apps, browser session, and memory stay on the Mac doing the task.</span>
+          <span><b>direct control</b>The phone is for live steering, approval, stop, and follow-up without a cloud relay.</span>
+          <span><b>shared receipts</b>Every decision and result syncs back into the same review log.</span>
+        </div>
       </figure>
     </div>
   </div>
@@ -1062,7 +1143,7 @@
   <div class="scene__inner">
     <p class="label reveal">First light</p>
     <h2 id="dawn-h" class="reveal d1">Wake up to work already done.</h2>
-    <p class="lede dawn__lede reveal d2">Set a standing goal or save a recipe, and it carries on behind hard consent walls while you rest. Review the log, correct the memory, and keep moving.</p>
+    <p class="lede dawn__lede reveal d2">Set a standing goal or save a recipe, and it carries on behind hard consent walls while you rest. In the morning, review what happened, correct the memory, and keep moving.</p>
     <a class="cta reveal d3" href="https://github.com/gabrielvuksani/wotann/releases">
       Download for Mac
       <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 7 H16 M10 1 L16 7 L10 13" fill="none" stroke="#0E0B09" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
