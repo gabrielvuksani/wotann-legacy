@@ -243,7 +243,7 @@ private struct ThreadConversation: View {
 
     private var liveFollowSignal: String {
         guard let turn = model.latest, turn.running else { return "idle" }
-        return "\(turn.id).\(turn.answer.count / 640).\(turn.steps.count).\(turn.actionStepCount)"
+        return "\(turn.id).\(turn.answerScrollBucket).\(turn.steps.count).\(turn.actionStepCount)"
     }
 
     private func scrollDown(_ proxy: ScrollViewProxy, animated: Bool = true) {

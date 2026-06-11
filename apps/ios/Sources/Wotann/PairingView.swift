@@ -21,39 +21,46 @@ struct PairingView: View {
     var body: some View {
         ZStack {
             Ink.paper.ignoresSafeArea()
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
+            GeometryReader { geo in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 24)
 
-                BrandMark(size: 64)
-                    .liftSmall()
-                    .padding(.bottom, 20)
-                Text("Wotann").font(.serif(34)).foregroundStyle(Ink.ink)
-                Text("Pair with your Mac")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Ink.ink2)
-                    .padding(.top, 6)
+                        BrandMark(size: 64)
+                            .liftSmall()
+                            .padding(.bottom, 20)
+                        Text("Wotann").font(.serif(34)).foregroundStyle(Ink.ink)
+                        Text("Pair with your Mac")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Ink.ink2)
+                            .padding(.top, 6)
 
-                Text("Wotann runs on your own Mac and does things for you. Connect your phone once and you can watch it work and direct it from anywhere.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Ink.ink2)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(2)
-                    .padding(.horizontal, 34)
-                    .padding(.top, 16)
+                        Text("Wotann runs on your own Mac and does things for you. Connect your phone once and you can watch it work and direct it from anywhere.")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Ink.ink2)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(2)
+                            .padding(.horizontal, 34)
+                            .padding(.top, 16)
 
-                IPhonePermissionCard(
-                    summary: permissions,
-                    requesting: requestingPermissions,
-                    onAllow: requestOnboardingPermissions,
-                    onSettings: openSettings
-                )
-                .padding(.horizontal, 24)
-                .padding(.top, 22)
+                        IPhonePermissionCard(
+                            summary: permissions,
+                            requesting: requestingPermissions,
+                            onAllow: requestOnboardingPermissions,
+                            onSettings: openSettings
+                        )
+                        .padding(.horizontal, 24)
+                        .padding(.top, 22)
 
-                statusOrForm
-                    .padding(.top, 18)
+                        statusOrForm
+                            .padding(.top, 18)
 
-                Spacer(minLength: 0)
+                        Spacer(minLength: 24)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+                    .padding(.bottom, 30)
+                }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
         .task { await refreshPermissions() }

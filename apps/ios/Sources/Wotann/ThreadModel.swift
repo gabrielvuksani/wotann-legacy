@@ -87,6 +87,7 @@ final class Turn: Identifiable {
     var steps: [TurnStep] = []     // the see-everything feed
     var thinking = ""              // the agent's latest narration before it acts (the live caption)
     var answer = ""                // the streamed reply, rendered as markdown
+    var answerScrollBucket = 0     // coarse follow signal; keeps parent scroll work off token cadence
     var frame: StageFrame?         // a live perception frame: the inline Work Stage (computer-use)
     var ledger: [LedgerLine] = []  // the typeset actions, the trust receipt
     var actionStepCount = 0
@@ -621,6 +622,8 @@ final class ThreadModel: Identifiable {
         turn.pendingAnswerDelta = ""
         guard !pending.isEmpty else { return }
         turn.answer += pending
+        let nextBucket = turn.answer.count / 800
+        if turn.answerScrollBucket != nextBucket { turn.answerScrollBucket = nextBucket }
     }
 
     private func enqueueStageFrame(_ frame: StageFrame, for turn: Turn) {
