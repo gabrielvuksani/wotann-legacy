@@ -245,7 +245,9 @@ private struct ThreadConversation: View {
                             }
                             Color.clear.frame(height: 4).id("bottom")
                         }
-                        .padding(.horizontal, 16).padding(.top, 14)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, conversationBottomPadding)
                         .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: conversationAlignment)
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -261,8 +263,12 @@ private struct ThreadConversation: View {
     }
 
     private var conversationAlignment: Alignment {
+        .bottom
+    }
+
+    private var conversationBottomPadding: CGFloat {
         let shortSettledThread = model.turns.count <= 1 && !model.running && model.question == nil
-        return shortSettledThread ? .center : .bottom
+        return shortSettledThread ? 20 : 4
     }
 
     private var emptyConversationState: EmptyConversationState {
@@ -1049,13 +1055,24 @@ struct ThreadAnswer: View {
             selectableAnswer
                 // The answer is body text, so it is a clean sans at a comfortable reading size, not the big
                 // editorial serif - serif is reserved for headlines and the Ledger. Professional, not shouty.
-                .font(.system(size: 15))
+                .font(answerFont)
                 .foregroundStyle(Ink.ink)
-                .lineSpacing(5)
+                .lineSpacing(prominentShortAnswer ? 3 : 5)
             if !live { AnswerActions(text: text) }
         }
+        .padding(prominentShortAnswer ? EdgeInsets(top: 14, leading: 14, bottom: 12, trailing: 14) : EdgeInsets())
+        .background {
+            if prominentShortAnswer {
+                RoundedRectangle(cornerRadius: 16).fill(Ink.raised)
+            }
+        }
+        .overlay {
+            if prominentShortAnswer {
+                RoundedRectangle(cornerRadius: 16).stroke(Ink.hair2, lineWidth: 0.5)
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 2)
+        .padding(.horizontal, prominentShortAnswer ? 0 : 2)
         .transaction { transaction in
             if live { transaction.animation = nil }
         }
@@ -1070,6 +1087,16 @@ struct ThreadAnswer: View {
         } else {
             Text(parsed).textSelection(.enabled)
         }
+    }
+
+    private var prominentShortAnswer: Bool {
+        guard !live else { return false }
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !clean.isEmpty && clean.count <= 80 && !clean.contains("\n")
+    }
+
+    private var answerFont: Font {
+        prominentShortAnswer ? .system(size: 19, weight: .semibold) : .system(size: 15)
     }
 
     @MainActor
