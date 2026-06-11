@@ -200,6 +200,10 @@ private struct ThreadConversation: View {
         if model.turns.isEmpty {
             EmptyConversation(
                 macName: app.macName ?? "your Mac",
+                projectName: app.selectedProject?.name ?? "All work",
+                needCount: app.approvals.count + app.questions.count,
+                runningCount: app.sessions.filter(\.running).count,
+                recentCount: app.sessions.filter { !$0.running && $0.id != model.sessionId }.count,
                 accessLabel: model.accessLabel,
                 modelLabel: model.modelLabel,
                 recent: Array(app.sessions.filter { !$0.running && $0.id != model.sessionId }.prefix(3)),
@@ -307,6 +311,10 @@ private struct ConversationProjectMenu: View {
 
 private struct EmptyConversation: View {
     let macName: String
+    let projectName: String
+    let needCount: Int
+    let runningCount: Int
+    let recentCount: Int
     let accessLabel: String
     let modelLabel: String
     let recent: [SessionSummary]
@@ -317,7 +325,16 @@ private struct EmptyConversation: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    NewThreadPrimer(macName: macName, accessLabel: accessLabel, modelLabel: modelLabel, pick: pick)
+                    NewThreadPrimer(
+                        macName: macName,
+                        projectName: projectName,
+                        needCount: needCount,
+                        runningCount: runningCount,
+                        recentCount: recentCount,
+                        accessLabel: accessLabel,
+                        modelLabel: modelLabel,
+                        pick: pick
+                    )
                     if !recent.isEmpty {
                         RecentConversationPickups(sessions: recent, open: openSession)
                     }
@@ -335,6 +352,10 @@ private struct EmptyConversation: View {
 
 private struct NewThreadPrimer: View {
     let macName: String
+    let projectName: String
+    let needCount: Int
+    let runningCount: Int
+    let recentCount: Int
     let accessLabel: String
     let modelLabel: String
     let pick: (String) -> Void
@@ -366,6 +387,12 @@ private struct NewThreadPrimer: View {
             }
 
             NewThreadStatusGrid(accessLabel: accessLabel, modelLabel: modelLabel)
+            NewThreadDeskMetrics(
+                projectName: projectName,
+                needCount: needCount,
+                runningCount: runningCount,
+                recentCount: recentCount
+            )
 
             VStack(spacing: 7) {
                 ForEach(starters, id: \.self) { starter in
@@ -422,6 +449,55 @@ private struct NewThreadStatusGrid: View {
                 NewThreadStatus(symbol: "cpu", title: "Model", value: modelLabel)
             }
         }
+    }
+}
+
+private struct NewThreadDeskMetrics: View {
+    let projectName: String
+    let needCount: Int
+    let runningCount: Int
+    let recentCount: Int
+
+    var body: some View {
+        HStack(spacing: 7) {
+            NewThreadMetric(symbol: "folder", title: "Context", value: projectName, tint: Ink.ink2)
+            NewThreadMetric(symbol: "hand.raised", title: "Needs", value: "\(needCount)", tint: needCount > 0 ? Ink.clay : Ink.ink3)
+            NewThreadMetric(symbol: "bolt.horizontal", title: "Live", value: "\(runningCount)", tint: runningCount > 0 ? Ink.warm : Ink.ink3)
+            NewThreadMetric(symbol: "clock.arrow.circlepath", title: "Recent", value: "\(recentCount)", tint: Ink.ink3)
+        }
+    }
+}
+
+private struct NewThreadMetric: View {
+    let symbol: String
+    let title: String
+    let value: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title.uppercased())
+                    .font(.system(size: 8.5, weight: .heavy))
+                    .foregroundStyle(Ink.ink3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            Text(value)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Ink.ink2)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .background(Ink.raised, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 

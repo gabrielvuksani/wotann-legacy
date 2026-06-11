@@ -172,6 +172,8 @@ final class ThreadModel: Identifiable {
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
     private var initialConfigPersisted = false
+    @ObservationIgnored private var locallyGeneratedTitle: String?
+    @ObservationIgnored private var titleRefreshTask: Task<Void, Never>?
     // Frames for a turn can arrive before chat.send returns that turn's id (the daemon starts the turn
     // the instant it is queued, which can beat the RPC response). They are buffered here by turnId and
     // replayed the moment the turn registers, so nothing is dropped or misrouted. (#142)
@@ -253,6 +255,7 @@ final class ThreadModel: Identifiable {
     func stop() {
         streamTask?.cancel(); streamTask = nil
         ticker?.cancel(); ticker = nil
+        titleRefreshTask?.cancel(); titleRefreshTask = nil
     }
 
     // Send a message: starts a new turn and dispatches it on the session. This is the one entry point for
@@ -261,7 +264,11 @@ final class ThreadModel: Identifiable {
     func send(_ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if turns.isEmpty, isNew, isPlaceholderThreadTitle(title) { title = shortTitle(trimmed) }
+        if turns.isEmpty, isNew, isPlaceholderThreadTitle(title) {
+            let generated = shortTitle(trimmed)
+            title = generated
+            locallyGeneratedTitle = generated
+        }
         let turn = Turn(userText: trimmed, imageCount: images.count, attachmentCount: attachments.count, running: true)
         turns.append(turn)
         if ticker == nil { startTicker() }
@@ -548,6 +555,7 @@ final class ThreadModel: Identifiable {
             if turn.answer.isEmpty, (data["stopped"] as? Bool) == true { turn.answer = "Stopped." }
             if turn.answer.isEmpty, (data["ok"] as? Bool) == false,
                let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
+            scheduleTitleRefresh()
             // If this turn revised the open Canvas doc, reload it so the Canvas reseeds to the new version.
             if reloadArtifactId != nil { Task { [weak self] in await self?.reloadOpenArtifact() } }
         case "error":
@@ -557,9 +565,33 @@ final class ThreadModel: Identifiable {
                 Self.flushStageFrame(for: turn)
                 turn.failure = data["message"] as? String ?? "Something went wrong."
                 turn.running = false
+                scheduleTitleRefresh()
             }
         default:
             break
+        }
+    }
+
+    private func scheduleTitleRefresh() {
+        guard isNew else { return }
+        titleRefreshTask?.cancel()
+        titleRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.adoptSessionTitle()
+        }
+    }
+
+    private func adoptSessionTitle() async {
+        guard isNew,
+              let result = try? await link.rpc("sessions.list"),
+              let rows = result["sessions"] as? [[String: Any]] else { return }
+        guard let summary = rows.compactMap({ SessionSummary(json: $0) }).first(where: { $0.id == sessionId }) else { return }
+        let candidate = summary.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty, !isPlaceholderThreadTitle(candidate) else { return }
+        if isPlaceholderThreadTitle(title) || title == locallyGeneratedTitle {
+            title = candidate
+            locallyGeneratedTitle = candidate
         }
     }
 
