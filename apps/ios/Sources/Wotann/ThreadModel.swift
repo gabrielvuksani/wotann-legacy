@@ -777,8 +777,9 @@ final class ThreadModel: Identifiable {
             } else {
                 text = "Used \(total) remembered \(total == 1 ? "detail" : "details")"
             }
+            let detail = memoryRecallStepDetail(payload: payload, memories: memories, total: total)
             turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "brain",
-                                       text: text, running: false, kind: .note))
+                                       text: text, running: false, kind: .note, detail: detail))
         case "memory_captured":
             // The agent learned something durable about you this turn. Show it as a settled note step so
             // the "I'll remember that" moment is visible here, not only later in the Memory tab.
@@ -1021,6 +1022,34 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
 private func shortArg(_ s: String) -> String {
     let one = s.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? s
     return one.count > 40 ? String(one.prefix(40)) + "\u{2026}" : one
+}
+
+private func memoryRecallStepDetail(payload: [String: Any], memories: [[String: Any]], total: Int) -> String? {
+    func count(_ key: String) -> Int {
+        guard let value = payload[key] as? Int else { return 0 }
+        return max(0, value)
+    }
+
+    let profile = count("profileCount")
+    let relevant = count("relevantCount")
+    let omitted = count("omittedCount")
+    let shown = min(memories.count, max(0, total))
+    var facts: [String] = []
+    if profile > 0 { facts.append("profile \(profile)") }
+    if relevant > 0 { facts.append("related \(relevant)") }
+    if total > 1 { facts.append(omitted > 0 ? "showing \(shown)/\(total)" : "showing \(shown)") }
+    if omitted > 0, total <= 1 { facts.append("\(omitted) not shown") }
+
+    let also = memories.dropFirst().prefix(2).compactMap { memory -> String? in
+        guard let text = memory["text"] as? String else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : shortArg(trimmed)
+    }
+
+    let firstLine = facts.joined(separator: " · ")
+    let secondLine = also.isEmpty ? "" : "also: \(also.joined(separator: "; "))"
+    if firstLine.isEmpty { return secondLine.isEmpty ? nil : secondLine }
+    return secondLine.isEmpty ? firstLine : "\(firstLine)\n\(secondLine)"
 }
 
 private let sensitiveBrowserNeedles = [

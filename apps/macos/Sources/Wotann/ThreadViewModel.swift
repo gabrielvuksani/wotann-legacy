@@ -708,9 +708,14 @@ final class ThreadViewModel: Identifiable {
             } else {
                 text = "Used \(total) remembered \(total == 1 ? "detail" : "details")"
             }
-            turn.steps.append(noteStep(symbol: "brain", text: text))
+            turn.steps.append(noteStep(
+                symbol: "brain",
+                text: text,
+                detail: memoryRecallStepDetail(payload: payload, memories: memories, total: total)))
         case "memory_captured":
-            turn.steps.append(noteStep(symbol: "brain", text: "Saved something to memory"))
+            let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let label = text.isEmpty ? "Saved something to memory" : "Remembered: \(shortFeedText(text))"
+            turn.steps.append(noteStep(symbol: "brain", text: label))
         case "history_compacted":
             let dropped = payload["droppedSteps"] as? Int ?? 0
             guard dropped > 0 else { return }
@@ -949,6 +954,34 @@ func firstLine(_ s: String) -> String {
 private func shortFeedText(_ s: String) -> String {
     let one = firstLine(s).trimmingCharacters(in: .whitespacesAndNewlines)
     return one.count > 46 ? String(one.prefix(46)) + "\u{2026}" : one
+}
+
+private func memoryRecallStepDetail(payload: [String: Any], memories: [[String: Any]], total: Int) -> String? {
+    func count(_ key: String) -> Int {
+        guard let value = payload[key] as? Int else { return 0 }
+        return max(0, value)
+    }
+
+    let profile = count("profileCount")
+    let relevant = count("relevantCount")
+    let omitted = count("omittedCount")
+    let shown = min(memories.count, max(0, total))
+    var facts: [String] = []
+    if profile > 0 { facts.append("profile \(profile)") }
+    if relevant > 0 { facts.append("related \(relevant)") }
+    if total > 1 { facts.append(omitted > 0 ? "showing \(shown)/\(total)" : "showing \(shown)") }
+    if omitted > 0, total <= 1 { facts.append("\(omitted) not shown") }
+
+    let also = memories.dropFirst().prefix(2).compactMap { memory -> String? in
+        guard let text = memory["text"] as? String else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : shortFeedText(trimmed)
+    }
+
+    let firstLine = facts.joined(separator: " · ")
+    let secondLine = also.isEmpty ? "" : "also: \(also.joined(separator: "; "))"
+    if firstLine.isEmpty { return secondLine.isEmpty ? nil : secondLine }
+    return secondLine.isEmpty ? firstLine : "\(firstLine)\n\(secondLine)"
 }
 
 private func isPlaceholderThreadTitle(_ title: String) -> Bool {

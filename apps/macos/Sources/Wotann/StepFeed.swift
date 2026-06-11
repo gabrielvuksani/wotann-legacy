@@ -51,8 +51,8 @@ func thinkingStep(_ text: String) -> TurnStep {
 
 // A short, settled aside (retry / verification / approval / memory) that is not a tool call but still
 // belongs in the feed so nothing the agent does is hidden.
-func noteStep(symbol: String, text: String, tone: StepTone = .note) -> TurnStep {
-    TurnStep(symbol: symbol, text: text, tone: tone)
+func noteStep(symbol: String, text: String, tone: StepTone = .note, detail: String? = nil) -> TurnStep {
+    TurnStep(symbol: symbol, text: text, detail: detail, tone: tone)
 }
 
 // The symbol + specific label + optional verbatim detail for a tool call, drawn from its own arguments.
