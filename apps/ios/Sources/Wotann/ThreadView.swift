@@ -600,7 +600,7 @@ private struct LiveStageSnapshot: Equatable {
     let frame: StageFrame?
     let thinking: String
     let steps: [TurnStep]
-    let elapsed: TimeInterval
+    let startedAt: Date
     let pocketStep: String?
     let pocketSymbol: String
     let pocketPlace: String?
@@ -611,7 +611,7 @@ private struct LiveStageSnapshot: Equatable {
         self.frame = turn.frame
         self.thinking = turn.thinking
         self.steps = Array(turn.steps.suffix(6))
-        self.elapsed = turn.elapsed
+        self.startedAt = turn.startedAt
         self.pocketStep = Self.pocketStep(steps: turn.steps, thinking: turn.thinking)
         self.pocketSymbol = Self.pocketSymbol(steps: turn.steps)
         self.pocketPlace = Self.pocketPlace(frame: turn.frame)
@@ -662,18 +662,23 @@ private struct StagePane: View, Equatable {
                     thinking: snapshot.thinking,
                     steps: snapshot.steps,
                     running: true,
-                    elapsed: snapshot.elapsed,
+                    elapsed: 0,
                     compact: true
                 )
-                WatchControlStrip(
-                    onSteer: onSteer,
-                    onStop: onStop,
-                    elapsed: snapshot.elapsed,
-                    currentStep: snapshot.pocketStep,
-                    currentSymbol: snapshot.pocketSymbol,
-                    placeText: snapshot.pocketPlace,
-                    stepCount: snapshot.actionStepCount
-                )
+                TimelineView(.periodic(from: snapshot.startedAt, by: 1)) { context in
+                    WatchControlStrip(
+                        onSteer: onSteer,
+                        onStop: onStop,
+                        elapsed: max(0, context.date.timeIntervalSince(snapshot.startedAt)),
+                        currentStep: snapshot.pocketStep,
+                        currentSymbol: snapshot.pocketSymbol,
+                        placeText: snapshot.pocketPlace,
+                        stepCount: snapshot.actionStepCount
+                    )
+                    .transaction { transaction in
+                        transaction.animation = nil
+                    }
+                }
             }
             .lift()
         }

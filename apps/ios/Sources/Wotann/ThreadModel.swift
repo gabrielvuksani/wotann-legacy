@@ -99,7 +99,6 @@ final class Turn: Identifiable {
     var finished = false
     var failure: String?
     let startedAt = Date()
-    var elapsed: TimeInterval = 0
     @ObservationIgnored var pendingAnswerDelta = ""
     @ObservationIgnored var answerFlushTask: Task<Void, Never>?
     @ObservationIgnored var pendingStageFrame: StageFrame?
@@ -167,7 +166,6 @@ final class ThreadModel: Identifiable {
     var memoryScanStatus: String?
 
     private var streamTask: Task<Void, Never>?
-    private var ticker: Task<Void, Never>?
     private var ready = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
@@ -248,13 +246,11 @@ final class ThreadModel: Identifiable {
                 try? await Task.sleep(nanoseconds: backoff)
             }
         }
-        startTicker()
         if let initialText, !initialText.isEmpty { send(initialText) }
     }
 
     func stop() {
         streamTask?.cancel(); streamTask = nil
-        ticker?.cancel(); ticker = nil
         titleRefreshTask?.cancel(); titleRefreshTask = nil
     }
 
@@ -271,7 +267,6 @@ final class ThreadModel: Identifiable {
         }
         let turn = Turn(userText: trimmed, imageCount: images.count, attachmentCount: attachments.count, running: true)
         turns.append(turn)
-        if ticker == nil { startTicker() }
         Task { [weak self] in await self?.dispatch(turn, trimmed, artifactId: artifactId, images: images, attachments: attachments) }
     }
 
@@ -868,17 +863,6 @@ final class ThreadModel: Identifiable {
             turn.steps = turn.steps.map { var step = $0; step.running = false; return step }
         }
         turns = built
-    }
-
-    private func startTicker() {
-        ticker?.cancel()
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self else { return }
-                if let turn = self.active, turn.running { turn.elapsed = Date().timeIntervalSince(turn.startedAt) }
-            }
-        }
     }
 
     private func resumeReady() {
