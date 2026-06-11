@@ -1,5 +1,7 @@
 import SwiftUI
 import Foundation
+import AppKit
+import UserNotifications
 
 // TurnStep (one line in the live work feed) now lives in StepFeed.swift, enriched with a symbol, a
 // specific target label, an optional verbatim detail, and a live state.
@@ -129,6 +131,7 @@ final class ThreadViewModel: Identifiable {
     /// knows to reload the Canvas. Cleared after the reload. Avoids a needless refetch on normal turns.
     private var pendingArtifactReload = false
     private var turns: [String: AgentTurn] = [:]
+    private var postedNotificationKeys: Set<String> = []
     /// Frames that arrived for a turn we have not registered yet. Events stream over SSE the instant the
     /// turn starts, which can beat the chat.send response that hands us the turnId; buffering here and
     /// replaying on registration is what makes a fast first tool call always show (the fix for the
@@ -518,7 +521,15 @@ final class ThreadViewModel: Identifiable {
         let data = frame.data
         let turnId = data["turnId"] as? String
         if frame.event == "question_request" {
-            question = PendingQuestion(json: data, fallbackSessionId: sessionId)
+            if let pending = PendingQuestion(json: data, fallbackSessionId: sessionId) {
+                question = pending
+                postNotificationOnce(
+                    key: "question-\(pending.id)",
+                    title: "Wotann has a question",
+                    body: shortFeedText(pending.question),
+                    subtitle: notificationThreadTitle
+                )
+            }
         }
         // A frame for a turn we have not registered yet: stash it and replay the moment the turn is
         // registered (flushPending), so a fast first tool call is never dropped on the send/SSE race.
@@ -541,6 +552,12 @@ final class ThreadViewModel: Identifiable {
                     humanLoopReason: data["humanLoopReason"] as? String,
                     detail: approvalDetail(data)
                 )
+                postNotificationOnce(
+                    key: "approval-\(callId)",
+                    title: "Wotann needs approval",
+                    body: shortFeedText(turn.approval?.summary ?? "Review the next step."),
+                    subtitle: notificationThreadTitle
+                )
             }
         case "question_request":
             question = PendingQuestion(json: data, fallbackSessionId: sessionId)
@@ -561,6 +578,15 @@ final class ThreadViewModel: Identifiable {
                    let reply = data["reply"] as? String, !reply.isEmpty {
                     turn.failure = reply
                 }
+                if !turn.stopped {
+                    let body = turn.failure ?? (turn.answer.isEmpty ? "Ready for your next step." : shortFeedText(turn.answer))
+                    postNotificationOnce(
+                        key: "done-\(turn.turnId)",
+                        title: turn.failure == nil ? "Wotann finished" : "Wotann needs a look",
+                        body: body,
+                        subtitle: notificationThreadTitle
+                    )
+                }
             }
             isRunning = false
             // The agent revised the open document this turn: reload the Canvas to show the new version.
@@ -573,6 +599,12 @@ final class ThreadViewModel: Identifiable {
             if let turn = turn(turnId) {
                 turn.failure = data["message"] as? String ?? "Something went wrong."
                 turn.stage = nil // a failed turn collapses to its receipt, never a frozen Work Stage
+                postNotificationOnce(
+                    key: "error-\(turn.turnId)",
+                    title: "Wotann hit a snag",
+                    body: shortFeedText(turn.failure ?? "Something went wrong."),
+                    subtitle: notificationThreadTitle
+                )
             }
             isRunning = false
             // If a revise was mid-flight, reload (it may have saved before the error) and end the
@@ -779,6 +811,32 @@ final class ThreadViewModel: Identifiable {
         if streamReady { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             readyWaiters.append(continuation)
+        }
+    }
+
+    private var notificationThreadTitle: String {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isPlaceholderThreadTitle(clean) ? "" : shortFeedText(clean)
+    }
+
+    private func postNotificationOnce(key: String, title: String, body: String, subtitle: String = "") {
+        guard postedNotificationKeys.insert(key).inserted else { return }
+        guard !NSApp.isActive else { return }
+        let cleanBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSubtitle = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            if !cleanSubtitle.isEmpty { content.subtitle = cleanSubtitle }
+            if !cleanBody.isEmpty { content.body = cleanBody }
+            content.sound = .default
+            let request = UNNotificationRequest(
+                identifier: "wotann-\(key)-\(UUID().uuidString)",
+                content: content,
+                trigger: nil
+            )
+            UNUserNotificationCenter.current().add(request)
         }
     }
 }
