@@ -267,16 +267,15 @@ struct LedgerPageCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // No fixedSize: with a fixed-height card it fights the frame and pushes a 2-line title past the
-            // card. lineLimit(2) alone truncates cleanly, and the whole card is clipped to its shape below,
-            // so text can never spill outside it (the in-card overflow + the card-into-card bleed).
-            Text(session.title).font(.serif(13.5)).foregroundStyle(Ink.ink).lineLimit(2)
+            Text(session.title)
+                .font(.serif(13.5))
+                .foregroundStyle(Ink.ink)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 6)
             Text(subline).font(.system(size: 10)).foregroundStyle(Ink.ink3).lineLimit(1).padding(.trailing, 18)
         }
-        // Fixed height so every grid cell is uniform (no card-into-card overrun, since LazyVGrid cells do
-        // not clip), with room for a 2-line serif title on-device.
-        .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 96, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
         .padding(11)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))

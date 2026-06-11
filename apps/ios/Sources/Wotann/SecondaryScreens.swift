@@ -1465,7 +1465,10 @@ private struct LibraryRowBody: View {
         HStack(alignment: .top, spacing: 11) {
             ClayGlyph(symbol: symbol)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(Ink.ink2).lineLimit(2)
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                     Text("- \(step)").font(.system(size: 11)).foregroundStyle(Ink.ink3).lineLimit(1)

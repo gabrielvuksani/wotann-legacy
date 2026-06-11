@@ -103,7 +103,7 @@ struct MissionControlView: View {
                                     }
                                 }
                             }
-                            Color.clear.frame(height: 12)
+                            Color.clear.frame(height: 24)
                         }
                         .padding(.horizontal, 16)
                     }
