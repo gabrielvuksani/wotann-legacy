@@ -28,6 +28,7 @@ struct MissionControlView: View {
     private var isWorking: Bool { !running.isEmpty }
 
     private let grid = [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)]
+    private let bottomScrollTail: CGFloat = 124
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -107,7 +108,7 @@ struct MissionControlView: View {
                                     }
                                 }
                             }
-                            Color.clear.frame(height: 24)
+                            Color.clear.frame(height: bottomScrollTail)
                         }
                         .padding(.horizontal, 16)
                     }
