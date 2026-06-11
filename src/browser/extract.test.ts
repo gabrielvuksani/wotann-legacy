@@ -117,8 +117,8 @@ test("browserExtractExpression groups forms without leaking hidden fields", () =
   expect(result[0]?.["fields"]).not.toContain("csrf");
   expect(result[0]?.["fields"]).not.toContain("secret");
   expect(JSON.parse(result[0]?.["_fieldsJson"] ?? "[]")).toEqual([
-    { role: "textbox", name: "Email", type: "email", sensitive: "" },
-    { role: "combobox", name: "Plan", type: "select", sensitive: "" },
+    { role: "textbox", name: "Email", type: "email", options: "", sensitive: "" },
+    { role: "combobox", name: "Plan", type: "select", options: "Free / Pro", sensitive: "" },
   ]);
   expect(result[1]).toMatchObject({
     name: "(fields outside any form)",
@@ -140,7 +140,7 @@ test("browse_extract accepts forms as a first-class extraction kind", async () =
             method: "post",
             action: "https://shop.example/checkout",
             fields: "Email [email required autocomplete=email]",
-            _fieldsJson: JSON.stringify([{ role: "textbox", name: "Email", type: "email", sensitive: "" }]),
+            _fieldsJson: JSON.stringify([{ role: "textbox", name: "Email", type: "email", options: "", sensitive: "" }]),
             buttons: "Submit order",
             fieldCount: "1",
             buttonCount: "1",
@@ -169,6 +169,13 @@ test("browse_extract accepts forms as a first-class extraction kind", async () =
           arguments: { pageState: "page-current", fields: [{ role: "textbox", name: "Email", replace: true }] },
           missing: ["fields[].text"],
         },
+        suggestedActions: [
+          {
+            tool: "browse_type",
+            arguments: { role: "textbox", name: "Email", pageState: "page-current", replace: true },
+            missing: ["text"],
+          },
+        ],
       },
     ],
   });

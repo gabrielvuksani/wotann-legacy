@@ -45,12 +45,19 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
       const type = fieldType(field);
       const name = fieldLabel(field);
       const autocomplete = clean(field.getAttribute("autocomplete"));
+      let options = "";
+      if (field instanceof HTMLSelectElement) {
+        const all = Array.from(field.options);
+        options = all.slice(0, 20).map((o) => clean(o.label || o.textContent || o.value)).filter(Boolean).join(" / ");
+        if (all.length > 20) options += " / ...and " + (all.length - 20) + " more";
+      }
       const sensitive = /password|passcode|one-time-code|otp|cc-|card|cvv|cvc|ssn|secret|token|api-key/i.test(type + " " + autocomplete + " " + name);
       const role = type === "select" ? "combobox" : type === "checkbox" || type === "radio" ? type : type === "file" ? "button" : "textbox";
       return {
         role,
         name: clean(name || field.tagName.toLowerCase()),
         type,
+        options,
         sensitive: sensitive ? "true" : "",
       };
     };

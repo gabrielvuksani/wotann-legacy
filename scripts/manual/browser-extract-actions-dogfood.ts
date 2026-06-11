@@ -54,6 +54,8 @@ type ExtractData = {
   readonly items?: readonly Json[];
 };
 
+type ExtractItem = Readonly<Record<string, Json>>;
+
 function objectValue(value: Json | undefined): Readonly<Record<string, Json>> {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) return value as Readonly<Record<string, Json>>;
   throw new Error("Expected an object value.");
@@ -64,6 +66,14 @@ function suggestedAction(item: Json): SuggestedAction | undefined {
   const action = object["suggestedAction"];
   if (typeof action !== "object" || action === null || Array.isArray(action)) return undefined;
   return action as SuggestedAction;
+}
+
+function suggestedActions(item: Json): readonly SuggestedAction[] {
+  const object = objectValue(item);
+  const actions = object["suggestedActions"];
+  if (!Array.isArray(actions)) return [];
+  return actions
+    .filter((action): action is SuggestedAction => typeof action === "object" && action !== null && !Array.isArray(action));
 }
 
 function actionArgs(action: SuggestedAction): Readonly<Record<string, Json>> {
@@ -100,11 +110,15 @@ async function main(): Promise<void> {
     await browser.read(url);
   }
 
-  async function extract(kind: "links" | "buttons" | "fields" | "forms"): Promise<readonly SuggestedAction[]> {
+  async function extractItems(kind: "links" | "buttons" | "fields" | "forms"): Promise<readonly ExtractItem[]> {
     const result = await browseExtract.invoke({ kind, limit: 12 }, { root, browser });
     if (!result.ok) throw new Error(result.content);
     const data = result.data as ExtractData;
-    return (data.items ?? []).map(suggestedAction).filter((item): item is SuggestedAction => item !== undefined);
+    return (data.items ?? []).map(objectValue);
+  }
+
+  async function extract(kind: "links" | "buttons" | "fields" | "forms"): Promise<readonly SuggestedAction[]> {
+    return (await extractItems(kind)).map(suggestedAction).filter((item): item is SuggestedAction => item !== undefined);
   }
 
   try {
@@ -151,8 +165,11 @@ async function main(): Promise<void> {
     if (!typeResult.ok) throw new Error(typeResult.content);
 
     await reset();
-    const formAction = (await extract("forms")).find((action) => action.tool === "browse_fill_form" && action.fields?.includes("Email target"));
+    const formItem = (await extractItems("forms")).find((item) => typeof item["fields"] === "string" && item["fields"].includes("Email target"));
+    if (formItem === undefined) throw new Error("browse_extract did not return the Target setup form item.");
+    const formAction = suggestedAction(formItem);
     if (formAction === undefined) throw new Error("browse_extract did not suggest a fill-form action for the Target setup form.");
+    const formFieldActions = suggestedActions(formItem);
     const formArgs = actionArgs(formAction);
     if (!formAction.missing?.includes("fields[].text")) throw new Error("Form suggestion did not mark field text values as missing.");
     const suggestedFields = formArgs["fields"];
@@ -178,8 +195,8 @@ async function main(): Promise<void> {
     }
 
     await reset();
-    const selectAction = (await extract("fields")).find((action) => action.tool === "browse_select" && actionArgs(action)["name"] === "Plan target");
-    if (selectAction === undefined) throw new Error("browse_extract did not suggest a select action for the Plan target field.");
+    const selectAction = formFieldActions.find((action) => action.tool === "browse_select" && actionArgs(action)["name"] === "Plan target");
+    if (selectAction === undefined) throw new Error("browse_extract did not suggest a form-level select action for the Plan target field.");
     const selectArgs = actionArgs(selectAction);
     if (!selectAction.missing?.includes("option")) throw new Error("Select suggestion did not mark option as missing.");
     const selectResult = await browseSelect.invoke({
@@ -191,8 +208,8 @@ async function main(): Promise<void> {
     if (!selectResult.ok) throw new Error(selectResult.content);
 
     await reset();
-    const uploadAction = (await extract("fields")).find((action) => action.tool === "browse_upload_file" && actionArgs(action)["name"] === "Evidence upload target");
-    if (uploadAction === undefined) throw new Error("browse_extract did not suggest an upload action for the Evidence upload target field.");
+    const uploadAction = formFieldActions.find((action) => action.tool === "browse_upload_file" && actionArgs(action)["name"] === "Evidence upload target");
+    if (uploadAction === undefined) throw new Error("browse_extract did not suggest a form-level upload action for the Evidence upload target field.");
     const uploadArgs = actionArgs(uploadAction);
     if (!uploadAction.missing?.includes("paths")) throw new Error("Upload suggestion did not mark paths as missing.");
     const uploadResult = await browseUploadFile.invoke({
@@ -212,7 +229,7 @@ async function main(): Promise<void> {
         link: { tool: linkAction.tool, name: linkArgs["name"], contentIncludesResult: linkResult.content.includes("Docs opened from extracted link.") },
         button: { tool: buttonAction.tool, name: buttonArgs["name"] },
         textbox: { tool: emailAction.tool, name: emailArgs["name"], missing: emailAction.missing },
-        form: { tool: formAction.tool, missing: formAction.missing, fields: formAction.fields },
+        form: { tool: formAction.tool, missing: formAction.missing, fields: formAction.fields, fieldActions: formFieldActions.length },
         select: { tool: selectAction.tool, name: selectArgs["name"], missing: selectAction.missing, options: selectAction.options },
         upload: { tool: uploadAction.tool, name: uploadArgs["name"], missing: uploadAction.missing, path: uploadRelativePath },
       },

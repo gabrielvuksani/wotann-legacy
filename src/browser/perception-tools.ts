@@ -42,6 +42,7 @@ type ExtractedFieldTarget = {
   readonly role: string;
   readonly name: string;
   readonly type: string;
+  readonly options?: string;
   readonly sensitive?: boolean;
 };
 
@@ -57,9 +58,10 @@ function parseFormFields(item: Record<string, string>): readonly ExtractedFieldT
       const role = typeof record["role"] === "string" ? clean(record["role"]) : "";
       const name = typeof record["name"] === "string" ? clean(record["name"]) : "";
       const type = typeof record["type"] === "string" ? clean(record["type"]).toLowerCase() : "";
+      const options = typeof record["options"] === "string" ? clean(record["options"]) : "";
       const sensitive = record["sensitive"] === true || record["sensitive"] === "true";
       if (role.length === 0 || name.length === 0) return [];
-      return [{ role, name, type, ...(sensitive ? { sensitive: true } : {}) }];
+      return [{ role, name, type, ...(options.length > 0 ? { options } : {}), ...(sensitive ? { sensitive: true } : {}) }];
     });
   } catch {
     return [];
@@ -118,9 +120,48 @@ function extractedFormAction(item: Record<string, string>, pageState: string): J
   };
 }
 
+function extractedFormFieldAction(field: ExtractedFieldTarget, pageState: string): Json | undefined {
+  if (field.role === "textbox") {
+    return {
+      tool: "browse_type",
+      arguments: {
+        role: field.role,
+        name: field.name,
+        pageState,
+        replace: true,
+        ...(field.sensitive === true ? { sensitive: true } : {}),
+      },
+      missing: ["text"],
+    };
+  }
+  if (field.role === "combobox") {
+    return {
+      tool: "browse_select",
+      arguments: { role: field.role, name: field.name, pageState },
+      missing: ["option"],
+      ...(field.options !== undefined ? { options: field.options } : {}),
+    };
+  }
+  if (field.role === "button" && field.type === "file") {
+    return { tool: "browse_upload_file", arguments: { role: field.role, name: field.name, pageState }, missing: ["paths"] };
+  }
+  if (field.role === "checkbox" || field.role === "radio") {
+    return { tool: "browse_click", arguments: { role: field.role, name: field.name, pageState } };
+  }
+  return undefined;
+}
+
+function extractedFormFieldActions(item: Record<string, string>, pageState: string): readonly Json[] {
+  return parseFormFields(item)
+    .slice(0, 20)
+    .map((field) => extractedFormFieldAction(field, pageState))
+    .filter((action): action is Json => action !== undefined);
+}
+
 function extractedItemJson(kind: string, item: Record<string, string>, pageState: string): Json {
   const action = kind === "forms" ? extractedFormAction(item, pageState) : extractedAction(kind, item, pageState);
-  return { ...item, ...(action !== undefined ? { suggestedAction: action } : {}) };
+  const actions = kind === "forms" ? extractedFormFieldActions(item, pageState) : [];
+  return { ...item, ...(action !== undefined ? { suggestedAction: action } : {}), ...(actions.length > 0 ? { suggestedActions: actions } : {}) };
 }
 
 export const browseGetText = defineTool({
@@ -248,7 +289,10 @@ export const browseExtract = defineTool({
     const result = await ctx.browser.extract(args.kind, args.limit ?? 30);
     const view = await ctx.browser.currentPage();
     const items = result.items.map((item) => extractedItemJson(result.kind, item, view.state));
-    const hasSuggestedActions = items.some((item) => typeof item === "object" && item !== null && !Array.isArray(item) && "suggestedAction" in item);
+    const hasSuggestedActions = items.some((item) => {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
+      return "suggestedAction" in item || "suggestedActions" in item;
+    });
     const data: Json = { kind: result.kind, items, pageState: view.state, ...browserTrustData(view) };
     return {
       ok: true,
@@ -256,7 +300,7 @@ export const browseExtract = defineTool({
         `${args.kind} on the current page:\n` +
         `${formatBrowserTrustBoundary(view)}\n\n` +
         `${formatItems(result.items)}` +
-        (hasSuggestedActions ? "\n\nActionable items include exact suggested action arguments in data.items[].suggestedAction." : "") +
+        (hasSuggestedActions ? "\n\nActionable items include exact suggested action arguments in data.items[].suggestedAction and, for complex forms, data.items[].suggestedActions." : "") +
         `\n\nPage state: ${view.state}`,
       data,
     };
