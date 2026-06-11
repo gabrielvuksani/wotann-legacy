@@ -77,7 +77,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_list_windows: { label: "List app windows", description: "Show running Mac apps and windows so Wotann can pick the right desktop target." },
   desktop_context: { label: "Check current Mac context", description: "Show the frontmost Mac app, focused window, and nearby open apps before choosing what to do." },
   desktop_focus_window: { label: "Focus an app window", description: "Bring a running Mac app or one of its windows forward before acting on it." },
-  desktop_list_controls: { label: "List screen controls", description: "Show actionable Mac app controls so Wotann can choose direct click or field targets before using pixels." },
+  desktop_list_controls: { label: "List screen controls", description: "Show actionable Mac app controls with suggested click or field action arguments before using pixels." },
   desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
   desktop_screenshot: { label: "See the screen image", description: "Capture the screen or a single app window as an image when visual fallback is needed." },
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear or disappear in a Mac app." },
