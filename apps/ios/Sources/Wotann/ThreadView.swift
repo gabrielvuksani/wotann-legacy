@@ -230,7 +230,7 @@ private struct ThreadConversation: View {
                             Color.clear.frame(height: 4).id("bottom")
                         }
                         .padding(.horizontal, 16).padding(.top, 14)
-                        .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: .bottom)
+                        .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: conversationAlignment)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .background {
@@ -242,6 +242,11 @@ private struct ThreadConversation: View {
                 }
             }
         }
+    }
+
+    private var conversationAlignment: Alignment {
+        let shortSettledThread = model.turns.count <= 1 && !model.running && model.question == nil
+        return shortSettledThread ? .center : .bottom
     }
 
     private var emptyConversationState: EmptyConversationState {

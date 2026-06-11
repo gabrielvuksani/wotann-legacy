@@ -291,7 +291,17 @@ struct LedgerPageCard: View {
     // "the preview, then how long ago" - what the page amounted to, kept to one quiet line.
     private var subline: String {
         let rel = shortRelative(session.lastActivity)
-        if !session.preview.isEmpty { return rel.isEmpty ? session.preview : "\(session.preview) \u{00B7} \(rel)" }
+        let preview = compactPreview(session.preview)
+        if !preview.isEmpty { return rel.isEmpty ? preview : "\(preview) \u{00B7} \(rel)" }
         return rel
+    }
+
+    private func compactPreview(_ raw: String) -> String {
+        let clean = raw
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count > 42 else { return clean }
+        return "\(clean.prefix(39))..."
     }
 }

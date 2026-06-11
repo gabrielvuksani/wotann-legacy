@@ -134,6 +134,7 @@ struct MissionControlView: View {
             }
             .ignoresSafeArea()
         )
+        .accessibilityHidden(activeThread != nil)
         .refreshable { await refreshHome(forceProactive: true) }
         // Keep the home live: refresh running/recent on a gentle cadence while on screen and no thread is
         // open, so the live hero appears and clears on its own.

@@ -12,10 +12,9 @@ struct MacReadyTitle: View {
             Text(macName)
                 .font(.serif(size))
                 .foregroundStyle(Ink.ink)
-                .lineLimit(nil)
-                .minimumScaleFactor(0.82)
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
                 .allowsTightening(true)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .layoutPriority(1)
