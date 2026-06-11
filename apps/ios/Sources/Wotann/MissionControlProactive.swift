@@ -14,17 +14,18 @@ struct ProactiveDesk: View {
     }
 
     private var shownDue: [AutonomyBriefingGoal] { Array(briefing.dueNow.prefix(2)) }
-    private var shownReview: [AutonomyBriefingRun] { Array(briefing.recentBlockedRuns.prefix(2)) }
+    private var shownReview: [AutonomyBriefingRun] { Array(briefing.recentReviewRuns.prefix(2)) }
+    private var shownFailed: [AutonomyBriefingRun] { Array(briefing.recentFailedRuns.prefix(2)) }
     private var shownHeld: [AutonomyBriefingGoal] {
-        let remaining = max(0, 4 - shownDue.count - shownReview.count)
+        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownFailed.count)
         return Array(briefing.heldByAutopilotLimit.prefix(remaining))
     }
     private var shownWaiting: [AutonomyBriefingGoal] {
-        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownHeld.count)
+        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownFailed.count - shownHeld.count)
         return Array(briefing.waitingOnEvents.prefix(remaining))
     }
     private var shownEvents: [AutonomyBriefingAppEvent] {
-        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownHeld.count - shownWaiting.count)
+        let remaining = max(0, 4 - shownDue.count - shownReview.count - shownFailed.count - shownHeld.count - shownWaiting.count)
         return Array(briefing.recentAppEvents.prefix(remaining))
     }
 
@@ -40,6 +41,9 @@ struct ProactiveDesk: View {
                         }
                     }
                     ForEach(shownReview) { run in
+                        ProactiveRunRow(run: run) { openRun(run) }
+                    }
+                    ForEach(shownFailed) { run in
                         ProactiveRunRow(run: run) { openRun(run) }
                     }
                     ForEach(shownHeld) { goal in
@@ -102,6 +106,7 @@ struct ProactiveDesk: View {
         HStack(spacing: 7) {
             ProactiveMetric(title: "Ready", value: "\(briefing.readyToRunCount)", highlighted: briefing.readyToRunCount > 0)
             ProactiveMetric(title: "Review", value: "\(briefing.needsReviewCount)", highlighted: briefing.needsReviewCount > 0)
+            ProactiveMetric(title: "Failed", value: "\(briefing.failedRunCount)", highlighted: briefing.failedRunCount > 0)
             ProactiveMetric(title: "Held", value: "\(briefing.heldByLimitCount)", highlighted: briefing.heldByLimitCount > 0)
             ProactiveMetric(title: "Seen", value: "\(briefing.recentAppEvents.count)", highlighted: false)
         }
@@ -110,6 +115,7 @@ struct ProactiveDesk: View {
     private var headerSubtitle: String {
         if briefing.heldByLimitCount > 0 { return "Autopilot hit today's run cap; review or raise the limit." }
         if briefing.needsReviewCount > 0 { return "Some work needs review before it can continue safely." }
+        if briefing.failedRunCount > 0 { return "Some work failed and needs a retry or a cleaner instruction." }
         if briefing.hasWork { return "Wotann has work ready for you to start or inspect." }
         if !briefing.recentAppEvents.isEmpty { return "Recent triggers are being watched from your phone." }
         if journal != nil { return "Latest journal and standing goals, one glance from home." }

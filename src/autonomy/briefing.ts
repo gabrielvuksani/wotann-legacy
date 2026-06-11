@@ -66,12 +66,16 @@ export interface AutonomyBriefing {
   readonly activeActGoalCount: number;
   readonly readyToRunCount: number;
   readonly needsReviewCount: number;
+  readonly blockedReviewCount: number;
+  readonly failedRunCount: number;
   readonly waitingCount: number;
   readonly heldByLimitCount: number;
   readonly preapprovedRecipeCount: number;
   readonly dueNow: readonly AutonomyBriefingGoal[];
   readonly heldByAutopilotLimit: readonly AutonomyBriefingGoal[];
   readonly waitingOnEvents: readonly AutonomyBriefingGoal[];
+  readonly recentReviewRuns: readonly AutonomyBriefingRun[];
+  readonly recentFailedRuns: readonly AutonomyBriefingRun[];
   readonly recentBlockedRuns: readonly AutonomyBriefingRun[];
   readonly recentAppEvents: readonly AutonomyBriefingAppEvent[];
 }
@@ -239,14 +243,23 @@ export function makeAutonomyBriefing(
   const waitingOnEvents = eligibleGoals
     .filter((goal) => goal.trigger.kind === "app_event")
     .slice(0, MAX_BRIEFING_GOALS);
+  const recentReviewRuns = state.goalRuns
+    .filter((run) => run.outcome === "blocked")
+    .slice(0, MAX_BRIEFING_RUNS)
+    .map(briefingRun);
+  const recentFailedRuns = state.goalRuns
+    .filter((run) => run.outcome === "failed")
+    .slice(0, MAX_BRIEFING_RUNS)
+    .map(briefingRun);
   const recentBlockedRuns = state.goalRuns
     .filter((run) => run.outcome === "blocked" || run.outcome === "failed")
     .slice(0, MAX_BRIEFING_RUNS)
     .map(briefingRun);
-  // Only fresh failures count toward "needs you" pressure; the list keeps older ones as history,
-  // but a blocked run from days ago is not a pending review item forever.
+  // Only fresh parked/failed runs count toward queue pressure; the lists keep older ones as history,
+  // but a blocked or failed run from days ago is not a pending review item forever.
   const reviewCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-  const freshBlockedCount = recentBlockedRuns.filter((run) => run.ranAt >= reviewCutoff).length;
+  const freshBlockedCount = recentReviewRuns.filter((run) => run.ranAt >= reviewCutoff).length;
+  const freshFailedCount = recentFailedRuns.filter((run) => run.ranAt >= reviewCutoff).length;
   const recentAppEvents = state.appEvents
     .slice(0, MAX_BRIEFING_APP_EVENTS)
     .map(briefingAppEvent);
@@ -266,12 +279,16 @@ export function makeAutonomyBriefing(
     activeActGoalCount: activeGoals.filter((goal) => goal.mode === "act").length,
     readyToRunCount: dueNow.length - limitedActCount,
     needsReviewCount: freshBlockedCount + limitedActCount,
+    blockedReviewCount: freshBlockedCount,
+    failedRunCount: freshFailedCount,
     waitingCount: waiting.length,
     heldByLimitCount: held.length,
     preapprovedRecipeCount: dueNow.filter((goal) => goal.autopilotLane === "preapproved_recipe").length,
     dueNow,
     heldByAutopilotLimit: held,
     waitingOnEvents: waiting,
+    recentReviewRuns,
+    recentFailedRuns,
     recentBlockedRuns,
     recentAppEvents,
   };

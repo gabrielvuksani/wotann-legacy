@@ -40,6 +40,20 @@ function goalJson(goal: AutonomyBriefing["dueNow"][number]): Json {
   };
 }
 
+function runJson(run: AutonomyBriefing["recentBlockedRuns"][number]): Json {
+  return {
+    id: run.id,
+    goalId: run.goalId,
+    goalTitle: run.goalTitle,
+    sessionId: run.sessionId,
+    mode: run.mode,
+    source: run.source,
+    outcome: run.outcome,
+    note: run.note,
+    ranAt: run.ranAt,
+  };
+}
+
 function briefingJson(briefing: AutonomyBriefing): Json {
   return {
     mode: briefing.mode,
@@ -52,23 +66,17 @@ function briefingJson(briefing: AutonomyBriefing): Json {
     activeActGoalCount: briefing.activeActGoalCount,
     readyToRunCount: briefing.readyToRunCount,
     needsReviewCount: briefing.needsReviewCount,
+    blockedReviewCount: briefing.blockedReviewCount,
+    failedRunCount: briefing.failedRunCount,
     waitingCount: briefing.waitingCount,
     heldByLimitCount: briefing.heldByLimitCount,
     preapprovedRecipeCount: briefing.preapprovedRecipeCount,
     dueNow: briefing.dueNow.map(goalJson),
     heldByAutopilotLimit: briefing.heldByAutopilotLimit.map(goalJson),
     waitingOnEvents: briefing.waitingOnEvents.map(goalJson),
-    recentBlockedRuns: briefing.recentBlockedRuns.map((run) => ({
-      id: run.id,
-      goalId: run.goalId,
-      goalTitle: run.goalTitle,
-      sessionId: run.sessionId,
-      mode: run.mode,
-      source: run.source,
-      outcome: run.outcome,
-      note: run.note,
-      ranAt: run.ranAt,
-    })),
+    recentReviewRuns: briefing.recentReviewRuns.map(runJson),
+    recentFailedRuns: briefing.recentFailedRuns.map(runJson),
+    recentBlockedRuns: briefing.recentBlockedRuns.map(runJson),
     recentAppEvents: briefing.recentAppEvents.map((event) => ({
       id: event.id,
       event: event.event,

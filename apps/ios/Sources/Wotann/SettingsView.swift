@@ -467,7 +467,10 @@ struct SettingsView: View {
             HStack(spacing: 8) {
                 BriefingMetric(title: "Runs left", value: app.autonomyBriefing.runsLeftTitle)
                 BriefingMetric(title: "Ready", value: "\(app.autonomyBriefing.readyToRunCount)")
+            }
+            HStack(spacing: 8) {
                 BriefingMetric(title: "Review", value: "\(app.autonomyBriefing.needsReviewCount)")
+                BriefingMetric(title: "Failed", value: "\(app.autonomyBriefing.failedRunCount)")
                 BriefingMetric(title: "Held", value: "\(app.autonomyBriefing.heldByLimitCount)")
             }
             if app.autonomyBriefing.hasWork {
@@ -481,7 +484,10 @@ struct SettingsView: View {
                     ForEach(app.autonomyBriefing.waitingOnEvents) { goal in
                         BriefingGoalRow(symbol: "app.badge", label: "Waiting", goal: goal)
                     }
-                    ForEach(app.autonomyBriefing.recentBlockedRuns) { run in
+                    ForEach(app.autonomyBriefing.recentReviewRuns) { run in
+                        BriefingRunRow(run: run)
+                    }
+                    ForEach(app.autonomyBriefing.recentFailedRuns) { run in
                         BriefingRunRow(run: run)
                     }
                 }

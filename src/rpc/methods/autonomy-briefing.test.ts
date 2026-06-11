@@ -115,7 +115,7 @@ describe("rpc autonomy briefing", () => {
         mode: "autopilot",
         hourLocal: 0,
         nightBudget: 25,
-        autopilotDailyLimit: 3,
+        autopilotDailyLimit: 4,
       },
       goals: [duePrepare, dueAct, eventGoal, pausedGoal],
       goalRuns: [
@@ -150,7 +150,22 @@ describe("rpc autonomy briefing", () => {
           ranAt: twoHoursAgo,
         },
         {
-          // Old failures stay listed as history but no longer count as pending review.
+          id: "run_failed",
+          goalId: "goal_act",
+          goalTitle: "File receipts",
+          sessionId: "s_failed",
+          mode: "act",
+          cadence: "daily",
+          trigger: { kind: "schedule" },
+          source: "scheduler",
+          accessLevel: "autopilot",
+          outcome: "failed",
+          finishedAt: twoHoursAgo,
+          note: "Tool crashed.",
+          ranAt: twoHoursAgo,
+        },
+        {
+          // Old blocked runs stay listed as history but no longer count as pending review.
           id: "run_blocked_stale",
           goalId: "goal_act",
           goalTitle: "File receipts",
@@ -184,13 +199,15 @@ describe("rpc autonomy briefing", () => {
     const briefing = (res.result as { briefing: Record<string, unknown> }).briefing;
     expect(briefing).toMatchObject({
       mode: "autopilot",
-      autopilotDailyLimit: 3,
-      proactiveRunsToday: 2,
+      autopilotDailyLimit: 4,
+      proactiveRunsToday: 3,
       autopilotRunsRemaining: 1,
       activeGoalCount: 3,
       activeActGoalCount: 1,
       readyToRunCount: 1,
       needsReviewCount: 1,
+      blockedReviewCount: 1,
+      failedRunCount: 1,
       waitingCount: 1,
       heldByLimitCount: 1,
       preapprovedRecipeCount: 0,
@@ -204,7 +221,10 @@ describe("rpc autonomy briefing", () => {
     expect((briefing["waitingOnEvents"] as Array<{ id: string }>).map((goal) => goal.id)).toEqual(["goal_event"]);
     const blockedRuns = briefing["recentBlockedRuns"] as Array<{ id: string; note: string }>;
     expect(blockedRuns[0]).toMatchObject({ id: "run_blocked", note: "Needs permission." });
+    expect(blockedRuns.map((run) => run.id)).toContain("run_failed");
     expect(blockedRuns.map((run) => run.id)).toContain("run_blocked_stale"); // listed, but not counted above
+    expect((briefing["recentReviewRuns"] as Array<{ id: string; note: string }>)[0]).toMatchObject({ id: "run_blocked", note: "Needs permission." });
+    expect((briefing["recentFailedRuns"] as Array<{ id: string; note: string }>)[0]).toMatchObject({ id: "run_failed", note: "Tool crashed." });
     expect((briefing["recentAppEvents"] as Array<{ id: string; event: string; observedAt: string; seenCount: number }>)[0]).toEqual({
       id: "mail:linus:sender",
       event: "Mail: Linus unread",

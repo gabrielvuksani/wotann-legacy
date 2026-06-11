@@ -904,12 +904,16 @@ struct AutonomyBriefing: Sendable, Equatable {
     var activeActGoalCount: Int
     var readyToRunCount: Int
     var needsReviewCount: Int
+    var blockedReviewCount: Int
+    var failedRunCount: Int
     var waitingCount: Int
     var heldByLimitCount: Int
     var preapprovedRecipeCount: Int
     var dueNow: [AutonomyBriefingGoal]
     var heldByAutopilotLimit: [AutonomyBriefingGoal]
     var waitingOnEvents: [AutonomyBriefingGoal]
+    var recentReviewRuns: [AutonomyBriefingRun]
+    var recentFailedRuns: [AutonomyBriefingRun]
     var recentBlockedRuns: [AutonomyBriefingRun]
     var recentAppEvents: [AutonomyBriefingAppEvent]
 
@@ -924,12 +928,16 @@ struct AutonomyBriefing: Sendable, Equatable {
         activeActGoalCount: Int = 0,
         readyToRunCount: Int = 0,
         needsReviewCount: Int = 0,
+        blockedReviewCount: Int = 0,
+        failedRunCount: Int = 0,
         waitingCount: Int = 0,
         heldByLimitCount: Int = 0,
         preapprovedRecipeCount: Int = 0,
         dueNow: [AutonomyBriefingGoal] = [],
         heldByAutopilotLimit: [AutonomyBriefingGoal] = [],
         waitingOnEvents: [AutonomyBriefingGoal] = [],
+        recentReviewRuns: [AutonomyBriefingRun] = [],
+        recentFailedRuns: [AutonomyBriefingRun] = [],
         recentBlockedRuns: [AutonomyBriefingRun] = [],
         recentAppEvents: [AutonomyBriefingAppEvent] = []
     ) {
@@ -943,12 +951,16 @@ struct AutonomyBriefing: Sendable, Equatable {
         self.activeActGoalCount = activeActGoalCount
         self.readyToRunCount = readyToRunCount
         self.needsReviewCount = needsReviewCount
+        self.blockedReviewCount = blockedReviewCount
+        self.failedRunCount = failedRunCount
         self.waitingCount = waitingCount
         self.heldByLimitCount = heldByLimitCount
         self.preapprovedRecipeCount = preapprovedRecipeCount
         self.dueNow = dueNow
         self.heldByAutopilotLimit = heldByAutopilotLimit
         self.waitingOnEvents = waitingOnEvents
+        self.recentReviewRuns = recentReviewRuns
+        self.recentFailedRuns = recentFailedRuns
         self.recentBlockedRuns = recentBlockedRuns
         self.recentAppEvents = recentAppEvents
     }
@@ -964,6 +976,8 @@ struct AutonomyBriefing: Sendable, Equatable {
         self.activeActGoalCount = json["activeActGoalCount"] as? Int ?? 0
         self.readyToRunCount = json["readyToRunCount"] as? Int ?? 0
         self.needsReviewCount = json["needsReviewCount"] as? Int ?? 0
+        self.blockedReviewCount = json["blockedReviewCount"] as? Int ?? self.needsReviewCount
+        self.failedRunCount = json["failedRunCount"] as? Int ?? 0
         self.waitingCount = json["waitingCount"] as? Int ?? 0
         self.heldByLimitCount = json["heldByLimitCount"] as? Int ?? 0
         self.preapprovedRecipeCount = json["preapprovedRecipeCount"] as? Int ?? 0
@@ -971,12 +985,17 @@ struct AutonomyBriefing: Sendable, Equatable {
         self.heldByAutopilotLimit = (json["heldByAutopilotLimit"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
         self.waitingOnEvents = (json["waitingOnEvents"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingGoal(json: $0) }
         self.recentBlockedRuns = (json["recentBlockedRuns"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingRun(json: $0) }
+        let reviewRuns = (json["recentReviewRuns"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingRun(json: $0) }
+        let failedRuns = (json["recentFailedRuns"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingRun(json: $0) }
+        self.recentReviewRuns = reviewRuns.isEmpty ? self.recentBlockedRuns.filter { $0.outcome != "failed" } : reviewRuns
+        self.recentFailedRuns = failedRuns.isEmpty ? self.recentBlockedRuns.filter { $0.outcome == "failed" } : failedRuns
         self.recentAppEvents = (json["recentAppEvents"] as? [[String: Any]] ?? []).compactMap { AutonomyBriefingAppEvent(json: $0) }
     }
 
     var queueTitle: String {
         if readyToRunCount > 0 { return "\(readyToRunCount) ready" }
         if needsReviewCount > 0 { return "\(needsReviewCount) review" }
+        if failedRunCount > 0 { return "\(failedRunCount) failed" }
         if heldByLimitCount > 0 { return "\(heldByLimitCount) held" }
         if waitingCount > 0 { return "\(waitingCount) waiting" }
         return "Clear"
@@ -990,11 +1009,14 @@ struct AutonomyBriefing: Sendable, Equatable {
     var hasWork: Bool {
         readyToRunCount > 0 ||
             needsReviewCount > 0 ||
+            failedRunCount > 0 ||
             heldByLimitCount > 0 ||
             waitingCount > 0 ||
             !dueNow.isEmpty ||
             !heldByAutopilotLimit.isEmpty ||
             !waitingOnEvents.isEmpty ||
+            !recentReviewRuns.isEmpty ||
+            !recentFailedRuns.isEmpty ||
             !recentBlockedRuns.isEmpty
     }
 }
