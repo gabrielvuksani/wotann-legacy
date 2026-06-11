@@ -196,6 +196,7 @@ struct ComposerRunButton: View {
 
     var body: some View {
         Button {
+            guard enabled else { return }
             if stopping {
                 Tactile.notify(.warning)
                 stop()
@@ -205,17 +206,27 @@ struct ComposerRunButton: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Ink.onInk)
+                .foregroundStyle(iconTint)
                 .frame(width: 36, height: 36)
                 .background(fill, in: Circle())
+                .overlay(Circle().stroke(stroke, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(stopping ? "Stop Wotann" : "Send")
+        .accessibilityLabel(stopping ? "Stop Wotann" : (canSend ? "Send" : "Ask Wotann"))
     }
 
     private var fill: Color {
         if stopping { return Ink.ink }
-        return canSend ? Ink.clay : Ink.clay.opacity(0.35)
+        return canSend ? Ink.clay : Ink.clayTint
+    }
+
+    private var iconTint: Color {
+        if stopping || canSend { return Ink.onInk }
+        return Ink.clay
+    }
+
+    private var stroke: Color {
+        if stopping || canSend { return .clear }
+        return Ink.clayLine
     }
 }
