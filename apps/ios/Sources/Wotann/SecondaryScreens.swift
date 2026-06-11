@@ -308,6 +308,7 @@ struct MemoryView: View {
     @State private var editKind = "fact"
     @State private var scanningSourceId: String?
     @State private var scanningRecent = false
+    @State private var reviewingSuggestions = false
     @State private var scanStatus: String?
     @State private var loadFailure: String?
 
@@ -368,43 +369,15 @@ struct MemoryView: View {
                             EmptyNote(text: loadFailure ?? "No memory matches this view.")
                         }
                         ForEach(items) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(item.kindLabel.uppercased()).font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(Ink.clay)
-                                    Spacer()
-                                    if let sourceSessionId = item.sourceSessionId {
-                                        Button { openSession(sourceSessionId, title: item.sourceLabel) } label: {
-                                            Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                                        }.buttonStyle(.plain)
-                                        Button { scanSource(sourceSessionId) } label: {
-                                            Image(systemName: scanningSourceId == sourceSessionId ? "hourglass" : "arrow.clockwise")
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(Ink.ink3)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .disabled(scanningSourceId == sourceSessionId)
-                                    }
-                                    Button { beginEdit(item) } label: {
-                                        Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                                    }.buttonStyle(.plain)
-                                    if !item.source.isEmpty {
-                                        Button { forgetSourceCandidate = item } label: {
-                                            Image(systemName: "rectangle.stack").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                                        }.buttonStyle(.plain)
-                                    }
-                                    Button { forgetCandidate = item } label: {
-                                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.ink3)
-                                    }.buttonStyle(.plain)
-                                }
-                                Text(item.text).font(.system(size: 13.5)).foregroundStyle(Ink.ink).lineSpacing(2)
-                                Text(item.metaLabel)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Ink.ink3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(13)
-                            .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+                            StoredMemoryCard(
+                                item: item,
+                                sourceScanning: item.sourceSessionId == scanningSourceId,
+                                openSource: item.sourceSessionId.map { id in { openSession(id, title: item.sourceLabel) } },
+                                scanSource: item.sourceSessionId.map { id in { scanSource(id) } },
+                                edit: { beginEdit(item) },
+                                forget: { forgetCandidate = item },
+                                forgetSource: item.source.isEmpty ? nil : { forgetSourceCandidate = item }
+                            )
                             .padding(.horizontal, 18).padding(.bottom, 10)
                         }
                     case .used:
@@ -443,6 +416,20 @@ struct MemoryView: View {
                         if suggestions.isEmpty {
                             EmptyNote(text: loadFailure ?? "Suggested memories will wait here when learning is set to Review.")
                         } else {
+                            HStack(spacing: 10) {
+                                Text("\(suggestions.count) waiting")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Ink.ink3)
+                                Spacer()
+                                reviewBatchButton("Approve all", tint: Ink.clay) {
+                                    await approveVisibleSuggestions()
+                                }
+                                reviewBatchButton("Dismiss all", tint: Ink.ink3) {
+                                    await dismissVisibleSuggestions()
+                                }
+                            }
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 8)
                             ForEach(suggestions) { item in
                                 SuggestedMemoryCard(
                                     item: item,
@@ -869,6 +856,63 @@ struct MemoryView: View {
         }
     }
 
+    private func approveVisibleSuggestions() async {
+        let ids = suggestions.map(\.id)
+        guard !ids.isEmpty, !reviewingSuggestions else { return }
+        reviewingSuggestions = true
+        defer { reviewingSuggestions = false }
+        var processed: Set<String> = []
+        for id in ids {
+            do {
+                _ = try await app.link.rpc("memory.approveSuggestion", ["id": id])
+                processed.insert(id)
+            } catch {
+                loadFailure = macReachabilityText
+                break
+            }
+        }
+        suggestions.removeAll { processed.contains($0.id) }
+        if processed.count == ids.count { loadFailure = nil }
+        await loadMemories()
+        await loadSuggestions()
+    }
+
+    private func dismissVisibleSuggestions() async {
+        let ids = suggestions.map(\.id)
+        guard !ids.isEmpty, !reviewingSuggestions else { return }
+        reviewingSuggestions = true
+        defer { reviewingSuggestions = false }
+        var processed: Set<String> = []
+        for id in ids {
+            do {
+                _ = try await app.link.rpc("memory.dismissSuggestion", ["id": id])
+                processed.insert(id)
+            } catch {
+                loadFailure = macReachabilityText
+                break
+            }
+        }
+        suggestions.removeAll { processed.contains($0.id) }
+        if processed.count == ids.count { loadFailure = nil }
+        await loadOverview()
+    }
+
+    private func reviewBatchButton(_ title: String, tint: Color, action: @escaping () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Ink.card, in: Capsule())
+                .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(reviewingSuggestions)
+    }
+
     private func scanSource(_ sessionId: String) {
         let cleanSessionId = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSessionId.isEmpty, scanningSourceId != cleanSessionId, !scanningRecent else { return }
@@ -1015,6 +1059,76 @@ private struct MemoryEditSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct StoredMemoryCard: View {
+    let item: MemoryItem
+    let sourceScanning: Bool
+    let openSource: (() -> Void)?
+    let scanSource: (() -> Void)?
+    let edit: () -> Void
+    let forget: () -> Void
+    let forgetSource: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(item.kindLabel.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(Ink.clay)
+                Spacer()
+                if let openSource {
+                    Button(action: openSource) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let scanSource {
+                    Button(action: scanSource) {
+                        Image(systemName: sourceScanning ? "hourglass" : "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sourceScanning)
+                }
+                Button(action: edit) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+                if let forgetSource {
+                    Button(action: forgetSource) {
+                        Image(systemName: "rectangle.stack")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Ink.ink3)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button(action: forget) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .buttonStyle(.plain)
+            }
+            Text(item.text)
+                .font(.system(size: 13.5))
+                .foregroundStyle(Ink.ink)
+                .lineSpacing(2)
+            Text(item.metaLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(Ink.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(13)
+        .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
 }
 

@@ -76,6 +76,7 @@ final class AppModel {
     var memoryActivity: [MemoryActivity] = []
     var memoryScanningSessionId: String?
     var memoryScanningRecent = false
+    var memoryReviewingSuggestions = false
     var memoryScanStatus: String?
     /// The artifacts library (summaries), for the artifacts page.
     var artifacts: [ArtifactSummary] = []
@@ -900,6 +901,36 @@ final class AppModel {
         Task { [weak self] in
             _ = try? await client.dismissMemorySuggestion(id: id)
             self?.refreshMemorySuggestions()
+        }
+    }
+
+    func approveAllMemorySuggestions(query: String = "", kind: String? = nil, sourceKind: String? = nil) {
+        let ids = memorySuggestions.map(\.id)
+        guard !ids.isEmpty, !memoryReviewingSuggestions, let client else { return }
+        memoryReviewingSuggestions = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryReviewingSuggestions = false }
+            for id in ids {
+                _ = try? await client.approveMemorySuggestion(id: id)
+            }
+            self.refreshMemories(query: query, kind: kind, sourceKind: sourceKind)
+            self.refreshMemoryActivity()
+        }
+    }
+
+    func dismissAllMemorySuggestions() {
+        let ids = memorySuggestions.map(\.id)
+        guard !ids.isEmpty, !memoryReviewingSuggestions, let client else { return }
+        memoryReviewingSuggestions = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.memoryReviewingSuggestions = false }
+            for id in ids {
+                _ = try? await client.dismissMemorySuggestion(id: id)
+            }
+            self.refreshMemorySuggestions()
+            self.refreshMemoryActivity()
         }
     }
 

@@ -286,6 +286,20 @@ struct MemoryView: View {
             HStack {
                 SectionLabel("Suggested")
                 Spacer()
+                Button("Approve all") {
+                    app.approveAllMemorySuggestions(query: query, kind: kindFilter.param, sourceKind: sourceFilter.param)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
+                .disabled(app.memoryReviewingSuggestions)
+                Button("Dismiss all") {
+                    app.dismissAllMemorySuggestions()
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.ink3)
+                .buttonStyle(.plain)
+                .disabled(app.memoryReviewingSuggestions)
                 Text("\(app.memorySuggestions.count)")
                     .font(.caption)
                     .foregroundStyle(Theme.ink3)
