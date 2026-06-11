@@ -98,7 +98,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },
   finder_selection: { label: "Read Finder selection", description: "Read the files and folders currently selected in Finder without opening them." },
   finder_open_selection: { label: "Open Finder selection", description: "Open the current Finder selection with the default Mac app after confirmation." },
-  spotlight_search: { label: "Search your Mac", description: "Use Spotlight to find likely files in your Home folder or the working folder without opening them." },
+  spotlight_search: { label: "Search your Mac", description: "Use Spotlight to find likely files in your Home folder or the working folder, with exact reveal/open follow-up arguments and without opening them." },
   show_notification: { label: "Show a notification", description: "Put a native notification on your Mac." },
   music_control: { label: "Control Music", description: "Play, pause, or skip tracks in the Music app." },
 

@@ -56,6 +56,13 @@ export function parseSpotlightPaths(stdout: string, limit: number): readonly str
   return paths;
 }
 
+function suggestedActions(path: string): readonly Json[] {
+  return [
+    { tool: "reveal_in_finder", arguments: { path } },
+    { tool: "open_item", arguments: { target: path }, requiresConfirmation: true },
+  ];
+}
+
 function statResult(path: string): Json {
   try {
     const stat = statSync(path);
@@ -67,6 +74,7 @@ function statResult(path: string): Json {
       kind,
       ...(stat.isFile() ? { bytes: stat.size } : {}),
       modifiedAt: stat.mtime.toISOString(),
+      suggestedActions: suggestedActions(path),
     };
   } catch {
     return {
@@ -74,6 +82,7 @@ function statResult(path: string): Json {
       name: basename(path),
       parent: dirname(path),
       kind: "unknown",
+      suggestedActions: suggestedActions(path),
     };
   }
 }
@@ -84,6 +93,7 @@ function formatSpotlightResults(query: string, scope: SpotlightScope, paths: rea
   for (const [index, path] of paths.entries()) {
     lines.push(`${index + 1}. ${basename(path)} - ${dirname(path)}`);
   }
+  lines.push("Each result includes exact reveal_in_finder and confirmation-gated open_item arguments.");
   if (truncated) lines.push("Results were truncated; refine the search to narrow it down.");
   return lines.join("\n");
 }
@@ -197,7 +207,8 @@ export const spotlightSearch = defineTool({
   description:
     "Search macOS Spotlight for files by name or metadata in the user's Home folder, or in the " +
     "working folder when `scope` is workspace. Returns bounded file paths and metadata only; it does " +
-    "not open or read file contents. Asks first because file names can be private.",
+    "not open or read file contents. Results include exact reveal_in_finder and confirmation-gated " +
+    "open_item follow-up arguments. Asks first because file names can be private.",
   risk: "caution",
   schema: spotlightSearchSchema,
   async run(args, ctx) {

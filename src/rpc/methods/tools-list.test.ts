@@ -282,6 +282,7 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(spotlight?.description).toContain("Spotlight");
+    expect(spotlight?.description).toContain("reveal/open");
   });
 
   test("describes Finder selection as Mac file context that does not need the CU helper", async () => {

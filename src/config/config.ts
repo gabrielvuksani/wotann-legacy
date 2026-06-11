@@ -109,8 +109,8 @@ export const DEFAULT_SYSTEM_PROMPT =
   "On macOS, when the user asks to find a file somewhere on their Mac and the working-folder file tools " +
   "are too narrow, use spotlight_search to search Spotlight-indexed filenames and metadata in the Home " +
   "folder, or in the working folder with scope: workspace. It returns bounded paths and metadata only; " +
-  "it does not open or read file contents. Use reveal_in_finder or open_item only after you have a concrete " +
-  "path and the user approves the follow-up action. " +
+  "it does not open or read file contents. Use the returned suggestedActions for exact reveal_in_finder " +
+  "or open_item arguments only after you have a concrete path and the user approves the follow-up action. " +
   "When the user refers to the files or folders they selected in Finder, use finder_selection to read " +
   "the selected paths and metadata. It does not open or read file contents; ask before revealing, opening, " +
   "or otherwise acting on any selected item, and use finder_open_selection when the user explicitly asks to open the selected item. " +

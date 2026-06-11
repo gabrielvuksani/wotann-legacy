@@ -44,7 +44,15 @@ describe("spotlight_search", () => {
         scope: string;
         resultCount: number;
         truncated: boolean;
-        results: readonly { path: string; name: string; parent: string; kind: string; bytes?: number; modifiedAt?: string }[];
+        results: readonly {
+          path: string;
+          name: string;
+          parent: string;
+          kind: string;
+          bytes?: number;
+          modifiedAt?: string;
+          suggestedActions?: unknown;
+        }[];
       };
       expect(data).toMatchObject({
         query: "quarterly",
@@ -54,7 +62,15 @@ describe("spotlight_search", () => {
       });
       expect(data.results[0]).toMatchObject({ path: report, name: "Report.md", parent: dir, kind: "file", bytes: 15 });
       expect(data.results[0]?.modifiedAt).toBeString();
+      expect(data.results[0]?.suggestedActions).toEqual([
+        { tool: "reveal_in_finder", arguments: { path: report } },
+        { tool: "open_item", arguments: { target: report }, requiresConfirmation: true },
+      ]);
       expect(data.results[1]).toMatchObject({ path: missing, name: "Missing.md", parent: dir, kind: "unknown" });
+      expect(data.results[1]?.suggestedActions).toEqual([
+        { tool: "reveal_in_finder", arguments: { path: missing } },
+        { tool: "open_item", arguments: { target: missing }, requiresConfirmation: true },
+      ]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
