@@ -11,6 +11,11 @@ struct WotannApp: App {
         WindowGroup {
             RootContainer()
         }
+
+        MenuBarExtra("Wotann", systemImage: "sparkles") {
+            WotannMenuBarMenu()
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
 
@@ -101,5 +106,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Stop the daemon we started so quitting Wotann leaves nothing running behind it.
     func applicationWillTerminate(_ notification: Notification) {
         DaemonHost.shared.stop()
+    }
+}
+
+private struct WotannMenuBarMenu: View {
+    private let chrome = AppChrome.shared
+
+    var body: some View {
+        Button {
+            revealWotann()
+        } label: {
+            Label("Open Wotann", systemImage: "macwindow")
+        }
+
+        Button {
+            revealWotann()
+            NotificationCenter.default.post(name: .wotannNewConversation, object: nil)
+        } label: {
+            Label("New conversation", systemImage: "square.and.pencil")
+        }
+        .disabled(!chrome.signedIn)
+
+        Divider()
+
+        Label(chrome.signedIn ? "Ready" : "Setup needed", systemImage: chrome.signedIn ? "checkmark.circle" : "exclamationmark.circle")
+            .foregroundStyle(chrome.signedIn ? Theme.ok : Theme.accent)
+
+        Divider()
+
+        Button {
+            NSApp.terminate(nil)
+        } label: {
+            Label("Quit Wotann", systemImage: "power")
+        }
+        .keyboardShortcut("q")
+    }
+
+    private func revealWotann() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        if let keyWindow = NSApp.windows.first(where: { $0.isKeyWindow }) {
+            keyWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        if let visibleWindow = NSApp.windows.first(where: { $0.isVisible }) {
+            visibleWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        NSApp.windows.first?.makeKeyAndOrderFront(nil)
     }
 }
