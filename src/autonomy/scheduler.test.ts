@@ -67,6 +67,22 @@ describe("journal scheduler", () => {
     };
   }
 
+  type SchedulerState = Awaited<ReturnType<typeof readAutonomyState>>;
+
+  async function waitForState(
+    statePath: string,
+    done: (state: SchedulerState) => boolean,
+    timeoutMs = 2_000,
+  ): Promise<SchedulerState> {
+    const deadline = Date.now() + timeoutMs;
+    let state = await readAutonomyState(statePath);
+    while (!done(state) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      state = await readAutonomyState(statePath);
+    }
+    return state;
+  }
+
   test("manual goals are never scheduler-triggered", () => {
     expect(goalDueToRun(new Date("2026-06-07T10:00:00"), goal("manual"), 6)).toBe(false);
   });
@@ -187,11 +203,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00.000Z"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "blocked" && i < 20; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "blocked");
       scheduler.stop();
       expect(provider.calls).toHaveLength(0);
       expect(state.goals[0]).toMatchObject({
@@ -269,11 +281,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00.000Z"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns.find((r) => r.id === "gr-stale")?.outcome !== "blocked" && i < 20; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns.find((r) => r.id === "gr-stale")?.outcome === "blocked");
       scheduler.stop();
       expect(state.goalRuns.find((r) => r.id === "gr-stale")?.outcome).toBe("blocked");
       expect(state.goalRuns.find((r) => r.id === "gr-fresh")?.outcome).toBe("running");
@@ -371,11 +379,8 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00"),
     });
     try {
-      let latest = (await readAutonomyState(statePath)).latestSelfImprovement;
-      for (let i = 0; latest === null && i < 20; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        latest = (await readAutonomyState(statePath)).latestSelfImprovement;
-      }
+      const state = await waitForState(statePath, (s) => s.latestSelfImprovement !== null);
+      const latest = state.latestSelfImprovement;
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(latest).not.toBeNull();
@@ -434,11 +439,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "completed");
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(state.goals[0]).toMatchObject({
@@ -511,11 +512,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "completed");
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(state.goalRuns[0]).toMatchObject({
@@ -587,11 +584,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "completed");
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(state.goalRuns).toHaveLength(1);
@@ -658,11 +651,7 @@ describe("journal scheduler", () => {
       now: () => schedulerNow,
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "completed" && i < 30; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "completed");
       scheduler.stop();
       expect(provider.calls).toHaveLength(1);
       expect(provider.calls[0]?.messages.at(-1)?.content).toContain("Trigger: File changed: inbox.md");
@@ -731,11 +720,7 @@ describe("journal scheduler", () => {
       now: () => new Date("2026-06-07T10:00:00"),
     });
     try {
-      let state = await readAutonomyState(statePath);
-      for (let i = 0; state.goalRuns[0]?.outcome !== "blocked" && i < 30; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        state = await readAutonomyState(statePath);
-      }
+      const state = await waitForState(statePath, (s) => s.goalRuns[0]?.outcome === "blocked");
       scheduler.stop();
       expect(state.goals[0]).toMatchObject({
         status: "paused",
