@@ -45,6 +45,11 @@ const desktopPlanStepSchema = z.union([
     title: z.string().max(200).optional(),
   }),
   z.object({ action: z.literal("read"), app: z.string().max(120).optional() }),
+  z.object({
+    action: z.literal("close_window"),
+    app: z.string().max(120).optional(),
+    title: z.string().max(200).optional(),
+  }),
   z
     .object({
       action: z.literal("click"),
@@ -127,6 +132,8 @@ function stepIntent(step: DesktopPlanStep): string {
       return `Focusing ${step.app}${step.title ? ` window "${step.title}"` : ""}`;
     case "read":
       return `Reading ${step.app ?? "the frontmost app"}`;
+    case "close_window":
+      return `Closing ${step.app ?? "the frontmost app"}${step.title ? ` window "${step.title}"` : " window"}`;
     case "click":
       return `Clicking ${step.title ?? step.role ?? "an element"}`;
     case "type":
@@ -238,6 +245,21 @@ async function runPlanStep(step: DesktopPlanStep, ctx: ToolContext): Promise<{ o
       if (!result.ok) return { ...failure(result, "Could not read the screen"), app: result.app ?? step.app };
       ctx.onStage?.(desktopStageFrame(result.app ?? step.app ?? "the app", result.elements ?? [], { verb: "read", intent: stepIntent(step) }));
       return { ok: true, content: formatScreen(result), app: result.app ?? step.app };
+    case "close_window": {
+      result = await runCu({ cmd: "close_window", app: step.app, title: step.title });
+      if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one window.", app: result.app ?? step.app };
+      if (!result.ok) return { ...failure(result, "Could not close that window"), app: result.app ?? step.app };
+      const app = result.app ?? step.app ?? "the frontmost app";
+      const resultTitle = result.window?.title?.trim();
+      const title = resultTitle && resultTitle.length > 0 ? resultTitle : step.title;
+      ctx.onStage?.(desktopStageFrame(app, [], { verb: "close", intent: stepIntent(step) }));
+      const target = title ? `${app} window "${title}"` : `${app} window`;
+      return {
+        ok: true,
+        content: `Asked ${target} to close. Inspect any save or review sheet before choosing Save, Delete, or Cancel.`,
+        app,
+      };
+    }
     case "click":
       result = await runCu({ cmd: "ax_click", role: step.role, title: step.title, app: step.app });
       if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one element.", app: result.app ?? step.app };
@@ -296,9 +318,10 @@ export const desktopExecute = defineTool({
   name: "desktop_execute",
   description:
     "Run a short, audited native Mac app plan as one consented task. Use this when several desktop_read, " +
-    "desktop_focus_window, desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
+    "desktop_focus_window, desktop_close_window, desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
     "belong to one user-visible intent. Include read-only assert steps to check visible text or controls before continuing. " +
     "For editable native text fields, prefer focus/read/set_value/wait over click/type when the field is visible in the accessibility tree. " +
+    "Use close_window to request a native window close, then read or wait if the app asks whether to save, delete, or cancel. " +
     "It stops at the first failed step and returns per-step receipts; " +
     "native desktop actions are not generically rolled back, so choose reversible steps and explain the intent.",
   risk: "caution",

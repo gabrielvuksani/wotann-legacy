@@ -196,6 +196,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(focus?.description).toContain("running Mac app");
+    const closeWindow = (await list()).find((t) => t.name === "desktop_close_window");
+    expect(closeWindow).toMatchObject({
+      label: "Close a window",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(closeWindow?.description).toContain("save or discard sheets");
     const controls = (await list()).find((t) => t.name === "desktop_list_controls");
     expect(controls).toMatchObject({
       label: "List screen controls",

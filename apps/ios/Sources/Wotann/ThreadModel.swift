@@ -914,6 +914,7 @@ func symbolFor(_ tool: String) -> String {
     case "desktop_context": return "rectangle.stack"
     case "desktop_list_windows", "desktop_list_controls": return "list.bullet.rectangle"
     case "desktop_focus_window": return "rectangle.on.rectangle"
+    case "desktop_close_window": return "xmark.rectangle"
     case "desktop_screenshot": return "camera.viewfinder"
     case "desktop_wait_for": return "hourglass"
     case "desktop_key", "desktop_shortcut": return "command"
@@ -987,6 +988,10 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
         let app = s("app") ?? "an app"
         if let title = s("title") { return "Focusing \(app) window \(title)" }
         return "Focusing \(app)"
+    case "desktop_close_window":
+        let app = s("app") ?? "the frontmost app"
+        if let title = s("title") { return "Closing \(app) window \(title)" }
+        return "Closing \(app) window"
     case "desktop_screenshot": return "Capturing the screen image"
     case "desktop_wait_for": return "Waiting for \(s("text") ?? s("title") ?? s("role") ?? "the screen")"
     case "desktop_click": return "Clicking \(s("title") ?? s("role") ?? "on screen")"
@@ -1099,6 +1104,7 @@ func ledgerVerb(_ tool: String) -> String {
     case "desktop_right_click_point": return "Right-clicked"
     case "desktop_drag_point": return "Dragged"
     case "desktop_focus_window": return "Focused"
+    case "desktop_close_window": return "Closed"
     case "desktop_type": return "Typed"
     case "desktop_set_value": return "Set"
     case "desktop_read", "desktop_list_controls", "desktop_wait_for", "clipboard_read": return "Read"
@@ -1158,6 +1164,9 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_focus_window":
         if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }
         return s("app") ?? ""
+    case "desktop_close_window":
+        if let title = s("title") { return "\(s("app") ?? "") \(title)".trimmingCharacters(in: .whitespaces) }
+        return s("app") ?? "frontmost window"
     case "desktop_wait_for": return s("text") ?? s("title") ?? s("role") ?? ""
     case "desktop_set_value":
         if (args["sensitive"] as? Bool) == true { return "sensitive text" }

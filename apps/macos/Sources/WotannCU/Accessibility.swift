@@ -235,6 +235,71 @@ func focusWindow(app requestedApp: String?, title requestedTitle: String?) -> [S
     ]
 }
 
+// Ask a running app's native close button to close one window. This intentionally does not choose Save,
+// Delete, or Cancel if the app raises a sheet; the caller must inspect and handle that next.
+func closeWindow(app requestedApp: String?, title requestedTitle: String?) -> [String: Any] {
+    guard accessibilityTrusted(prompt: true) else {
+        return ["ok": false, "error": "Wotann needs Accessibility permission to close app windows.", "needsPermission": "accessibility"]
+    }
+    guard let app = targetRunningApplication(requestedApp) else {
+        return ["ok": false, "error": requestedApp.map { "That app is not running: \($0)." } ?? "There is no frontmost app to close."]
+    }
+    let appName = app.localizedName ?? requestedApp ?? "the app"
+    let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    let windows = (attribute(appElement, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+    guard !windows.isEmpty else {
+        return ["ok": false, "error": "Could not find a readable window for \(appName)."]
+    }
+
+    let title = requestedTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let candidates: [AXUIElement]
+    if let title, !title.isEmpty {
+        candidates = windows.filter { label(of: $0).range(of: title, options: .caseInsensitive) != nil }
+        if candidates.isEmpty {
+            return ["ok": false, "error": "Could not find a \(appName) window matching \"\(title)\"."]
+        }
+        if candidates.count > 1 {
+            let choices = candidates.prefix(6).map { "\"\(label(of: $0))\"" }
+            return [
+                "ok": false,
+                "ambiguous": true,
+                "error": "That matches \(candidates.count) \(appName) windows: \(choices.joined(separator: ", ")). Give a more exact window title.",
+            ]
+        }
+    } else if let focusedValue = attribute(appElement, kAXFocusedWindowAttribute as String) {
+        candidates = [focusedValue as! AXUIElement]
+    } else {
+        candidates = [windows.first!]
+    }
+
+    let window = candidates[0]
+    if (attribute(window, kAXMinimizedAttribute as String) as? Bool) == true {
+        _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+    _ = app.unhide()
+    _ = app.activate()
+    _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    _ = AXUIElementSetAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, window)
+    _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+
+    guard let closeValue = attribute(window, kAXCloseButtonAttribute as String),
+          CFGetTypeID(closeValue) == AXUIElementGetTypeID() else {
+        return ["ok": false, "error": "\(appName) window \"\(label(of: window))\" does not expose a native close button. Try Command-W after focusing it."]
+    }
+    let windowBeforeClose = windowRecord(window, focusedWindow: window)
+    let closeButton = closeValue as! AXUIElement
+    guard AXUIElementPerformAction(closeButton, kAXPressAction as CFString) == .success else {
+        return ["ok": false, "error": "Could not press the close button for \(appName) window \"\(label(of: window))\"."]
+    }
+
+    return [
+        "ok": true,
+        "app": appName,
+        "window": windowBeforeClose,
+        "closedRequested": true,
+    ]
+}
+
 // Read the target app's accessibility tree into a flat, depth-tagged list of meaningful elements.
 func readTree(app named: String?) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {

@@ -37,6 +37,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("desktop_double_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_right_click_point")).toBe("desktop_control");
     expect(humanLoopClass("desktop_drag_point")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_close_window")).toBe("desktop_control");
     expect(humanLoopClass("desktop_shortcut")).toBe("desktop_control");
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("desktop_focus_window")).toBe("desktop_control");

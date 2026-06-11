@@ -185,36 +185,39 @@ describe("sessions/activity deep computer-use is audited", () => {
     ev(3, "tool_result", { id: "l", ok: true, content: "Open Mac apps and windows", data: null }),
     ev(4, "tool_call", { id: "f", name: "desktop_focus_window", arguments: { app: "Notes", title: "Ideas" } }),
     ev(5, "tool_result", { id: "f", ok: true, content: 'Focused Notes window "Ideas".', data: null }),
-    ev(6, "tool_call", { id: "r", name: "desktop_read", arguments: { app: "Notes" } }),
-    ev(7, "tool_result", { id: "r", ok: true, content: "Screen of Notes", data: null }),
-    ev(7.1, "tool_call", { id: "lc", name: "desktop_list_controls", arguments: { app: "Notes" } }),
-    ev(7.2, "tool_result", { id: "lc", ok: true, content: "Actionable controls in Notes", data: null }),
-    ev(8, "tool_call", { id: "w", name: "desktop_wait_for", arguments: { app: "Notes", text: "Body" } }),
-    ev(9, "tool_result", { id: "w", ok: true, content: "Found Body", data: null }),
-    ev(10, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
-    ev(11, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
-    ev(12, "tool_call", { id: "dc", name: "desktop_double_click_point", arguments: { x: 20, y: 35 } }),
-    ev(13, "tool_result", { id: "dc", ok: true, content: "Double-clicked the visual point.", data: null }),
-    ev(14, "tool_call", { id: "rc", name: "desktop_right_click_point", arguments: { x: 25, y: 40 } }),
-    ev(15, "tool_result", { id: "rc", ok: true, content: "Right-clicked the visual point.", data: null }),
-    ev(16, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
-    ev(17, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
-    ev(18, "tool_call", { id: "sv", name: "desktop_set_value", arguments: { app: "Notes", title: "Body", value: "a new line" } }),
-    ev(19, "tool_result", { id: "sv", ok: true, content: "Set Body in Notes.", data: null }),
-    ev(20, "tool_call", { id: "ks", name: "desktop_shortcut", arguments: { modifiers: ["command"], key: "f" } }),
-    ev(21, "tool_result", { id: "ks", ok: true, content: "Pressed Command-F.", data: null }),
-    ev(22, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
-    ev(23, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
-    ev(24, "tool_call", { id: "x", name: "desktop_execute", arguments: { intent: "Add a checklist item", steps: [{ action: "click", title: "Body" }] } }),
-    ev(25, "tool_result", { id: "x", ok: true, content: "Completed desktop plan: Add a checklist item.", data: null }),
-    ev(26, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
-    ev(27, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
+    ev(6, "tool_call", { id: "cw", name: "desktop_close_window", arguments: { app: "Notes", title: "Draft" } }),
+    ev(7, "tool_result", { id: "cw", ok: true, content: 'Asked Notes window "Draft" to close.', data: null }),
+    ev(8, "tool_call", { id: "r", name: "desktop_read", arguments: { app: "Notes" } }),
+    ev(9, "tool_result", { id: "r", ok: true, content: "Screen of Notes", data: null }),
+    ev(9.1, "tool_call", { id: "lc", name: "desktop_list_controls", arguments: { app: "Notes" } }),
+    ev(9.2, "tool_result", { id: "lc", ok: true, content: "Actionable controls in Notes", data: null }),
+    ev(10, "tool_call", { id: "w", name: "desktop_wait_for", arguments: { app: "Notes", text: "Body" } }),
+    ev(11, "tool_result", { id: "w", ok: true, content: "Found Body", data: null }),
+    ev(12, "tool_call", { id: "c", name: "desktop_click", arguments: { role: "AXTextArea", title: "Body" } }),
+    ev(13, "tool_result", { id: "c", ok: true, content: "Clicked Body in Notes.", data: null }),
+    ev(14, "tool_call", { id: "dc", name: "desktop_double_click_point", arguments: { x: 20, y: 35 } }),
+    ev(15, "tool_result", { id: "dc", ok: true, content: "Double-clicked the visual point.", data: null }),
+    ev(16, "tool_call", { id: "rc", name: "desktop_right_click_point", arguments: { x: 25, y: 40 } }),
+    ev(17, "tool_result", { id: "rc", ok: true, content: "Right-clicked the visual point.", data: null }),
+    ev(18, "tool_call", { id: "t", name: "desktop_type", arguments: { text: "a new line" } }),
+    ev(19, "tool_result", { id: "t", ok: true, content: "Typed the text.", data: null }),
+    ev(20, "tool_call", { id: "sv", name: "desktop_set_value", arguments: { app: "Notes", title: "Body", value: "a new line" } }),
+    ev(21, "tool_result", { id: "sv", ok: true, content: "Set Body in Notes.", data: null }),
+    ev(22, "tool_call", { id: "ks", name: "desktop_shortcut", arguments: { modifiers: ["command"], key: "f" } }),
+    ev(23, "tool_result", { id: "ks", ok: true, content: "Pressed Command-F.", data: null }),
+    ev(24, "tool_call", { id: "s", name: "desktop_scroll", arguments: { direction: "down" } }),
+    ev(25, "tool_result", { id: "s", ok: true, content: "Scrolled down in Notes.", data: null }),
+    ev(26, "tool_call", { id: "x", name: "desktop_execute", arguments: { intent: "Add a checklist item", steps: [{ action: "click", title: "Body" }] } }),
+    ev(27, "tool_result", { id: "x", ok: true, content: "Completed desktop plan: Add a checklist item.", data: null }),
+    ev(28, "tool_call", { id: "p", name: "clipboard_read", arguments: {} }),
+    ev(29, "tool_result", { id: "p", ok: true, content: "secret", data: null }),
   ];
 
   test("describes the screen verbs in plain past tense", () => {
     const out = formatActivity(CU_SESSION);
     expect(out).toContain("listed Mac app windows");
     expect(out).toContain('focused Notes window "Ideas"');
+    expect(out).toContain('closed Notes window "Draft"');
     expect(out).toContain("read the screen in Notes");
     expect(out).toContain("listed screen controls in Notes");
     expect(out).toContain('waited for "Body" on screen');
@@ -234,6 +237,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     const click = out.split("\n").find((l) => l.includes("clicked Body on screen")) ?? "";
     const doubleClick = out.split("\n").find((l) => l.includes("double-clicked point")) ?? "";
     const rightClick = out.split("\n").find((l) => l.includes("right-clicked point")) ?? "";
+    const closeWindow = out.split("\n").find((l) => l.includes("closed Notes")) ?? "";
     const focus = out.split("\n").find((l) => l.includes("focused Notes")) ?? "";
     const plan = out.split("\n").find((l) => l.includes("ran desktop plan")) ?? "";
     const shortcut = out.split("\n").find((l) => l.includes("pressed command-f")) ?? "";
@@ -244,6 +248,7 @@ describe("sessions/activity deep computer-use is audited", () => {
     expect(click.trimStart().startsWith("*")).toBe(true);
     expect(doubleClick.trimStart().startsWith("*")).toBe(true);
     expect(rightClick.trimStart().startsWith("*")).toBe(true);
+    expect(closeWindow.trimStart().startsWith("*")).toBe(true);
     expect(focus.trimStart().startsWith("*")).toBe(true);
     expect(plan.trimStart().startsWith("*")).toBe(true);
     expect(shortcut.trimStart().startsWith("*")).toBe(true);
@@ -254,9 +259,9 @@ describe("sessions/activity deep computer-use is audited", () => {
   });
 
   test("tallies screen actions as machine actions", () => {
-    // desktop_focus_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll + desktop_execute are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
+    // desktop_focus_window + desktop_close_window + desktop_click + desktop_double_click_point + desktop_right_click_point + desktop_type + desktop_set_value + desktop_shortcut + desktop_scroll + desktop_execute are screen actions; desktop_list_windows + desktop_list_controls + desktop_read + desktop_wait_for count as perception.
     const s = summarizeActivity(CU_SESSION);
-    expect(s.appActions).toBe(9);
+    expect(s.appActions).toBe(10);
     expect(s.pagesRead).toBe(4);
   });
 });

@@ -157,6 +157,10 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
         let app = s("app") ?? "an app"
         let title = s("title").map { " window \(quoted($0))" } ?? ""
         return ("rectangle.on.rectangle", "Focused \(app)\(title)", nil)
+    case "desktop_close_window":
+        let app = s("app") ?? "the frontmost app"
+        let title = s("title").map { " window \(quoted($0))" } ?? " window"
+        return ("xmark.rectangle", "Closed \(app)\(title)", nil)
     case "desktop_screenshot":
         return ("camera.viewfinder", "Captured the screen image", nil)
     case "desktop_wait_for":

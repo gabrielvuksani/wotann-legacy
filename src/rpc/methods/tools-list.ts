@@ -81,6 +81,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   desktop_read: { label: "Look at the screen", description: "Read what is on the screen in a Mac app to decide what to do." },
   desktop_screenshot: { label: "See the screen image", description: "Capture the screen or a single app window as an image when visual fallback is needed." },
   desktop_wait_for: { label: "Wait for the screen", description: "Wait for text or a control to appear or disappear in a Mac app." },
+  desktop_close_window: { label: "Close a window", description: "Ask a Mac app window to close with its native close button; save or discard sheets still require review." },
   desktop_click: { label: "Click on the screen", description: "Click a button or control in a Mac app on the screen." },
   desktop_click_point: { label: "Click a screen point", description: "Click a point chosen from the latest screen image, including app-window geometry when provided." },
   desktop_double_click_point: { label: "Double-click a screen point", description: "Double-click a point chosen from the latest screen image to open or select a visual item." },

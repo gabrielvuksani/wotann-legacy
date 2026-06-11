@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import type { StageFrame } from "../../stage/frame";
 import {
   desktopClick,
+  desktopCloseWindow,
   desktopKey,
   desktopScreenshot,
   desktopScroll,
@@ -51,6 +52,27 @@ printf '%s\\n' '{"ok":false,"ambiguous":true,"error":"That matches 2 elements in
       const res = await desktopClick.invoke({ title: "Save" }, { root: "/tmp" });
       expect(res.ok).toBe(false);
       expect(res.content).toContain("matches 2 elements");
+    });
+  });
+
+  test("desktop_close_window asks the native close button and shows save-sheet guidance", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"close_window"'*'"app":"TextEdit"'*'"title":"Untitled"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","window":{"title":"Untitled","focused":true},"closedRequested":true}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const frames: StageFrame[] = [];
+      const res = await desktopCloseWindow.invoke({ app: "TextEdit", title: "Untitled" }, { root: "/tmp", onStage: (f) => frames.push(f) });
+      expect(res.ok).toBe(true);
+      expect(res.content).toContain('Asked TextEdit window "Untitled" to close');
+      expect(res.content).toContain("inspect it before choosing Save, Delete, or Cancel");
+      expect(res.data).toEqual({ app: "TextEdit", window: "Untitled" });
+      expect(frames[0]).toMatchObject({ verb: "close", intent: 'Closing TextEdit window "Untitled"' });
     });
   });
 

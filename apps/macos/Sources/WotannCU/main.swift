@@ -14,6 +14,7 @@ import Foundation
 //   wotann-cu '{"cmd":"ax_tree","app":"Safari"}'
 //   wotann-cu '{"cmd":"windows"}'
 //   wotann-cu '{"cmd":"focus_window","app":"Safari","title":"Example"}'
+//   wotann-cu '{"cmd":"close_window","app":"TextEdit","title":"Untitled"}'
 //   wotann-cu '{"cmd":"ax_click","role":"AXButton","title":"Send"}'
 //   wotann-cu '{"cmd":"ax_set_value","role":"AXTextField","title":"Search","value":"hello"}'
 //   wotann-cu '{"cmd":"screenshot"}'
@@ -52,6 +53,8 @@ case "windows":
     emit(listWindows())
 case "focus_window":
     emit(focusWindow(app: command["app"] as? String, title: command["title"] as? String))
+case "close_window":
+    emit(closeWindow(app: command["app"] as? String, title: command["title"] as? String))
 case "ax_click":
     emit(clickElement(role: command["role"] as? String, title: command["title"] as? String, app: command["app"] as? String))
 case "ax_set_value":

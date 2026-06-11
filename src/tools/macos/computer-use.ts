@@ -48,6 +48,7 @@ export interface CuResult {
   readonly activated?: boolean;
   readonly raised?: boolean;
   readonly focused?: boolean;
+  readonly closedRequested?: boolean;
   readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
   readonly acted?: string;
   readonly needsPermission?: string;
@@ -358,6 +359,38 @@ export const desktopWaitFor = defineTool({
       }
       await sleep(Math.min(WAIT_POLL_MS, remaining));
     }
+  },
+});
+
+export const desktopCloseWindow = defineTool({
+  name: "desktop_close_window",
+  description:
+    "Ask a running Mac app window to close through its native close button. Pass `app` and optionally " +
+    "`title` when you know the target; without them it closes the frontmost window. This may reveal a " +
+    "Save/Delete/Cancel sheet, but it does not choose from that sheet. Use desktop_wait_for or desktop_read " +
+    "afterward if the app asks what to do. Asks first; say which window you are closing.",
+  risk: "caution",
+  schema: z.object({ app: z.string().max(120).optional(), title: z.string().max(200).optional() }),
+  async run(args, ctx: ToolContext) {
+    const result = await runCu({ cmd: "close_window", app: args.app, title: args.title });
+    if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one window." };
+    if (!result.ok) return failure(result, "Could not close that window");
+    const app = result.app ?? args.app ?? "the frontmost app";
+    const resultTitle = result.window?.title?.trim();
+    const title = resultTitle && resultTitle.length > 0 ? resultTitle : args.title;
+    ctx.onStage?.(
+      desktopStageFrame(app, [], {
+        verb: "close",
+        intent: title ? `Closing ${app} window "${title}"` : `Closing ${app} window`,
+      }),
+    );
+    const target = title ? `${app} window "${title}"` : `${app} window`;
+    const data: Json = title ? { app, window: title } : { app };
+    return {
+      ok: true,
+      content: `Asked ${target} to close. If a save or review sheet appears, inspect it before choosing Save, Delete, or Cancel.`,
+      data,
+    };
   },
 });
 

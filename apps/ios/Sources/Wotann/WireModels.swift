@@ -1344,6 +1344,11 @@ struct ApprovalRequest: Identifiable, Sendable {
             if let title = args["title"] as? String { return "Bring \(app) window \(title) forward" }
             return "Bring \(app) forward"
         }
+        if name == "desktop_close_window" {
+            let app = (args["app"] as? String) ?? "the frontmost app"
+            if let title = args["title"] as? String { return "Close \(app) window \(title)" }
+            return "Close \(app) window"
+        }
         if name == "desktop_wait_for" {
             return "Wait for \((args["text"] as? String) ?? (args["title"] as? String) ?? (args["role"] as? String) ?? "a control") on the screen"
         }

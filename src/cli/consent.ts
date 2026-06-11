@@ -30,6 +30,10 @@ function describeCall(call: ToolCall): string {
   if (call.name === "desktop_double_click_point") return `double-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_right_click_point") return `right-click a visual screen point (${String(a["x"])}, ${String(a["y"])})`;
   if (call.name === "desktop_drag_point") return `drag a visual screen point from (${String(a["fromX"])}, ${String(a["fromY"])}) to (${String(a["toX"])}, ${String(a["toY"])})`;
+  if (call.name === "desktop_close_window") {
+    const title = typeof a["title"] === "string" ? ` window "${a["title"]}"` : " window";
+    return `close ${(a["app"] as string | undefined) ?? "the frontmost app"}${title}`;
+  }
   if (call.name === "desktop_execute") return `run a Mac app plan: ${String(a["intent"] ?? "untitled plan")}`;
   if (call.name === "desktop_type") return a["sensitive"] === true ? "type sensitive text on the screen" : "type text on the screen";
   if (call.name === "desktop_set_value") {

@@ -45,6 +45,9 @@ case "$1" in
   *'"cmd":"key"'*'"key":"return"'*)
     printf '%s\\n' '{"ok":true,"app":"TextEdit"}'
     ;;
+  *'"cmd":"close_window"'*'"app":"TextEdit"'*'"title":"Untitled"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","window":{"title":"Untitled","focused":true},"closedRequested":true}'
+    ;;
   *)
     printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
     ;;
@@ -62,6 +65,7 @@ esac
           { action: "set_value", app: "TextEdit", title: "Subject", value: "Tomorrow" },
           { action: "key", key: "return" },
           { action: "wait", app: "TextEdit", text: "Saved" },
+          { action: "close_window", app: "TextEdit", title: "Untitled" },
         ],
       }, {
         root: "/tmp",
@@ -80,11 +84,13 @@ esac
         ["set_value", true],
         ["key", true],
         ["wait", true],
+        ["close_window", true],
       ]);
       expect(frames.map((frame) => frame.verb)).toContain("focus");
       expect(frames.map((frame) => frame.verb)).toContain("read");
       expect(frames.map((frame) => frame.verb)).toContain("click");
       expect(frames.map((frame) => frame.verb)).toContain("wait");
+      expect(frames.map((frame) => frame.verb)).toContain("close");
     });
   });
 

@@ -106,6 +106,7 @@ describe("macosTools", () => {
         "desktop_read",
         "desktop_screenshot",
         "desktop_wait_for",
+        "desktop_close_window",
         "desktop_click",
         "desktop_click_point",
         "desktop_double_click_point",
