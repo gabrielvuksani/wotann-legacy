@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wotann · a personal AI agent for your computer</title>
-<meta name="description" content="Wotann is an open-source personal AI agent that lives on your computer, handles real tasks, asks before consequential actions, and leaves receipts you can inspect.">
+<meta name="description" content="Wotann is an open-source personal AI agent that lives on your Mac, pairs with your iPhone, handles real computer tasks, asks before consequential actions, and leaves receipts you can inspect.">
 <meta name="theme-color" content="#0E0B09">
 <meta property="og:title" content="Wotann · a personal AI agent for your computer">
-<meta property="og:description" content="An open-source personal AI agent that lives on your computer, handles real tasks, asks before consequential actions, and leaves receipts you can inspect.">
+<meta property="og:description" content="An open-source personal AI agent that lives on your Mac, pairs with your iPhone, handles real computer tasks, asks before consequential actions, and leaves receipts you can inspect.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Crect width='34' height='34' rx='9' fill='%231C1916'/%3E%3Cpath d='M7 11 L11 23 L14.6 14 L18.2 23 L22.2 11' fill='none' stroke='%23EFE9E1' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
@@ -747,8 +747,24 @@
     color: var(--cream);
     font-weight: 650;
   }
+  .p2p-note {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    align-items: start;
+    padding: 13px 14px;
+    border-top: 1px solid var(--hair);
+    color: var(--cream-dim);
+    font-size: 13px;
+    line-height: 1.48;
+  }
+  .p2p-note svg {
+    margin-top: 2px;
+    color: var(--clay);
+    flex: none;
+  }
 
-  /* ============ SCENE 4: BRING YOUR OWN MODEL ============ */
+  /* ============ SCENE 4: MODEL-AGNOSTIC BY DESIGN ============ */
   #model { background: var(--ink-3); }
   #model .scene__inner { max-width: 920px; }
   .model__head { margin-bottom: clamp(28px, 4vw, 44px); }
@@ -913,7 +929,7 @@
   <a href="#arrival" aria-label="Arrival"></a>
   <a href="#work" aria-label="The work"></a>
   <a href="#trust" aria-label="Consent and receipts"></a>
-  <a href="#model" aria-label="Bring your own model"></a>
+  <a href="#model" aria-label="Model choice"></a>
   <a href="#phone" aria-label="iPhone companion"></a>
   <a href="#dawn" aria-label="Get started"></a>
 </nav>
@@ -932,7 +948,7 @@
       </div>
       <p class="label reveal d1">A personal AI agent · on your computer</p>
       <h1 class="reveal d2">Wotann works <span class="soft">while you sleep.</span></h1>
-      <p class="lede reveal d3">Give it a goal. Wotann can browse, use Mac apps, edit files, remember context, and keep going. It asks before consequential actions and leaves proof you can read in the morning.</p>
+      <p class="lede reveal d3">Give it the job you keep postponing. Wotann can browse, use Mac apps, edit files, remember context, and keep going. It asks before consequential actions and leaves proof you can read in the morning.</p>
       <div class="hero-actions reveal d4" aria-label="Primary actions">
         <a class="button button--primary" href="https://github.com/gabrielvuksani/wotann/releases">
           Download the Mac app
@@ -945,7 +961,7 @@
       </div>
       <div class="arrival__meta reveal d4">
         <span><span class="seed"></span> Browser, files, and Mac control</span>
-        <span><span class="seed"></span> Reviewable local memory</span>
+        <span><span class="seed"></span> Private Mac-to-iPhone command link</span>
         <span><span class="seed"></span> Open source and model-agnostic</span>
       </div>
     </div>
@@ -1110,27 +1126,27 @@
   </div>
 </section>
 
-<!-- ============ SCENE 4: BRING YOUR OWN MODEL ============ -->
+<!-- ============ SCENE 4: MODEL-AGNOSTIC BY DESIGN ============ -->
 <section class="scene" id="model" aria-labelledby="model-h">
   <div class="lamp" style="--lx:82%; --ly:24%;"></div>
   <div class="scene__inner">
     <div class="model__head">
-      <p class="label reveal">Your intelligence, your choice</p>
-      <h2 id="model-h" class="reveal d1">Use the model you trust. Wotann brings the hands.</h2>
+      <p class="label reveal">Model-agnostic by design</p>
+      <h2 id="model-h" class="reveal d1">Sign in once. Keep the same hands across any model.</h2>
     </div>
 
     <div class="providers reveal d2" role="list" aria-label="Supported model providers">
       <div class="prov" role="listitem">
         <span class="pg" aria-hidden="true"><svg class="glyph g-mute" width="18" height="18" viewBox="0 0 16 16"><path d="M8 1.5l5.5 3.2v6.6L8 14.5 2.5 11.3V4.7z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></span>
-        <span class="pname">ChatGPT plan</span>
-        <span class="pdesc">Sign in and use the subscription you already have.</span>
+        <span class="pname">Plans you already pay for</span>
+        <span class="pdesc">Sign in with ChatGPT or another supported model provider. Wotann keeps the computer-use layer the same.</span>
         <span class="ptag">sign in</span>
       </div>
       <div class="prov" role="listitem">
         <span class="pg" aria-hidden="true"><svg class="glyph g-clay" width="18" height="18" viewBox="0 0 16 16"><circle cx="5.5" cy="8" r="2.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M7.6 8h6.4M11 6.2l2 1.8-2 1.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        <span class="pname">API key</span>
-        <span class="pdesc">Paste a key: OpenAI-compatible, Google, or NVIDIA.</span>
-        <span class="ptag">your key</span>
+        <span class="pname">Advanced provider route</span>
+        <span class="pdesc">Use OpenAI-compatible, Google, NVIDIA, or a self-hosted endpoint when you want direct control.</span>
+        <span class="ptag">optional</span>
       </div>
       <div class="prov local" role="listitem">
         <span class="pg" aria-hidden="true"><svg class="glyph g-ok" width="18" height="18" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 13h5M8 10v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
@@ -1141,8 +1157,8 @@
     </div>
 
     <p class="local-note reveal d3">
-      <span class="k">Built to stay flexible</span>
-      Point one task at a frontier model, another at a local model, and keep the work surface the same. Each conversation can pin its own provider.
+      <span class="k">The agent is the product</span>
+      Change the model without changing the work surface: the consent gate, recipes, memory, receipts, browser, and Mac control stay intact.
     </p>
   </div>
 </section>
@@ -1158,16 +1174,16 @@
     </div>
     <div class="phone__stage">
       <figure class="dia-frame p2p-frame reveal d1" style="margin:0;">
-        <div class="dia-bar"><span>PRIVATE DEVICE LINK</span><span>Mac worker · iPhone control · no relay</span></div>
+        <div class="dia-bar"><span>PRIVATE DEVICE LINK</span><span>Mac worker · iPhone control · direct when possible</span></div>
         <div class="p2p-signal" aria-hidden="true">
           <span>work stays on the Mac</span>
           <i></i>
           <span>approval stays with you</span>
         </div>
         <div class="dia-scroll">
-          <svg class="dia" viewBox="0 0 820 452" role="img" aria-labelledby="p2p-t p2p-d">
+          <svg class="dia" viewBox="0 0 820 482" role="img" aria-labelledby="p2p-t p2p-d">
             <title id="p2p-t">Mac to iPhone peer-to-peer link</title>
-            <desc id="p2p-d">A Mac on the left and an iPhone on the right are joined by a direct encrypted link. Three lanes carry live work, your commands, and receipts. A crossed-out relay card above the link shows no cloud relay is in the path.</desc>
+            <desc id="p2p-d">A Mac on the left and an iPhone on the right are joined by a private device link. The Mac keeps task custody, the phone controls approvals, and only pairing or fallback signaling can touch a relay.</desc>
             <defs>
               <filter id="p2p-glow" x="-40%" y="-40%" width="180%" height="180%">
                 <feGaussianBlur stdDeviation="7" result="blur"/>
@@ -1182,16 +1198,22 @@
               <marker id="arrow-cream" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                 <path d="M0 0 L8 4 L0 8 z" fill="#CDC5B9"/>
               </marker>
+              <radialGradient id="p2p-halo" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#CE7245" stop-opacity="0.44"/>
+                <stop offset="58%" stop-color="#CE7245" stop-opacity="0.10"/>
+                <stop offset="100%" stop-color="#CE7245" stop-opacity="0"/>
+              </radialGradient>
             </defs>
-            <rect x="24" y="34" width="772" height="384" rx="14" fill="#0B0908" opacity="0.35"/>
+            <rect x="24" y="34" width="772" height="414" rx="14" fill="#0B0908" opacity="0.35"/>
+            <ellipse cx="446" cy="224" rx="176" ry="108" fill="url(#p2p-halo)" opacity="0.66"/>
             <path d="M324 104 C386 70 444 70 504 104" class="dx-s-hair" stroke-width="1.5" stroke-dasharray="5 5"/>
             <g transform="translate(320,28)">
               <rect x="0" y="0" width="186" height="76" rx="12" class="dx-fill-panel dx-s-hair" stroke-width="1.4"/>
               <path d="M40 31 a15 15 0 0 1 29 -7 a13 13 0 0 1 15 13 a10 10 0 0 1 -4 20 H41 a14 14 0 0 1 -1 -26 z" class="dx-s-hair" stroke-width="1.5"/>
               <line x1="19" y1="64" x2="95" y2="12" class="dx-s-clay" stroke-width="3.2"/>
               <line x1="95" y1="64" x2="19" y2="12" class="dx-s-clay" stroke-width="2.3" opacity="0.72"/>
-              <text x="138" y="31" class="dx-t-clay" text-anchor="middle">NO RELAY</text>
-              <text x="138" y="50" class="dx-t-sm" text-anchor="middle">between your devices</text>
+              <text x="138" y="31" class="dx-t-clay" text-anchor="middle">NO TASK CLOUD</text>
+              <text x="138" y="50" class="dx-t-sm" text-anchor="middle">the worker stays local</text>
             </g>
             <!-- Mac -->
             <g transform="translate(52,132)">
@@ -1220,34 +1242,43 @@
               <text x="68" y="219" class="dx-t-sm" text-anchor="middle">in your pocket</text>
             </g>
             <!-- Lanes -->
-            <path d="M280 166 C374 128 512 128 612 166" class="dx-s-glow" stroke-width="18" filter="url(#p2p-glow)"/>
-            <path d="M280 166 C374 128 512 128 612 166" class="dx-s-clay" stroke-width="4.2" marker-end="url(#arrow-clay)"/>
-            <text x="446" y="135" class="dx-t-clay" text-anchor="middle">live work stream</text>
-            <path d="M612 214 C514 262 378 262 280 214" class="dx-s-cream" stroke-width="2.6" marker-end="url(#arrow-cream)"/>
-            <text x="446" y="277" class="dx-t-sm" text-anchor="middle">steer · approve · stop</text>
-            <path d="M288 314 C402 356 500 356 604 314" class="dx-s-ok" stroke-width="2.1" stroke-dasharray="5 6" marker-end="url(#arrow-cream)"/>
-            <text x="446" y="354" class="dx-t-sm" text-anchor="middle">receipts sync back to review</text>
-            <g transform="translate(342,174)">
+            <path d="M280 158 C370 94 518 94 612 158" class="dx-s-glow" stroke-width="22" filter="url(#p2p-glow)"/>
+            <path d="M280 158 C370 94 518 94 612 158" class="dx-s-clay" stroke-width="4.4" marker-end="url(#arrow-clay)"/>
+            <text x="446" y="124" class="dx-t-clay" text-anchor="middle">live work stream</text>
+            <path d="M612 214 C516 250 376 250 280 214" class="dx-s-cream" stroke-width="2.8" marker-end="url(#arrow-cream)"/>
+            <text x="446" y="268" class="dx-t-sm" text-anchor="middle">steer · approve · stop</text>
+            <path d="M292 326 C402 374 494 374 600 326" class="dx-s-ok" stroke-width="2.3" stroke-dasharray="5 6" marker-end="url(#arrow-cream)"/>
+            <text x="446" y="370" class="dx-t-sm" text-anchor="middle">receipts sync back to review</text>
+            <g transform="translate(342,166)">
               <rect x="0" y="0" width="208" height="82" rx="10" class="dx-fill-panel dx-s-clay" stroke-width="1.8"/>
               <circle cx="24" cy="24" r="5" fill="#CE7245"/>
               <circle cx="184" cy="24" r="5" fill="#CE7245"/>
               <path d="M31 24 H177" class="dx-s-clay" stroke-width="2.4" stroke-dasharray="3 6"/>
-              <text x="104" y="43" class="dx-t" font-size="12" font-weight="700" text-anchor="middle">direct encrypted link</text>
-              <text x="104" y="62" class="dx-t-sm" text-anchor="middle">paired devices · local key</text>
-              <text x="104" y="78" class="dx-t-sm" text-anchor="middle">no service in the middle</text>
+              <text x="104" y="39" class="dx-t" font-size="12" font-weight="700" text-anchor="middle">private device tunnel</text>
+              <text x="104" y="58" class="dx-t-sm" text-anchor="middle">paired devices · local key</text>
+              <text x="104" y="75" class="dx-t-sm" text-anchor="middle">task data stays off our servers</text>
             </g>
-            <g transform="translate(94,356)">
+            <g transform="translate(318,300)">
+              <rect x="0" y="0" width="254" height="50" rx="10" fill="#0E0B09" stroke="rgba(206,114,69,0.36)"/>
+              <text x="18" y="22" class="dx-t-clay">FALLBACK SIGNALING</text>
+              <text x="18" y="38" class="dx-t-sm">pairing and presence only, never the job payload</text>
+            </g>
+            <g transform="translate(82,388)">
               <rect x="0" y="0" width="632" height="38" rx="9" fill="#221C18" stroke="rgba(239,233,225,0.14)"/>
               <text x="22" y="24" class="dx-t-sm">Mac engine keeps custody of files, browser, memory, and app control.</text>
               <text x="610" y="24" class="dx-t-clay" text-anchor="end">phone approves, stops, steers</text>
             </g>
           </svg>
         </div>
-        <figcaption class="dia-cap p2p-cap"><b>P2P LINK</b><span>The Mac keeps doing the work. The phone is a direct control surface for watching, steering, approving, and stopping.</span></figcaption>
+        <figcaption class="dia-cap p2p-cap"><b>P2P LINK</b><span>The Mac keeps doing the work. The phone is a live control surface for watching, steering, approving, and stopping.</span></figcaption>
         <div class="p2p-callout"><b>This is the product shape:</b> a capable worker on the computer you own, paired to a simple remote that keeps consent and control in your hand.</div>
+        <div class="p2p-note">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.4 3.2 4.8v3.8c0 3.3 2.4 5.6 5.8 7 3.4-1.4 5.8-3.7 5.8-7V4.8z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M6.3 9.1 8.1 11l3.7-4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Wotann can use a tiny rendezvous path so devices find each other, but the work itself belongs to the Mac: browser sessions, files, memory, screenshots, and receipts stay under the user's local control.</span>
+        </div>
         <div class="p2p-proof" aria-hidden="true">
           <span><b>local worker</b>Your files, apps, browser session, and memory stay with the Mac doing the task.</span>
-          <span><b>direct control</b>The phone is for live steering, approval, stop, and follow-up without a relay hop.</span>
+          <span><b>live control</b>The phone is for steering, approval, stop, and follow-up without moving the worker to the cloud.</span>
           <span><b>shared receipts</b>Every decision and result lands in the same review log on both devices.</span>
         </div>
       </figure>
@@ -1281,7 +1312,7 @@
       </svg>
       <span class="mark__word">Wotann</span>
     </div>
-    <p class="foot__lines"><strong>It lives on your Mac.</strong> Consent on every step, a receipt for each one.<br>Mac and iPhone, paired directly. No account.</p>
+    <p class="foot__lines"><strong>It lives on your Mac.</strong> Consent on every step, a receipt for each one.<br>Mac and iPhone, paired privately. Open source.</p>
     <nav class="foot__nav" aria-label="Footer">
       <a href="#work">What it does</a>
       <a href="#trust">Trust</a>
@@ -1351,8 +1382,8 @@
      that warms the final scene. All layout rebuilt to be overflow-clean at every width.
   2. COMPONENTS / option-2 Ledger: the line-numbered, timestamped work ledger (the hero artifact) and
      the dotted-leader receipt card, restyled as cream ink on warm panels: notes left on the desk.
-  3. DIAGRAMS / option-4 Field Manual: the consent-gate flow and the Mac-to-iPhone P2P link (with the
-     crossed-out cloud), recolored with thin cream strokes and clay accents, titles/desc kept for a11y.
+  3. DIAGRAMS / option-4 Field Manual: the consent-gate flow and the Mac-to-iPhone private-device link,
+     recolored with thin cream strokes and clay accents, titles/desc kept for a11y.
 
   KEY DECISIONS:
   - No body-level overflow band-aid: lamps are clipped by each .scene (overflow:hidden), grid children
