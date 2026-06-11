@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 
 import type { Json } from "../shared/json";
-import { appendEvent, sessionPath } from "../sessions/store";
+import { eventText } from "../sessions/payload";
+import { appendEvent, readEvents, sessionPath } from "../sessions/store";
+import type { SessionEvent } from "../sessions/types";
 
 export const IMPORT_SOURCES = ["codex", "claude", "openclaw", "hermes", "generic"] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
@@ -125,7 +127,7 @@ function originalIdFromLine(line: JsonLine, source: ImportSource): string | null
     return stringField(record, "sessionId") ?? stringField(record, "sessionKey") ?? stringField(metadata ?? {}, "sessionId") ?? stringField(metadata ?? {}, "sessionKey");
   }
   if (source === "hermes") return stringField(record, "id") ?? stringField(record, "trajectoryId");
-  return stringField(record, "sessionId") ?? stringField(record, "id") ?? stringField(record, "conversationId");
+  return stringField(record, "sessionId") ?? stringField(record, "conversationId") ?? stringField(record, "threadId") ?? stringField(record, "chatId");
 }
 
 function detectSource(lines: readonly JsonLine[]): ImportSource {
@@ -253,6 +255,61 @@ function stableSessionId(input: {
   return `import-${input.source}-${hash.digest("hex").slice(0, 20)}`;
 }
 
+function importedMessageKey(message: ImportedMessage): string {
+  return [
+    message.kind,
+    message.at ?? "",
+    message.line.toString(),
+    message.text,
+  ].join("\0");
+}
+
+function existingImportedMessageKeys(events: readonly SessionEvent[]): Set<string> {
+  const keys = new Set<string>();
+  for (const event of events) {
+    if (event.kind !== "user_message" && event.kind !== "assistant_message") continue;
+    const text = eventText(event.data);
+    if (text === null) continue;
+    const importedFrom = isRecord(event.data) && isRecord(event.data["importedFrom"]) ? event.data["importedFrom"] : null;
+    const line = importedFrom !== null && typeof importedFrom["line"] === "number" ? importedFrom["line"].toString() : "";
+    keys.add([event.kind, event.at ?? "", line, text].join("\0"));
+    keys.add([event.kind, event.at ?? "", "", text].join("\0"));
+  }
+  return keys;
+}
+
+async function appendImportedMessages(
+  sessionsDir: string,
+  sessionId: string,
+  source: ImportSource,
+  path: string,
+  originalId: string | null,
+  messages: readonly ImportedMessage[],
+): Promise<void> {
+  const importedAt = new Date().toISOString();
+  await appendEvent(sessionsDir, sessionId, {
+    kind: "session_imported",
+    at: importedAt,
+    data: {
+      source,
+      sourcePath: path,
+      originalId,
+      messageCount: messages.length,
+      importedAt,
+    } satisfies Json,
+  });
+  for (const message of messages) {
+    await appendEvent(sessionsDir, sessionId, {
+      kind: message.kind,
+      at: message.at,
+      data: {
+        text: message.text,
+        importedFrom: { source, line: message.line },
+      } satisfies Json,
+    });
+  }
+}
+
 function previewFromMessages(input: {
   readonly source: ImportSource;
   readonly originalId: string | null;
@@ -333,31 +390,18 @@ export async function importConversationFile(
   });
   if (messages.length === 0) return { ...preview, imported: false, skippedReason: "no_messages" };
   if (await fileExists(sessionPath(sessionsDir, preview.sessionId))) {
-    return { ...preview, imported: false, skippedReason: "already_imported" };
+    const existingKeys = existingImportedMessageKeys(await readEvents(sessionsDir, preview.sessionId));
+    const unseen = messages.filter((message) => {
+      const key = importedMessageKey(message);
+      const lineAgnosticKey = [message.kind, message.at ?? "", "", message.text].join("\0");
+      return !existingKeys.has(key) && !existingKeys.has(lineAgnosticKey);
+    });
+    if (unseen.length === 0) return { ...preview, imported: false, skippedReason: "already_imported" };
+    await appendImportedMessages(sessionsDir, preview.sessionId, source, path, originalId, unseen);
+    return { ...preview, imported: true, skippedReason: null };
   }
 
-  const importedAt = new Date().toISOString();
-  await appendEvent(sessionsDir, preview.sessionId, {
-    kind: "session_imported",
-    at: importedAt,
-    data: {
-      source,
-      sourcePath: path,
-      originalId,
-      messageCount: messages.length,
-      importedAt,
-    } satisfies Json,
-  });
-  for (const message of messages) {
-    await appendEvent(sessionsDir, preview.sessionId, {
-      kind: message.kind,
-      at: message.at,
-      data: {
-        text: message.text,
-        importedFrom: { source, line: message.line },
-      } satisfies Json,
-    });
-  }
+  await appendImportedMessages(sessionsDir, preview.sessionId, source, path, originalId, messages);
 
   return { ...preview, imported: true, skippedReason: null };
 }

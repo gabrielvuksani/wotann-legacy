@@ -97,7 +97,22 @@ describe("session JSONL imports", () => {
     expect(await readEvents(dir, first.sessionId)).toHaveLength(3);
   });
 
-  test("a grown export of the same conversation maps to the same session", async () => {
+  test("does not treat generic message ids as conversation ids", () => {
+    const first = previewConversationImportFromText(jsonl([
+      { id: "m1", role: "user", content: "Plan the Mac setup" },
+      { id: "m2", role: "assistant", content: "Start with permissions." },
+    ]), { source: "generic", importPath: "/tmp/first.jsonl" });
+    const second = previewConversationImportFromText(jsonl([
+      { id: "m1", role: "user", content: "Plan the phone setup" },
+      { id: "m2", role: "assistant", content: "Start with pairing." },
+    ]), { source: "generic", importPath: "/tmp/second.jsonl" });
+
+    expect(first.originalId).toBe(null);
+    expect(second.originalId).toBe(null);
+    expect(first.sessionId).not.toBe(second.sessionId);
+  });
+
+  test("a grown export of the same conversation appends unseen messages to the same session", async () => {
     const original = [
       { type: "user", sessionId: "688a-grow", timestamp: "2026-06-02T12:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "Fix the onboarding" }] } },
       { type: "assistant", sessionId: "688a-grow", timestamp: "2026-06-02T12:00:01.000Z", message: { role: "assistant", content: [{ type: "text", text: "I'll inspect it." }] } },
@@ -114,8 +129,27 @@ describe("session JSONL imports", () => {
     ]), "utf8");
     const second = await importConversationFile(dir, path);
     expect(second.sessionId).toBe(first.sessionId);
-    expect(second.imported).toBe(false);
-    expect(second.skippedReason).toBe("already_imported");
+    expect(second.imported).toBe(true);
+    expect(second.skippedReason).toBe(null);
+
+    const third = await importConversationFile(dir, path);
+    expect(third.sessionId).toBe(first.sessionId);
+    expect(third.imported).toBe(false);
+    expect(third.skippedReason).toBe("already_imported");
+
+    const events = await readEvents(dir, first.sessionId);
+    expect(events.map((event) => event.kind)).toEqual([
+      "session_imported",
+      "user_message",
+      "assistant_message",
+      "session_imported",
+      "user_message",
+    ]);
+    expect(summarizeEvents(first.sessionId, events)).toMatchObject({
+      title: "Fix the onboarding",
+      preview: "Thanks",
+      messageCount: 2,
+    });
   });
 
   test("previews OpenClaw session JSONL with numeric timestamps", () => {
