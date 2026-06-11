@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-struct ChatImageAttachment: Identifiable, Equatable {
+struct ChatImageAttachment: Identifiable, Equatable, Sendable {
     let id = UUID()
     let imageUrl: String
     let byteCount: Int
@@ -18,7 +18,7 @@ struct ChatImageAttachment: Identifiable, Equatable {
     }
 }
 
-struct ChatFileAttachment: Identifiable, Equatable {
+struct ChatFileAttachment: Identifiable, Equatable, Sendable {
     let id = UUID()
     let name: String
     let mimeType: String?

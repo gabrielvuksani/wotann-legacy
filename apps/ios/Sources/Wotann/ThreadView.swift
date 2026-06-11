@@ -1158,6 +1158,7 @@ struct ConsoleComposer: View {
     @State private var files: [ChatFileAttachment] = []
     @State private var photoItem: PhotosPickerItem?
     @State private var attachmentError: String?
+    @State private var attachmentImportsInFlight = 0
     @State private var showPhotoPicker = false
     @State private var showCamera = false
     @State private var showFileImporter = false
@@ -1167,8 +1168,9 @@ struct ConsoleComposer: View {
     @FocusState private var focused: Bool
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty || !files.isEmpty
+        !isImportingAttachments && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty || !files.isEmpty)
     }
+    private var isImportingAttachments: Bool { attachmentImportsInFlight > 0 }
     private var accessTint: Color {
         switch accessLevel {
         case "read": return Ink.ok
@@ -1229,7 +1231,7 @@ struct ConsoleComposer: View {
                 .focused($focused)
                 .padding(.horizontal, 4).padding(.top, 2)
 
-            if !images.isEmpty || !files.isEmpty || attachmentError != nil || voice.error != nil {
+            if !images.isEmpty || !files.isEmpty || attachmentError != nil || voice.error != nil || isImportingAttachments {
                 attachmentStrip
             }
 
@@ -1394,7 +1396,7 @@ struct ConsoleComposer: View {
 
     private func send() {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
+        guard !isImportingAttachments, !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
         Tactile.tap(.medium)
         let outboundImages = images
         let outboundFiles = files
@@ -1472,6 +1474,19 @@ struct ConsoleComposer: View {
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Ink.clayTint, in: Capsule())
                 }
+                if isImportingAttachments {
+                    HStack(spacing: 7) {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(Ink.clay)
+                        Text(attachmentImportsInFlight == 1 ? "Attaching" : "Attaching \(attachmentImportsInFlight)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Ink.ink2)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(Ink.sunk, in: Capsule())
+                    .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
+                }
                 if let voiceError = voice.error {
                     Text(voiceError)
                         .font(.system(size: 11.5, weight: .semibold))
@@ -1527,49 +1542,14 @@ struct ConsoleComposer: View {
             return
         }
         guard !urls.isEmpty else { return }
-        var addedFiles: [ChatFileAttachment] = []
-        var addedImages: [ChatImageAttachment] = []
-        var skipped = 0
-        var limitHit = false
 
-        for url in urls {
-            do {
-                switch try FileAttachmentEncoder.attachment(from: url) {
-                case .file(let file):
-                    if files.count + addedFiles.count >= FileAttachmentEncoder.maxFiles {
-                        limitHit = true
-                    } else {
-                        let used = files.reduce(0) { $0 + $1.text.count } + addedFiles.reduce(0) { $0 + $1.text.count }
-                        let remaining = FileAttachmentEncoder.maxTotalTextChars - used
-                        if remaining <= 0 {
-                            limitHit = true
-                        } else if file.text.count > remaining {
-                            addedFiles.append(ChatFileAttachment(name: file.name, mimeType: file.mimeType, text: String(file.text.prefix(remaining))))
-                            limitHit = true
-                        } else {
-                            addedFiles.append(file)
-                        }
-                    }
-                case .image(let image):
-                    if images.count + addedImages.count >= 4 {
-                        limitHit = true
-                    } else {
-                        addedImages.append(image)
-                    }
-                }
-            } catch {
-                skipped += 1
-            }
-        }
-
-        files.append(contentsOf: addedFiles)
-        images.append(contentsOf: addedImages)
-        if limitHit {
-            attachmentError = "Up to 6 files and 4 images"
-        } else if skipped > 0 {
-            attachmentError = "Some files couldn't be read"
-        } else {
-            attachmentError = nil
+        beginAttachmentImport()
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                FileAttachmentEncoder.attachments(from: urls)
+            }.value
+            applyImportedAttachments(result)
+            endAttachmentImport()
         }
     }
 
@@ -1578,9 +1558,21 @@ struct ConsoleComposer: View {
             attachmentError = "Up to 4 images"
             return
         }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let attachment = ImageAttachmentEncoder.attachment(from: data) else {
+        beginAttachmentImport()
+        defer { endAttachmentImport() }
+
+        guard let data = try? await item.loadTransferable(type: Data.self) else {
             attachmentError = "Couldn't attach image"
+            return
+        }
+        guard let attachment = await Task.detached(priority: .userInitiated, operation: {
+            ImageAttachmentEncoder.attachment(from: data)
+        }).value else {
+            attachmentError = "Couldn't attach image"
+            return
+        }
+        guard images.count < 4 else {
+            attachmentError = "Up to 4 images"
             return
         }
         images.append(attachment)
@@ -1600,12 +1592,79 @@ struct ConsoleComposer: View {
             attachmentError = "Up to 4 images"
             return
         }
-        guard let attachment = ImageAttachmentEncoder.attachment(from: image) else {
+        guard let data = image.jpegData(compressionQuality: 0.95) else {
             attachmentError = "Couldn't attach photo"
             return
         }
-        images.append(attachment)
+        beginAttachmentImport()
+        Task {
+            let attachment = await Task.detached(priority: .userInitiated) {
+                ImageAttachmentEncoder.attachment(from: data)
+            }.value
+            guard let attachment else {
+                attachmentError = "Couldn't attach photo"
+                endAttachmentImport()
+                return
+            }
+            if images.count >= 4 {
+                attachmentError = "Up to 4 images"
+            } else {
+                images.append(attachment)
+                attachmentError = nil
+            }
+            endAttachmentImport()
+        }
+    }
+
+    private func beginAttachmentImport() {
+        attachmentImportsInFlight += 1
         attachmentError = nil
+    }
+
+    private func endAttachmentImport() {
+        attachmentImportsInFlight = max(0, attachmentImportsInFlight - 1)
+    }
+
+    private func applyImportedAttachments(_ result: AttachmentBatchResult) {
+        var addedFiles: [ChatFileAttachment] = []
+        var addedImages: [ChatImageAttachment] = []
+        var limitHit = false
+
+        for attachment in result.attachments {
+            switch attachment {
+            case .file(let file):
+                if files.count + addedFiles.count >= FileAttachmentEncoder.maxFiles {
+                    limitHit = true
+                } else {
+                    let used = files.reduce(0) { $0 + $1.text.count } + addedFiles.reduce(0) { $0 + $1.text.count }
+                    let remaining = FileAttachmentEncoder.maxTotalTextChars - used
+                    if remaining <= 0 {
+                        limitHit = true
+                    } else if file.text.count > remaining {
+                        addedFiles.append(ChatFileAttachment(name: file.name, mimeType: file.mimeType, text: String(file.text.prefix(remaining))))
+                        limitHit = true
+                    } else {
+                        addedFiles.append(file)
+                    }
+                }
+            case .image(let image):
+                if images.count + addedImages.count >= 4 {
+                    limitHit = true
+                } else {
+                    addedImages.append(image)
+                }
+            }
+        }
+
+        files.append(contentsOf: addedFiles)
+        images.append(contentsOf: addedImages)
+        if limitHit {
+            attachmentError = "Up to 6 files and 4 images"
+        } else if result.skipped > 0 {
+            attachmentError = "Some files couldn't be read"
+        } else {
+            attachmentError = nil
+        }
     }
 
     private func accessItem(_ title: String, _ level: String) -> some View {
@@ -1707,7 +1766,12 @@ private enum ImageAttachmentEncoder {
     }
 }
 
-private enum ImportedAttachment {
+private struct AttachmentBatchResult: Sendable {
+    let attachments: [ImportedAttachment]
+    let skipped: Int
+}
+
+private enum ImportedAttachment: Sendable {
     case file(ChatFileAttachment)
     case image(ChatImageAttachment)
 }
@@ -1717,6 +1781,19 @@ private enum FileAttachmentEncoder {
     static let maxTotalTextChars = 120_000
     private static let maxTextChars = 40_000
     private static let maxBytes = 12 * 1024 * 1024
+
+    static func attachments(from urls: [URL]) -> AttachmentBatchResult {
+        var attachments: [ImportedAttachment] = []
+        var skipped = 0
+        for url in urls {
+            do {
+                attachments.append(try attachment(from: url))
+            } catch {
+                skipped += 1
+            }
+        }
+        return AttachmentBatchResult(attachments: attachments, skipped: skipped)
+    }
 
     static func attachment(from url: URL) throws -> ImportedAttachment {
         let didAccess = url.startAccessingSecurityScopedResource()
