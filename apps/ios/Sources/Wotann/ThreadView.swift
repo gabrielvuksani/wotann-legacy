@@ -108,6 +108,7 @@ private struct ThreadQuestionOrComposer: View {
                 modelGroups: model.modelGroups,
                 modelId: model.modelId,
                 effort: model.effort,
+                providerKind: model.providerKind,
                 seedText: model.seedText,
                 draft: $composerDraft,
                 autoFocus: model.isNew,
@@ -1016,6 +1017,7 @@ struct ConsoleComposer: View {
     var modelGroups: [ModelGroupChoice] = []
     let modelId: String?
     let effort: String?
+    let providerKind: String?
     let seedText: String
     @Binding var draft: String?
     let autoFocus: Bool
@@ -1061,6 +1063,35 @@ struct ConsoleComposer: View {
     }
     private var currentEffort: String? {
         effort ?? currentModel?.efforts.first?.value
+    }
+    private var suggestedModels: [SuggestedModelChoice] {
+        guard models.count > 12 || visibleGroups.contains(where: { $0.models.count > 12 }) else { return [] }
+        var seen = Set<String>()
+        var picks: [SuggestedModelChoice] = []
+        func add(_ choice: ModelChoice?, provider: String?, providerLabel: String?) {
+            guard let choice else { return }
+            let key = "\(provider ?? "active"):\(choice.id)"
+            guard seen.insert(key).inserted else { return }
+            picks.append(SuggestedModelChoice(choice: choice, provider: provider, providerLabel: providerLabel))
+        }
+
+        if let currentModel {
+            let group = providerKind.flatMap { provider in visibleGroups.first { $0.kind == provider } }
+            add(currentModel, provider: providerKind, providerLabel: group?.label)
+        }
+
+        if visibleGroups.isEmpty {
+            add(models.first(where: { $0.isDefault }), provider: nil, providerLabel: nil)
+            add(models.first, provider: nil, providerLabel: nil)
+        } else {
+            for group in visibleGroups {
+                let provider = group.active ? nil : group.kind
+                let label = visibleGroups.count > 1 ? group.label : nil
+                add(group.models.first(where: { $0.isDefault }), provider: provider, providerLabel: label)
+                add(group.models.first, provider: provider, providerLabel: label)
+            }
+        }
+        return Array(picks.prefix(6))
     }
 
     var body: some View {
@@ -1161,6 +1192,11 @@ struct ConsoleComposer: View {
 
     private var modelPicker: some View {
         Menu {
+            if !suggestedModels.isEmpty {
+                Section("Suggested") {
+                    suggestedModelEntries(suggestedModels)
+                }
+            }
             if visibleGroups.count > 1 {
                 ForEach(visibleGroups) { group in
                     Section(group.label) {
@@ -1175,6 +1211,21 @@ struct ConsoleComposer: View {
                 modelPill(maxWidth: 124, showsText: true)
                 modelPill(maxWidth: 88, showsText: true)
                 modelPill(maxWidth: nil, showsText: false)
+            }
+        }
+    }
+
+    @ViewBuilder private func suggestedModelEntries(_ picks: [SuggestedModelChoice]) -> some View {
+        ForEach(picks) { pick in
+            if pick.choice.efforts.isEmpty {
+                modelItem(pick.label, pick.choice.id, nil, provider: pick.provider,
+                          on: currentModelId == pick.choice.id && currentEffort == nil)
+            } else {
+                ForEach(pick.choice.efforts) { effort in
+                    modelItem("\(pick.label) \u{00B7} \(effort.label)", pick.choice.id, effort.value,
+                              provider: pick.provider,
+                              on: currentModelId == pick.choice.id && currentEffort == effort.value)
+                }
             }
         }
     }
@@ -1451,6 +1502,19 @@ struct ConsoleComposer: View {
         Button { setModel(id, effort, provider) } label: {
             if on { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
+    }
+}
+
+private struct SuggestedModelChoice: Identifiable {
+    let choice: ModelChoice
+    let provider: String?
+    let providerLabel: String?
+
+    var id: String { "\(provider ?? "active"):\(choice.id)" }
+
+    var label: String {
+        guard let providerLabel, !providerLabel.isEmpty else { return choice.label }
+        return "\(choice.label) \u{00B7} \(providerLabel)"
     }
 }
 

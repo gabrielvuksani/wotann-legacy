@@ -108,6 +108,38 @@ struct Composer: View {
         return visibleGroups.first { $0.kind == selectedProvider && !$0.active }?.label
     }
 
+    private var suggestedModels: [SuggestedModel] {
+        guard models.count > 12 || visibleGroups.contains(where: { $0.models.count > 12 }) else { return [] }
+        var seen = Set<String>()
+        var picks: [SuggestedModel] = []
+        func add(_ option: ModelOption?, provider: String?, providerLabel: String?) {
+            guard let option else { return }
+            let key = "\(provider ?? "active"):\(option.id)"
+            guard seen.insert(key).inserted else { return }
+            picks.append(SuggestedModel(option: option, provider: provider, providerLabel: providerLabel))
+        }
+
+        if let selectedProvider, let currentModel {
+            let group = visibleGroups.first { $0.kind == selectedProvider }
+            add(currentModel, provider: selectedProvider, providerLabel: group?.label)
+        } else {
+            add(currentModel, provider: nil, providerLabel: nil)
+        }
+
+        if visibleGroups.isEmpty {
+            add(models.first(where: { $0.isDefault }), provider: nil, providerLabel: nil)
+            add(models.first, provider: nil, providerLabel: nil)
+        } else {
+            for group in visibleGroups {
+                let provider = group.active ? nil : group.kind
+                let label = visibleGroups.count > 1 ? group.label : nil
+                add(group.models.first(where: { $0.isDefault }), provider: provider, providerLabel: label)
+                add(group.models.first, provider: provider, providerLabel: label)
+            }
+        }
+        return Array(picks.prefix(6))
+    }
+
     // The project this conversation is filed under, or nil for a loose chat.
     private var currentProject: Project? {
         guard let selectedProjectId else { return nil }
@@ -158,6 +190,11 @@ struct Composer: View {
             // server that is down must not hide the pill and strand the user on it.
             if !models.isEmpty || !visibleGroups.isEmpty, let onModelChange {
                 Menu {
+                    if !suggestedModels.isEmpty {
+                        Section("Suggested") {
+                            suggestedModelEntries(suggestedModels, change: onModelChange)
+                        }
+                    }
                     // With more than one configured provider the menu groups by provider; picking
                     // outside the active section pins the conversation to that provider. Groups also
                     // render when the active menu is empty, so the headers explain what remains.
@@ -192,6 +229,23 @@ struct Composer: View {
         .padding(.trailing, 8)
         .padding(.bottom, 8)
         .padding(.top, 2)
+    }
+
+    @ViewBuilder private func suggestedModelEntries(
+        _ options: [SuggestedModel],
+        change: @escaping (String, String?, String?) -> Void
+    ) -> some View {
+        ForEach(options) { pick in
+            if pick.option.efforts.isEmpty {
+                Button(pick.label) { change(pick.option.id, nil, pick.provider) }
+            } else {
+                Menu(pick.label) {
+                    ForEach(pick.option.efforts) { effort in
+                        Button(effort.label) { change(pick.option.id, effort.value, pick.provider) }
+                    }
+                }
+            }
+        }
     }
 
     // One provider's models as menu entries. A model with an effort ladder opens a submenu of
@@ -284,6 +338,19 @@ struct Composer: View {
     private func submit() {
         guard canSend else { return }
         onSend()
+    }
+}
+
+private struct SuggestedModel: Identifiable {
+    let option: ModelOption
+    let provider: String?
+    let providerLabel: String?
+
+    var id: String { "\(provider ?? "active"):\(option.id)" }
+
+    var label: String {
+        guard let providerLabel, !providerLabel.isEmpty else { return option.label }
+        return "\(option.label) \u{00B7} \(providerLabel)"
     }
 }
 
