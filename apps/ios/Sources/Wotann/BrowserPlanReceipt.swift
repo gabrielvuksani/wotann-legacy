@@ -7,12 +7,15 @@ struct BrowserPlanReceipt: Equatable, Sendable {
     let startPageState: String?
     let checks: [String]
     let steps: [BrowserPlanStepReceipt]
+    let blockedHosts: [BrowserPlanBlockedHostReceipt]
     let rollback: BrowserPlanRollbackReceipt?
 
     var okCount: Int { steps.filter(\.ok).count }
+    var blockedRequestCount: Int { blockedHosts.reduce(0) { $0 + $1.count } }
     var summary: String {
         var parts = ["\(verified ? "Verified" : "Checked") \(okCount)/\(steps.count) browser steps"]
         if let route = routeSummary { parts.append(route) }
+        if blockedRequestCount > 0 { parts.append("blocked \(blockedRequestCount) off-list") }
         if let failed = steps.first(where: { !$0.ok }) {
             parts.append("step \(failed.displayIndex) \(failed.action): \(receiptClip(failed.error ?? "failed"))")
         }
@@ -41,6 +44,15 @@ struct BrowserPlanReceipt: Equatable, Sendable {
         let startLabel = shortState(start)
         return startLabel == finalLabel ? "state \(finalLabel)" : "state \(startLabel) -> \(finalLabel)"
     }
+}
+
+struct BrowserPlanBlockedHostReceipt: Identifiable, Equatable, Sendable {
+    var id: String { host }
+    let host: String
+    let count: Int
+    let urlCount: Int
+    let latestUrl: String
+    let reasons: [String]
 }
 
 struct BrowserPlanStepReceipt: Identifiable, Equatable, Sendable {
@@ -98,6 +110,15 @@ func browserPlanReceipt(_ data: [String: Any]) -> BrowserPlanReceipt? {
             detail: row["detail"] as? String
         )
     }
+    let blockedHosts = (data["blockedHosts"] as? [[String: Any]] ?? []).map { row in
+        BrowserPlanBlockedHostReceipt(
+            host: row["host"] as? String ?? "site",
+            count: row["count"] as? Int ?? 0,
+            urlCount: row["urlCount"] as? Int ?? 0,
+            latestUrl: row["latestUrl"] as? String ?? "",
+            reasons: row["reasons"] as? [String] ?? []
+        )
+    }
     let rollback = (data["rollback"] as? [String: Any]).map { raw in
         BrowserPlanRollbackReceipt(
             attempted: raw["attempted"] as? Bool ?? false,
@@ -116,6 +137,7 @@ func browserPlanReceipt(_ data: [String: Any]) -> BrowserPlanReceipt? {
         startPageState: data["startPageState"] as? String,
         checks: data["checks"] as? [String] ?? [],
         steps: steps,
+        blockedHosts: blockedHosts,
         rollback: rollback
     )
 }
@@ -141,6 +163,9 @@ struct BrowserPlanReceiptView: View {
             if receipt.routeSummary != nil || receipt.stateTransition != nil || !receipt.checks.isEmpty {
                 BrowserPlanStateDiff(receipt: receipt)
             }
+            if !receipt.blockedHosts.isEmpty {
+                BrowserPlanBlockedHostsView(hosts: receipt.blockedHosts)
+            }
             ForEach(receipt.steps) { step in
                 BrowserPlanStepRow(step: step)
             }
@@ -151,6 +176,49 @@ struct BrowserPlanReceiptView: View {
         .padding(9)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private struct BrowserPlanBlockedHostsView: View {
+    let hosts: [BrowserPlanBlockedHostReceipt]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Ink.warm)
+                Text("Contained web requests")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Ink.ink2)
+                Spacer(minLength: 4)
+                Text("\(hosts.reduce(0) { $0 + $1.count }) blocked")
+                    .font(.monoUI(9.5, .semibold))
+                    .foregroundStyle(Ink.ink3)
+                    .lineLimit(1)
+            }
+            ForEach(Array(hosts.prefix(3))) { host in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(host.host)
+                        .font(.monoUI(10.5, .medium))
+                        .foregroundStyle(Ink.ink2)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(blockedHostDetail(host))
+                        .font(.system(size: 10))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(1)
+                }
+            }
+            if hosts.count > 3 {
+                Text("+ \(hosts.count - 3) more blocked site\(hosts.count - 3 == 1 ? "" : "s")")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Ink.ink3)
+            }
+        }
+        .padding(8)
+        .background(Ink.warm.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.warm.opacity(0.18), lineWidth: 0.5))
     }
 }
 
@@ -187,6 +255,22 @@ private struct BrowserPlanStateDiff: View {
         .padding(8)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.hair, lineWidth: 0.5))
+    }
+}
+
+private func blockedHostDetail(_ host: BrowserPlanBlockedHostReceipt) -> String {
+    let urlCopy = host.urlCount == 1 ? "URL" : "URLs"
+    let reason = host.reasons.first.map { " - \(blockedReasonLabel($0))" } ?? ""
+    return "\(host.count) across \(host.urlCount) \(urlCopy)\(reason)"
+}
+
+private func blockedReasonLabel(_ raw: String) -> String {
+    switch raw {
+    case "off_allowlist": return "off list"
+    case "internal_target", "internal_dns": return "private target"
+    case "unsupported_scheme": return "unsupported"
+    case "invalid_url": return "invalid"
+    default: return raw.replacingOccurrences(of: "_", with: " ")
     }
 }
 

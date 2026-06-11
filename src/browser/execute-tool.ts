@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
-import type { BrowserSession, BrowserWaitTarget, PageView } from "./session";
+import type { BlockedRequest, BrowserSession, BrowserWaitTarget, PageView } from "./session";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { parseOutline } from "./stage";
 import { emitStage, formatPage } from "./tool-format";
@@ -173,6 +173,14 @@ type PlanStepReceipt = {
   readonly detail: string | null;
 };
 
+type PlanBlockedHostReceipt = {
+  readonly host: string;
+  readonly count: number;
+  readonly urlCount: number;
+  readonly latestUrl: string;
+  readonly reasons: readonly string[];
+};
+
 class BrowserPlanStepError extends Error {
   readonly view: PageView | null;
   readonly detail: string | null;
@@ -247,6 +255,7 @@ function planReceiptData(input: {
   readonly failedPageState: string | null;
   readonly checks: readonly string[];
   readonly steps: readonly PlanStepReceipt[];
+  readonly blockedHosts: readonly PlanBlockedHostReceipt[];
   readonly rollback: PlanRollbackReceipt;
 }): Json {
   return {
@@ -258,6 +267,13 @@ function planReceiptData(input: {
     failedUrl: input.failedUrl,
     failedPageState: input.failedPageState,
     checks: [...input.checks],
+    blockedHosts: input.blockedHosts.map((host) => ({
+      host: host.host,
+      count: host.count,
+      urlCount: host.urlCount,
+      latestUrl: host.latestUrl,
+      reasons: [...host.reasons],
+    })),
     steps: input.steps.map((step) => ({
       index: step.index,
       action: step.action,
@@ -280,6 +296,55 @@ function planReceiptData(input: {
       error: input.rollback.error,
     },
   };
+}
+
+function blockedHostReceipts(blocked: readonly BlockedRequest[], limit = 4): readonly PlanBlockedHostReceipt[] {
+  const byHost = new Map<string, {
+    count: number;
+    urls: Set<string>;
+    reasons: Set<string>;
+    latestUrl: string;
+    latestSeenAt: string;
+  }>();
+  for (const row of blocked) {
+    const host = row.host || "(unknown)";
+    const current = byHost.get(host);
+    const latestSeenAt = row.lastSeenAt ?? "";
+    if (current === undefined) {
+      byHost.set(host, {
+        count: row.count,
+        urls: new Set([row.url]),
+        reasons: new Set(row.reason !== undefined ? [row.reason] : []),
+        latestUrl: row.url,
+        latestSeenAt,
+      });
+      continue;
+    }
+    current.count += row.count;
+    current.urls.add(row.url);
+    if (row.reason !== undefined) current.reasons.add(row.reason);
+    if (latestSeenAt >= current.latestSeenAt) {
+      current.latestSeenAt = latestSeenAt;
+      current.latestUrl = row.url;
+    }
+  }
+  return [...byHost.entries()]
+    .map(([host, value]) => ({
+      host,
+      count: value.count,
+      urlCount: value.urls.size,
+      latestUrl: value.latestUrl,
+      reasons: [...value.reasons].sort(),
+      latestSeenAt: value.latestSeenAt,
+    }))
+    .sort((a, b) => b.latestSeenAt.localeCompare(a.latestSeenAt) || b.count - a.count || a.host.localeCompare(b.host))
+    .slice(0, limit)
+    .map(({ latestSeenAt: _latestSeenAt, ...host }) => host);
+}
+
+function browserBlockedRequests(browser: BrowserSession): readonly BlockedRequest[] {
+  const maybeBrowser = browser as BrowserSession & { blockedRequests?: unknown };
+  return typeof maybeBrowser.blockedRequests === "function" ? maybeBrowser.blockedRequests() : [];
 }
 
 function stepReceipt(
@@ -458,6 +523,7 @@ export const browseExecute = defineTool({
     .strict(),
   async run(args, ctx) {
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
+    const browser = ctx.browser;
     const sensitiveEntry = firstUnacknowledgedSensitiveEntry(entriesForExecuteSteps(args.steps));
     if (sensitiveEntry !== undefined) return sensitiveRefusal(sensitiveEntry, `run the browser plan "${args.intent}"`);
     const fresh = await requireFreshPageState(ctx, args.pageState);
@@ -466,6 +532,7 @@ export const browseExecute = defineTool({
     let view = fresh.view;
     let completedActions = 0;
     const stepReceipts: PlanStepReceipt[] = [];
+    const receiptBlockedHosts = () => blockedHostReceipts(browserBlockedRequests(browser));
     for (const [index, step] of args.steps.entries()) {
       const beforeStep = view;
       try {
@@ -497,6 +564,7 @@ export const browseExecute = defineTool({
             failedPageState: (failedView ?? view).state,
             checks: [],
             steps: stepReceipts,
+            blockedHosts: receiptBlockedHosts(),
             rollback: rollback.receipt,
           }),
         };
@@ -523,6 +591,7 @@ export const browseExecute = defineTool({
             failedPageState: failedView.state,
             checks: [],
             steps: stepReceipts,
+            blockedHosts: receiptBlockedHosts(),
             rollback: rollback.receipt,
           }),
         };
@@ -558,6 +627,7 @@ export const browseExecute = defineTool({
           failedPageState: failedView.state,
           checks: verified.lines,
           steps: stepReceipts,
+          blockedHosts: receiptBlockedHosts(),
           rollback: rollback.receipt,
         }),
       };
@@ -578,6 +648,7 @@ export const browseExecute = defineTool({
         failedPageState: null,
         checks: verified.lines,
         steps: stepReceipts,
+        blockedHosts: receiptBlockedHosts(),
         rollback: { attempted: false, actionCount: completedActions, undoneCount: 0, ok: true, url: null, pageState: null, error: null },
       }),
     };

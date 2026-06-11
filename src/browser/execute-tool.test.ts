@@ -263,6 +263,77 @@ describe("browser/execute-tool", () => {
     expect(undoCalls).toBe(0);
   });
 
+  test("browse_execute receipt summarizes blocked off-list hosts", async () => {
+    const res = await browseExecute.invoke(
+      {
+        intent: "Check a page with contained third-party requests",
+        pageState: currentState,
+        steps: [{ action: "assert", expect: { text: "current text" } }],
+        expect: { text: "current text" },
+      },
+      {
+        root: "/",
+        browser: {
+          ...fakeBrowser,
+          blockedRequests() {
+            return [
+              {
+                host: "ads.example",
+                url: "https://ads.example/pixel",
+                count: 2,
+                scheme: "https",
+                reason: "off_allowlist",
+                lastSeenAt: "2026-06-11T03:00:00.000Z",
+              },
+              {
+                host: "cdn.example",
+                url: "https://cdn.example/widget.js",
+                count: 1,
+                scheme: "https",
+                reason: "off_allowlist",
+                lastSeenAt: "2026-06-11T03:01:00.000Z",
+              },
+              {
+                host: "ads.example",
+                url: "https://ads.example/track",
+                count: 3,
+                scheme: "https",
+                reason: "off_allowlist",
+                lastSeenAt: "2026-06-11T03:02:00.000Z",
+              },
+            ];
+          },
+        },
+      },
+    );
+    expect(res.ok).toBe(true);
+    const data = res.data as {
+      readonly blockedHosts: ReadonlyArray<{
+        readonly host: string;
+        readonly count: number;
+        readonly urlCount: number;
+        readonly latestUrl: string;
+        readonly reasons: readonly string[];
+      }>;
+    };
+    expect(data.blockedHosts).toEqual([
+      {
+        host: "ads.example",
+        count: 5,
+        urlCount: 2,
+        latestUrl: "https://ads.example/track",
+        reasons: ["off_allowlist"],
+      },
+      {
+        host: "cdn.example",
+        count: 1,
+        urlCount: 1,
+        latestUrl: "https://cdn.example/widget.js",
+        reasons: ["off_allowlist"],
+      },
+    ]);
+  });
+
   test("browse_execute can wait for transient text to disappear", async () => {
     const res = await browseExecute.invoke(
       {
