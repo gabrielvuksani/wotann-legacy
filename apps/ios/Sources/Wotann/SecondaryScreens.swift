@@ -1417,6 +1417,7 @@ private struct RecipeLibraryRow: View {
                             Button("Reminder due") { watchPath = "Reminders: reminder due" }
                             Button("Unread mail") { watchPath = "Mail: unread message" }
                             Button("Note changed") { watchPath = "Notes: note changed" }
+                            Button("Music playing") { watchPath = "Music: track playing" }
                             if !recentAppEvents.isEmpty {
                                 Divider()
                                 ForEach(recentAppEvents) { event in

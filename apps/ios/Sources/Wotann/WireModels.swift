@@ -645,6 +645,7 @@ struct AutonomyBriefingAppEvent: Identifiable, Sendable, Equatable {
             .replacingOccurrences(of: "Reminders: ", with: "")
             .replacingOccurrences(of: "Mail: ", with: "")
             .replacingOccurrences(of: "Notes: ", with: "")
+            .replacingOccurrences(of: "Music: ", with: "")
     }
 }
 

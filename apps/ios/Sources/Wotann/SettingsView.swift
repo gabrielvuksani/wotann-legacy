@@ -593,6 +593,11 @@ struct SettingsView: View {
                     goalCadence = "manual"
                     goalTriggerPath = "Notes: note changed"
                 }
+                Button("Music playing") {
+                    goalTriggerKind = "app_event"
+                    goalCadence = "manual"
+                    goalTriggerPath = "Music: track playing"
+                }
                 if !app.autonomyBriefing.recentAppEvents.isEmpty {
                     Divider()
                     ForEach(app.autonomyBriefing.recentAppEvents) { event in
@@ -664,7 +669,7 @@ struct SettingsView: View {
     }
 
     private var goalTriggerPlaceholder: String {
-        goalTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, or Location event" : "Workspace path to watch"
+        goalTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, Music, or Location event" : "Workspace path to watch"
     }
 
     private var canAddGoal: Bool {
@@ -1469,6 +1474,11 @@ private struct GoalCard: View {
                     draftTriggerPath = "Notes: note changed"
                     showsFileTriggerEditor = true
                 }
+                Button("Music playing") {
+                    draftTriggerKind = "app_event"
+                    draftTriggerPath = "Music: track playing"
+                    showsFileTriggerEditor = true
+                }
                 if !recentAppEvents.isEmpty {
                     Divider()
                     ForEach(recentAppEvents) { event in
@@ -1544,7 +1554,7 @@ private struct GoalCard: View {
     }
 
     private var editorPlaceholder: String {
-        editorTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, or Location event" : "Workspace path to watch"
+        editorTriggerKind == "app_event" ? "Calendar, Reminders, Mail, Notes, Music, or Location event" : "Workspace path to watch"
     }
 
     private var goalTriggerSymbol: String {
