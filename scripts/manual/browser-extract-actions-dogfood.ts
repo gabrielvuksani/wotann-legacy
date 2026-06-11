@@ -1,0 +1,174 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { browseExtract } from "../../src/browser/perception-tools";
+import { browseClick, browseType } from "../../src/browser/tools";
+import { browseSelect } from "../../src/browser/select-tool";
+import { createBrowserSession } from "../../src/browser/session";
+import type { Json } from "../../src/shared/json";
+
+const html = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Wotann Extract Action Dogfood</title>
+  </head>
+  <body style="font-family: system-ui, sans-serif; max-width: 720px; margin: 3rem auto;">
+    <h1>Extract action dogfood</h1>
+    <p>This page proves browse_extract suggestedAction arguments against a real browser page.</p>
+    <a href="#docs" onclick="document.querySelector('#result').textContent = 'Docs opened from extracted link.'">Target docs</a>
+    <form aria-label="Target setup" style="display: grid; gap: 1rem; margin-top: 1.5rem;">
+      <label>
+        Email target
+        <input aria-label="Email target" name="email" autocomplete="off">
+      </label>
+      <label>
+        Plan target
+        <select aria-label="Plan target" name="plan">
+          <option>Basic</option>
+          <option>Pro</option>
+        </select>
+      </label>
+      <button type="button" aria-label="Launch target report" onclick="document.querySelector('#result').textContent = 'Report launched from extracted button.'">Launch target report</button>
+    </form>
+    <main id="result" aria-live="polite"></main>
+    <section id="docs" aria-label="Target docs section"></section>
+  </body>
+</html>`;
+
+type SuggestedAction = {
+  readonly tool?: string;
+  readonly arguments?: Readonly<Record<string, Json>>;
+  readonly missing?: readonly string[];
+  readonly options?: string;
+};
+
+type ExtractData = {
+  readonly items?: readonly Json[];
+};
+
+function objectValue(value: Json | undefined): Readonly<Record<string, Json>> {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) return value as Readonly<Record<string, Json>>;
+  throw new Error("Expected an object value.");
+}
+
+function suggestedAction(item: Json): SuggestedAction | undefined {
+  const object = objectValue(item);
+  const action = object["suggestedAction"];
+  if (typeof action !== "object" || action === null || Array.isArray(action)) return undefined;
+  return action as SuggestedAction;
+}
+
+function actionArgs(action: SuggestedAction): Readonly<Record<string, Json>> {
+  if (typeof action.arguments === "object" && action.arguments !== null && !Array.isArray(action.arguments)) {
+    return action.arguments;
+  }
+  throw new Error(`Suggested action for ${action.tool ?? "unknown tool"} is missing arguments.`);
+}
+
+function str(value: Json | undefined, name: string): string {
+  if (typeof value !== "string" || value.length === 0) throw new Error(`Expected ${name} to be a non-empty string.`);
+  return value;
+}
+
+function bool(value: Json | undefined): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+async function main(): Promise<void> {
+  const profile = await mkdtemp(join(tmpdir(), "wotann-browser-extract-dogfood-profile-"));
+  const browser = createBrowserSession({
+    userDataDir: profile,
+    headless: process.env["WOTANN_DOGFOOD_HEADLESS"] === "1",
+    allowlist: [],
+  });
+  const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+  const root = process.cwd();
+
+  async function reset(): Promise<void> {
+    await browser.read(url);
+  }
+
+  async function extract(kind: "links" | "buttons" | "fields"): Promise<readonly SuggestedAction[]> {
+    const result = await browseExtract.invoke({ kind, limit: 12 }, { root, browser });
+    if (!result.ok) throw new Error(result.content);
+    const data = result.data as ExtractData;
+    return (data.items ?? []).map(suggestedAction).filter((item): item is SuggestedAction => item !== undefined);
+  }
+
+  try {
+    await reset();
+    const linkAction = (await extract("links")).find((action) => action.tool === "browse_click" && actionArgs(action)["name"] === "Target docs");
+    if (linkAction === undefined) throw new Error("browse_extract did not suggest a click action for the Target docs link.");
+    const linkArgs = actionArgs(linkAction);
+    const linkResult = await browseClick.invoke({
+      role: str(linkArgs["role"], "link role"),
+      name: str(linkArgs["name"], "link name"),
+      pageState: str(linkArgs["pageState"], "link pageState"),
+    }, { root, browser });
+    if (!linkResult.ok) throw new Error(linkResult.content);
+    if (!linkResult.content.includes("Docs opened from extracted link.")) {
+      throw new Error("The suggested link action ran, but the returned page did not show the expected link result.");
+    }
+
+    await reset();
+    const buttonAction = (await extract("buttons")).find((action) => action.tool === "browse_click" && actionArgs(action)["name"] === "Launch target report");
+    if (buttonAction === undefined) throw new Error("browse_extract did not suggest a click action for the Launch target report button.");
+    const buttonArgs = actionArgs(buttonAction);
+    const buttonResult = await browseClick.invoke({
+      role: str(buttonArgs["role"], "button role"),
+      name: str(buttonArgs["name"], "button name"),
+      pageState: str(buttonArgs["pageState"], "button pageState"),
+    }, { root, browser });
+    if (!buttonResult.ok) throw new Error(buttonResult.content);
+    if (!buttonResult.content.includes("Report launched from extracted button.")) {
+      throw new Error("The suggested button action ran, but the returned page did not show the expected button result.");
+    }
+
+    await reset();
+    const fieldActions = await extract("fields");
+    const emailAction = fieldActions.find((action) => action.tool === "browse_type" && actionArgs(action)["name"] === "Email target");
+    if (emailAction === undefined) throw new Error("browse_extract did not suggest a type action for the Email target field.");
+    const emailArgs = actionArgs(emailAction);
+    const typeResult = await browseType.invoke({
+      role: str(emailArgs["role"], "email role"),
+      name: str(emailArgs["name"], "email name"),
+      pageState: str(emailArgs["pageState"], "email pageState"),
+      replace: bool(emailArgs["replace"]) ?? true,
+      text: "wotann@example.test",
+    }, { root, browser });
+    if (!typeResult.ok) throw new Error(typeResult.content);
+
+    await reset();
+    const selectAction = (await extract("fields")).find((action) => action.tool === "browse_select" && actionArgs(action)["name"] === "Plan target");
+    if (selectAction === undefined) throw new Error("browse_extract did not suggest a select action for the Plan target field.");
+    const selectArgs = actionArgs(selectAction);
+    if (!selectAction.missing?.includes("option")) throw new Error("Select suggestion did not mark option as missing.");
+    const selectResult = await browseSelect.invoke({
+      role: str(selectArgs["role"], "select role"),
+      name: str(selectArgs["name"], "select name"),
+      pageState: str(selectArgs["pageState"], "select pageState"),
+      option: "Pro",
+    }, { root, browser });
+    if (!selectResult.ok) throw new Error(selectResult.content);
+
+    console.log(JSON.stringify({
+      ok: true,
+      proved: {
+        link: { tool: linkAction.tool, name: linkArgs["name"], contentIncludesResult: linkResult.content.includes("Docs opened from extracted link.") },
+        button: { tool: buttonAction.tool, name: buttonArgs["name"] },
+        textbox: { tool: emailAction.tool, name: emailArgs["name"], missing: emailAction.missing },
+        select: { tool: selectAction.tool, name: selectArgs["name"], missing: selectAction.missing, options: selectAction.options },
+      },
+    }, null, 2));
+  } finally {
+    await browser.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});
