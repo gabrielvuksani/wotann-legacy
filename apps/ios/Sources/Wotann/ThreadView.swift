@@ -349,7 +349,7 @@ private struct ConversationScrollFollower: View {
 
     private var liveSignal: String {
         guard let turn = model.latest, turn.running else { return "idle" }
-        return "\(turn.id).\(turn.answerScrollBucket).\(turn.steps.count).\(turn.actionStepCount)"
+        return "\(turn.id).\(turn.answerScrollBucket).\(turn.liveStageRevision)"
     }
 }
 
@@ -698,29 +698,18 @@ private struct LiveStageSnapshot: Equatable {
 
     @MainActor
     init(turn: Turn) {
+        // Observe the coarse revision, then read the ignored cached projection. This keeps the live Watch
+        // card off the full mutable receipt array while preserving complete work history below the answer.
+        _ = turn.liveStageRevision
+        let state = turn.liveStageState
         self.frame = turn.frame
-        self.thinking = turn.thinking
-        self.steps = Array(turn.steps.suffix(6))
+        self.thinking = state.thinking
+        self.steps = state.steps
         self.startedAt = turn.startedAt
-        self.pocketStep = Self.pocketStep(steps: turn.steps, thinking: turn.thinking)
-        self.pocketSymbol = Self.pocketSymbol(steps: turn.steps)
+        self.pocketStep = state.pocketStep
+        self.pocketSymbol = state.pocketSymbol
         self.pocketPlace = Self.pocketPlace(frame: turn.frame)
-        self.actionStepCount = turn.actionStepCount
-    }
-
-    private static func pocketStep(steps: [TurnStep], thinking: String) -> String? {
-        if let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            return step.text
-        }
-        let clean = thinking.trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty ? nil : clean
-    }
-
-    private static func pocketSymbol(steps: [TurnStep]) -> String {
-        guard let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
-            return "sparkles"
-        }
-        return step.symbol.isEmpty ? "sparkles" : step.symbol
+        self.actionStepCount = state.actionStepCount
     }
 
     private static func pocketPlace(frame: StageFrame?) -> String? {

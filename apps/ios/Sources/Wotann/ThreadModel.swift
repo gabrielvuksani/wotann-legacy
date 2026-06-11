@@ -65,6 +65,17 @@ struct TurnStep: Identifiable, Equatable {
     var toolName: String? = nil
 }
 
+// A narrow, stage-only projection of the active turn. The full step ledger can carry receipts, browser
+// plans, and other trust detail; the live Watch card only needs the current text/glyph/run state. Keeping
+// this cached avoids invalidating the keyboard-adjacent live surface for every detail mutation in `steps`.
+struct LiveStageTurnState: Equatable {
+    var thinking = ""
+    var steps: [TurnStep] = []
+    var pocketStep: String?
+    var pocketSymbol = "sparkles"
+    var actionStepCount = 0
+}
+
 private enum StreamCadence {
     // Keep live output feeling immediate while preventing token/frame bursts from driving SwiftUI at
     // display-refresh speed on device. The user still sees several updates per second; the conversation
@@ -89,6 +100,7 @@ final class Turn: Identifiable {
     var thinking = ""              // the agent's latest narration before it acts (the live caption)
     var answer = ""                // the streamed reply, rendered as markdown
     var answerScrollBucket = 0     // coarse follow signal; keeps parent scroll work off token cadence
+    var liveStageRevision = 0      // coarse Watch-card/scroll signal; avoids observing the full step array
     var frame: StageFrame?         // a live perception frame: the inline Work Stage (computer-use)
     var ledger: [LedgerLine] = []  // the typeset actions, the trust receipt
     var actionStepCount = 0
@@ -104,6 +116,7 @@ final class Turn: Identifiable {
     @ObservationIgnored var answerFlushTask: Task<Void, Never>?
     @ObservationIgnored var pendingStageFrame: StageFrame?
     @ObservationIgnored var stageFlushTask: Task<Void, Never>?
+    @ObservationIgnored var liveStageState = LiveStageTurnState()
 
     init(userText: String?, imageCount: Int = 0, attachmentCount: Int = 0, userSeq: Int? = nil, running: Bool) {
         self.userText = userText
@@ -111,6 +124,46 @@ final class Turn: Identifiable {
         self.userAttachmentCount = attachmentCount
         self.userSeq = userSeq
         self.running = running
+    }
+}
+
+private extension Turn {
+    func refreshLiveStageState() {
+        let next = LiveStageTurnState(
+            thinking: thinking,
+            steps: steps.suffix(4).map(Self.stageStep),
+            pocketStep: Self.pocketStep(steps: steps, thinking: thinking),
+            pocketSymbol: Self.pocketSymbol(steps: steps),
+            actionStepCount: actionStepCount
+        )
+        guard liveStageState != next else { return }
+        liveStageState = next
+        liveStageRevision = liveStageRevision == Int.max ? 0 : liveStageRevision + 1
+    }
+
+    private static func stageStep(_ step: TurnStep) -> TurnStep {
+        TurnStep(
+            id: step.id,
+            symbol: step.symbol,
+            text: step.text,
+            running: step.running,
+            kind: step.kind
+        )
+    }
+
+    private static func pocketStep(steps: [TurnStep], thinking: String) -> String? {
+        if let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return step.text
+        }
+        let clean = thinking.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
+    }
+
+    private static func pocketSymbol(steps: [TurnStep]) -> String {
+        guard let step = steps.reversed().first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            return "sparkles"
+        }
+        return step.symbol.isEmpty ? "sparkles" : step.symbol
     }
 }
 
@@ -542,6 +595,7 @@ final class ThreadModel: Identifiable {
             // user sees "Queued, will run next" instead of a spinner that looks hung.
             if let turn = turnFor(turnId), turn.running, turn.steps.isEmpty {
                 turn.thinking = "Queued \u{2014} will run when the current task finishes"
+                turn.refreshLiveStageState()
             }
         case "done":
             question = nil // any question this turn asked is moot once it settles
@@ -679,6 +733,7 @@ final class ThreadModel: Identifiable {
         turn.pendingStageFrame = nil
         if turn.frame != frame { turn.frame = frame }
         if !frame.intent.isEmpty, turn.thinking != frame.intent { turn.thinking = frame.intent }
+        turn.refreshLiveStageState()
     }
 
     // Fold one streamed step into its turn: the agent's thinking before it acts (a transient caption AND a
@@ -707,6 +762,7 @@ final class ThreadModel: Identifiable {
                 turn.steps.append(TurnStep(id: "thought-\(UUID().uuidString)", symbol: "bubble.left.fill",
                                            text: thought, running: false, kind: .thought))
             }
+            turn.refreshLiveStageState()
         case "tool_call":
             guard let name = payload["name"] as? String else { return }
             let args = payload["arguments"] as? [String: Any] ?? [:]
@@ -716,6 +772,7 @@ final class ThreadModel: Identifiable {
             turn.actionStepCount += 1
             turn.ledger.append(LedgerLine(verb: ledgerVerb(name), target: ledgerTarget(name, args, turn.frame)))
             turn.thinking = "" // the action supersedes the thought it narrated
+            turn.refreshLiveStageState()
         case "tool_result":
             // Mark the matching step done (live frames carry callId; the replayed history log carries id).
             let cid = (payload["callId"] as? String) ?? (payload["id"] as? String)
@@ -731,6 +788,7 @@ final class ThreadModel: Identifiable {
                 } else if let resultData, let detail = browserPromptInjectionStepDetail(resultData) {
                     turn.steps[index].detail = detail
                 }
+                turn.refreshLiveStageState()
             }
             // An artifact the agent built this step (e.g. a comparison): the result carries its id + type,
             // top-level on the live stream or nested under `data` in the replayed log. Tag the turn so it
@@ -771,6 +829,7 @@ final class ThreadModel: Identifiable {
                 text: text,
                 running: false,
                 kind: .note))
+            turn.refreshLiveStageState()
         case "memory_recalled":
             let memories = payload["memories"] as? [[String: Any]] ?? []
             let total = payload["totalCount"] as? Int ?? memories.count
@@ -787,6 +846,7 @@ final class ThreadModel: Identifiable {
             let detail = memoryRecallStepDetail(payload: payload, memories: memories, total: total)
             turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "brain",
                                        text: text, running: false, kind: .note, detail: detail))
+            turn.refreshLiveStageState()
         case "memory_captured":
             // The agent learned something durable about you this turn. Show it as a settled note step so
             // the "I'll remember that" moment is visible here, not only later in the Memory tab.
@@ -794,6 +854,7 @@ final class ThreadModel: Identifiable {
             guard !text.isEmpty else { return }
             turn.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
                                        text: "Remembered: \(shortArg(text))", running: false, kind: .note))
+            turn.refreshLiveStageState()
         case "history_compacted":
             let dropped = payload["droppedSteps"] as? Int ?? 0
             guard dropped > 0 else { return }
@@ -802,6 +863,7 @@ final class ThreadModel: Identifiable {
                                        text: "Compacted \(dropped) repetitive perception \(dropped == 1 ? "step" : "steps")",
                                        running: false,
                                        kind: .note))
+            turn.refreshLiveStageState()
         case "user_message":
             if turn.userSeq == nil, let seq = payload["seq"] as? Int { turn.userSeq = seq }
         default:

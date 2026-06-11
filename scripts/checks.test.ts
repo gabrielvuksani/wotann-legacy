@@ -19,6 +19,7 @@ import {
   checkIosShareIntakeContract,
   checkIosCompanionShortcutsContract,
   checkNativeOnboardingPermissionsContract,
+  checkIosConversationPerformanceContract,
   checkAutopilotBriefingContract,
   allChecks,
 } from "./lib/checks";
@@ -108,6 +109,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("native first-run onboarding asks for the permissions used by normal workflows", () => {
     expect(checkNativeOnboardingPermissionsContract().violations).toEqual([]);
+  });
+
+  test("iOS conversation live updates stay off the token-level hot path", () => {
+    expect(checkIosConversationPerformanceContract().violations).toEqual([]);
   });
 
   test("autopilot exposes a reviewable native briefing contract", () => {

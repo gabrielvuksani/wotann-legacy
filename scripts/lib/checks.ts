@@ -571,6 +571,43 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
 }
 
 /**
+ * D18: the iOS conversation is keyboard-adjacent and stream-heavy. Live replies must not parse markdown
+ * on token cadence, and the Watch card / scroll follower must observe a coarse live projection instead
+ * of the full mutable step receipt array.
+ */
+export function checkIosConversationPerformanceContract(): CheckResult {
+  const violations: string[] = [];
+  const viewPath = "apps/ios/Sources/Wotann/ThreadView.swift";
+  const modelPath = "apps/ios/Sources/Wotann/ThreadModel.swift";
+  const view = existsSync(join(PROJECT_ROOT, viewPath)) ? readFileSync(join(PROJECT_ROOT, viewPath), "utf8") : "";
+  const model = existsSync(join(PROJECT_ROOT, modelPath)) ? readFileSync(join(PROJECT_ROOT, modelPath), "utf8") : "";
+
+  if (!view.includes("if live {\n            Text(text).textSelection(.disabled)") || !view.includes("if !live { parsed = Self.render(text) }")) {
+    violations.push(`${viewPath}: ThreadAnswer must render live text plainly and parse markdown only after settling`);
+  }
+  if (!model.includes("@ObservationIgnored var liveStageState = LiveStageTurnState()")) {
+    violations.push(`${modelPath}: Turn must keep an ignored cached LiveStageTurnState for the Watch card`);
+  }
+  if (!model.includes("var liveStageRevision = 0")) {
+    violations.push(`${modelPath}: Turn must expose a coarse liveStageRevision signal`);
+  }
+  if (!view.includes("_ = turn.liveStageRevision") || !view.includes("let state = turn.liveStageState")) {
+    violations.push(`${viewPath}: LiveStageSnapshot must observe liveStageRevision and read liveStageState`);
+  }
+  if (view.includes("Array(turn.steps.suffix(")) {
+    violations.push(`${viewPath}: LiveStageSnapshot must not rebuild directly from turn.steps`);
+  }
+  const liveSignalStart = view.indexOf("private var liveSignal: String");
+  const liveSignalEnd = liveSignalStart >= 0 ? view.indexOf("\n    }\n}", liveSignalStart) : -1;
+  const liveSignalBlock = liveSignalStart >= 0 && liveSignalEnd > liveSignalStart ? view.slice(liveSignalStart, liveSignalEnd) : "";
+  if (!liveSignalBlock.includes("turn.liveStageRevision") || liveSignalBlock.includes("turn.steps.count") || liveSignalBlock.includes("turn.actionStepCount")) {
+    violations.push(`${viewPath}: ConversationScrollFollower must use liveStageRevision, not raw step/action counts`);
+  }
+
+  return { name: "ios-conversation-performance-contract", violations };
+}
+
+/**
  * D17: Autopilot is only trustworthy if users can see which background work is ready, which work is
  * bounded by review, and which work is held by the daily cap. This guards the same-name briefing RPC and
  * the native cards that explain pre-approved recipe exceptions.
@@ -640,6 +677,7 @@ export function allChecks(): CheckResult[] {
     checkIosShareIntakeContract(),
     checkIosCompanionShortcutsContract(),
     checkNativeOnboardingPermissionsContract(),
+    checkIosConversationPerformanceContract(),
     checkAutopilotBriefingContract(),
   ];
 }
