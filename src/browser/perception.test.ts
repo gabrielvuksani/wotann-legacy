@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { formatAxTree, findTarget, boxCenter, stitchOutline } from "./perception";
+import { BrowserTargetNotFoundError, formatAxTree, findTarget, boxCenter, stitchOutline, targetCandidates } from "./perception";
 import type { AxNode } from "./perception";
 
 const TARGETS: AxNode[] = [
@@ -85,6 +85,21 @@ describe("browser/perception findTarget", () => {
 
   test("an empty role matches by name alone", () => {
     expect(findTarget(TARGETS, "", "Search box")?.backendDOMNodeId).toBe(200);
+  });
+
+  test("targetCandidates suggests nearby actionable role/name pairs", () => {
+    expect(targetCandidates(TARGETS, "button", "Sign out", 3)).toEqual([
+      { role: "button", name: "Sign in" },
+      { role: "link", name: "Sign in to your account" },
+    ]);
+  });
+
+  test("target miss errors include candidate data for self-correction", () => {
+    const candidates = targetCandidates(TARGETS, "button", "Sign out", 2);
+    const err = new BrowserTargetNotFoundError({ role: "button", name: "Sign out" }, candidates);
+    expect(err.message).toContain('could not find a button named "Sign out"');
+    expect(err.message).toContain('button "Sign in"');
+    expect(err.toolData).toEqual({ target: { role: "button", name: "Sign out" }, candidates });
   });
 });
 

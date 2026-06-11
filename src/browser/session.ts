@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, readFileSync, unlinkSync, readlinkSync, readdirS
 import { basename, join } from "node:path";
 
 import { CdpClient, type RawSocket } from "./cdp";
-import { formatAxTree, findTarget, boxCenter, stitchOutline, type AxNode } from "./perception";
+import { BrowserTargetNotFoundError, formatAxTree, findTarget, boxCenter, stitchOutline, targetCandidates, type AxNode, type TargetCandidate } from "./perception";
 import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { blockedRequestsList, recordBlockedRequest } from "./blocked";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
@@ -479,12 +479,10 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
 
   /**
    * Resolve a target (role + name) to the session + backing DOM node that owns it, or throw.
-   * Searches the current page AND its child frames - an element may live inside a cross-origin
-   * iframe, which is a separate session. Retries a few times, re-fetching the trees each
-   * attempt: an element can render a beat late for reasons network-idle won't catch (animations,
-   * deferred mounts). Cheap insurance against the most common flake - "element not found" by timing.
+   * Searches the current page and child frames, retrying for late-rendered elements.
    */
   async function locate(c: CdpClient, target: ElementTarget): Promise<{ sess: string; backendNodeId: number }> {
+    const candidates = new Map<string, TargetCandidate>();
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await sleep(250);
       const cur = current();
@@ -492,14 +490,19 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
       for (const sess of [cur, ...frames]) {
         try {
           const ax = await c.send<{ nodes?: AxNode[] }>("Accessibility.getFullAXTree", {}, sess);
-          const node = findTarget(ax.nodes ?? [], target.role, target.name);
+          const nodes = ax.nodes ?? [];
+          const node = findTarget(nodes, target.role, target.name);
           if (node !== null && node.backendDOMNodeId !== undefined) return { sess, backendNodeId: node.backendDOMNodeId };
+          for (const candidate of targetCandidates(nodes, target.role, target.name, 8)) {
+            const key = `${candidate.role.toLowerCase()}\u0000${candidate.name.toLowerCase()}`;
+            if (!candidates.has(key)) candidates.set(key, candidate);
+          }
         } catch {
           /* a frame can detach mid-search - skip it */
         }
       }
     }
-    throw new Error(`could not find a ${target.role || "element"} named "${target.name}" on the page`);
+    throw new BrowserTargetNotFoundError(target, [...candidates.values()].slice(0, 8));
   }
 
   return {

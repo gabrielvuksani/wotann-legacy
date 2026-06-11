@@ -9,6 +9,11 @@ export interface AxNode {
   readonly backendDOMNodeId?: number;
 }
 
+export interface TargetCandidate {
+  readonly role: string;
+  readonly name: string;
+}
+
 /**
  * Find the accessibility node a model is targeting by its role + accessible name (as
  * it appeared in the snapshot). Pure. Only nodes with a real `backendDOMNodeId` are
@@ -28,6 +33,110 @@ export function findTarget(nodes: readonly AxNode[], role: string, name: string)
   const exact = candidates.find((n) => (n.name?.value ?? "").trim().toLowerCase() === wantName);
   if (exact !== undefined) return exact;
   return candidates.find((n) => (n.name?.value ?? "").toLowerCase().includes(wantName)) ?? null;
+}
+
+function words(value: string): readonly string[] {
+  return value.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+function tokenOverlapScore(a: string, b: string): number {
+  const left = new Set(words(a));
+  const right = new Set(words(b));
+  if (left.size === 0 || right.size === 0) return 0;
+  let overlap = 0;
+  for (const token of left) {
+    if (right.has(token)) overlap += 1;
+  }
+  return overlap / Math.max(left.size, right.size);
+}
+
+function candidateScore(input: {
+  readonly role: string;
+  readonly name: string;
+  readonly wantedRole: string;
+  readonly wantedName: string;
+}): number {
+  const role = input.role.trim().toLowerCase();
+  const name = input.name.trim().toLowerCase();
+  const wantedRole = input.wantedRole.trim().toLowerCase();
+  const wantedName = input.wantedName.trim().toLowerCase();
+
+  let score = 0;
+  if (wantedRole.length === 0) score += 1;
+  else if (role === wantedRole) score += 6;
+  else if (role.includes(wantedRole) || wantedRole.includes(role)) score += 2;
+
+  if (wantedName.length === 0) return score;
+  if (name === wantedName) score += 10;
+  else if (name.includes(wantedName) || wantedName.includes(name)) score += 7;
+  else score += tokenOverlapScore(name, wantedName) * 5;
+
+  return score;
+}
+
+/**
+ * Return nearby role/name targets when an action misses. This turns a dead-end
+ * "could not find" into a self-correction hint without another page extraction.
+ */
+export function targetCandidates(
+  nodes: readonly AxNode[],
+  role: string,
+  name: string,
+  limit = 6,
+): readonly TargetCandidate[] {
+  const scored = nodes
+    .map((node, order) => {
+      const candidateRole = (node.role?.value ?? "").trim();
+      const candidateName = (node.name?.value ?? "").trim();
+      if (
+        node.backendDOMNodeId === undefined ||
+        node.ignored === true ||
+        candidateRole.length === 0 ||
+        candidateName.length === 0 ||
+        NOISE_ROLES.has(candidateRole)
+      ) {
+        return null;
+      }
+      return {
+        role: candidateRole,
+        name: candidateName,
+        score: candidateScore({ role: candidateRole, name: candidateName, wantedRole: role, wantedName: name }),
+        order,
+      };
+    })
+    .filter((candidate): candidate is TargetCandidate & { readonly score: number; readonly order: number } => candidate !== null)
+    .filter((candidate) => candidate.score > 0)
+    .sort((a, b) => b.score - a.score || a.order - b.order);
+
+  const out: TargetCandidate[] = [];
+  const seen = new Set<string>();
+  for (const candidate of scored) {
+    const key = `${candidate.role.toLowerCase()}\u0000${candidate.name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ role: candidate.role, name: candidate.name });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function quoteCandidate(candidate: TargetCandidate): string {
+  const clipped = candidate.name.length > 80 ? `${candidate.name.slice(0, 77)}...` : candidate.name;
+  return `${candidate.role} "${clipped}"`;
+}
+
+export class BrowserTargetNotFoundError extends Error {
+  readonly toolData: { readonly target: TargetCandidate; readonly candidates: readonly TargetCandidate[] };
+
+  constructor(target: TargetCandidate, candidates: readonly TargetCandidate[]) {
+    const hint =
+      candidates.length > 0
+        ? ` Closest visible targets: ${candidates.map(quoteCandidate).join("; ")}. Use one of those role/name pairs, or run browse_extract if the page changed.`
+        : "";
+    super(`could not find a ${target.role || "element"} named "${target.name}" on the page.${hint}`);
+    this.name = "BrowserTargetNotFoundError";
+    this.toolData = { target, candidates };
+  }
 }
 
 /** The center (x, y) of a CDP box-model `content` quad [x1,y1,x2,y2,x3,y3,x4,y4]. */

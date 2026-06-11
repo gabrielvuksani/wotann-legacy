@@ -9,6 +9,7 @@ import type { BrowserSession } from "./session";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import type { BrowserTypeOptions } from "./typing";
 import { isAllowed } from "./allowlist";
+import { BrowserTargetNotFoundError } from "./perception";
 
 const currentState = "page-current";
 const readState = "page-read";
@@ -256,6 +257,28 @@ describe("browser/tools", () => {
     expect(res.ok).toBe(false);
     expect(res.content).toContain("page changed");
     expect(res.content).toContain(currentState);
+  });
+
+  test("browse_click returns nearby target candidates when role/name misses", async () => {
+    const missingTarget: BrowserSession = {
+      ...fakeBrowser,
+      async click(target) {
+        throw new BrowserTargetNotFoundError(target, [
+          { role: "button", name: "Submit order" },
+          { role: "link", name: "Order history" },
+        ]);
+      },
+    };
+    const res = await browseClick.invoke({ role: "button", name: "Submt", pageState: currentState }, { root: "/", browser: missingTarget });
+    expect(res.ok).toBe(false);
+    expect(res.content).toContain('Closest visible targets: button "Submit order"; link "Order history"');
+    expect(res.data).toEqual({
+      target: { role: "button", name: "Submt" },
+      candidates: [
+        { role: "button", name: "Submit order" },
+        { role: "link", name: "Order history" },
+      ],
+    });
   });
 
   test("browse_get_text reads the current page without navigating", async () => {

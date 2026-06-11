@@ -2,6 +2,11 @@ import type { z } from "zod";
 import type { Json } from "../shared/json";
 import type { RegisteredTool, ToolContext, ToolResult, ToolSpec } from "./types";
 
+function structuredErrorData(err: unknown): Json | undefined {
+  if (!(err instanceof Error) || !("toolData" in err)) return undefined;
+  return (err as Error & { readonly toolData?: Json }).toolData;
+}
+
 /**
  * Wrap a tool spec into a uniform `RegisteredTool`. The returned `invoke`:
  *  1. validates raw arguments against the schema (boundary validation),
@@ -26,9 +31,11 @@ export function defineTool<A>(spec: ToolSpec<A>): RegisteredTool {
       try {
         return await spec.run(parsed.data, ctx);
       } catch (err) {
+        const data = structuredErrorData(err);
         return {
           ok: false,
           content: `${spec.name} failed: ${err instanceof Error ? err.message : String(err)}`,
+          ...(data !== undefined ? { data } : {}),
         };
       }
     },
