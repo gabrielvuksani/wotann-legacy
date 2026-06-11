@@ -201,6 +201,54 @@ esac
     });
   });
 
+  test("suggests direct screen actions after a failed desktop plan step", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_click"'*'"title":"Archive"'*)
+    printf '%s\\n' '{"ok":false,"app":"Mail","error":"button missing"}'
+    ;;
+  *'"cmd":"ax_tree"'*'"app":"Mail"'*)
+    printf '%s\\n' '{"ok":true,"app":"Mail","elements":[{"role":"AXStaticText","name":"Inbox","depth":0},{"role":"AXButton","name":"Move to Archive","depth":1},{"role":"AXTextField","name":"Search","depth":1}]}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const result = await desktopExecute.invoke({
+        intent: "Archive this message",
+        steps: [
+          { action: "click", app: "Mail", title: "Archive" },
+        ],
+      }, { root: "/tmp" });
+
+      expect(result.ok).toBe(false);
+      expect(result.content).toContain("Suggested next actions from the current screen");
+      expect(result.content).toContain('desktop_click {"role":"AXButton","title":"Move to Archive","app":"Mail"}');
+      const data = result.data as {
+        suggestedActions: readonly {
+          tool: string;
+          arguments: Record<string, string>;
+          missing?: readonly string[];
+          source: { role: string; name: string };
+        }[];
+      };
+      expect(data.suggestedActions).toEqual([
+        {
+          tool: "desktop_click",
+          arguments: { role: "AXButton", title: "Move to Archive", app: "Mail" },
+          source: { role: "AXButton", name: "Move to Archive" },
+        },
+        {
+          tool: "desktop_set_value",
+          arguments: { role: "AXTextField", title: "Search", app: "Mail" },
+          missing: ["value"],
+          source: { role: "AXTextField", name: "Search" },
+        },
+      ]);
+    });
+  });
+
   test("is a desktop control tool and marks sensitive native typing as high stakes", () => {
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("desktop_set_value")).toBe("desktop_control");

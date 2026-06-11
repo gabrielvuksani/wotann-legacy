@@ -11,6 +11,7 @@ import {
   type CuResult,
   type DesktopWaitTarget,
 } from "./computer-use";
+import { controlTargets, type DesktopControlTarget } from "./desktop-controls";
 
 const DEFAULT_WAIT_MS = 10_000;
 const WAIT_POLL_MS = 350;
@@ -92,6 +93,17 @@ type DesktopPlanStep = z.infer<typeof desktopPlanStepSchema>;
 
 type StepReceipt = { readonly [key: string]: Json };
 
+type DesktopPlanSuggestedAction = {
+  readonly tool: string;
+  readonly arguments: Record<string, string>;
+  readonly missing?: readonly string[];
+  readonly note?: string;
+  readonly source: {
+    readonly role: string;
+    readonly name: string;
+  };
+};
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -120,6 +132,54 @@ function receipt(index: number, step: DesktopPlanStep, ok: boolean, detail: stri
     ...(app !== undefined ? { app } : {}),
     ...(detail.length > 0 ? { detail } : {}),
   };
+}
+
+function stepApp(step: DesktopPlanStep): string | undefined {
+  return "app" in step ? step.app : undefined;
+}
+
+function suggestedAction(control: DesktopControlTarget): DesktopPlanSuggestedAction {
+  const action = control.suggestedAction;
+  return {
+    tool: action.tool,
+    arguments: action.arguments,
+    ...(action.missing !== undefined ? { missing: action.missing } : {}),
+    ...(action.note !== undefined ? { note: action.note } : {}),
+    source: { role: control.role, name: control.name },
+  };
+}
+
+function suggestedActionData(action: DesktopPlanSuggestedAction): Json {
+  return {
+    tool: action.tool,
+    arguments: action.arguments,
+    ...(action.missing !== undefined ? { missing: [...action.missing] } : {}),
+    ...(action.note !== undefined ? { note: action.note } : {}),
+    source: {
+      role: action.source.role,
+      name: action.source.name,
+    },
+  };
+}
+
+function formatSuggestedAction(action: DesktopPlanSuggestedAction): string {
+  const printable: Record<string, string> = { ...action.arguments };
+  for (const key of action.missing ?? []) printable[key] = `<${key}>`;
+  return `${action.tool} ${JSON.stringify(printable)}`;
+}
+
+function suggestedActionsSummary(actions: readonly DesktopPlanSuggestedAction[]): string {
+  if (actions.length === 0) return "";
+  return [
+    "Suggested next actions from the current screen:",
+    ...actions.map((action) => `- ${formatSuggestedAction(action)}`),
+  ].join("\n");
+}
+
+async function collectSuggestedActions(app: string | undefined, limit = 5): Promise<readonly DesktopPlanSuggestedAction[]> {
+  const result = await runCu({ cmd: "ax_tree", app });
+  if (!result.ok) return [];
+  return controlTargets(result.elements ?? [], limit, result.app ?? app).map(suggestedAction);
 }
 
 function findMatch(result: CuResult, target: DesktopWaitTarget): DesktopElement | undefined {
@@ -337,10 +397,18 @@ export const desktopExecute = defineTool({
       const result = await runPlanStep(step, ctx);
       receipts.push(receipt(i + 1, step, result.ok, result.content, result.app));
       if (!result.ok) {
-        const data: Json = { intent: args.intent, completedSteps: receipts, failedStep: i + 1 };
+        const suggestedActions = await collectSuggestedActions(result.app ?? stepApp(step));
+        const suggestedActionsData = suggestedActions.map(suggestedActionData);
+        const data: Json = {
+          intent: args.intent,
+          completedSteps: receipts,
+          failedStep: i + 1,
+          ...(suggestedActionsData.length > 0 ? { suggestedActions: suggestedActionsData } : {}),
+        };
+        const suggestions = suggestedActionsSummary(suggestedActions);
         return {
           ok: false,
-          content: `Desktop plan failed at step ${i + 1}: ${stepIntent(step)}.\n\n${result.content}`,
+          content: `Desktop plan failed at step ${i + 1}: ${stepIntent(step)}.\n\n${result.content}${suggestions.length > 0 ? `\n\n${suggestions}` : ""}`,
           data,
         };
       }

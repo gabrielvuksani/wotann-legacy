@@ -648,6 +648,8 @@ final class ThreadViewModel: Identifiable {
                     let receipt = browserPlanReceipt(result)
                     turn.steps[idx].browserPlan = receipt
                     turn.steps[idx].detail = receipt?.summary
+                } else if turn.steps[idx].toolName == "desktop_execute", let result, let detail = desktopExecuteStepDetail(result) {
+                    turn.steps[idx].detail = detail
                 } else if let result, let detail = browserPromptInjectionStepDetail(result) {
                     turn.steps[idx].detail = detail
                 }
@@ -841,6 +843,26 @@ private func browserPromptInjectionStepDetail(_ data: [String: Any]) -> String? 
     guard let warnings = data["promptInjectionWarnings"] as? [String], !warnings.isEmpty else { return nil }
     let labels = warnings.prefix(3).map(browserPromptInjectionLabel).joined(separator: ", ")
     return "Ignored page instructions: \(labels)"
+}
+
+private func desktopExecuteStepDetail(_ data: [String: Any]) -> String? {
+    guard let actions = data["suggestedActions"] as? [[String: Any]], let first = actions.first else { return nil }
+    let tool = first["tool"] as? String ?? "desktop action"
+    let args = first["arguments"] as? [String: Any] ?? [:]
+    let source = first["source"] as? [String: Any] ?? [:]
+    let target = (args["title"] as? String) ?? (source["name"] as? String) ?? (args["role"] as? String) ?? "screen control"
+    let label: String
+    switch tool {
+    case "desktop_set_value": label = "set \(shortFeedText(target))"
+    case "desktop_click": label = "click \(shortFeedText(target))"
+    case "desktop_screenshot": label = "inspect the screen"
+    default: label = tool.replacingOccurrences(of: "_", with: " ")
+    }
+    let app = (args["app"] as? String).map { " in \(shortFeedText($0))" } ?? ""
+    let missing = (first["missing"] as? [String] ?? []).filter { !$0.isEmpty }
+    let missingText = missing.isEmpty ? "" : " with \(missing.joined(separator: ", "))"
+    let more = actions.count > 1 ? " + \(actions.count - 1) more" : ""
+    return "Try next: \(label)\(app)\(missingText)\(more)"
 }
 
 private func browserPromptInjectionLabel(_ raw: String) -> String {
