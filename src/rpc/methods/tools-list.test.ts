@@ -243,7 +243,7 @@ describe("rpc/tools.list", () => {
       risk: "caution",
       available: false,
     });
-    expect(execute?.description).toContain("read/check step receipts");
+    expect(execute?.description).toContain("focus, read, field, and check receipts");
     const type = (await list()).find((t) => t.name === "desktop_type");
     expect(type).toMatchObject({
       label: "Type on the screen",

@@ -612,7 +612,8 @@ export const desktopDragPoint = defineTool({
 export const desktopType = defineTool({
   name: "desktop_type",
   description:
-    "Type text into whatever is focused on the screen (after clicking a field with desktop_click). " +
+    "Type text into whatever is focused on the screen after focusing the app and field. Prefer desktop_set_value " +
+    "when desktop_read shows a native text field or text area you can identify by role or title. " +
     "Set sensitive: true only after explicit user approval when the text is a password, code, payment " +
     "number, API key, token, or other private value; for private text, say you are typing sensitive text, " +
     "not the value. Asks first.",

@@ -38,6 +38,13 @@ private func stringValue(_ element: AXUIElement, _ key: String) -> String? {
     attribute(element, key) as? String
 }
 
+private func textualValue(_ element: AXUIElement, _ key: String) -> String? {
+    guard let value = attribute(element, key) else { return nil }
+    if let string = value as? String { return string }
+    if let attributed = value as? NSAttributedString { return attributed.string }
+    return nil
+}
+
 private func role(of element: AXUIElement) -> String {
     stringValue(element, kAXRoleAttribute as String) ?? "AXUnknown"
 }
@@ -46,7 +53,7 @@ private func role(of element: AXUIElement) -> String {
 private func label(of element: AXUIElement) -> String {
     let raw = stringValue(element, kAXTitleAttribute as String)
         ?? stringValue(element, kAXDescriptionAttribute as String)
-        ?? (attribute(element, kAXValueAttribute as String) as? String)
+        ?? textualValue(element, kAXValueAttribute as String)
         ?? ""
     let line = raw.split(whereSeparator: \.isNewline).first.map(String.init) ?? raw
     return String(line.prefix(120)).trimmingCharacters(in: .whitespaces)

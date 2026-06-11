@@ -27,6 +27,9 @@ describe("desktop_execute", () => {
   test("runs a short audited native-app plan and returns per-step receipts", async () => {
     await withFakeSidecar(`#!/bin/sh
 case "$1" in
+  *'"cmd":"focus_window"'*'"app":"TextEdit"'*'"title":"Untitled"'*)
+    printf '%s\\n' '{"ok":true,"app":"TextEdit","focused":true,"activated":true,"raised":true,"window":{"title":"Untitled","focused":true}}'
+    ;;
   *'"cmd":"ax_tree"'*'"app":"TextEdit"'*)
     printf '%s\\n' '{"ok":true,"app":"TextEdit","elements":[{"role":"AXTextArea","name":"Body","depth":0},{"role":"AXStaticText","name":"Saved","depth":0}]}'
     ;;
@@ -51,6 +54,7 @@ esac
       const result = await desktopExecute.invoke({
         intent: "Write a short TextEdit note",
         steps: [
+          { action: "focus", app: "TextEdit", title: "Untitled" },
           { action: "read", app: "TextEdit" },
           { action: "click", app: "TextEdit", title: "Body" },
           { action: "type", text: "Hello" },
@@ -68,6 +72,7 @@ esac
       expect(result.content).toBe("Completed desktop plan: Write a short TextEdit note.");
       const data = result.data as { completedSteps: readonly { action: string; ok: boolean }[] };
       expect(data.completedSteps.map((step) => [step.action, step.ok])).toEqual([
+        ["focus", true],
         ["read", true],
         ["click", true],
         ["type", true],
@@ -76,6 +81,7 @@ esac
         ["key", true],
         ["wait", true],
       ]);
+      expect(frames.map((frame) => frame.verb)).toContain("focus");
       expect(frames.map((frame) => frame.verb)).toContain("read");
       expect(frames.map((frame) => frame.verb)).toContain("click");
       expect(frames.map((frame) => frame.verb)).toContain("wait");

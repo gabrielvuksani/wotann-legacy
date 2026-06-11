@@ -39,6 +39,11 @@ const assertStepSchema = targetObjectSchema
   .refine((a) => a.role !== undefined || a.title !== undefined || a.text !== undefined, "give a role, title, or text to check");
 
 const desktopPlanStepSchema = z.union([
+  z.object({
+    action: z.literal("focus"),
+    app: z.string().min(1).max(120),
+    title: z.string().max(200).optional(),
+  }),
   z.object({ action: z.literal("read"), app: z.string().max(120).optional() }),
   z
     .object({
@@ -118,6 +123,8 @@ function findMatch(result: CuResult, target: DesktopWaitTarget): DesktopElement 
 
 function stepIntent(step: DesktopPlanStep): string {
   switch (step.action) {
+    case "focus":
+      return `Focusing ${step.app}${step.title ? ` window "${step.title}"` : ""}`;
     case "read":
       return `Reading ${step.app ?? "the frontmost app"}`;
     case "click":
@@ -215,6 +222,17 @@ async function runPlanStep(step: DesktopPlanStep, ctx: ToolContext): Promise<{ o
 
   let result: CuResult;
   switch (step.action) {
+    case "focus":
+      result = await runCu({ cmd: "focus_window", app: step.app, title: step.title });
+      if (result.ambiguous) return { ok: false, content: result.error ?? "That matched more than one window.", app: result.app ?? step.app };
+      if (!result.ok) return { ...failure(result, "Could not focus that window"), app: result.app ?? step.app };
+      ctx.onStage?.(
+        desktopStageFrame(result.app ?? step.app, [], {
+          verb: "focus",
+          intent: stepIntent(step),
+        }),
+      );
+      return { ok: true, content: `Focused ${result.app ?? step.app}${step.title ? ` window "${step.title}"` : ""}.`, app: result.app ?? step.app };
     case "read":
       result = await runCu({ cmd: "ax_tree", app: step.app });
       if (!result.ok) return { ...failure(result, "Could not read the screen"), app: result.app ?? step.app };
@@ -278,8 +296,9 @@ export const desktopExecute = defineTool({
   name: "desktop_execute",
   description:
     "Run a short, audited native Mac app plan as one consented task. Use this when several desktop_read, " +
-    "desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
+    "desktop_focus_window, desktop_click, desktop_set_value, desktop_type, desktop_key, desktop_shortcut, desktop_scroll, and desktop_wait_for steps " +
     "belong to one user-visible intent. Include read-only assert steps to check visible text or controls before continuing. " +
+    "For editable native text fields, prefer focus/read/set_value/wait over click/type when the field is visible in the accessibility tree. " +
     "It stops at the first failed step and returns per-step receipts; " +
     "native desktop actions are not generically rolled back, so choose reversible steps and explain the intent.",
   risk: "caution",
