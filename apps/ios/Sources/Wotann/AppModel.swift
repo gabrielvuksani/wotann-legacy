@@ -26,6 +26,8 @@ final class AppModel {
     var tools: [ToolInfo] = []       // the agent's abilities (tools.list), for the "what Wotann can do" surface
     var artifacts: [ArtifactSummary] = []
     var recipes: [RecipeSummary] = []
+    var artifactsLoadFailed = false
+    var recipesLoadFailed = false
     var autonomySettings = AutonomySettings()
     var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
@@ -442,23 +444,43 @@ final class AppModel {
     func loadArtifacts() async {
         var params: [String: Any] = [:]
         if let projectId = selectedProjectId { params["projectId"] = projectId }
-        guard let result = try? await link.rpc("artifacts.list", params) else { return }
-        artifacts = (result["artifacts"] as? [[String: Any]] ?? []).compactMap { ArtifactSummary(json: $0) }
+        do {
+            let result = try await link.rpc("artifacts.list", params)
+            artifacts = (result["artifacts"] as? [[String: Any]] ?? []).compactMap { ArtifactSummary(json: $0) }
+            artifactsLoadFailed = false
+        } catch {
+            artifactsLoadFailed = true
+        }
     }
 
     func deleteArtifact(_ id: String) async {
-        _ = try? await link.rpc("artifacts.delete", ["id": id])
-        artifacts.removeAll { $0.id == id }
+        do {
+            _ = try await link.rpc("artifacts.delete", ["id": id])
+            artifacts.removeAll { $0.id == id }
+            artifactsLoadFailed = false
+        } catch {
+            artifactsLoadFailed = true
+        }
     }
 
     func loadRecipes() async {
-        guard let result = try? await link.rpc("recipes.list") else { return }
-        recipes = (result["recipes"] as? [[String: Any]] ?? []).compactMap { RecipeSummary(json: $0) }
+        do {
+            let result = try await link.rpc("recipes.list")
+            recipes = (result["recipes"] as? [[String: Any]] ?? []).compactMap { RecipeSummary(json: $0) }
+            recipesLoadFailed = false
+        } catch {
+            recipesLoadFailed = true
+        }
     }
 
     func deleteRecipe(_ id: String) async {
-        _ = try? await link.rpc("recipes.delete", ["id": id])
-        recipes.removeAll { $0.id == id }
+        do {
+            _ = try await link.rpc("recipes.delete", ["id": id])
+            recipes.removeAll { $0.id == id }
+            recipesLoadFailed = false
+        } catch {
+            recipesLoadFailed = true
+        }
     }
 
     func activateRecipe(_ id: String) async {

@@ -93,6 +93,7 @@ struct ActivityView: View {
     @State private var items: [ActivityItem] = []
     @State private var unreachable = false
     @State private var browserItems: [BrowserHistoryItem] = []
+    @State private var browserUnreachable = false
     @State private var browserScope: BrowserReviewScope = .all
     @State private var browserQuery = ""
     @State private var browserScreenshotReview: BrowserScreenshotReview?
@@ -123,7 +124,9 @@ struct ActivityView: View {
                         browserSectionHeader
                         browserSearchField
                         if browserItems.isEmpty {
-                            EmptyNote(text: "No browser work matches this filter.")
+                            EmptyNote(text: browserUnreachable
+                                ? "Couldn't load browser history. Make sure your Mac is awake, then pull to retry."
+                                : "No browser work matches this filter.")
                         } else {
                             ForEach(browserItems.prefix(16)) { item in
                                 BrowserHistoryCard(item: item) {
@@ -249,8 +252,13 @@ struct ActivityView: View {
         if let ok = browserScope.okParam { params["ok"] = ok }
         if let verified = browserScope.verifiedParam { params["verified"] = verified }
         if let rollback = browserScope.rollbackParam { params["rollback"] = rollback }
-        guard let result = try? await app.link.rpc("browser.history", params) else { return }
-        browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
+        do {
+            let result = try await app.link.rpc("browser.history", params)
+            browserItems = (result["history"] as? [[String: Any]] ?? []).compactMap { BrowserHistoryItem(json: $0) }
+            browserUnreachable = false
+        } catch {
+            browserUnreachable = browserItems.isEmpty
+        }
     }
 
     private func previousScreenshot(before item: BrowserHistoryItem) -> BrowserHistoryItem? {
@@ -297,6 +305,7 @@ struct MemoryView: View {
     @State private var scanningSourceId: String?
     @State private var scanningRecent = false
     @State private var scanStatus: String?
+    @State private var loadFailure: String?
 
     enum MemoryMode: String, CaseIterable, Identifiable {
         case memory = "Memory"
@@ -333,6 +342,9 @@ struct MemoryView: View {
                 if let scanStatus {
                     memoryScanStatusCard(scanStatus)
                 }
+                if let loadFailure {
+                    memoryReachabilityCard(loadFailure)
+                }
             }
 
             if mode == .memory && (!items.isEmpty || !searchQuery.isEmpty || filtersActive) {
@@ -345,11 +357,11 @@ struct MemoryView: View {
                     switch mode {
                     case .memory:
                         if items.isEmpty && searchQuery.isEmpty && !filtersActive {
-                            EmptyNote(text: unreachable
-                                ? "Couldn't reach your Mac. Make sure it is awake, then pull to retry."
-                                : "As your agent learns about you, it remembers here. You can forget anything.")
+                            EmptyNote(text: loadFailure ?? (unreachable
+                                ? macReachabilityText
+                                : "As your agent learns about you, it remembers here. You can forget anything."))
                         } else if items.isEmpty {
-                            EmptyNote(text: "No memory matches this view.")
+                            EmptyNote(text: loadFailure ?? "No memory matches this view.")
                         }
                         ForEach(items) { item in
                             VStack(alignment: .leading, spacing: 6) {
@@ -393,7 +405,7 @@ struct MemoryView: View {
                         }
                     case .used:
                         if recalls.isEmpty {
-                            EmptyNote(text: "No recent memory use yet.")
+                            EmptyNote(text: loadFailure ?? "No recent memory use yet.")
                         } else {
                             if recallSummary.hasData {
                                 MemoryRecallSummaryCard(summary: recallSummary)
@@ -411,7 +423,7 @@ struct MemoryView: View {
                         }
                     case .log:
                         if activities.isEmpty {
-                            EmptyNote(text: "No learning activity yet.")
+                            EmptyNote(text: loadFailure ?? "No learning activity yet.")
                         } else {
                             ForEach(activities) { item in
                                 MemoryActivityCard(
@@ -425,7 +437,7 @@ struct MemoryView: View {
                         }
                     case .review:
                         if suggestions.isEmpty {
-                            EmptyNote(text: "Suggested memories will wait here when learning is set to Review.")
+                            EmptyNote(text: loadFailure ?? "Suggested memories will wait here when learning is set to Review.")
                         } else {
                             ForEach(suggestions) { item in
                                 SuggestedMemoryCard(
@@ -441,7 +453,7 @@ struct MemoryView: View {
                         }
                     case .recipes:
                         if app.recipes.isEmpty {
-                            EmptyNote(text: "Saved repeatable work will land here.")
+                            EmptyNote(text: app.recipesLoadFailed ? macReachabilityText : "Saved repeatable work will land here.")
                         } else {
                             ForEach(app.recipes) { recipe in
                                 let lastRunSessionId = recipe.lastRunSessionId ?? ""
@@ -481,9 +493,9 @@ struct MemoryView: View {
             MemoryEditSheet(title: mode.title, text: $editText, kind: $editKind) {
                 switch mode {
                 case .create:
-                    await createMemory()
+                    return await createMemory()
                 case .edit(let item):
-                    await updateMemory(item)
+                    return await updateMemory(item)
                 }
             }
             .presentationDetents([.medium, .large])
@@ -550,6 +562,10 @@ struct MemoryView: View {
         .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
     }
 
+    private var macReachabilityText: String {
+        "Couldn't reach your Mac. Make sure it is awake, then pull to retry."
+    }
+
     private var memorySearchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Ink.ink3)
@@ -604,6 +620,24 @@ struct MemoryView: View {
         .padding(.vertical, 10)
         .background(Ink.card, in: RoundedRectangle(cornerRadius: 13))
         .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.hair, lineWidth: 0.5))
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+    }
+
+    private func memoryReachabilityCard(_ text: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+            Text(text)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Ink.ink2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(Ink.clayLine, lineWidth: 0.5))
         .padding(.horizontal, 18)
         .padding(.bottom, 12)
     }
@@ -676,6 +710,7 @@ struct MemoryView: View {
         case .recipes:
             await app.loadRecipes()
             await app.loadAutonomyBriefing()
+            loadFailure = app.recipesLoadFailed ? macReachabilityText : nil
         }
     }
 
@@ -689,52 +724,86 @@ struct MemoryView: View {
             let result = try await app.link.rpc(method, params)
             items = (result["memories"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
             unreachable = false
+            loadFailure = nil
+            await loadOverview()
         } catch {
             unreachable = items.isEmpty
+            loadFailure = macReachabilityText
         }
-        await loadOverview()
     }
 
     private func loadSuggestions() async {
-        guard let result = try? await app.link.rpc("memory.suggestions", ["limit": 100]) else { return }
-        suggestions = (result["suggestions"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
-        await loadOverview()
+        do {
+            let result = try await app.link.rpc("memory.suggestions", ["limit": 100])
+            suggestions = (result["suggestions"] as? [[String: Any]] ?? []).compactMap { MemoryItem(json: $0) }
+            loadFailure = nil
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func loadRecalls() async {
-        guard let result = try? await app.link.rpc("memory.recentRecall", ["limit": 40]) else { return }
-        recalls = (result["recall"] as? [[String: Any]] ?? []).compactMap { MemoryRecallItem(json: $0) }
-        if let result = try? await app.link.rpc("memory.recallSummary", ["limit": 200]) {
-            recallSummary = MemoryRecallSummaryItemSet(json: result)
+        do {
+            let result = try await app.link.rpc("memory.recentRecall", ["limit": 40])
+            recalls = (result["recall"] as? [[String: Any]] ?? []).compactMap { MemoryRecallItem(json: $0) }
+            loadFailure = nil
+            do {
+                let summary = try await app.link.rpc("memory.recallSummary", ["limit": 200])
+                recallSummary = MemoryRecallSummaryItemSet(json: summary)
+            } catch {
+                loadFailure = "Couldn't refresh memory influence. Pull to retry."
+            }
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
         }
-        await loadOverview()
     }
 
     private func loadActivity() async {
-        guard let result = try? await app.link.rpc("memory.activity", ["limit": 60]) else { return }
-        activities = (result["activity"] as? [[String: Any]] ?? []).compactMap { MemoryActivityItem(json: $0) }
-        await loadOverview()
+        do {
+            let result = try await app.link.rpc("memory.activity", ["limit": 60])
+            activities = (result["activity"] as? [[String: Any]] ?? []).compactMap { MemoryActivityItem(json: $0) }
+            loadFailure = nil
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func loadOverview() async {
-        guard let result = try? await app.link.rpc("memory.overview", [:]) else { return }
-        overview = MemoryOverview(json: result)
+        do {
+            let result = try await app.link.rpc("memory.overview", [:])
+            overview = MemoryOverview(json: result)
+        } catch {
+            loadFailure = "Couldn't refresh memory summary. Pull to retry."
+        }
     }
 
     private func forget(_ item: MemoryItem) async {
-        _ = try? await app.link.rpc("memory.forget", ["id": item.id])
-        items.removeAll { $0.id == item.id }
-        forgetCandidate = nil
-        await loadOverview()
+        do {
+            _ = try await app.link.rpc("memory.forget", ["id": item.id])
+            items.removeAll { $0.id == item.id }
+            forgetCandidate = nil
+            loadFailure = nil
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func forgetSource(_ item: MemoryItem) async {
         let cleanSource = item.source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSource.isEmpty else { return }
-        _ = try? await app.link.rpc("memory.forgetSource", ["source": cleanSource])
-        items.removeAll { $0.source == item.source }
-        forgetSourceCandidate = nil
-        await loadOverview()
+        do {
+            _ = try await app.link.rpc("memory.forgetSource", ["source": cleanSource])
+            items.removeAll { $0.source == item.source }
+            forgetSourceCandidate = nil
+            loadFailure = nil
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func beginEdit(_ item: MemoryItem) {
@@ -749,32 +818,56 @@ struct MemoryView: View {
         editorMode = .create
     }
 
-    private func createMemory() async {
+    private func createMemory() async -> Bool {
         let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        _ = try? await app.link.rpc("memory.create", ["kind": editKind, "text": trimmed])
-        editorMode = nil
-        await loadMemories()
+        guard !trimmed.isEmpty else { return false }
+        do {
+            _ = try await app.link.rpc("memory.create", ["kind": editKind, "text": trimmed])
+            editorMode = nil
+            loadFailure = nil
+            await loadMemories()
+            return true
+        } catch {
+            loadFailure = macReachabilityText
+            return false
+        }
     }
 
-    private func updateMemory(_ item: MemoryItem) async {
+    private func updateMemory(_ item: MemoryItem) async -> Bool {
         let trimmed = editText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        _ = try? await app.link.rpc("memory.update", ["id": item.id, "kind": editKind, "text": trimmed])
-        editorMode = nil
-        await loadMemories()
+        guard !trimmed.isEmpty else { return false }
+        do {
+            _ = try await app.link.rpc("memory.update", ["id": item.id, "kind": editKind, "text": trimmed])
+            editorMode = nil
+            loadFailure = nil
+            await loadMemories()
+            return true
+        } catch {
+            loadFailure = macReachabilityText
+            return false
+        }
     }
 
     private func approveSuggestion(_ item: MemoryItem) async {
-        _ = try? await app.link.rpc("memory.approveSuggestion", ["id": item.id])
-        suggestions.removeAll { $0.id == item.id }
-        await loadMemories()
+        do {
+            _ = try await app.link.rpc("memory.approveSuggestion", ["id": item.id])
+            suggestions.removeAll { $0.id == item.id }
+            loadFailure = nil
+            await loadMemories()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func dismissSuggestion(_ item: MemoryItem) async {
-        _ = try? await app.link.rpc("memory.dismissSuggestion", ["id": item.id])
-        suggestions.removeAll { $0.id == item.id }
-        await loadOverview()
+        do {
+            _ = try await app.link.rpc("memory.dismissSuggestion", ["id": item.id])
+            suggestions.removeAll { $0.id == item.id }
+            loadFailure = nil
+            await loadOverview()
+        } catch {
+            loadFailure = macReachabilityText
+        }
     }
 
     private func scanSource(_ sessionId: String) {
@@ -878,7 +971,7 @@ private struct MemoryEditSheet: View {
     let title: String
     @Binding var text: String
     @Binding var kind: String
-    let onSave: () async -> Void
+    let onSave: () async -> Bool
 
     private var canSave: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -914,8 +1007,9 @@ private struct MemoryEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         Task {
-                            await onSave()
-                            dismiss()
+                            if await onSave() {
+                                dismiss()
+                            }
                         }
                     }
                     .disabled(!canSave)
@@ -1174,14 +1268,19 @@ private struct MemoryActivityCard: View {
 struct ArtifactsView: View {
     @Environment(AppModel.self) private var app
     @State private var activeThread: ThreadModel?
+    @State private var loadFailure: String?
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Artifacts")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if app.artifacts.isEmpty {
-                        EmptyNote(text: "Documents Wotann makes will land here.")
+                    if let loadFailure {
+                        EmptyNote(text: loadFailure)
+                    } else if app.artifacts.isEmpty {
+                        EmptyNote(text: app.artifactsLoadFailed
+                            ? "Couldn't reach your Mac. Make sure it is awake, then pull to retry."
+                            : "Documents Wotann makes will land here.")
                     } else {
                         ForEach(app.artifacts) { artifact in
                             ArtifactLibraryRow(
@@ -1197,30 +1296,40 @@ struct ArtifactsView: View {
             }
         }
         .background(Ink.paper)
-        .task { await app.loadArtifacts() }
-        .task(id: app.selectedProjectId) { await app.loadArtifacts() }
-        .refreshable { await app.loadArtifacts() }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadArtifacts() } }) { model in
+        .task { await loadArtifacts() }
+        .task(id: app.selectedProjectId) { await loadArtifacts() }
+        .refreshable { await loadArtifacts() }
+        .fullScreenCover(item: $activeThread, onDismiss: { Task { await loadArtifacts() } }) { model in
             ThreadView(model: model) { sessionId, title in
                 activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
             }
         }
     }
 
+    private func loadArtifacts() async {
+        await app.loadArtifacts()
+        loadFailure = app.artifactsLoadFailed ? "Couldn't reach your Mac. Make sure it is awake, then pull to retry." : nil
+    }
+
     private func openArtifact(_ summary: ArtifactSummary) {
         Task {
-            guard let result = try? await app.link.rpc("artifacts.get", ["id": summary.id]),
-                  let json = result["artifact"] as? [String: Any],
-                  let artifact = Artifact(json: json) else { return }
-            let model = ThreadModel(
-                sessionId: artifact.sessionId ?? app.newSessionID(),
-                title: artifact.title,
-                link: app.link,
-                projectId: artifact.projectId,
-                isNew: false
-            )
-            model.openArtifact = artifact
-            activeThread = model
+            do {
+                let result = try await app.link.rpc("artifacts.get", ["id": summary.id])
+                guard let json = result["artifact"] as? [String: Any],
+                      let artifact = Artifact(json: json) else { return }
+                let model = ThreadModel(
+                    sessionId: artifact.sessionId ?? app.newSessionID(),
+                    title: artifact.title,
+                    link: app.link,
+                    projectId: artifact.projectId,
+                    isNew: false
+                )
+                model.openArtifact = artifact
+                loadFailure = nil
+                activeThread = model
+            } catch {
+                loadFailure = "Couldn't open that artifact. Make sure your Mac is awake, then try again."
+            }
         }
     }
 }
