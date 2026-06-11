@@ -419,6 +419,7 @@ struct IPhonePermissionCard: View {
 
             if !summary.allReady {
                 Button {
+                    Tactile.tap(.medium)
                     summary.needsPrompt ? onAllow() : onSettings()
                 } label: {
                     HStack(spacing: 8) {

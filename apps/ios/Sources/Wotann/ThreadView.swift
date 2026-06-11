@@ -1267,6 +1267,7 @@ struct ConsoleComposer: View {
     private func send() {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty || !images.isEmpty || !files.isEmpty else { return }
+        Tactile.tap(.medium)
         let outboundImages = images
         let outboundFiles = files
         let outbound: String
@@ -1370,10 +1371,12 @@ struct ConsoleComposer: View {
 
     private func toggleVoice() {
         if voice.isRecording {
+            Tactile.tap(.light)
             voice.stop()
             focused = true
             return
         }
+        Tactile.selection()
         voiceBaseText = text
         Task {
             await voice.start { transcript in
@@ -1478,7 +1481,10 @@ struct ConsoleComposer: View {
     }
 
     private func accessItem(_ title: String, _ level: String) -> some View {
-        Button { setAccess(level) } label: {
+        Button {
+            Tactile.selection()
+            setAccess(level)
+        } label: {
             if accessLevel == level { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
@@ -1499,7 +1505,10 @@ struct ConsoleComposer: View {
     }
 
     private func modelItem(_ title: String, _ id: String, _ effort: String?, provider: String?, on: Bool) -> some View {
-        Button { setModel(id, effort, provider) } label: {
+        Button {
+            Tactile.selection()
+            setModel(id, effort, provider)
+        } label: {
             if on { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
@@ -1710,7 +1719,10 @@ struct QuestionCard: View {
             if !question.options.isEmpty {
                 VStack(spacing: 8) {
                     ForEach(question.options, id: \.self) { option in
-                        Button { answer(option) } label: {
+                        Button {
+                            Tactile.selection()
+                            answer(option)
+                        } label: {
                             HStack(spacing: 8) {
                                 Text(option).font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.ink)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1732,7 +1744,10 @@ struct QuestionCard: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Ink.card, in: RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.hair2, lineWidth: 0.5))
-                Button { answer(custom) } label: {
+                Button {
+                    Tactile.tap(.medium)
+                    answer(custom)
+                } label: {
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.onInk)
                         .frame(width: 38, height: 38)
                         .background(canSend ? Ink.ink : Ink.ink3, in: Circle())

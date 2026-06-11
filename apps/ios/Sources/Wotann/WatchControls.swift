@@ -50,7 +50,10 @@ struct WatchControlStrip: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
             Spacer(minLength: 4)
-            Button(action: onSteer) {
+            Button {
+                Tactile.selection()
+                onSteer()
+            } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "steeringwheel")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -66,7 +69,10 @@ struct WatchControlStrip: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Grab the wheel")
             .layoutPriority(2)
-            Button(action: onStop) {
+            Button {
+                Tactile.notify(.warning)
+                onStop()
+            } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(Ink.onInk)
@@ -190,7 +196,12 @@ struct ComposerRunButton: View {
 
     var body: some View {
         Button {
-            stopping ? stop() : send()
+            if stopping {
+                Tactile.notify(.warning)
+                stop()
+            } else {
+                send()
+            }
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))

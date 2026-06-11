@@ -43,6 +43,20 @@ enum Ink {
     })
 }
 
+enum Tactile {
+    static func selection() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        UINotificationFeedbackGenerator().notificationOccurred(type)
+    }
+}
+
 // Build a color that resolves to one warm hex on light and another on dark: the heart of the theme system.
 private func dyn(_ light: UInt, _ dark: UInt) -> Color {
     Color(uiColor: UIColor { trait in
