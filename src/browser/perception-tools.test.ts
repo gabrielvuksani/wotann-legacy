@@ -20,6 +20,27 @@ const fakeBrowser: BrowserSession = {
   },
   async extract(kind) {
     if (kind === "buttons") return { kind, items: [{ text: "Submit order", role: "button" }] };
+    if (kind === "forms") {
+      return {
+        kind,
+        items: [
+          {
+            name: "Checkout",
+            method: "post",
+            action: "https://example.com/checkout",
+            fields: "Email [email required autocomplete=email] / Account password [password]",
+            _fieldsJson: JSON.stringify([
+              { role: "textbox", name: "Email", type: "email" },
+              { role: "textbox", name: "Account password", type: "password", sensitive: "true" },
+              { role: "combobox", name: "Plan", type: "select" },
+            ]),
+            buttons: "Submit order",
+            fieldCount: "3",
+            buttonCount: "1",
+          },
+        ],
+      };
+    }
     if (kind === "fields") {
       return {
         kind,
@@ -81,7 +102,7 @@ const fakeBrowser: BrowserSession = {
   async close() {},
 };
 
-test("browse_extract suggests exact next actions for links, buttons, and fields", async () => {
+test("browse_extract suggests exact next actions for links, buttons, fields, and forms", async () => {
   const links = await browseExtract.invoke({ kind: "links", limit: 5 }, { root: "/", browser: fakeBrowser });
   expect(links.ok).toBe(true);
   expect(links.content).toContain("suggested action arguments");
@@ -119,6 +140,29 @@ test("browse_extract suggests exact next actions for links, buttons, and fields"
           arguments: { role: "combobox", name: "Plan", pageState: currentState },
           missing: ["option"],
           options: "Free / Pro",
+        },
+      },
+    ],
+  });
+
+  const forms = await browseExtract.invoke({ kind: "forms", limit: 5 }, { root: "/", browser: fakeBrowser });
+  expect(forms.ok).toBe(true);
+  expect(forms.content).toContain("suggested action arguments");
+  expect(forms.content).not.toContain("_fieldsJson");
+  expect(forms.data).toMatchObject({
+    items: [
+      {
+        suggestedAction: {
+          tool: "browse_fill_form",
+          arguments: {
+            pageState: currentState,
+            fields: [
+              { role: "textbox", name: "Email", replace: true },
+              { role: "textbox", name: "Account password", replace: true, sensitive: true },
+            ],
+          },
+          missing: ["fields[].text"],
+          fields: "Email / Account password",
         },
       },
     ],

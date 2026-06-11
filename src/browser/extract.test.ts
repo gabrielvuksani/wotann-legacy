@@ -116,6 +116,10 @@ test("browserExtractExpression groups forms without leaking hidden fields", () =
   expect(result[0]?.["fields"]).toContain("Plan [select options: Free / Pro]");
   expect(result[0]?.["fields"]).not.toContain("csrf");
   expect(result[0]?.["fields"]).not.toContain("secret");
+  expect(JSON.parse(result[0]?.["_fieldsJson"] ?? "[]")).toEqual([
+    { role: "textbox", name: "Email", type: "email", sensitive: "" },
+    { role: "combobox", name: "Plan", type: "select", sensitive: "" },
+  ]);
   expect(result[1]).toMatchObject({
     name: "(fields outside any form)",
     fields: "Notes [textarea]",
@@ -136,6 +140,7 @@ test("browse_extract accepts forms as a first-class extraction kind", async () =
             method: "post",
             action: "https://shop.example/checkout",
             fields: "Email [email required autocomplete=email]",
+            _fieldsJson: JSON.stringify([{ role: "textbox", name: "Email", type: "email", sensitive: "" }]),
             buttons: "Submit order",
             fieldCount: "1",
             buttonCount: "1",
@@ -153,5 +158,18 @@ test("browse_extract accepts forms as a first-class extraction kind", async () =
   expect(forms.content).toContain("forms on the current page");
   expect(forms.content).toContain("fields: Email [email required autocomplete=email]");
   expect(forms.content).toContain("buttons: Submit order");
-  expect(forms.data).toMatchObject({ kind: "forms", pageState: "page-current" });
+  expect(forms.content).not.toContain("_fieldsJson");
+  expect(forms.data).toMatchObject({
+    kind: "forms",
+    pageState: "page-current",
+    items: [
+      {
+        suggestedAction: {
+          tool: "browse_fill_form",
+          arguments: { pageState: "page-current", fields: [{ role: "textbox", name: "Email", replace: true }] },
+          missing: ["fields[].text"],
+        },
+      },
+    ],
+  });
 });

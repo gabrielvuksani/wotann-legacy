@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { browseExtract } from "../../src/browser/perception-tools";
-import { browseClick, browseType } from "../../src/browser/tools";
+import { browseClick, browseFillForm, browseType } from "../../src/browser/tools";
 import { browseSelect } from "../../src/browser/select-tool";
 import { createBrowserSession } from "../../src/browser/session";
 import type { Json } from "../../src/shared/json";
@@ -41,6 +41,7 @@ type SuggestedAction = {
   readonly tool?: string;
   readonly arguments?: Readonly<Record<string, Json>>;
   readonly missing?: readonly string[];
+  readonly fields?: string;
   readonly options?: string;
 };
 
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
     await browser.read(url);
   }
 
-  async function extract(kind: "links" | "buttons" | "fields"): Promise<readonly SuggestedAction[]> {
+  async function extract(kind: "links" | "buttons" | "fields" | "forms"): Promise<readonly SuggestedAction[]> {
     const result = await browseExtract.invoke({ kind, limit: 12 }, { root, browser });
     if (!result.ok) throw new Error(result.content);
     const data = result.data as ExtractData;
@@ -141,6 +142,33 @@ async function main(): Promise<void> {
     if (!typeResult.ok) throw new Error(typeResult.content);
 
     await reset();
+    const formAction = (await extract("forms")).find((action) => action.tool === "browse_fill_form" && action.fields?.includes("Email target"));
+    if (formAction === undefined) throw new Error("browse_extract did not suggest a fill-form action for the Target setup form.");
+    const formArgs = actionArgs(formAction);
+    if (!formAction.missing?.includes("fields[].text")) throw new Error("Form suggestion did not mark field text values as missing.");
+    const suggestedFields = formArgs["fields"];
+    if (!Array.isArray(suggestedFields) || suggestedFields.length === 0) throw new Error("Form suggestion did not include any fillable fields.");
+    const formFields: Json = suggestedFields.map((field): Json => {
+      const object = objectValue(field);
+      const sensitive = bool(object["sensitive"]);
+      return {
+        role: str(object["role"], "form field role"),
+        name: str(object["name"], "form field name"),
+        replace: bool(object["replace"]) ?? true,
+        text: str(object["name"], "form field name").includes("Email") ? "form-filled@example.test" : "filled",
+        ...(sensitive !== undefined ? { sensitive } : {}),
+      };
+    });
+    const fillFormResult = await browseFillForm.invoke({
+      pageState: str(formArgs["pageState"], "form pageState"),
+      fields: formFields,
+    }, { root, browser });
+    if (!fillFormResult.ok) throw new Error(fillFormResult.content);
+    if (!fillFormResult.content.includes("Email target")) {
+      throw new Error("The suggested form action ran, but the receipt did not name the filled form field.");
+    }
+
+    await reset();
     const selectAction = (await extract("fields")).find((action) => action.tool === "browse_select" && actionArgs(action)["name"] === "Plan target");
     if (selectAction === undefined) throw new Error("browse_extract did not suggest a select action for the Plan target field.");
     const selectArgs = actionArgs(selectAction);
@@ -159,6 +187,7 @@ async function main(): Promise<void> {
         link: { tool: linkAction.tool, name: linkArgs["name"], contentIncludesResult: linkResult.content.includes("Docs opened from extracted link.") },
         button: { tool: buttonAction.tool, name: buttonArgs["name"] },
         textbox: { tool: emailAction.tool, name: emailArgs["name"], missing: emailAction.missing },
+        form: { tool: formAction.tool, missing: formAction.missing, fields: formAction.fields },
         select: { tool: selectAction.tool, name: selectArgs["name"], missing: selectAction.missing, options: selectAction.options },
       },
     }, null, 2));

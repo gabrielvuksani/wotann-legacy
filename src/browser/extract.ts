@@ -41,6 +41,19 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
       const details = [fieldType(field), required, autocomplete ? "autocomplete=" + autocomplete : "", options ? "options: " + options : ""].filter(Boolean).join(" ");
       return clean((name || field.tagName.toLowerCase()) + (details ? " [" + details + "]" : ""));
     };
+    const fieldTarget = (field) => {
+      const type = fieldType(field);
+      const name = fieldLabel(field);
+      const autocomplete = clean(field.getAttribute("autocomplete"));
+      const sensitive = /password|passcode|one-time-code|otp|cc-|card|cvv|cvc|ssn|secret|token|api-key/i.test(type + " " + autocomplete + " " + name);
+      const role = type === "select" ? "combobox" : type === "checkbox" || type === "radio" ? type : type === "file" ? "button" : "textbox";
+      return {
+        role,
+        name: clean(name || field.tagName.toLowerCase()),
+        type,
+        sensitive: sensitive ? "true" : "",
+      };
+    };
     const buttonSummary = (button) => clean(label(button) || button.getAttribute("type") || button.getAttribute("role") || button.tagName);
     const formSummary = (form, index, fields, buttons) => {
       const actionAttr = clean(form.getAttribute("action"));
@@ -49,6 +62,7 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
         method: clean(form.getAttribute("method") || "get").toLowerCase(),
         action: actionAttr ? form.action : "",
         fields: fields.map(fieldSummary).filter(Boolean).slice(0, 20).join(" / "),
+        _fieldsJson: JSON.stringify(fields.map(fieldTarget).filter((field) => field.name).slice(0, 20)),
         buttons: buttons.map(buttonSummary).filter(Boolean).slice(0, 12).join(" / "),
         fieldCount: String(fields.length),
         buttonCount: String(buttons.length),

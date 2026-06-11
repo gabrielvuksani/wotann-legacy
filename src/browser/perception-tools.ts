@@ -21,6 +21,7 @@ function formatItems(items: readonly Record<string, string>[]): string {
   return items
     .map((item, index) => {
       const parts = Object.entries(item)
+        .filter(([key]) => !key.startsWith("_"))
         .filter(([, value]) => value.length > 0)
         .map(([key, value]) => `${key}: ${value}`);
       return `${index + 1}. ${parts.join(" | ")}`;
@@ -35,6 +36,34 @@ function formatTarget(target: ElementTarget): string {
 
 function clean(value: string | undefined): string {
   return (value ?? "").trim();
+}
+
+type ExtractedFieldTarget = {
+  readonly role: string;
+  readonly name: string;
+  readonly type: string;
+  readonly sensitive?: boolean;
+};
+
+function parseFormFields(item: Record<string, string>): readonly ExtractedFieldTarget[] {
+  const raw = clean(item["_fieldsJson"]);
+  if (raw.length === 0) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry): ExtractedFieldTarget[] => {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [];
+      const record = entry as Record<string, unknown>;
+      const role = typeof record["role"] === "string" ? clean(record["role"]) : "";
+      const name = typeof record["name"] === "string" ? clean(record["name"]) : "";
+      const type = typeof record["type"] === "string" ? clean(record["type"]).toLowerCase() : "";
+      const sensitive = record["sensitive"] === true || record["sensitive"] === "true";
+      if (role.length === 0 || name.length === 0) return [];
+      return [{ role, name, type, ...(sensitive ? { sensitive: true } : {}) }];
+    });
+  } catch {
+    return [];
+  }
 }
 
 function extractedAction(kind: string, item: Record<string, string>, pageState: string): Json | undefined {
@@ -68,8 +97,29 @@ function extractedAction(kind: string, item: Record<string, string>, pageState: 
   return { tool: "browse_type", arguments: { role: "textbox", name, pageState, replace: true }, missing: ["text"] };
 }
 
+function extractedFormAction(item: Record<string, string>, pageState: string): Json | undefined {
+  const fillable = parseFormFields(item)
+    .filter((field) => field.role === "textbox")
+    .slice(0, 12);
+  if (fillable.length === 0) return undefined;
+  return {
+    tool: "browse_fill_form",
+    arguments: {
+      pageState,
+      fields: fillable.map((field) => ({
+        role: field.role,
+        name: field.name,
+        replace: true,
+        ...(field.sensitive === true ? { sensitive: true } : {}),
+      })),
+    },
+    missing: ["fields[].text"],
+    fields: fillable.map((field) => field.name).join(" / "),
+  };
+}
+
 function extractedItemJson(kind: string, item: Record<string, string>, pageState: string): Json {
-  const action = extractedAction(kind, item, pageState);
+  const action = kind === "forms" ? extractedFormAction(item, pageState) : extractedAction(kind, item, pageState);
   return { ...item, ...(action !== undefined ? { suggestedAction: action } : {}) };
 }
 
