@@ -250,36 +250,31 @@ private struct ThreadConversation: View {
                         .padding(.bottom, conversationBottomPadding)
                         .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: conversationAlignment)
                     }
-                    .background(alignment: .top) {
-                        if showsConversationBackdrop {
-                            ThreadConversationBackdrop()
-                                .padding(.horizontal, 28)
-                                .padding(.top, max(72, geo.size.height * 0.18))
-                        }
-                    }
                     .scrollDismissesKeyboard(.interactively)
                     .background {
                         ConversationScrollFollower(model: model) { animated in
+                            guard !compactSettledThread else { return }
                             scrollDown(proxy, animated: animated)
                         }
                     }
-                    .onAppear { scrollDown(proxy, animated: false) }
+                    .onAppear {
+                        if !compactSettledThread { scrollDown(proxy, animated: false) }
+                    }
                 }
             }
         }
     }
 
     private var conversationAlignment: Alignment {
-        .bottom
+        compactSettledThread ? .top : .bottom
     }
 
     private var conversationBottomPadding: CGFloat {
-        let shortSettledThread = model.turns.count <= 1 && !model.running && model.question == nil
-        return shortSettledThread ? 20 : 4
+        return compactSettledThread ? 20 : 4
     }
 
-    private var showsConversationBackdrop: Bool {
-        !model.turns.isEmpty && !model.running && model.question == nil
+    private var compactSettledThread: Bool {
+        model.turns.count <= 2 && !model.running && model.question == nil
     }
 
     private var emptyConversationState: EmptyConversationState {
@@ -321,43 +316,6 @@ private struct ThreadConversation: View {
     private func openEdited(_ seq: Int, _ text: String) async {
         guard let id = await model.editFrom(seq: seq, text: text) else { return }
         openSession?(id, "Edited")
-    }
-}
-
-private struct ThreadConversationBackdrop: View {
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(Ink.hair, lineWidth: 0.5)
-                .background(Ink.sunk.opacity(0.22), in: RoundedRectangle(cornerRadius: 22))
-            VStack(spacing: 13) {
-                HStack(spacing: 8) {
-                    Circle().fill(Ink.ok).frame(width: 6, height: 6)
-                    Capsule().fill(Ink.hair2).frame(width: 72, height: 4)
-                    Spacer()
-                    Capsule().fill(Ink.clayTint).frame(width: 54, height: 6)
-                }
-                ForEach(0..<3, id: \.self) { index in
-                    HStack(spacing: 9) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Ink.raised.opacity(0.72))
-                            .frame(width: 34, height: 24)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Capsule().fill(Ink.hair2).frame(width: index == 2 ? 94 : 130, height: 4)
-                            Capsule().fill(Ink.hair).frame(width: index == 0 ? 86 : 112, height: 3)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .padding(18)
-            DeskCursor(scale: 1.25)
-                .offset(x: 92, y: 28)
-        }
-        .frame(maxWidth: .infinity, minHeight: 154)
-        .opacity(0.36)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
