@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
-import { emitStage, formatBrowserTrustBoundary, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatBrowserTrustBoundary, formatPage } from "./tool-format";
 import type { BlockedRequest } from "./session";
 
 interface BlockedHostSummary {
@@ -47,7 +47,7 @@ export const browseGetText = defineTool({
         `Page state: ${view.state}\n\n` +
         `${formatBrowserTrustBoundary({ snapshot: "", text })}\n\n` +
         `## Visible text\n${text}`,
-      data: { url: view.url, title: view.title, pageState: view.state },
+      data: { url: view.url, title: view.title, pageState: view.state, ...browserTrustData({ snapshot: "", text }) },
     };
   },
 });
@@ -90,6 +90,7 @@ export const browseFindText = defineTool({
         matchCount: matches.length,
         matches: matches.map((match, index) => ({ number: index + 1, index: match.index, excerpt: match.excerpt })),
         ...(result.scrolledTo !== undefined ? { scrolledTo: result.scrolledTo } : {}),
+        ...browserTrustData(view),
       },
     };
   },
@@ -122,7 +123,7 @@ export const browseWaitFor = defineTool({
     return {
       ok: true,
       content: `${content}\n\n${formatPage(view)}`,
-      data: { url: view.url, title: view.title, pageState: view.state, waitedFor: args.text ?? args.urlIncludes ?? args.name ?? "" },
+      data: { url: view.url, title: view.title, pageState: view.state, waitedFor: args.text ?? args.urlIncludes ?? args.name ?? "", ...browserTrustData(view) },
     };
   },
 });
@@ -141,7 +142,7 @@ export const browseExtract = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const result = await ctx.browser.extract(args.kind, args.limit ?? 30);
     const view = await ctx.browser.currentPage();
-    const data: Json = { kind: result.kind, items: result.items.map((item) => ({ ...item })), pageState: view.state };
+    const data: Json = { kind: result.kind, items: result.items.map((item) => ({ ...item })), pageState: view.state, ...browserTrustData(view) };
     return {
       ok: true,
       content:
@@ -225,7 +226,7 @@ export const browseSwitchTab = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const view = await ctx.browser.switchToTab(args.index);
     emitStage(ctx, view, { verb: "switch-tab", intent: `Switching to tab ${args.index}` });
-    return { ok: true, content: `Switched to tab ${args.index}.\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state } };
+    return { ok: true, content: `Switched to tab ${args.index}.\n\n${formatPage(view)}`, data: { url: view.url, title: view.title, pageState: view.state, ...browserTrustData(view) } };
   },
 });
 

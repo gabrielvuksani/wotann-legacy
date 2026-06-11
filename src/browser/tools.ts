@@ -20,7 +20,7 @@ import {
   shouldRedactBrowserEntry,
   type BrowserTextEntry,
 } from "./sensitive";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { browseSelect } from "./select-tool";
 import { browseHover } from "./hover-tool";
@@ -71,7 +71,11 @@ export const browseRead = defineTool({
     }
     const view = await browser.read(url, args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : undefined);
     emitStage(ctx, view, { verb: "read", intent: `Reading ${host}` });
-    return { ok: true, content: formatPage(view), data: { url: view.url, title: view.title, pageState: view.state, loadTimedOut: view.loadTimedOut === true } };
+    return {
+      ok: true,
+      content: formatPage(view),
+      data: { url: view.url, title: view.title, pageState: view.state, loadTimedOut: view.loadTimedOut === true, ...browserTrustData(view) },
+    };
   },
 });
 
@@ -110,7 +114,7 @@ export const browseClick = defineTool({
     return {
       ok: true,
       content: `Clicked ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state },
+      data: { url: view.url, pageState: view.state, ...browserTrustData(view) },
     };
   },
 });
@@ -151,7 +155,7 @@ export const browseType = defineTool({
     return {
       ok: true,
       content: `${replace ? "Replaced text in" : "Typed into"} ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state, replace, sensitive: shouldRedactBrowserEntry(args) },
+      data: { url: view.url, pageState: view.state, replace, sensitive: shouldRedactBrowserEntry(args), ...browserTrustData(view) },
     };
   },
 });
@@ -222,6 +226,7 @@ export const browseFillForm = defineTool({
         url: view.url,
         pageState: view.state,
         fields: args.fields.map((field) => ({ role: field.role, name: field.name, replace: field.replace !== false, sensitive: shouldRedactBrowserEntry(field) })),
+        ...browserTrustData(view),
       },
     };
   },
@@ -258,7 +263,7 @@ export const browsePress = defineTool({
     return {
       ok: true,
       content: `Pressed ${args.key}. Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state },
+      data: { url: view.url, pageState: view.state, ...browserTrustData(view) },
     };
   },
 });
@@ -279,7 +284,7 @@ export const browseScroll = defineTool({
     const direction = args.direction ?? "down";
     const view = await ctx.browser.scroll(direction);
     emitStage(ctx, view, { verb: "scroll", intent: `Scrolling ${direction}` });
-    return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
+    return { ok: true, content: `Scrolled ${direction}.\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state, ...browserTrustData(view) } };
   },
 });
 
@@ -304,7 +309,7 @@ export const browseBack = defineTool({
       };
     }
     emitStage(ctx, view, { verb: "back", intent: "Going back" });
-    return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state } };
+    return { ok: true, content: `Went back. Now on ${view.url}\n\n${formatPage(view)}`, data: { url: view.url, pageState: view.state, ...browserTrustData(view) } };
   },
 });
 
@@ -329,7 +334,7 @@ export const browseUndo = defineTool({
     }
     emitStage(ctx, view, { verb: "undo", intent: "Undoing the last action" });
     const content = `Returned the browser to the page from before the last action. Now on ${view.url}\nNote: this only restores browser page state; it does not delete or reverse server-side changes.\n\n${formatPage(view)}`;
-    const data = { url: view.url, pageState: view.state, undoScope: "browser_page_state", serverSideEffectsReversed: false };
+    const data = { url: view.url, pageState: view.state, undoScope: "browser_page_state", serverSideEffectsReversed: false, ...browserTrustData(view) };
     return { ok: true, content, data };
   },
 });

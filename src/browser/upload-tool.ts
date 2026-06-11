@@ -3,7 +3,7 @@ import { relative } from "node:path";
 import { z } from "zod";
 
 import { pageStateField, requireFreshPageState } from "./fresh-state";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 import { defineTool } from "../tools/define";
 import { confinePath } from "../tools/guards/path-confinement";
 import { blockedNavigationResult, isBlockedNavigation } from "./blocked-navigation";
@@ -65,7 +65,7 @@ export const browseUploadFile = defineTool({
     return {
       ok: true,
       content: `Attached ${files.display.length} ${fileWord} to ${args.role} "${args.name}": ${files.display.join(", ")}. Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state, role: args.role, name: args.name, paths: [...files.display] },
+      data: { url: view.url, pageState: view.state, role: args.role, name: args.name, paths: [...files.display], ...browserTrustData(view) },
     };
   },
 });

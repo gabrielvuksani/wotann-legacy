@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { defineTool } from "../tools/define";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 
 export const browseHover = defineTool({
   name: "browse_hover",
@@ -26,7 +26,7 @@ export const browseHover = defineTool({
     return {
       ok: true,
       content: `Hovered over ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state, role: args.role, name: args.name },
+      data: { url: view.url, pageState: view.state, role: args.role, name: args.name, ...browserTrustData(view) },
     };
   },
 });

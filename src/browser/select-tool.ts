@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { defineTool } from "../tools/define";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 
 export const browseSelect = defineTool({
   name: "browse_select",
@@ -40,7 +40,7 @@ export const browseSelect = defineTool({
     return {
       ok: true,
       content: `Selected "${args.option}" in ${args.role} "${args.name}". Now on ${view.url}\n\n${formatPage(view)}`,
-      data: { url: view.url, pageState: view.state, role: args.role, name: args.name, option: args.option },
+      data: { url: view.url, pageState: view.state, role: args.role, name: args.name, option: args.option, ...browserTrustData(view) },
     };
   },
 });

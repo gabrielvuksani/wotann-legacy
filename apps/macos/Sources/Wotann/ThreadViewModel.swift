@@ -643,11 +643,13 @@ final class ThreadViewModel: Identifiable {
             if let callId = payload["id"] as? String,
                let idx = turn.steps.lastIndex(where: { $0.callId == callId }) {
                 turn.steps[idx].tone = ok ? .ok : .failed
-                if turn.steps[idx].toolName == "browse_execute",
-                   let result = payload["data"] as? [String: Any] {
+                let result = payload["data"] as? [String: Any]
+                if turn.steps[idx].toolName == "browse_execute", let result {
                     let receipt = browserPlanReceipt(result)
                     turn.steps[idx].browserPlan = receipt
                     turn.steps[idx].detail = receipt?.summary
+                } else if let result, let detail = browserPromptInjectionStepDetail(result) {
+                    turn.steps[idx].detail = detail
                 }
             }
             // A structured artifact (e.g. a comparison) rides in the result data: tie it to the turn so
@@ -824,6 +826,22 @@ private func stepLabel(for tool: String) -> String {
     case "spotlight_search": return "Searching your Mac"
     case "reveal_in_finder": return "Showing it in Finder"
     default: return "Working (\(tool))"
+    }
+}
+
+private func browserPromptInjectionStepDetail(_ data: [String: Any]) -> String? {
+    guard let warnings = data["promptInjectionWarnings"] as? [String], !warnings.isEmpty else { return nil }
+    let labels = warnings.prefix(3).map(browserPromptInjectionLabel).joined(separator: ", ")
+    return "Ignored page instructions: \(labels)"
+}
+
+private func browserPromptInjectionLabel(_ raw: String) -> String {
+    switch raw {
+    case "ignore-prior-instructions": return "rule override"
+    case "system-prompt-request": return "hidden prompt request"
+    case "secret-exfiltration": return "secret request"
+    case "tool-hijack": return "approval bypass"
+    default: return raw.replacingOccurrences(of: "-", with: " ")
     }
 }
 

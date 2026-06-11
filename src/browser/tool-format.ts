@@ -33,8 +33,17 @@ export function browserPromptInjectionWarnings(input: string): readonly string[]
   return warnings;
 }
 
+export function browserPagePromptInjectionWarnings(view: Pick<PageView, "snapshot" | "text">): readonly string[] {
+  return browserPromptInjectionWarnings(`${view.snapshot}\n${view.text}`);
+}
+
+export function browserTrustData(view: Pick<PageView, "snapshot" | "text">): { readonly promptInjectionWarnings?: readonly string[] } {
+  const warnings = browserPagePromptInjectionWarnings(view);
+  return warnings.length > 0 ? { promptInjectionWarnings: warnings } : {};
+}
+
 export function formatBrowserTrustBoundary(view: Pick<PageView, "snapshot" | "text">): string {
-  const warnings = browserPromptInjectionWarnings(`${view.snapshot}\n${view.text}`);
+  const warnings = browserPagePromptInjectionWarnings(view);
   const detected = warnings.length > 0
     ? `\nPotential prompt-injection patterns detected: ${warnings.join(", ")}.`
     : "";

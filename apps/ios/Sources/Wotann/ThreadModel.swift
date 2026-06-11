@@ -716,11 +716,13 @@ final class ThreadModel: Identifiable {
             let cid = (payload["callId"] as? String) ?? (payload["id"] as? String)
             if let cid, let index = turn.steps.firstIndex(where: { $0.id == cid }) {
                 turn.steps[index].running = false
-                if turn.steps[index].toolName == "browse_execute",
-                   let resultData = payload["data"] as? [String: Any] {
+                let resultData = payload["data"] as? [String: Any]
+                if turn.steps[index].toolName == "browse_execute", let resultData {
                     let receipt = browserPlanReceipt(resultData)
                     turn.steps[index].browserPlan = receipt
                     turn.steps[index].detail = receipt?.summary
+                } else if let resultData, let detail = browserPromptInjectionStepDetail(resultData) {
+                    turn.steps[index].detail = detail
                 }
             }
             // An artifact the agent built this step (e.g. a comparison): the result carries its id + type,
@@ -1047,6 +1049,22 @@ private func hostOf(_ url: String) -> String {
 private func isPlaceholderThreadTitle(_ title: String) -> Bool {
     let clean = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     return clean.isEmpty || clean == "new" || clean == "new conversation" || clean == "untitled" || clean == "(untitled)"
+}
+
+private func browserPromptInjectionStepDetail(_ data: [String: Any]) -> String? {
+    guard let warnings = data["promptInjectionWarnings"] as? [String], !warnings.isEmpty else { return nil }
+    let labels = warnings.prefix(3).map(browserPromptInjectionLabel).joined(separator: ", ")
+    return "Ignored page instructions: \(labels)"
+}
+
+private func browserPromptInjectionLabel(_ raw: String) -> String {
+    switch raw {
+    case "ignore-prior-instructions": return "rule override"
+    case "system-prompt-request": return "hidden prompt request"
+    case "secret-exfiltration": return "secret request"
+    case "tool-hijack": return "approval bypass"
+    default: return raw.replacingOccurrences(of: "-", with: " ")
+    }
 }
 
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.

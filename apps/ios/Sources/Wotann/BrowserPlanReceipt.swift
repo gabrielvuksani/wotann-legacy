@@ -8,6 +8,7 @@ struct BrowserPlanReceipt: Equatable, Sendable {
     let checks: [String]
     let steps: [BrowserPlanStepReceipt]
     let blockedHosts: [BrowserPlanBlockedHostReceipt]
+    let promptInjectionWarnings: [String]
     let rollback: BrowserPlanRollbackReceipt?
 
     var okCount: Int { steps.filter(\.ok).count }
@@ -16,6 +17,7 @@ struct BrowserPlanReceipt: Equatable, Sendable {
         var parts = ["\(verified ? "Verified" : "Checked") \(okCount)/\(steps.count) browser steps"]
         if let route = routeSummary { parts.append(route) }
         if blockedRequestCount > 0 { parts.append("blocked \(blockedRequestCount) off-list") }
+        if !promptInjectionWarnings.isEmpty { parts.append("ignored page instructions") }
         if let failed = steps.first(where: { !$0.ok }) {
             parts.append("step \(failed.displayIndex) \(failed.action): \(receiptClip(failed.error ?? "failed"))")
         }
@@ -138,6 +140,7 @@ func browserPlanReceipt(_ data: [String: Any]) -> BrowserPlanReceipt? {
         checks: data["checks"] as? [String] ?? [],
         steps: steps,
         blockedHosts: blockedHosts,
+        promptInjectionWarnings: data["promptInjectionWarnings"] as? [String] ?? [],
         rollback: rollback
     )
 }
@@ -165,6 +168,9 @@ struct BrowserPlanReceiptView: View {
             }
             if !receipt.blockedHosts.isEmpty {
                 BrowserPlanBlockedHostsView(hosts: receipt.blockedHosts)
+            }
+            if !receipt.promptInjectionWarnings.isEmpty {
+                BrowserPlanPromptInjectionView(warnings: receipt.promptInjectionWarnings)
             }
             ForEach(receipt.steps) { step in
                 BrowserPlanStepRow(step: step)
@@ -222,6 +228,25 @@ private struct BrowserPlanBlockedHostsView: View {
     }
 }
 
+private struct BrowserPlanPromptInjectionView: View {
+    let warnings: [String]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Ink.clay)
+            Text("Ignored page instructions: \(warnings.prefix(3).map(browserPromptInjectionLabel).joined(separator: ", "))")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Ink.ink3)
+                .lineLimit(2)
+        }
+        .padding(8)
+        .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.clayLine, lineWidth: 0.5))
+    }
+}
+
 private struct BrowserPlanStateDiff: View {
     let receipt: BrowserPlanReceipt
 
@@ -271,6 +296,16 @@ private func blockedReasonLabel(_ raw: String) -> String {
     case "unsupported_scheme": return "unsupported"
     case "invalid_url": return "invalid"
     default: return raw.replacingOccurrences(of: "_", with: " ")
+    }
+}
+
+private func browserPromptInjectionLabel(_ raw: String) -> String {
+    switch raw {
+    case "ignore-prior-instructions": return "rule override"
+    case "system-prompt-request": return "hidden prompt request"
+    case "secret-exfiltration": return "secret request"
+    case "tool-hijack": return "approval bypass"
+    default: return raw.replacingOccurrences(of: "-", with: " ")
     }
 }
 

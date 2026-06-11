@@ -6,7 +6,7 @@ import { z } from "zod";
 import { defineTool } from "../tools/define";
 import { confinePath } from "../tools/guards/path-confinement";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -97,6 +97,7 @@ export const browseDownloadFile = defineTool({
         path: dest.display,
         fileName: downloaded.fileName,
         bytes: copied.size,
+        ...browserTrustData(view),
       },
     };
   },

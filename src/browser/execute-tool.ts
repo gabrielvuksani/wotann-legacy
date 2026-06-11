@@ -5,7 +5,7 @@ import { defineTool } from "../tools/define";
 import type { BlockedRequest, BrowserSession, BrowserWaitTarget, PageView } from "./session";
 import { pageStateField, requireFreshPageState } from "./fresh-state";
 import { parseOutline } from "./stage";
-import { emitStage, formatPage } from "./tool-format";
+import { browserTrustData, emitStage, formatPage } from "./tool-format";
 import { resolveUploadFiles } from "./upload-tool";
 import {
   browserEntryNeedsSensitiveAck,
@@ -257,6 +257,7 @@ function planReceiptData(input: {
   readonly steps: readonly PlanStepReceipt[];
   readonly blockedHosts: readonly PlanBlockedHostReceipt[];
   readonly rollback: PlanRollbackReceipt;
+  readonly promptInjectionWarnings?: readonly string[];
 }): Json {
   return {
     verified: input.verified,
@@ -267,6 +268,7 @@ function planReceiptData(input: {
     failedUrl: input.failedUrl,
     failedPageState: input.failedPageState,
     checks: [...input.checks],
+    ...(input.promptInjectionWarnings !== undefined ? { promptInjectionWarnings: [...input.promptInjectionWarnings] } : {}),
     blockedHosts: input.blockedHosts.map((host) => ({
       host: host.host,
       count: host.count,
@@ -566,6 +568,7 @@ export const browseExecute = defineTool({
             steps: stepReceipts,
             blockedHosts: receiptBlockedHosts(),
             rollback: rollback.receipt,
+            ...browserTrustData(finalView),
           }),
         };
       }
@@ -593,6 +596,7 @@ export const browseExecute = defineTool({
             steps: stepReceipts,
             blockedHosts: receiptBlockedHosts(),
             rollback: rollback.receipt,
+            ...browserTrustData(finalView),
           }),
         };
       }
@@ -629,6 +633,7 @@ export const browseExecute = defineTool({
           steps: stepReceipts,
           blockedHosts: receiptBlockedHosts(),
           rollback: rollback.receipt,
+          ...browserTrustData(finalView),
         }),
       };
     }
@@ -650,6 +655,7 @@ export const browseExecute = defineTool({
         steps: stepReceipts,
         blockedHosts: receiptBlockedHosts(),
         rollback: { attempted: false, actionCount: completedActions, undoneCount: 0, ok: true, url: null, pageState: null, error: null },
+        ...browserTrustData(view),
       }),
     };
   },
