@@ -19,6 +19,7 @@
     "dogfood:browser:extract": "bun run scripts/manual/browser-extract-actions-dogfood.ts",
     "dogfood:browser:real": "bun run scripts/manual/browser-real-site-dogfood.ts",
     "dogfood:browser:admin": "bun run scripts/manual/browser-admin-submit-dogfood.ts",
+    "dogfood:browser:model-admin": "bun run scripts/manual/browser-model-admin-dogfood.ts",
     "dogfood:desktop:window": "bun run scripts/manual/desktop-window-screenshot-dogfood.ts",
     "dogfood:desktop:plans": "bun run scripts/manual/desktop-native-plan-dogfood.ts",
     "dogfood:desktop:model-plans": "bun run scripts/manual/desktop-model-native-plan-dogfood.ts"
