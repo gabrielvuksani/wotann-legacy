@@ -213,30 +213,33 @@ private struct ThreadConversation: View {
             )
         } else {
             ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(model.turns) { turn in
-                            TurnBubbles(
-                                turn: turn,
-                                openCanvas: { artifactId in model.openCanvas(artifactId) },
-                                promote: { turn in model.promote(turn) },
-                                forkFrom: { seq in await openFork(seq) },
-                                editFrom: { seq, text in await openEdited(seq, text) },
-                                followUp: turn.id == model.latest?.id ? { text in composerDraft = text } : nil
-                            )
-                            .id(turn.id)
+                GeometryReader { geo in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 14) {
+                            ForEach(model.turns) { turn in
+                                TurnBubbles(
+                                    turn: turn,
+                                    openCanvas: { artifactId in model.openCanvas(artifactId) },
+                                    promote: { turn in model.promote(turn) },
+                                    forkFrom: { seq in await openFork(seq) },
+                                    editFrom: { seq, text in await openEdited(seq, text) },
+                                    followUp: turn.id == model.latest?.id ? { text in composerDraft = text } : nil
+                                )
+                                .id(turn.id)
+                            }
+                            Color.clear.frame(height: 4).id("bottom")
                         }
-                        Color.clear.frame(height: 4).id("bottom")
+                        .padding(.horizontal, 16).padding(.top, 14)
+                        .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: .bottom)
                     }
-                    .padding(.horizontal, 16).padding(.top, 14)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .background {
-                    ConversationScrollFollower(model: model) { animated in
-                        scrollDown(proxy, animated: animated)
+                    .scrollDismissesKeyboard(.interactively)
+                    .background {
+                        ConversationScrollFollower(model: model) { animated in
+                            scrollDown(proxy, animated: animated)
+                        }
                     }
+                    .onAppear { scrollDown(proxy, animated: false) }
                 }
-                .onAppear { scrollDown(proxy, animated: false) }
             }
         }
     }
@@ -765,12 +768,12 @@ struct TurnBubbles: View {
             // The work record (thinking + actions), differentiated and collapsed, once the turn settles.
             // While the turn runs this same work is the live Stage above; here it becomes the tucked
             // receipt under the answer, so the result leads and the detail is one tap away. (#142)
-            if turn.finished, !turn.steps.isEmpty { TurnWork(turn: turn) }
+            if turn.finished, turn.hasVisibleWorkReceipt { TurnWork(turn: turn) }
             // The turn's tangible output: a document it built (a comparison) opens straight into the Canvas;
             // a plain answer can be promoted into an editable document. Either way the Canvas is one tap away.
             if turn.finished, let artifactId = turn.artifactId {
                 ArtifactCard(type: turn.artifactType ?? "doc") { openCanvas(artifactId) }
-            } else if turn.finished, !turn.answer.isEmpty {
+            } else if turn.finished, turn.answerIsCanvasWorthy {
                 OpenInCanvasButton { promote(turn) }
             }
             if turn.finished, !turn.answer.isEmpty, let followUp {
@@ -789,6 +792,20 @@ struct TurnBubbles: View {
             Text("Working on it\u{2026}").font(.system(size: 12.5)).foregroundStyle(Ink.ink3)
         }
         .padding(.leading, 2)
+    }
+}
+
+private extension Turn {
+    var hasVisibleWorkReceipt: Bool {
+        !ledger.isEmpty || steps.contains { $0.kind == .action || $0.browserPlan != nil }
+    }
+
+    var answerIsCanvasWorthy: Bool {
+        let clean = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return false }
+        if clean.count >= 180 { return true }
+        if clean.contains("\n") { return true }
+        return userImageCount > 0 || userAttachmentCount > 0
     }
 }
 
