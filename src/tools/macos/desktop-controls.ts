@@ -57,6 +57,22 @@ export interface DesktopControlActionHint {
   readonly note?: string;
 }
 
+export interface DesktopControlPlanHint {
+  readonly tool: "desktop_execute";
+  readonly title: string;
+  readonly intent: string;
+  readonly arguments: {
+    readonly intent: string;
+    readonly steps: readonly Json[];
+  };
+  readonly missing: readonly string[];
+  readonly reason: string;
+  readonly sourceControls: readonly {
+    readonly role: string;
+    readonly name: string;
+  }[];
+}
+
 function actionArguments(control: Pick<DesktopControlTarget, "role" | "name">, app?: string): Record<string, string> {
   const args: Record<string, string> = { role: control.role };
   const title = control.name.trim();
@@ -108,6 +124,138 @@ export function controlTargets(elements: readonly CuElement[], limit: number, ap
     });
 }
 
+const PRIMARY_ACTION_PATTERNS = [
+  /^(add|apply|continue|create|done|go|next|ok|open|reply|save|search|send|submit)$/i,
+  /^(add|apply|create|reply|save|search|send|submit)\b/i,
+];
+
+function isPrimaryClickControl(control: DesktopControlTarget): boolean {
+  if (control.canSetValue) return false;
+  if (control.suggestedAction.tool !== "desktop_click") return false;
+  const name = control.name.trim();
+  if (name.length === 0) return false;
+  const role = cleanRole(control.role);
+  if (!["button", "link", "menubutton", "menuitem", "popupbutton"].includes(role)) return false;
+  return PRIMARY_ACTION_PATTERNS.some((pattern) => pattern.test(name));
+}
+
+function fieldUsesReturn(control: DesktopControlTarget): boolean {
+  const name = control.name.trim();
+  return cleanRole(control.role) === "searchfield" || /\b(find|filter|search)\b/i.test(name);
+}
+
+function distance(a: DesktopControlTarget, b: DesktopControlTarget): number {
+  if (a.x === undefined || a.y === undefined || b.x === undefined || b.y === undefined) return Number.POSITIVE_INFINITY;
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+function nearestPrimaryAction(field: DesktopControlTarget, controls: readonly DesktopControlTarget[]): DesktopControlTarget | undefined {
+  const candidates = controls.filter(isPrimaryClickControl);
+  if (candidates.length === 0) return undefined;
+  const fieldIndex = controls.indexOf(field);
+  const afterField = fieldIndex >= 0 ? candidates.filter((candidate) => controls.indexOf(candidate) > fieldIndex) : [];
+  const pool = afterField.length > 0 ? afterField : candidates;
+  return [...pool].sort((a, b) => {
+    const byDistance = distance(field, a) - distance(field, b);
+    if (Number.isFinite(byDistance) && byDistance !== 0) return byDistance;
+    return a.depth - b.depth;
+  })[0];
+}
+
+function sourceControl(control: DesktopControlTarget): { readonly role: string; readonly name: string } {
+  return { role: control.role, name: control.name };
+}
+
+function setValueStep(control: DesktopControlTarget, app?: string): Json {
+  const step: Record<string, Json> = { action: "set_value", role: control.role, value: "<value>" };
+  const title = control.name.trim();
+  if (title.length > 0) step["title"] = title;
+  if (app !== undefined && app.trim().length > 0) step["app"] = app.trim();
+  return step;
+}
+
+function clickStep(control: DesktopControlTarget, app?: string): Json {
+  const step: Record<string, Json> = { action: "click", role: control.role };
+  const title = control.name.trim();
+  if (title.length > 0) step["title"] = title;
+  if (app !== undefined && app.trim().length > 0) step["app"] = app.trim();
+  return step;
+}
+
+function keyStep(key: string): Json {
+  return { action: "key", key };
+}
+
+function planIntent(field: DesktopControlTarget, action: DesktopControlTarget | "return", app?: string): string {
+  const appName = app !== undefined && app.trim().length > 0 ? ` in ${app.trim()}` : "";
+  const fieldName = field.name.trim();
+  const actionName = action === "return" ? "press Return" : action.name.trim();
+  return `Fill ${fieldName} and ${actionName}${appName}`;
+}
+
+function planTitle(field: DesktopControlTarget, action: DesktopControlTarget | "return"): string {
+  const actionName = action === "return" ? "Return" : action.name.trim();
+  return `Fill ${field.name.trim()} -> ${actionName}`;
+}
+
+function planJson(plan: DesktopControlPlanHint): Json {
+  return {
+    tool: plan.tool,
+    title: plan.title,
+    intent: plan.intent,
+    arguments: {
+      intent: plan.arguments.intent,
+      steps: plan.arguments.steps,
+    },
+    missing: plan.missing,
+    reason: plan.reason,
+    sourceControls: plan.sourceControls,
+  };
+}
+
+export function suggestedControlPlans(
+  controls: readonly DesktopControlTarget[],
+  limit: number,
+  app?: string,
+): readonly DesktopControlPlanHint[] {
+  const plans: DesktopControlPlanHint[] = [];
+  for (const field of controls) {
+    if (!field.canSetValue || field.name.trim().length === 0) continue;
+    const primary = nearestPrimaryAction(field, controls);
+    if (primary !== undefined) {
+      const intent = planIntent(field, primary, app);
+      plans.push({
+        tool: "desktop_execute",
+        title: planTitle(field, primary),
+        intent,
+        arguments: {
+          intent,
+          steps: [setValueStep(field, app), clickStep(primary, app)],
+        },
+        missing: ["steps[0].value"],
+        reason: "Visible editable field plus primary action control.",
+        sourceControls: [sourceControl(field), sourceControl(primary)],
+      });
+    } else if (fieldUsesReturn(field)) {
+      const intent = planIntent(field, "return", app);
+      plans.push({
+        tool: "desktop_execute",
+        title: planTitle(field, "return"),
+        intent,
+        arguments: {
+          intent,
+          steps: [setValueStep(field, app), keyStep("return")],
+        },
+        missing: ["steps[0].value"],
+        reason: "Visible search/find field with no readable submit button.",
+        sourceControls: [sourceControl(field)],
+      });
+    }
+    if (plans.length >= limit) break;
+  }
+  return plans;
+}
+
 function formatArgs(args: Record<string, string>, missing: readonly string[] | undefined): string {
   const printable: Record<string, string> = { ...args };
   for (const key of missing ?? []) printable[key] = `<${key}>`;
@@ -135,13 +283,19 @@ function controlLine(control: DesktopControlTarget): string {
   return `- ${control.role}${name}${point} (${verbs}) -> ${actionSummary(control.suggestedAction)}`;
 }
 
+function planLine(plan: DesktopControlPlanHint): string {
+  return `- ${plan.title} -> desktop_execute ${JSON.stringify(plan.arguments)}`;
+}
+
 export function formatControlInventory(result: CuResult, limit: number): string {
   const app = result.app ?? "the app";
   const controls = controlTargets(result.elements ?? [], limit, result.app);
   if (controls.length === 0) return `No actionable controls were readable in ${app}.`;
+  const plans = suggestedControlPlans(controls, 3, result.app);
   return [
     `Actionable controls in ${app}:`,
     ...controls.map(controlLine),
+    ...(plans.length > 0 ? ["Suggested desktop_execute plans:", ...plans.map(planLine)] : []),
     "Use the suggested action arguments for direct controls; provide the missing value for text fields, and use desktop_screenshot for unnamed visual targets.",
   ].join("\n");
 }
@@ -178,11 +332,13 @@ export const desktopListControls = defineTool({
     if (!result.ok) return failure(result, "Could not list screen controls");
     const app = result.app ?? args.app ?? "the app";
     const controls = controlTargets(result.elements ?? [], limit, app);
+    const suggestedPlans = suggestedControlPlans(controls, 3, app);
     ctx.onStage?.(desktopStageFrame(app, result.elements ?? [], { verb: "read", intent: `Listing controls in ${app}` }));
     const data: Json = {
       app,
       controlCount: (result.elements ?? []).filter(isActionableControl).length,
       controls: controls.map(controlJson),
+      ...(suggestedPlans.length > 0 ? { suggestedPlans: suggestedPlans.map(planJson) } : {}),
     };
     return {
       ok: true,

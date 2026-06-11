@@ -249,6 +249,64 @@ esac
     });
   });
 
+  test("suggests draft native form plans after a failed desktop plan step", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_click"'*'"title":"Submit"'*)
+    printf '%s\\n' '{"ok":false,"app":"Contacts","error":"button missing"}'
+    ;;
+  *'"cmd":"ax_tree"'*'"app":"Contacts"'*)
+    printf '%s\\n' '{"ok":true,"app":"Contacts","elements":[{"role":"AXTextField","name":"Name","depth":1,"x":80,"y":100},{"role":"AXButton","name":"Save","depth":1,"x":180,"y":180}]}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const result = await desktopExecute.invoke({
+        intent: "Save the contact",
+        steps: [
+          { action: "click", app: "Contacts", title: "Submit" },
+        ],
+      }, { root: "/tmp" });
+
+      expect(result.ok).toBe(false);
+      expect(result.content).toContain("Suggested native plans from the current screen");
+      expect(result.content).toContain('Fill Name -> Save: desktop_execute {"intent":"Fill Name and Save in Contacts"');
+      const data = result.data as {
+        suggestedPlans: readonly {
+          tool: string;
+          title: string;
+          intent: string;
+          arguments: { intent: string; steps: readonly Record<string, string>[] };
+          missing: readonly string[];
+          reason: string;
+          sourceControls: readonly { role: string; name: string }[];
+        }[];
+      };
+      expect(data.suggestedPlans).toEqual([
+        {
+          tool: "desktop_execute",
+          title: "Fill Name -> Save",
+          intent: "Fill Name and Save in Contacts",
+          arguments: {
+            intent: "Fill Name and Save in Contacts",
+            steps: [
+              { action: "set_value", role: "AXTextField", title: "Name", app: "Contacts", value: "<value>" },
+              { action: "click", role: "AXButton", title: "Save", app: "Contacts" },
+            ],
+          },
+          missing: ["steps[0].value"],
+          reason: "Visible editable field plus primary action control.",
+          sourceControls: [
+            { role: "AXTextField", name: "Name" },
+            { role: "AXButton", name: "Save" },
+          ],
+        },
+      ]);
+    });
+  });
+
   test("is a desktop control tool and marks sensitive native typing as high stakes", () => {
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("desktop_set_value")).toBe("desktop_control");

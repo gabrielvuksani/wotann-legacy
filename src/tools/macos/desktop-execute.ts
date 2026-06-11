@@ -11,7 +11,12 @@ import {
   type CuResult,
   type DesktopWaitTarget,
 } from "./computer-use";
-import { controlTargets, type DesktopControlTarget } from "./desktop-controls";
+import {
+  controlTargets,
+  suggestedControlPlans,
+  type DesktopControlPlanHint,
+  type DesktopControlTarget,
+} from "./desktop-controls";
 
 const DEFAULT_WAIT_MS = 10_000;
 const WAIT_POLL_MS = 350;
@@ -104,6 +109,11 @@ type DesktopPlanSuggestedAction = {
   };
 };
 
+type DesktopPlanSuggestionSet = {
+  readonly actions: readonly DesktopPlanSuggestedAction[];
+  readonly plans: readonly DesktopControlPlanHint[];
+};
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -162,10 +172,29 @@ function suggestedActionData(action: DesktopPlanSuggestedAction): Json {
   };
 }
 
+function suggestedPlanData(plan: DesktopControlPlanHint): Json {
+  return {
+    tool: plan.tool,
+    title: plan.title,
+    intent: plan.intent,
+    arguments: {
+      intent: plan.arguments.intent,
+      steps: plan.arguments.steps,
+    },
+    missing: [...plan.missing],
+    reason: plan.reason,
+    sourceControls: plan.sourceControls,
+  };
+}
+
 function formatSuggestedAction(action: DesktopPlanSuggestedAction): string {
   const printable: Record<string, string> = { ...action.arguments };
   for (const key of action.missing ?? []) printable[key] = `<${key}>`;
   return `${action.tool} ${JSON.stringify(printable)}`;
+}
+
+function formatSuggestedPlan(plan: DesktopControlPlanHint): string {
+  return `${plan.title}: desktop_execute ${JSON.stringify(plan.arguments)}`;
 }
 
 function suggestedActionsSummary(actions: readonly DesktopPlanSuggestedAction[]): string {
@@ -176,10 +205,23 @@ function suggestedActionsSummary(actions: readonly DesktopPlanSuggestedAction[])
   ].join("\n");
 }
 
-async function collectSuggestedActions(app: string | undefined, limit = 5): Promise<readonly DesktopPlanSuggestedAction[]> {
+function suggestedPlansSummary(plans: readonly DesktopControlPlanHint[]): string {
+  if (plans.length === 0) return "";
+  return [
+    "Suggested native plans from the current screen:",
+    ...plans.map((plan) => `- ${formatSuggestedPlan(plan)}`),
+  ].join("\n");
+}
+
+async function collectSuggestions(app: string | undefined, limit = 5): Promise<DesktopPlanSuggestionSet> {
   const result = await runCu({ cmd: "ax_tree", app });
-  if (!result.ok) return [];
-  return controlTargets(result.elements ?? [], limit, result.app ?? app).map(suggestedAction);
+  if (!result.ok) return { actions: [], plans: [] };
+  const appName = result.app ?? app;
+  const controls = controlTargets(result.elements ?? [], limit, appName);
+  return {
+    actions: controls.map(suggestedAction),
+    plans: suggestedControlPlans(controls, 3, appName),
+  };
 }
 
 function findMatch(result: CuResult, target: DesktopWaitTarget): DesktopElement | undefined {
@@ -397,18 +439,23 @@ export const desktopExecute = defineTool({
       const result = await runPlanStep(step, ctx);
       receipts.push(receipt(i + 1, step, result.ok, result.content, result.app));
       if (!result.ok) {
-        const suggestedActions = await collectSuggestedActions(result.app ?? stepApp(step));
-        const suggestedActionsData = suggestedActions.map(suggestedActionData);
+        const suggestions = await collectSuggestions(result.app ?? stepApp(step));
+        const suggestedActionsData = suggestions.actions.map(suggestedActionData);
+        const suggestedPlansData = suggestions.plans.map(suggestedPlanData);
         const data: Json = {
           intent: args.intent,
           completedSteps: receipts,
           failedStep: i + 1,
           ...(suggestedActionsData.length > 0 ? { suggestedActions: suggestedActionsData } : {}),
+          ...(suggestedPlansData.length > 0 ? { suggestedPlans: suggestedPlansData } : {}),
         };
-        const suggestions = suggestedActionsSummary(suggestedActions);
+        const suggestionText = [
+          suggestedActionsSummary(suggestions.actions),
+          suggestedPlansSummary(suggestions.plans),
+        ].filter((line) => line.length > 0).join("\n\n");
         return {
           ok: false,
-          content: `Desktop plan failed at step ${i + 1}: ${stepIntent(step)}.\n\n${result.content}${suggestions.length > 0 ? `\n\n${suggestions}` : ""}`,
+          content: `Desktop plan failed at step ${i + 1}: ${stepIntent(step)}.\n\n${result.content}${suggestionText.length > 0 ? `\n\n${suggestionText}` : ""}`,
           data,
         };
       }

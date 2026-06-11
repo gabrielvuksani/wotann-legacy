@@ -10,6 +10,7 @@ import {
   desktopListControls,
   formatControlInventory,
   isActionableControl,
+  suggestedControlPlans,
 } from "./desktop-controls";
 
 async function withFakeSidecar(script: string, run: () => Promise<void>): Promise<void> {
@@ -81,7 +82,83 @@ describe("desktop_list_controls", () => {
     expect(text).toContain("Actionable controls in Mail:");
     expect(text).toContain('- AXButton "Send" at 40,50 (click) -> desktop_click {"role":"AXButton","title":"Send","app":"Mail"}');
     expect(text).toContain('- AXTextField "Subject" at 80,90 (click/set) -> desktop_set_value {"role":"AXTextField","title":"Subject","app":"Mail","value":"<value>"}');
+    expect(text).toContain("Suggested desktop_execute plans:");
+    expect(text).toContain('Fill Subject -> Send -> desktop_execute {"intent":"Fill Subject and Send in Mail"');
     expect(text).toContain("Use the suggested action arguments");
+  });
+
+  test("suggests native form plans when a field and primary action are visible", () => {
+    const controls = controlTargets([
+      { role: "AXSearchField", name: "Search", depth: 2, x: 80, y: 90 },
+      { role: "AXButton", name: "Search", depth: 2, x: 190, y: 90 },
+      { role: "AXTextField", name: "Subject", depth: 2, x: 80, y: 150 },
+      { role: "AXButton", name: "Send", depth: 2, x: 200, y: 220 },
+    ], 10, "Mail");
+
+    expect(suggestedControlPlans(controls, 2, "Mail")).toEqual([
+      {
+        tool: "desktop_execute",
+        title: "Fill Search -> Search",
+        intent: "Fill Search and Search in Mail",
+        arguments: {
+          intent: "Fill Search and Search in Mail",
+          steps: [
+            { action: "set_value", role: "AXSearchField", title: "Search", app: "Mail", value: "<value>" },
+            { action: "click", role: "AXButton", title: "Search", app: "Mail" },
+          ],
+        },
+        missing: ["steps[0].value"],
+        reason: "Visible editable field plus primary action control.",
+        sourceControls: [
+          { role: "AXSearchField", name: "Search" },
+          { role: "AXButton", name: "Search" },
+        ],
+      },
+      {
+        tool: "desktop_execute",
+        title: "Fill Subject -> Send",
+        intent: "Fill Subject and Send in Mail",
+        arguments: {
+          intent: "Fill Subject and Send in Mail",
+          steps: [
+            { action: "set_value", role: "AXTextField", title: "Subject", app: "Mail", value: "<value>" },
+            { action: "click", role: "AXButton", title: "Send", app: "Mail" },
+          ],
+        },
+        missing: ["steps[0].value"],
+        reason: "Visible editable field plus primary action control.",
+        sourceControls: [
+          { role: "AXTextField", name: "Subject" },
+          { role: "AXButton", name: "Send" },
+        ],
+      },
+    ]);
+  });
+
+  test("suggests return-key plans for search fields without a readable submit button", () => {
+    const controls = controlTargets([
+      { role: "AXSearchField", name: "Find", depth: 2, x: 80, y: 90 },
+    ], 10, "Notes");
+
+    expect(suggestedControlPlans(controls, 2, "Notes")).toEqual([
+      {
+        tool: "desktop_execute",
+        title: "Fill Find -> Return",
+        intent: "Fill Find and press Return in Notes",
+        arguments: {
+          intent: "Fill Find and press Return in Notes",
+          steps: [
+            { action: "set_value", role: "AXSearchField", title: "Find", app: "Notes", value: "<value>" },
+            { action: "key", key: "return" },
+          ],
+        },
+        missing: ["steps[0].value"],
+        reason: "Visible search/find field with no readable submit button.",
+        sourceControls: [
+          { role: "AXSearchField", name: "Find" },
+        ],
+      },
+    ]);
   });
 
   test("points unnamed controls at visual fallback instead of guessing", () => {

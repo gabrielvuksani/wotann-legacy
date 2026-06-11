@@ -213,7 +213,7 @@ describe("rpc/tools.list", () => {
       risk: "caution",
       available: false,
     });
-    expect(controls?.description).toContain("suggested click or field action arguments");
+    expect(controls?.description).toContain("suggested click, field, or draft plan arguments");
     const rightClick = (await list()).find((t) => t.name === "desktop_right_click_point");
     expect(rightClick).toMatchObject({
       label: "Right-click a screen point",

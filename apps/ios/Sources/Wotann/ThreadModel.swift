@@ -1103,6 +1103,13 @@ private func browserPromptInjectionStepDetail(_ data: [String: Any]) -> String? 
 }
 
 private func desktopExecuteStepDetail(_ data: [String: Any]) -> String? {
+    if let plans = data["suggestedPlans"] as? [[String: Any]], let first = plans.first {
+        let title = (first["title"] as? String) ?? (first["intent"] as? String) ?? "native plan"
+        let missing = (first["missing"] as? [String] ?? []).filter { !$0.isEmpty }
+        let missingText = missing.isEmpty ? "" : " with \(missing.joined(separator: ", "))"
+        let more = plans.count > 1 ? " + \(plans.count - 1) more" : ""
+        return "Try next: run \(shortArg(title))\(missingText)\(more)"
+    }
     guard let actions = data["suggestedActions"] as? [[String: Any]], let first = actions.first else { return nil }
     let tool = first["tool"] as? String ?? "desktop action"
     let args = first["arguments"] as? [String: Any] ?? [:]
