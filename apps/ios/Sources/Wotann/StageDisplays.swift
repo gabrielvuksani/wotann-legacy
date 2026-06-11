@@ -117,6 +117,9 @@ struct WindowDisplay: View {
     var body: some View {
         VStack(spacing: 0) {
             chrome
+            if let hosts = frame?.blockedHosts, !hosts.isEmpty {
+                StageBlockedHostStrip(hosts: hosts, compact: compact)
+            }
             ZStack {
                 RadialGradient(colors: [Ink.clayTint, .clear], center: .init(x: 0.62, y: 0.62), startRadius: 8, endRadius: 230)
                     .background(Ink.screen)
@@ -156,6 +159,39 @@ struct WindowDisplay: View {
         }
         .padding(.horizontal, compact ? 9 : 12).padding(.vertical, compact ? 7 : 10)
         .background(Ink.sunk)
+        .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
+    }
+}
+
+private struct StageBlockedHostStrip: View {
+    let hosts: [StageBlockedHost]
+    let compact: Bool
+
+    private var total: Int { hosts.reduce(0) { $0 + $1.count } }
+    private var hostLine: String {
+        let shown = hosts.prefix(compact ? 1 : 2).map(\.host).joined(separator: ", ")
+        let extra = hosts.count - (compact ? 1 : 2)
+        return extra > 0 ? "\(shown) +\(extra)" : shown
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                .foregroundStyle(Ink.ok)
+            Text("Blocked \(total) web \(total == 1 ? "request" : "requests")")
+                .font(.system(size: compact ? 10.5 : 11.5, weight: .semibold))
+                .foregroundStyle(Ink.ink)
+                .lineLimit(1)
+            Text(hostLine)
+                .font(.system(size: compact ? 10 : 11, weight: .medium))
+                .foregroundStyle(Ink.ink3)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, compact ? 10 : 13)
+        .padding(.vertical, compact ? 5 : 7)
+        .background(Ink.ok.opacity(0.08))
         .overlay(Rectangle().fill(Ink.hair).frame(height: 0.5), alignment: .bottom)
     }
 }

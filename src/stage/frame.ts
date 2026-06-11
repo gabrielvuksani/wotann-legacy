@@ -35,6 +35,13 @@ export interface StageCursorPoint {
   readonly label?: string;
 }
 
+/** A bounded browser-egress safety receipt for the live Stage chrome. */
+export interface StageBlockedHost {
+  readonly host: string;
+  readonly count: number;
+  readonly reason?: string;
+}
+
 /** A single frame of the Stage: the surface the agent perceives + the action it is taking on it. */
 export interface StageFrame {
   readonly url: string; // a web url for the browser; the app name for desktop computer-use
@@ -44,6 +51,7 @@ export interface StageFrame {
   readonly elements: readonly StageElement[];
   readonly target?: { readonly role: string; readonly name: string };
   readonly cursor?: StageCursorPoint;
+  readonly blockedHosts?: readonly StageBlockedHost[];
 }
 
 /** A desktop element as the computer-use sidecar reports it (role + name + nesting depth). */

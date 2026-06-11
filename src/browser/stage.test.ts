@@ -63,6 +63,30 @@ test("toStageFrame omits target for a read (no element acted on)", () => {
   );
   expect(frame.target).toBeUndefined();
   expect(frame.elements.every((e) => e.target === undefined)).toBe(true);
+  expect(frame.blockedHosts).toBeUndefined();
+});
+
+test("toStageFrame carries a bounded blocked-host safety summary", () => {
+  const frame = toStageFrame(
+    {
+      url: "https://example.com/",
+      title: "Example",
+      snapshot: '- heading "Hello"',
+      blockedRequests: [
+        { host: "tracker.test", count: 2, reason: "off_allowlist" },
+        { host: "tracker.test", count: 1, reason: "off_allowlist" },
+        { host: "private.test", count: 1, reason: "internal_dns" },
+        { host: "ads.test", count: 1 },
+        { host: "cdn.test", count: 1 },
+      ],
+    },
+    { verb: "read", intent: "Reading example.com" },
+  );
+  expect(frame.blockedHosts).toEqual([
+    { host: "tracker.test", count: 3, reason: "off_allowlist" },
+    { host: "private.test", count: 1, reason: "internal_dns" },
+    { host: "ads.test", count: 1 },
+  ]);
 });
 
 test("a real browse action emits a stage frame to a watching client", async () => {

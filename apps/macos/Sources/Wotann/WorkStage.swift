@@ -80,6 +80,22 @@ struct StageCursorPoint: Hashable {
     }
 }
 
+// Compact browser-egress receipt carried by the live Stage. Full URL details stay in explicit browser
+// receipts; the live surface only needs enough to show that containment is working.
+struct StageBlockedHost: Hashable, Identifiable {
+    var id: String { host }
+    let host: String
+    let count: Int
+    let reason: String?
+
+    init?(json: [String: Any]) {
+        guard let host = json["host"] as? String, !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.host = host
+        self.count = max(1, json["count"] as? Int ?? 1)
+        self.reason = json["reason"] as? String
+    }
+}
+
 // One frame of the Work Stage: the page or app the agent is on, what it is doing in plain language, and
 // the elements it perceives with the acted-on target marked. Mirrors src/stage/frame.ts (StageFrame) and
 // the iOS WireModels parsing. A semantic re-render, never a screenshot.
@@ -92,6 +108,7 @@ struct StageFrame: Equatable {
     let targetRole: String?
     let targetName: String?
     let cursor: StageCursorPoint?
+    let blockedHosts: [StageBlockedHost]
 
     init?(json: [String: Any]) {
         guard let url = json["url"] as? String else { return nil }
@@ -106,6 +123,8 @@ struct StageFrame: Equatable {
         self.targetRole = target?["role"] as? String
         self.targetName = target?["name"] as? String
         self.cursor = (json["cursor"] as? [String: Any]).flatMap { StageCursorPoint(json: $0) }
+        self.blockedHosts = (json["blockedHosts"] as? [[String: Any]] ?? [])
+            .compactMap { StageBlockedHost(json: $0) }
     }
 
     // Equatable so SwiftUI only redraws the Stage when a genuinely new frame arrives (UUID-keyed elements
@@ -114,6 +133,7 @@ struct StageFrame: Equatable {
         a.url == b.url && a.title == b.title && a.verb == b.verb && a.intent == b.intent
             && a.targetRole == b.targetRole && a.targetName == b.targetName
             && a.cursor == b.cursor
+            && a.blockedHosts == b.blockedHosts
             && a.elements.count == b.elements.count
             && zip(a.elements, b.elements).allSatisfy {
                 $0.role == $1.role && $0.name == $1.name && $0.depth == $1.depth && $0.isTarget == $1.isTarget
@@ -138,6 +158,8 @@ struct StageFrame: Equatable {
         if !url.isEmpty { return url }
         return "your Mac"
     }
+
+    var blockedRequestCount: Int { blockedHosts.reduce(0) { $0 + $1.count } }
 }
 
 // The Work Stage view: browser-style chrome naming where the agent is, then a canvas of the perceived
@@ -149,6 +171,9 @@ struct WorkStage: View {
     var body: some View {
         VStack(spacing: 0) {
             chrome
+            if !frame.blockedHosts.isEmpty {
+                StageBlockedHostStrip(hosts: frame.blockedHosts)
+            }
             canvas
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
@@ -222,6 +247,37 @@ struct WorkStage: View {
             }
             .padding(20)
         }
+    }
+}
+
+private struct StageBlockedHostStrip: View {
+    let hosts: [StageBlockedHost]
+
+    private var total: Int { hosts.reduce(0) { $0 + $1.count } }
+    private var hostLine: String {
+        let shown = hosts.prefix(2).map(\.host).joined(separator: ", ")
+        let extra = hosts.count - 2
+        return extra > 0 ? "\(shown) +\(extra)" : shown
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Theme.ok)
+            Text("Blocked \(total) web \(total == 1 ? "request" : "requests")")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Text(hostLine)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Theme.ink3)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.ok.opacity(0.09))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hair).frame(height: 0.5) }
     }
 }
 

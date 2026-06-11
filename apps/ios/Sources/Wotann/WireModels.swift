@@ -269,6 +269,22 @@ struct StageCursorPoint: Sendable, Hashable {
     }
 }
 
+// A compact browser-egress receipt carried by a live Stage frame. It intentionally contains only host,
+// count, and a coarse reason; full URLs stay in explicit browser receipts/review surfaces.
+struct StageBlockedHost: Sendable, Hashable, Identifiable {
+    var id: String { host }
+    let host: String
+    let count: Int
+    let reason: String?
+
+    init?(json: [String: Any]) {
+        guard let host = json["host"] as? String, !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.host = host
+        self.count = max(1, json["count"] as? Int ?? 1)
+        self.reason = json["reason"] as? String
+    }
+}
+
 // One frame of the Work Stage: the page the agent is on, what it is doing, in plain language, and the
 // elements it perceives with the acted-on target marked. A semantic re-render, never a screenshot.
 struct StageFrame: Sendable, Hashable {
@@ -280,6 +296,7 @@ struct StageFrame: Sendable, Hashable {
     let targetRole: String?
     let targetName: String?
     let cursor: StageCursorPoint?
+    let blockedHosts: [StageBlockedHost]
 
     init?(json: [String: Any]) {
         guard let url = json["url"] as? String else { return nil }
@@ -297,6 +314,8 @@ struct StageFrame: Sendable, Hashable {
         self.targetRole = target?["role"] as? String
         self.targetName = target?["name"] as? String
         self.cursor = (json["cursor"] as? [String: Any]).flatMap { StageCursorPoint(json: $0) }
+        self.blockedHosts = (json["blockedHosts"] as? [[String: Any]] ?? [])
+            .compactMap { StageBlockedHost(json: $0) }
     }
 
     // The host shown in the Stage's address bar (the bare domain), from the full url.
@@ -306,6 +325,8 @@ struct StageFrame: Sendable, Hashable {
         }
         return host
     }
+
+    var blockedRequestCount: Int { blockedHosts.reduce(0) { $0 + $1.count } }
 }
 
 // A past or running conversation, from sessions.list. On Mission Control a running one is a live tile;

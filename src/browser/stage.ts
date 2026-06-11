@@ -10,14 +10,19 @@
 // The frame types are shared with desktop computer-use (a watcher renders browser and desktop the same
 // way), so they live in `../stage/frame`. This module keeps the browser-specific projection: parsing the
 // `formatAxTree` outline into elements and building a frame from a page view.
-import type { StageElement, StageAction, StageFrame } from "../stage/frame";
-export type { StageElement, StageAction, StageFrame };
+import type { StageElement, StageAction, StageBlockedHost, StageFrame } from "../stage/frame";
+export type { StageElement, StageAction, StageBlockedHost, StageFrame };
 
 /** The minimal page view a frame is built from (a subset of the browser's `PageView`). */
 export interface StagePage {
   readonly url: string;
   readonly title: string;
   readonly snapshot: string; // the `formatAxTree` outline
+  readonly blockedRequests?: readonly {
+    readonly host: string;
+    readonly count: number;
+    readonly reason?: string;
+  }[];
 }
 
 /**
@@ -57,6 +62,7 @@ export function toStageFrame(page: StagePage, action: StageAction): StageFrame {
       ? { ...el, target: true }
       : el,
   );
+  const blockedHosts = stageBlockedHosts(page.blockedRequests ?? []);
   return {
     url: page.url,
     title: page.title,
@@ -65,5 +71,29 @@ export function toStageFrame(page: StagePage, action: StageAction): StageFrame {
     elements,
     ...(tgt !== undefined ? { target: tgt } : {}),
     ...(action.cursor !== undefined ? { cursor: action.cursor } : {}),
+    ...(blockedHosts.length > 0 ? { blockedHosts } : {}),
   };
+}
+
+function stageBlockedHosts(blocked: StagePage["blockedRequests"]): readonly StageBlockedHost[] {
+  const byHost = new Map<string, { count: number; reason?: string }>();
+  for (const item of blocked ?? []) {
+    const host = item.host.trim();
+    if (host.length === 0) continue;
+    const prev = byHost.get(host);
+    if (prev === undefined) {
+      byHost.set(host, { count: Math.max(1, item.count), ...(item.reason !== undefined ? { reason: item.reason } : {}) });
+    } else {
+      byHost.set(host, { count: prev.count + Math.max(1, item.count), reason: prev.reason ?? item.reason });
+    }
+  }
+  return [...byHost.entries()]
+    .map(([host, value]) => ({ host, count: value.count, ...(value.reason !== undefined ? { reason: value.reason } : {}) }))
+    .sort((a, b) => b.count - a.count || reasonWeight(b.reason) - reasonWeight(a.reason) || a.host.localeCompare(b.host))
+    .slice(0, 3);
+}
+
+function reasonWeight(reason: string | undefined): number {
+  if (reason === "internal_target" || reason === "internal_dns") return 2;
+  return reason !== undefined ? 1 : 0;
 }
