@@ -30,11 +30,38 @@ struct WorkspaceShell: View {
     enum Root: Hashable { case workspace, artifacts, memory, you }
     @Environment(AppModel.self) private var app
     @State private var root: Root = .workspace
+    @State private var activeThread: ThreadModel?
 
     var body: some View {
+        ZStack {
+            if let model = activeThread {
+                ThreadView(model: model, openSession: { sessionId, title in
+                    activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+                }, close: {
+                    activeThread = nil
+                })
+            } else {
+                tabShell
+            }
+        }
+        .tint(Ink.clay)
+        .toolbar(app.threadCoverVisible ? .hidden : .visible, for: .tabBar)
+        .task {
+            app.loadShortcutHandoff()
+            applyPendingShortcutDestination()
+        }
+        .onChange(of: app.pendingShortcutDestination) { _, _ in
+            applyPendingShortcutDestination()
+        }
+        .onChange(of: app.nextSharedIntake?.id) { _, id in
+            if id != nil { root = .workspace }
+        }
+    }
+
+    private var tabShell: some View {
         TabView(selection: $root) {
             Tab("Workspace", systemImage: "square.grid.2x2", value: Root.workspace) {
-                MissionControlView()
+                MissionControlView(activeThread: $activeThread)
             }
             Tab("Artifacts", systemImage: "doc.text", value: Root.artifacts) {
                 ArtifactsView()
@@ -45,17 +72,6 @@ struct WorkspaceShell: View {
             Tab("You", systemImage: "person.crop.circle", value: Root.you) {
                 NavigationStack { AccountView() }
             }
-        }
-        .tint(Ink.clay)
-        .task {
-            app.loadShortcutHandoff()
-            applyPendingShortcutDestination()
-        }
-        .onChange(of: app.pendingShortcutDestination) { _, _ in
-            applyPendingShortcutDestination()
-        }
-        .onChange(of: app.nextSharedIntake?.id) { _, id in
-            if id != nil { root = .workspace }
         }
     }
 

@@ -65,6 +65,8 @@ final class AppModel {
     let locationTriggers = LocationTriggerCoordinator()
     var sharedIntakeQueue: [SharedIntakeItem] = []
     var pendingShortcutDestination: WotannDestination?
+    var threadCoverVisible = false
+    private var threadCoverDepth = 0
 
     // The app theme. Dark is the default (Gabriel's call, "dark is better design-wise"); both themes ship.
     // The choice persists and drives the whole app's color scheme; the switch lives in You for now (it moves
@@ -102,6 +104,16 @@ final class AppModel {
     }
 
     var nextSharedIntake: SharedIntakeItem? { sharedIntakeQueue.first }
+
+    func threadCoverDidAppear() {
+        threadCoverDepth += 1
+        threadCoverVisible = true
+    }
+
+    func threadCoverDidDisappear() {
+        threadCoverDepth = max(0, threadCoverDepth - 1)
+        threadCoverVisible = threadCoverDepth > 0
+    }
 
     private let nodeKey = "wotann.homeNodeID"
     private let pairingCodeKey = "wotann.homePairingCode"

@@ -12,7 +12,7 @@ import SwiftUI
 // look), CONTEXTS (the project chip scopes the whole home), and STARTING+STEERING (the pinned ask bar).
 struct MissionControlView: View {
     @Environment(AppModel.self) private var app
-    @State private var activeThread: ThreadModel?
+    @Binding var activeThread: ThreadModel?
     @State private var menuOpen = false
     @State private var showNewProject = false
     @State private var loadedProactiveSnapshot = false
@@ -149,11 +149,6 @@ struct MissionControlView: View {
         }
         .onChange(of: app.nextSharedIntake?.id) { _, _ in
             openPendingShareIfNeeded()
-        }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await refreshHome(forceProactive: true) } }) { model in
-            ThreadView(model: model) { sessionId, title in
-                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
-            }
         }
         .sheet(isPresented: $showNewProject) { NewProjectSheet() }
     }

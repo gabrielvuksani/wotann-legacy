@@ -10,13 +10,16 @@ import PDFKit
 struct ThreadView: View {
     let model: ThreadModel
     var openSession: ((String, String) -> Void)? = nil
+    var close: (() -> Void)? = nil
+    @Environment(AppModel.self) private var app
     @State private var composerDraft: String?
+    @State private var reportedVisible = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Ink.paper.ignoresSafeArea()
             VStack(spacing: 0) {
-                ThreadHeader(model: model)
+                ThreadHeader(model: model, close: close)
                 ThreadConversation(model: model, openSession: openSession, composerDraft: $composerDraft)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -27,9 +30,19 @@ struct ThreadView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
+            if !reportedVisible {
+                reportedVisible = true
+                app.threadCoverDidAppear()
+            }
             model.start()
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            model.stop()
+            if reportedVisible {
+                reportedVisible = false
+                app.threadCoverDidDisappear()
+            }
+        }
         .modifier(ThreadCanvasCover(model: model))
     }
 }
@@ -123,6 +136,7 @@ private struct ThreadQuestionOrComposer: View {
 
 private struct ThreadHeader: View {
     let model: ThreadModel
+    let close: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
 
@@ -134,7 +148,9 @@ private struct ThreadHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .top, spacing: 11) {
-                Button { dismiss() } label: {
+                Button {
+                    if let close { close() } else { dismiss() }
+                } label: {
                     Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.ink2)
                         .frame(width: 28, height: 30)
                 }
