@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { ImageInput, Risk, TextAttachment, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
 import { highStakesHumanLoopReason } from "../access/human-loop";
+import type { RuntimeServices } from "../runtime/services";
+
+type TurnClientMetadata = NonNullable<RuntimeServices["client"]>;
 
 /**
  * A live one-directional sink the hub fans events to - kept transport-neutral on purpose
@@ -104,6 +107,7 @@ export interface TurnHub {
     artifactId?: string,
     images?: readonly ImageInput[],
     attachments?: readonly TextAttachment[],
+    client?: TurnClientMetadata,
   ): string;
   /** Pull the next queued message for a session, or null if none. */
   dequeue(
@@ -114,6 +118,7 @@ export interface TurnHub {
     readonly artifactId?: string;
     readonly images?: readonly ImageInput[];
     readonly attachments?: readonly TextAttachment[];
+    readonly client?: TurnClientMetadata;
   } | null;
   /** Release a session's active-turn slot once the turn has settled. */
   end(sessionId: string): void;
@@ -340,6 +345,7 @@ export function createTurnHub(opts?: {
     artifactId?: string,
     images?: readonly ImageInput[],
     attachments?: readonly TextAttachment[],
+    client?: TurnClientMetadata,
   ): string => {
     const turnId = randomUUID();
     const q = queues.get(sessionId) ?? [];
@@ -349,6 +355,7 @@ export function createTurnHub(opts?: {
       ...(artifactId !== undefined ? { artifactId } : {}),
       ...(images !== undefined && images.length > 0 ? { images } : {}),
       ...(attachments !== undefined && attachments.length > 0 ? { attachments } : {}),
+      ...(client !== undefined ? { client } : {}),
     });
     queues.set(sessionId, q);
     return turnId;
@@ -362,6 +369,7 @@ export function createTurnHub(opts?: {
     readonly artifactId?: string;
     readonly images?: readonly ImageInput[];
     readonly attachments?: readonly TextAttachment[];
+    readonly client?: TurnClientMetadata;
   } | null => {
     const q = queues.get(sessionId);
     const next = q?.shift() ?? null;

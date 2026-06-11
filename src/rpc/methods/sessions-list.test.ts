@@ -21,6 +21,7 @@ interface SessionWire {
   readonly model: string | null;
   readonly effort: string | null;
   readonly provider: string | null;
+  readonly lastClient: { readonly surface: string; readonly deviceName?: string } | null;
 }
 
 describe("rpc/sessions.list wire shape", () => {
@@ -51,7 +52,7 @@ describe("rpc/sessions.list wire shape", () => {
     await appendEvent(dir, "s1", { kind: "model_set", data: { model: "gpt-5.5-codex", effort: "high", provider: "ollama" } });
     await appendEvent(dir, "s1", { kind: "access_set", data: { level: "full" } });
     await appendEvent(dir, "s1", { kind: "project_assigned", data: { projectId: "p1" } });
-    await appendEvent(dir, "s1", { kind: "user_message", data: { text: "build it" } });
+    await appendEvent(dir, "s1", { kind: "user_message", data: { text: "build it", client: { surface: "ios", deviceName: "Gabriel's iPhone" } } });
 
     const res = await dispatch({ id: "x", method: "sessions.list", params: {} }, ctx());
     if (!res.ok) throw new Error("sessions.list failed");
@@ -63,6 +64,7 @@ describe("rpc/sessions.list wire shape", () => {
     expect(s1?.provider).toBe("ollama");
     expect(s1?.accessLevel).toBe("full");
     expect(s1?.projectId).toBe("p1");
+    expect(s1?.lastClient).toEqual({ surface: "ios", deviceName: "Gabriel's iPhone" });
   });
 
   test("a plain conversation reports null model and effort (the provider default)", async () => {
@@ -76,5 +78,6 @@ describe("rpc/sessions.list wire shape", () => {
     expect(s2?.effort).toBeNull();
     expect(s2?.provider).toBeNull();
     expect(s2?.accessLevel).toBe("ask");
+    expect(s2?.lastClient).toBeNull();
   });
 });

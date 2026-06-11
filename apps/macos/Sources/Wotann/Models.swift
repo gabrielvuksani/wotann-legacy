@@ -1581,6 +1581,7 @@ struct SessionSummary: Identifiable, Sendable {
     let model: String? // the conversation's chosen model, or nil to use the provider default
     let effort: String? // the conversation's chosen reasoning effort, or nil for the model default
     let provider: String? // the conversation's pinned provider kind, or nil for the active provider
+    let lastClient: SessionClientOrigin?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -1599,6 +1600,29 @@ struct SessionSummary: Identifiable, Sendable {
         self.model = json["model"] as? String
         self.provider = json["provider"] as? String
         self.effort = json["effort"] as? String
+        self.lastClient = SessionClientOrigin(json: json["lastClient"] as? [String: Any])
+    }
+}
+
+struct SessionClientOrigin: Sendable {
+    let surface: String
+    let deviceName: String?
+
+    init?(json: [String: Any]?) {
+        guard let surface = (json?["surface"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !surface.isEmpty else { return nil }
+        let rawName = (json?["deviceName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.surface = surface
+        self.deviceName = rawName.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    var pickupLabel: String {
+        switch surface {
+        case "ios": return "From iPhone"
+        case "macos": return "From Mac"
+        case "web": return "From Web"
+        case "cli": return "From CLI"
+        default: return deviceName.map { "From \($0)" } ?? "From another device"
+        }
     }
 }
 

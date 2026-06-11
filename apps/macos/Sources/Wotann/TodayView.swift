@@ -419,6 +419,12 @@ private struct ResumeCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
+                if let origin = summary.lastClient?.pickupLabel {
+                    Text(origin.uppercased())
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                }
                 Text(summary.preview.isEmpty ? "No reply yet" : summary.preview)
                     .font(.caption)
                     .foregroundStyle(Theme.ink3)

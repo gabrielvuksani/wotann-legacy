@@ -507,6 +507,14 @@ export async function runTurn(
   // persisted event data stays {text}; the seq is the event's own field, which forkBeforeUserMessage matches.
   const userMessageData: Json = {
     text: userText,
+    ...(services.client !== undefined
+      ? {
+          client: {
+            surface: services.client.surface,
+            ...(services.client.deviceName !== undefined ? { deviceName: services.client.deviceName } : {}),
+          },
+        }
+      : {}),
     ...(userImages.length > 0 ? { imageCount: userImages.length } : {}),
     ...(userAttachments.length > 0
       ? {

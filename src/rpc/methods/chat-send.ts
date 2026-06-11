@@ -31,6 +31,13 @@ const textAttachmentSchema = z
   })
   .strict();
 
+const clientSchema = z
+  .object({
+    surface: z.enum(["macos", "ios", "cli", "web", "other"]),
+    deviceName: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+
 const paramsSchema = z
   .object({
     sessionId: z.string().min(1).max(128),
@@ -40,6 +47,7 @@ const paramsSchema = z
     artifactId: z.string().optional(),
     images: z.array(imageInputSchema).max(MAX_IMAGES_PER_TURN).optional(),
     attachments: z.array(textAttachmentSchema).max(MAX_TEXT_ATTACHMENTS_PER_TURN).optional(),
+    client: clientSchema.optional(),
   })
   .superRefine((params, ctx) => {
     const total = (params.attachments ?? []).reduce((sum, attachment) => sum + attachment.text.length, 0);
@@ -62,13 +70,13 @@ export const method = defineMethod({
   name: "chat.send",
   params: paramsSchema,
   handle(params, ctx) {
-    const { sessionId, text, artifactId, images, attachments } = params;
+    const { sessionId, text, artifactId, images, attachments, client } = params;
     if (ctx.turns.isActive(sessionId)) {
-      const turnId = ctx.turns.enqueue(sessionId, text, artifactId, images, attachments);
+      const turnId = ctx.turns.enqueue(sessionId, text, artifactId, images, attachments, client);
       ctx.turns.publish(sessionId, "queued", { turnId });
       return { accepted: true, queued: true, turnId, reason: null };
     }
-    const turnId = startTurn(ctx, sessionId, text, undefined, artifactId, images, attachments);
+    const turnId = startTurn(ctx, sessionId, text, undefined, artifactId, images, attachments, client);
     return { accepted: true, queued: false, turnId, reason: null };
   },
 });

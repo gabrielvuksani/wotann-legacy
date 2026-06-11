@@ -161,7 +161,11 @@ actor DaemonClient {
 
     @discardableResult
     func send(sessionId: String, text: String, artifactId: String? = nil) async throws -> SendResult {
-        var params: [String: Any] = ["sessionId": sessionId, "text": text]
+        var params: [String: Any] = [
+            "sessionId": sessionId,
+            "text": text,
+            "client": ["surface": "macos", "deviceName": Host.current().localizedName ?? "Mac"]
+        ]
         if let artifactId { params["artifactId"] = artifactId } // the open Canvas doc, so the turn can revise it
         let r = try await rpc("chat.send", params)
         return SendResult(

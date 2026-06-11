@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import UIKit
 
 struct ChatImageAttachment: Identifiable, Equatable, Sendable {
     let id = UUID()
@@ -482,7 +483,11 @@ final class ThreadModel: Identifiable {
         await awaitReady()
         await persistInitialConfig()
         do {
-            var params: [String: Any] = ["sessionId": sessionId, "text": text]
+            var params: [String: Any] = [
+                "sessionId": sessionId,
+                "text": text,
+                "client": ["surface": "ios", "deviceName": UIDevice.current.name]
+            ]
             if let artifactId { params["artifactId"] = artifactId } // revise the open Canvas doc in place
             if !images.isEmpty { params["images"] = images.map(\.rpcValue) }
             if !attachments.isEmpty { params["attachments"] = attachments.map(\.rpcValue) }

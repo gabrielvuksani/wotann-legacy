@@ -48,6 +48,8 @@ export interface SessionSummary {
   readonly effort: string | null;
   /** The conversation's pinned provider kind, or null when it follows the active provider. */
   readonly provider: string | null;
+  /** Latest client surface that sent a user message, for cross-device pickup context. */
+  readonly lastClient: { readonly surface: string; readonly deviceName?: string } | null;
 }
 
 /** Collapse whitespace to single spaces, trim, and bound the length so payloads stay small. */
@@ -77,6 +79,17 @@ function sessionTitle(text: string): string {
   return title === "" ? "Conversation" : title[0]!.toUpperCase() + title.slice(1);
 }
 
+function clientOrigin(data: unknown): { readonly surface: string; readonly deviceName?: string } | null {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+  const client = (data as Record<string, unknown>)["client"];
+  if (typeof client !== "object" || client === null || Array.isArray(client)) return null;
+  const record = client as Record<string, unknown>;
+  const surface = typeof record["surface"] === "string" ? record["surface"].trim() : "";
+  const deviceName = typeof record["deviceName"] === "string" ? oneLine(record["deviceName"]).slice(0, 80) : "";
+  if (surface.length === 0) return null;
+  return { surface, ...(deviceName.length > 0 ? { deviceName } : {}) };
+}
+
 /**
  * Derive a session's summary from its event log (pure). The title is the first thing the user
  * said, the preview is the most recent message either way, and the count is how many turns the
@@ -87,6 +100,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
   let title = "";
   let preview = "";
   let messageCount = 0;
+  let lastClient: { readonly surface: string; readonly deviceName?: string } | null = null;
   for (const event of events) {
     const text = eventText(event.data);
     if (text === null) continue;
@@ -94,6 +108,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
       messageCount += 1;
       if (title === "") title = text;
       preview = text;
+      lastClient = clientOrigin(event.data) ?? lastClient;
     } else if (event.kind === "assistant_message") {
       preview = text;
     }
@@ -111,6 +126,7 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
     model: selection?.model ?? null,
     effort: selection?.effort ?? null,
     provider: selection?.provider ?? null,
+    lastClient,
   };
 }
 

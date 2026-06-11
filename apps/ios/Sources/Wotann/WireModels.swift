@@ -343,6 +343,7 @@ struct SessionSummary: Identifiable, Sendable {
     let provider: String?   // the conversation's pinned provider kind, or nil for the active one
     let running: Bool   // a turn is in flight right now (the agent kept working after you closed it)
     let projectId: String?  // the context this chat is filed under, or nil for loose work
+    let lastClient: SessionClientOrigin?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -362,6 +363,29 @@ struct SessionSummary: Identifiable, Sendable {
         self.provider = json["provider"] as? String
         self.running = json["running"] as? Bool ?? false
         self.projectId = json["projectId"] as? String
+        self.lastClient = SessionClientOrigin(json: json["lastClient"] as? [String: Any])
+    }
+}
+
+struct SessionClientOrigin: Sendable {
+    let surface: String
+    let deviceName: String?
+
+    init?(json: [String: Any]?) {
+        guard let surface = (json?["surface"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !surface.isEmpty else { return nil }
+        let rawName = (json?["deviceName"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.surface = surface
+        self.deviceName = rawName.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    var pickupLabel: String {
+        switch surface {
+        case "ios": return "From iPhone"
+        case "macos": return "From Mac"
+        case "web": return "From Web"
+        case "cli": return "From CLI"
+        default: return deviceName.map { "From \($0)" } ?? "From another device"
+        }
     }
 }
 

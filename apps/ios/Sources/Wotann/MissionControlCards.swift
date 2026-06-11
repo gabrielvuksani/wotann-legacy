@@ -299,8 +299,10 @@ struct LedgerPageCard: View {
     private var subline: String {
         let rel = shortRelative(session.lastActivity)
         let preview = compactPreview(session.preview)
-        if !preview.isEmpty { return rel.isEmpty ? preview : "\(preview) \u{00B7} \(rel)" }
-        return rel
+        let origin = session.lastClient?.pickupLabel ?? ""
+        let tail = [origin, rel].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        if !preview.isEmpty { return tail.isEmpty ? preview : "\(preview) \u{00B7} \(tail)" }
+        return tail
     }
 
     private func compactPreview(_ raw: String) -> String {

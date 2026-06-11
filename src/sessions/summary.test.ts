@@ -35,7 +35,17 @@ describe("sessions/summary", () => {
         model: null,
         effort: null,
         provider: null,
+        lastClient: null,
       });
+    });
+
+    test("carries the latest client origin for cross-device pickup", () => {
+      const s = summarizeEvents("s1", [
+        ev(1, "t1", "user_message", { text: "Start this on my Mac", client: { surface: "macos", deviceName: "Gabriels-MacBook-Pro" } }),
+        ev(2, "t2", "assistant_message", { text: "Working." }),
+        ev(3, "t3", "user_message", { text: "Continue on my phone", client: { surface: "ios", deviceName: "Gabriel's iPhone" } }),
+      ]);
+      expect(s?.lastClient).toEqual({ surface: "ios", deviceName: "Gabriel's iPhone" });
     });
 
     test("carries the conversation's chosen model and effort (null when none chosen)", () => {

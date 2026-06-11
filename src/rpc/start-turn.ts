@@ -1,6 +1,9 @@
 import { runTurn } from "../runtime/driver";
 import type { ImageInput, TextAttachment } from "../core/types";
 import type { RpcContext } from "./method";
+import type { RuntimeServices } from "../runtime/services";
+
+type TurnClientMetadata = NonNullable<RuntimeServices["client"]>;
 
 /**
  * Begin a turn and run it in the background, streaming progress over the session channel. When it
@@ -14,6 +17,7 @@ export function startTurn(
   artifactId?: string,
   images?: readonly ImageInput[],
   attachments?: readonly TextAttachment[],
+  client?: TurnClientMetadata,
 ): string {
   const turn = ctx.turns.begin(sessionId, turnId);
   void runTurn(
@@ -24,6 +28,7 @@ export function startTurn(
       approve: turn.approve,
       askUser: turn.ask,
       signal: turn.signal,
+      ...(client !== undefined ? { client } : {}),
     },
     sessionId,
     text,
@@ -41,7 +46,7 @@ export function startTurn(
     .finally(() => {
       ctx.turns.end(sessionId);
       const next = ctx.turns.dequeue(sessionId);
-      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId, next.images, next.attachments);
+      if (next !== null) startTurn(ctx, sessionId, next.text, next.turnId, next.artifactId, next.images, next.attachments, next.client);
     });
   return turn.turnId;
 }

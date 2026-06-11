@@ -652,6 +652,12 @@ private struct RecentConversationPickups: View {
                                 .foregroundStyle(Ink.ink)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if let origin = session.lastClient?.pickupLabel {
+                                Text(origin.uppercased())
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(Ink.clayInk)
+                                    .lineLimit(1)
+                            }
                             if !session.preview.isEmpty {
                                 Text(session.preview)
                                     .font(.system(size: 11.5, weight: .medium))

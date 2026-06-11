@@ -151,6 +151,11 @@ export interface RuntimeServices {
   readonly askUser?: (question: string, options: readonly string[]) => Promise<string | null>;
   /** A same-message retry (e.g. after re-auth): the first attempt already logged user_message. */
   readonly reuseLoggedUserMessage?: boolean;
+  /** Which client surface submitted this turn, used for cross-device pickup context. */
+  readonly client?: {
+    readonly surface: "macos" | "ios" | "cli" | "web" | "other";
+    readonly deviceName?: string;
+  };
   /**
    * When true, a second model call verifies the final answer against what the agent
    * actually did (anti-silent-failure), surfacing a confidence verdict. Runs only on
