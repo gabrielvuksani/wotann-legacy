@@ -10,9 +10,12 @@ import { runOsascript } from "./osascript";
 async function pbpaste(): Promise<{ ok: boolean; text?: string; error?: string }> {
   try {
     const proc = Bun.spawn(["pbpaste"], { stdout: "pipe", stderr: "pipe" });
+    const stdout = new Response(proc.stdout).text();
+    const stderr = new Response(proc.stderr).text();
     const code = await proc.exited;
-    if (code !== 0) return { ok: false, error: `pbpaste exited with code ${code}` };
-    return { ok: true, text: await new Response(proc.stdout).text() };
+    const [text, err] = await Promise.all([stdout, stderr]);
+    if (code !== 0) return { ok: false, error: err.trim() || `pbpaste exited with code ${code}` };
+    return { ok: true, text };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
@@ -21,8 +24,10 @@ async function pbpaste(): Promise<{ ok: boolean; text?: string; error?: string }
 async function pbcopy(text: string): Promise<{ ok: boolean; error?: string }> {
   try {
     const proc = Bun.spawn(["pbcopy"], { stdin: new TextEncoder().encode(text), stderr: "pipe" });
+    const stderr = new Response(proc.stderr).text();
     const code = await proc.exited;
-    if (code !== 0) return { ok: false, error: `pbcopy exited with code ${code}` };
+    const err = await stderr;
+    if (code !== 0) return { ok: false, error: err.trim() || `pbcopy exited with code ${code}` };
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
