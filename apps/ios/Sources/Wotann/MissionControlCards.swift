@@ -158,6 +158,71 @@ struct RunningTile: View {
     }
 }
 
+// A deliberate handoff surface: when a recent conversation was last touched from another device, the
+// home promotes it once so the origin label becomes an action, not just metadata buried in a card.
+struct CrossDevicePickupCard: View {
+    let session: SessionSummary
+    let onOpen: () -> Void
+
+    private var origin: String { session.lastClient?.pickupLabel ?? "From another device" }
+    private var preview: String {
+        let clean = session.preview
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Open the full conversation where it left off." : clean
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Ink.clayTint)
+                    Image(systemName: "iphone.and.arrow.forward")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                }
+                .frame(width: 48, height: 48)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.clayLine, lineWidth: 0.5))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CONTINUE \(origin.replacingOccurrences(of: "From ", with: "FROM ").uppercased())")
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .tracking(0.8)
+                        .foregroundStyle(Ink.clay)
+                        .lineLimit(1)
+                    Text(session.title)
+                        .font(.serif(17))
+                        .foregroundStyle(Ink.ink)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(preview)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Ink.ink3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .layoutPriority(1)
+
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Ink.clay)
+                    .frame(width: 30, height: 30)
+                    .background(Ink.clayTint, in: Circle())
+                    .overlay(Circle().stroke(Ink.clayLine, lineWidth: 0.5))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.raised, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Ink.clayLine, lineWidth: 0.6))
+            .liftSmall()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Continue \(session.title) \(origin.lowercased())")
+    }
+}
+
 // A parked consent request (the design's .needs). A clay warning, the plain-language intent, and Allow,
 // with a quiet "Don't allow" (it sends a real deny). This is the egress / irreversible gate, so the summary states exactly what will
 // happen and the card carries the clay tint that means "you decide".

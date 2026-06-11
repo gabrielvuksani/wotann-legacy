@@ -25,6 +25,12 @@ struct MissionControlView: View {
     }
     private var running: [SessionSummary] { visible.filter { $0.running } }
     private var recent: [SessionSummary] { visible.filter { !$0.running } }
+    private var handoffCandidate: SessionSummary? {
+        recent.first { session in
+            guard let origin = session.lastClient else { return false }
+            return !origin.isFrom(surface: "ios")
+        }
+    }
     private var isWorking: Bool { !running.isEmpty }
 
     private let grid = [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)]
@@ -94,6 +100,14 @@ struct MissionControlView: View {
                                 ForEach(running.dropFirst()) { session in
                                     RunningTile(session: session, link: app.link) { openExisting(session) }
                                 }
+                            }
+
+                            if let handoffCandidate {
+                                CrossDevicePickupCard(session: handoffCandidate) {
+                                    openExisting(handoffCandidate)
+                                }
+                                .padding(.top, 14)
+                                .padding(.bottom, 2)
                             }
 
                             if !recent.isEmpty {

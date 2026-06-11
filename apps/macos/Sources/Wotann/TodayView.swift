@@ -10,6 +10,12 @@ struct TodayView: View {
     @State private var draft = ""
 
     private var recent: [SessionSummary] { Array(app.sessions.prefix(3)) }
+    private var handoffCandidate: SessionSummary? {
+        recent.first { summary in
+            guard let origin = summary.lastClient else { return false }
+            return !origin.isFrom(surface: "macos")
+        }
+    }
     private var awayActivity: [ActivityEntry] { Array(app.activity.filter { $0.consequential }.prefix(4)) }
 
     var body: some View {
@@ -58,6 +64,9 @@ struct TodayView: View {
                     }
                 }
                 if !recent.isEmpty {
+                    if let handoffCandidate {
+                        CrossDeviceResumeCard(summary: handoffCandidate) { app.openSession(handoffCandidate) }
+                    }
                     section("Pick up where you left off") {
                         HStack(spacing: 12) {
                             ForEach(recent) { summary in
@@ -396,6 +405,74 @@ private struct QuestionNeedsCard: View {
         guard !trimmed.isEmpty else { return }
         onAnswer(trimmed)
         answer = ""
+    }
+}
+
+private struct CrossDeviceResumeCard: View {
+    let summary: SessionSummary
+    let onOpen: () -> Void
+    @State private var hover = false
+
+    private var origin: String { summary.lastClient?.pickupLabel ?? "From another device" }
+    private var preview: String {
+        let clean = summary.preview
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "Open the full conversation where it left off." : clean
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11).fill(Theme.accentSoft)
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(width: 42, height: 42)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("CONTINUE \(origin.replacingOccurrences(of: "From ", with: "FROM ").uppercased())")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(0.55)
+                        .foregroundStyle(Theme.accent)
+                        .lineLimit(1)
+                    Text(summary.title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(preview)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 12)
+
+                Text("Open")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.onInk)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+            }
+            .padding(16)
+            .background(hover ? Theme.accentSoft.opacity(0.45) : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.card)
+                    .strokeBorder(hover ? Theme.accent.opacity(0.45) : Theme.hair2, lineWidth: 0.7)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isOn in
+            withAnimation(.easeOut(duration: 0.18)) { hover = isOn }
+        }
+        .accessibilityLabel("Continue \(summary.title) \(origin.lowercased())")
     }
 }
 

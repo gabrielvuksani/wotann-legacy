@@ -387,6 +387,10 @@ struct SessionClientOrigin: Sendable {
         default: return deviceName.map { "From \($0)" } ?? "From another device"
         }
     }
+
+    func isFrom(surface currentSurface: String) -> Bool {
+        surface.caseInsensitiveCompare(currentSurface) == .orderedSame
+    }
 }
 
 private func isPlaceholderSessionTitle(_ rawTitle: String) -> Bool {
