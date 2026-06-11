@@ -50,6 +50,7 @@ export const autonomyGoalRunSchema = z.object({
   finishedAt: z.string().min(1).nullable().default(null),
   note: z.string().max(500).default(""),
   ranAt: z.string().min(1),
+  reviewedAt: z.string().min(1).nullable().default(null),
 }).strict();
 
 export type GoalStatus = z.infer<typeof goalStatusSchema>;

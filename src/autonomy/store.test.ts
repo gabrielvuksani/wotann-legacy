@@ -94,6 +94,7 @@ describe("autonomy store", () => {
       outcome: "completed",
       finishedAt: null,
       note: "",
+      reviewedAt: null,
     });
   });
 

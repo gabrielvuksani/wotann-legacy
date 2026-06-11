@@ -46,6 +46,7 @@ export interface AutonomyBriefingRun {
   readonly outcome: string;
   readonly note: string;
   readonly ranAt: string;
+  readonly reviewedAt: string | null;
 }
 
 export interface AutonomyBriefingAppEvent {
@@ -204,6 +205,7 @@ function briefingRun(run: AutonomyGoalRun): AutonomyBriefingRun {
     outcome: run.outcome,
     note: run.note,
     ranAt: run.ranAt,
+    reviewedAt: run.reviewedAt,
   };
 }
 
@@ -244,15 +246,15 @@ export function makeAutonomyBriefing(
     .filter((goal) => goal.trigger.kind === "app_event")
     .slice(0, MAX_BRIEFING_GOALS);
   const recentReviewRuns = state.goalRuns
-    .filter((run) => run.outcome === "blocked")
+    .filter((run) => run.outcome === "blocked" && run.reviewedAt === null)
     .slice(0, MAX_BRIEFING_RUNS)
     .map(briefingRun);
   const recentFailedRuns = state.goalRuns
-    .filter((run) => run.outcome === "failed")
+    .filter((run) => run.outcome === "failed" && run.reviewedAt === null)
     .slice(0, MAX_BRIEFING_RUNS)
     .map(briefingRun);
   const recentBlockedRuns = state.goalRuns
-    .filter((run) => run.outcome === "blocked" || run.outcome === "failed")
+    .filter((run) => (run.outcome === "blocked" || run.outcome === "failed") && run.reviewedAt === null)
     .slice(0, MAX_BRIEFING_RUNS)
     .map(briefingRun);
   // Only fresh parked/failed runs count toward queue pressure; the lists keep older ones as history,

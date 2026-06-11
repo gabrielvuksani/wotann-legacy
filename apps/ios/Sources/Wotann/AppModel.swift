@@ -693,16 +693,30 @@ final class AppModel {
         return sessionId
     }
 
+    func reviewAutonomyGoalRun(id: String) async {
+        _ = try? await link.rpc("goals.reviewRun", ["id": id])
+        await loadAutonomyReview()
+        await loadHomeProactiveSnapshot()
+    }
+
     func resumeAutonomyGoalRun(_ run: AutonomyGoalRun) async -> String? {
         guard run.canResume else { return nil }
-        _ = try? await link.rpc("goals.update", ["id": run.goalId, "status": "active"])
-        guard let result = try? await link.rpc("goals.run", ["id": run.goalId]),
+        return await resumeAutonomyGoalRun(goalId: run.goalId, refreshReview: true)
+    }
+
+    func resumeAutonomyGoalRun(goalId: String, refreshReview: Bool = true) async -> String? {
+        _ = try? await link.rpc("goals.update", ["id": goalId, "status": "active"])
+        guard let result = try? await link.rpc("goals.run", ["id": goalId]),
               let sessionId = result["sessionId"] as? String else {
-            await loadAutonomyReview()
+            if refreshReview { await loadAutonomyReview() }
             return nil
         }
         await refresh()
-        await loadAutonomyReview()
+        if refreshReview {
+            await loadAutonomyReview()
+        } else {
+            await loadHomeProactiveSnapshot()
+        }
         return sessionId
     }
 

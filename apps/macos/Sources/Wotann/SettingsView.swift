@@ -270,10 +270,18 @@ struct SettingsView: View {
                         BriefingGoalRow(symbol: "app.badge", label: "Waiting", goal: goal)
                     }
                     ForEach(app.autonomyBriefing.recentReviewRuns) { run in
-                        BriefingRunRow(run: run)
+                        BriefingRunRow(
+                            run: run,
+                            review: { app.reviewAutonomyGoalRun(id: run.id) },
+                            resume: { app.resumeAutonomyBriefingRun(run) }
+                        )
                     }
                     ForEach(app.autonomyBriefing.recentFailedRuns) { run in
-                        BriefingRunRow(run: run)
+                        BriefingRunRow(
+                            run: run,
+                            review: { app.reviewAutonomyGoalRun(id: run.id) },
+                            resume: { app.resumeAutonomyBriefingRun(run) }
+                        )
                     }
                 }
             } else {
@@ -641,7 +649,8 @@ struct SettingsView: View {
                         GoalRunCard(
                             run: run,
                             open: { app.openSession(id: run.sessionId) },
-                            resume: { app.resumeAutonomyGoalRun(run) }
+                            resume: { app.resumeAutonomyGoalRun(run) },
+                            review: { app.reviewAutonomyGoalRun(id: run.id) }
                         )
                     }
                 }
@@ -1482,32 +1491,48 @@ private struct BriefingGoalRow: View {
 
 private struct BriefingRunRow: View {
     let run: AutonomyBriefingRun
+    let review: () -> Void
+    let resume: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(Theme.accentSoft)
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-            }
-            .frame(width: 30, height: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(run.outcomeTitle.uppercased())
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Theme.ink3)
-                Text(run.goalTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !run.note.isEmpty {
-                    Text(run.note)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).fill(Theme.accentSoft)
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
                 }
+                .frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(run.outcomeTitle.uppercased())
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.ink3)
+                    Text(run.goalTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !run.note.isEmpty {
+                        Text(run.note)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button(action: review) {
+                    Label("Reviewed", systemImage: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                Button(action: resume) {
+                    Label("Resume goal", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(InkButtonStyle())
+            }
         }
         .padding(10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
@@ -1706,6 +1731,7 @@ private struct GoalRunCard: View {
     let run: AutonomyGoalRun
     let open: () -> Void
     let resume: () -> Void
+    let review: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1748,6 +1774,13 @@ private struct GoalRunCard: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(InkButtonStyle())
+                }
+                if run.canReview {
+                    Button(action: review) {
+                        Label("Reviewed", systemImage: "checkmark")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(OutlineButtonStyle())
                 }
             }
         }

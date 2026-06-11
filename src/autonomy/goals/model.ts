@@ -120,6 +120,7 @@ export function makeGoalRunRecord(
     finishedAt: null,
     note: "",
     ranAt: now,
+    reviewedAt: null,
   };
 }
 
@@ -134,6 +135,13 @@ export function finishGoalRunRecord(
     outcome,
     finishedAt,
     note: clipNote(note),
+  };
+}
+
+export function reviewGoalRunRecord(record: AutonomyGoalRun, reviewedAt: string): AutonomyGoalRun {
+  return {
+    ...record,
+    reviewedAt,
   };
 }
 

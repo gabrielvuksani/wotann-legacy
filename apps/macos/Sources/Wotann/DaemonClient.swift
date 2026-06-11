@@ -669,6 +669,13 @@ actor DaemonClient {
         return r["sessionId"] as? String
     }
 
+    @discardableResult
+    func reviewGoalRun(id: String) async throws -> AutonomyGoalRun? {
+        let r = try await rpc("goals.reviewRun", ["id": id])
+        guard let run = r["run"] as? [String: Any] else { return nil }
+        return AutonomyGoalRun(json: run)
+    }
+
     // Every consent request currently parked, for Today's Needs-you card.
     func pendingApprovals() async throws -> [ApprovalRequest] {
         let r = try await rpc("approvals.pending", [:])

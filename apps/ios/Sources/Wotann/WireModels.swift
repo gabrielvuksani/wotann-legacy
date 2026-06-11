@@ -598,6 +598,7 @@ struct AutonomyBriefingRun: Identifiable, Sendable, Equatable {
     let outcome: String
     let note: String
     let ranAt: String
+    let reviewedAt: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String,
@@ -613,11 +614,14 @@ struct AutonomyBriefingRun: Identifiable, Sendable, Equatable {
         self.outcome = json["outcome"] as? String ?? "blocked"
         self.note = json["note"] as? String ?? ""
         self.ranAt = json["ranAt"] as? String ?? ""
+        self.reviewedAt = json["reviewedAt"] as? String
     }
 
     var outcomeTitle: String {
-        outcome == "failed" ? "Failed" : "Needs review"
+        if reviewedAt != nil { return "Reviewed" }
+        return outcome == "failed" ? "Failed" : "Needs review"
     }
+    var canReview: Bool { (outcome == "blocked" || outcome == "failed") && reviewedAt == nil }
 }
 
 struct AutonomyBriefingAppEvent: Identifiable, Sendable, Equatable {
@@ -1113,6 +1117,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     let finishedAt: String?
     let note: String
     let ranAt: String
+    let reviewedAt: String?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String,
@@ -1131,6 +1136,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         self.finishedAt = json["finishedAt"] as? String
         self.note = json["note"] as? String ?? ""
         self.ranAt = json["ranAt"] as? String ?? ""
+        self.reviewedAt = json["reviewedAt"] as? String
     }
 
     var modeTitle: String { mode == "act" ? "Act" : "Prepare" }
@@ -1150,6 +1156,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
     }
     var cadenceTitle: String { AutonomyGoal.cadenceTitle(cadence) }
     var outcomeTitle: String {
+        if reviewedAt != nil { return "Reviewed" }
         switch outcome {
         case "running": return "Running"
         case "blocked": return "Needs review"
@@ -1158,6 +1165,7 @@ struct AutonomyGoalRun: Identifiable, Sendable, Equatable {
         }
     }
     var canResume: Bool { outcome == "blocked" || outcome == "failed" }
+    var canReview: Bool { (outcome == "blocked" || outcome == "failed") && reviewedAt == nil }
 }
 
 struct JournalRecord: Identifiable, Sendable {

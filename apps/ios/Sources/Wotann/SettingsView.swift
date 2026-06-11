@@ -485,10 +485,10 @@ struct SettingsView: View {
                         BriefingGoalRow(symbol: "app.badge", label: "Waiting", goal: goal)
                     }
                     ForEach(app.autonomyBriefing.recentReviewRuns) { run in
-                        BriefingRunRow(run: run)
+                        BriefingRunRow(run: run, review: { reviewRun(run.id) }, resume: { resumeBriefingRun(run) })
                     }
                     ForEach(app.autonomyBriefing.recentFailedRuns) { run in
-                        BriefingRunRow(run: run)
+                        BriefingRunRow(run: run, review: { reviewRun(run.id) }, resume: { resumeBriefingRun(run) })
                     }
                 }
             } else {
@@ -538,7 +538,8 @@ struct SettingsView: View {
                     GoalRunCard(
                         run: run,
                         open: { openRun(run) },
-                        resume: { resumeRun(run) }
+                        resume: { resumeRun(run) },
+                        review: { reviewRun(run.id) }
                     )
                 }
             }
@@ -788,6 +789,17 @@ struct SettingsView: View {
             guard let sessionId = await app.resumeAutonomyGoalRun(run) else { return }
             activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
         }
+    }
+
+    private func resumeBriefingRun(_ run: AutonomyBriefingRun) {
+        Task {
+            guard let sessionId = await app.resumeAutonomyGoalRun(goalId: run.goalId) else { return }
+            activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
+        }
+    }
+
+    private func reviewRun(_ id: String) {
+        Task { await app.reviewAutonomyGoalRun(id: id) }
     }
 
     private func previewChatImport() {
@@ -1328,33 +1340,60 @@ private struct BriefingGoalRow: View {
 
 private struct BriefingRunRow: View {
     let run: AutonomyBriefingRun
+    let review: () -> Void
+    let resume: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(Ink.clay)
-                .frame(width: 24, height: 24)
-                .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(run.outcomeTitle.uppercased())
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(Ink.ink3)
-                Text(run.goalTitle)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Ink.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !run.note.isEmpty {
-                    Text(run.note)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Ink.ink2)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Ink.clay)
+                    .frame(width: 24, height: 24)
+                    .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(run.outcomeTitle.uppercased())
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(Ink.ink3)
+                    Text(run.goalTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Ink.ink)
                         .fixedSize(horizontal: false, vertical: true)
+                    if !run.note.isEmpty {
+                        Text(run.note)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Ink.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            HStack(spacing: 7) {
+                Button(action: review) {
+                    rowAction("Reviewed", symbol: "checkmark")
+                }
+                .buttonStyle(.plain)
+                Button(action: resume) {
+                    rowAction("Resume goal", symbol: "arrow.clockwise", filled: true)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(9)
         .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func rowAction(_ title: String, symbol: String, filled: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+        }
+        .foregroundStyle(filled ? Ink.onInk : Ink.clayInk)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(filled ? Ink.ink : Ink.card, in: RoundedRectangle(cornerRadius: 9))
     }
 }
 
@@ -1561,6 +1600,7 @@ private struct GoalRunCard: View {
     let run: AutonomyGoalRun
     let open: () -> Void
     let resume: () -> Void
+    let review: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -1593,6 +1633,12 @@ private struct GoalRunCard: View {
                 if run.canResume {
                     Button(action: resume) {
                         runButtonLabel("Resume goal", symbol: "arrow.clockwise", filled: true)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if run.canReview {
+                    Button(action: review) {
+                        runButtonLabel("Reviewed", symbol: "checkmark")
                     }
                     .buttonStyle(.plain)
                 }

@@ -176,6 +176,7 @@ describe("journal scheduler", () => {
         finishedAt: null,
         note: "",
         ranAt: "2026-06-07T08:00:00.000Z",
+        reviewedAt: null,
       }],
     });
 
@@ -241,6 +242,7 @@ describe("journal scheduler", () => {
       outcome: "running" as const,
       finishedAt: null,
       note: "",
+      reviewedAt: null,
     };
     await writeAutonomyState(statePath, {
       lastJournalRunAt: null,

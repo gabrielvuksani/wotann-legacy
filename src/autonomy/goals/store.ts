@@ -7,6 +7,7 @@ import {
   markGoalRun,
   patchGoal,
   prependGoalRunRecord,
+  reviewGoalRunRecord,
 } from "./model";
 import type {
   AutonomyGoal,
@@ -137,6 +138,27 @@ export async function finishGoalRun(
       return finishGoalRunRecord(run, input.outcome, input.finishedAt, input.note);
     }),
   }));
+}
+
+export async function reviewGoalRun(path: string, id: string, reviewedAt: string): Promise<AutonomyGoalRun | null> {
+  let reviewed: AutonomyGoalRun | undefined;
+  await mutateAutonomyState(path, (state) => ({
+    ...state,
+    goalRuns: state.goalRuns.map((run) => {
+      if (run.id !== id) return run;
+      if (run.outcome !== "blocked" && run.outcome !== "failed") {
+        reviewed = run;
+        return run;
+      }
+      if (run.reviewedAt !== null) {
+        reviewed = run;
+        return run;
+      }
+      reviewed = reviewGoalRunRecord(run, reviewedAt);
+      return reviewed;
+    }),
+  }));
+  return reviewed ?? null;
 }
 
 export async function recoverInterruptedGoalRuns(

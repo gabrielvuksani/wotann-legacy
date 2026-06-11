@@ -7,6 +7,7 @@ import type { RpcContext } from "./method";
 import { goalCadenceSchema, goalRunModeSchema, goalStatusSchema, goalTriggerSchema } from "../autonomy/goals/types";
 
 export const goalIdSchema = z.string().min(1).max(128);
+export const goalRunIdSchema = z.string().min(1).max(128);
 export const goalTitleSchema = z.string().trim().min(1).max(120);
 export const goalPromptSchema = z.string().trim().min(1).max(4000);
 export const goalProjectIdSchema = z.string().trim().min(1).max(128).nullable();

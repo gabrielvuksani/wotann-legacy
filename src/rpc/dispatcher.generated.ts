@@ -34,6 +34,7 @@ import { method as cuScreenPermission } from "./methods/cu-screen-permission";
 import { method as goalsCreate } from "./methods/goals-create";
 import { method as goalsDelete } from "./methods/goals-delete";
 import { method as goalsList } from "./methods/goals-list";
+import { method as goalsReviewRun } from "./methods/goals-review-run";
 import { method as goalsRun } from "./methods/goals-run";
 import { method as goalsRuns } from "./methods/goals-runs";
 import { method as goalsTriggerEvent } from "./methods/goals-trigger-event";
@@ -125,6 +126,7 @@ export const methods: readonly RegisteredMethod[] = [
   goalsCreate,
   goalsDelete,
   goalsList,
+  goalsReviewRun,
   goalsRun,
   goalsRuns,
   goalsTriggerEvent,

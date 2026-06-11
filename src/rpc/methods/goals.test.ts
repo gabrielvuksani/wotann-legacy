@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readAutonomyState, writeAutonomyState } from "../../autonomy/store";
 import { readEvents } from "../../sessions/store";
 import { writeProjects } from "../../projects/store";
 import { scriptedProvider } from "../../providers/scripted";
@@ -242,6 +243,62 @@ describe("rpc goals", () => {
       source: "rpc",
       outcome: "running",
     });
+  });
+
+  test("goals.reviewRun marks blocked runs reviewed and refuses non-review runs", async () => {
+    const c = ctx();
+    const goalId = await createGoal(c);
+    const state = await readAutonomyState(autonomyPath);
+    const baseRun = {
+      goalId,
+      goalTitle: "Daily research",
+      sessionId: "review-run-session",
+      mode: "prepare" as const,
+      cadence: "daily" as const,
+      trigger: { kind: "schedule" as const },
+      source: "scheduler" as const,
+      accessLevel: "read" as const,
+      finishedAt: "2026-06-07T07:05:00.000Z",
+      note: "Needs a human decision.",
+      ranAt: "2026-06-07T07:00:00.000Z",
+      reviewedAt: null,
+    };
+    await writeAutonomyState(autonomyPath, {
+      ...state,
+      goalRuns: [
+        { ...baseRun, id: "run_blocked", outcome: "blocked" as const },
+        { ...baseRun, id: "run_completed", outcome: "completed" as const, note: "" },
+      ],
+    });
+
+    const reviewed = await dispatch({ id: 96, method: "goals.reviewRun", params: { id: "run_blocked" } }, c);
+    expect(reviewed.ok).toBe(true);
+    if (!reviewed.ok) throw new Error("unreachable");
+    expect((reviewed.result as { run: { id: string; reviewedAt: string | null } }).run).toMatchObject({
+      id: "run_blocked",
+    });
+    const firstReviewedAt = (reviewed.result as { run: { reviewedAt: string | null } }).run.reviewedAt;
+    expect(firstReviewedAt).toBeString();
+
+    const reviewedAgain = await dispatch({ id: 100, method: "goals.reviewRun", params: { id: "run_blocked" } }, c);
+    expect(reviewedAgain.ok).toBe(true);
+    if (!reviewedAgain.ok) throw new Error("unreachable");
+    expect((reviewedAgain.result as { run: { reviewedAt: string | null } }).run.reviewedAt).toBe(firstReviewedAt);
+
+    const runs = await dispatch({ id: 97, method: "goals.runs", params: {} }, c);
+    expect(runs.ok).toBe(true);
+    if (!runs.ok) throw new Error("unreachable");
+    expect((runs.result as { runs: Array<{ id: string; reviewedAt: string | null }> }).runs.find((run) => run.id === "run_blocked")?.reviewedAt).toBeString();
+
+    const notReviewable = await dispatch({ id: 98, method: "goals.reviewRun", params: { id: "run_completed" } }, c);
+    expect(notReviewable.ok).toBe(false);
+    if (notReviewable.ok) throw new Error("unreachable");
+    expect(notReviewable.error.code).toBe("invalid_params");
+
+    const unknown = await dispatch({ id: 99, method: "goals.reviewRun", params: { id: "missing" } }, c);
+    expect(unknown.ok).toBe(false);
+    if (unknown.ok) throw new Error("unreachable");
+    expect(unknown.error.code).toBe("invalid_params");
   });
 
   test("goals.run refuses world-acting goals unless autonomy mode is on or autopilot", async () => {
