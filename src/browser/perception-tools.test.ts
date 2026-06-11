@@ -47,6 +47,7 @@ const fakeBrowser: BrowserSession = {
         items: [
           { label: "Email", tag: "input", type: "email", options: "" },
           { label: "Plan", tag: "select", type: "", options: "Free / Pro" },
+          { label: "Evidence upload", tag: "input", type: "file", options: "" },
         ],
       };
     }
@@ -140,6 +141,13 @@ test("browse_extract suggests exact next actions for links, buttons, fields, and
           arguments: { role: "combobox", name: "Plan", pageState: currentState },
           missing: ["option"],
           options: "Free / Pro",
+        },
+      },
+      {
+        suggestedAction: {
+          tool: "browse_upload_file",
+          arguments: { role: "button", name: "Evidence upload", pageState: currentState },
+          missing: ["paths"],
         },
       },
     ],

@@ -1,9 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { browseExtract } from "../../src/browser/perception-tools";
-import { browseClick, browseFillForm, browseType } from "../../src/browser/tools";
+import { browseClick, browseFillForm, browseType, browseUploadFile } from "../../src/browser/tools";
 import { browseSelect } from "../../src/browser/select-tool";
 import { createBrowserSession } from "../../src/browser/session";
 import type { Json } from "../../src/shared/json";
@@ -29,6 +29,11 @@ const html = `<!doctype html>
           <option>Basic</option>
           <option>Pro</option>
         </select>
+      </label>
+      <label>
+        Evidence upload target
+        <input aria-label="Evidence upload target" name="evidence" type="file"
+          onchange="document.querySelector('#result').textContent = 'Uploaded: ' + (this.files && this.files[0] ? this.files[0].name : 'none')">
       </label>
       <button type="button" aria-label="Launch target report" onclick="document.querySelector('#result').textContent = 'Report launched from extracted button.'">Launch target report</button>
     </form>
@@ -86,6 +91,10 @@ async function main(): Promise<void> {
   });
   const url = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
   const root = process.cwd();
+  const uploadDir = await mkdtemp(join(root, ".wotann-browser-upload-dogfood-"));
+  const uploadPath = join(uploadDir, "evidence.txt");
+  const uploadRelativePath = relative(root, uploadPath);
+  await writeFile(uploadPath, "dogfood upload proof\n", "utf8");
 
   async function reset(): Promise<void> {
     await browser.read(url);
@@ -181,6 +190,22 @@ async function main(): Promise<void> {
     }, { root, browser });
     if (!selectResult.ok) throw new Error(selectResult.content);
 
+    await reset();
+    const uploadAction = (await extract("fields")).find((action) => action.tool === "browse_upload_file" && actionArgs(action)["name"] === "Evidence upload target");
+    if (uploadAction === undefined) throw new Error("browse_extract did not suggest an upload action for the Evidence upload target field.");
+    const uploadArgs = actionArgs(uploadAction);
+    if (!uploadAction.missing?.includes("paths")) throw new Error("Upload suggestion did not mark paths as missing.");
+    const uploadResult = await browseUploadFile.invoke({
+      role: str(uploadArgs["role"], "upload role"),
+      name: str(uploadArgs["name"], "upload name"),
+      pageState: str(uploadArgs["pageState"], "upload pageState"),
+      paths: [uploadRelativePath],
+    }, { root, browser });
+    if (!uploadResult.ok) throw new Error(uploadResult.content);
+    if (!uploadResult.content.includes("Uploaded: evidence.txt")) {
+      throw new Error("The suggested upload action ran, but the page did not show the uploaded filename.");
+    }
+
     console.log(JSON.stringify({
       ok: true,
       proved: {
@@ -189,10 +214,12 @@ async function main(): Promise<void> {
         textbox: { tool: emailAction.tool, name: emailArgs["name"], missing: emailAction.missing },
         form: { tool: formAction.tool, missing: formAction.missing, fields: formAction.fields },
         select: { tool: selectAction.tool, name: selectArgs["name"], missing: selectAction.missing, options: selectAction.options },
+        upload: { tool: uploadAction.tool, name: uploadArgs["name"], missing: uploadAction.missing, path: uploadRelativePath },
       },
     }, null, 2));
   } finally {
     await browser.close();
+    await rm(uploadDir, { recursive: true, force: true });
     await rm(profile, { recursive: true, force: true });
   }
 }
