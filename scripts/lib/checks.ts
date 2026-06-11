@@ -491,7 +491,87 @@ export function checkIosCompanionShortcutsContract(): CheckResult {
 }
 
 /**
- * D16: Autopilot is only trustworthy if users can see which background work is ready, which work is
+ * D16: first-run native onboarding must front-load the painful permission prompts instead of letting
+ * camera/photos/location/voice/notifications/computer-use failures leak into normal workflows later.
+ */
+export function checkNativeOnboardingPermissionsContract(): CheckResult {
+  const violations: string[] = [];
+  const iosPairingPath = "apps/ios/Sources/Wotann/PairingView.swift";
+  const iosInfoPath = "apps/ios/Sources/Wotann/Info.plist";
+  const iosProjectPath = "apps/ios/project.yml";
+  const macOnboardingPath = "apps/macos/Sources/Wotann/OnboardingView.swift";
+  const macAppModelPath = "apps/macos/Sources/Wotann/AppModel.swift";
+  const macInfoPath = "apps/macos/Resources/Info.plist";
+  const iosPairing = existsSync(join(PROJECT_ROOT, iosPairingPath)) ? readFileSync(join(PROJECT_ROOT, iosPairingPath), "utf8") : "";
+  const iosInfo = existsSync(join(PROJECT_ROOT, iosInfoPath)) ? readFileSync(join(PROJECT_ROOT, iosInfoPath), "utf8") : "";
+  const iosProject = existsSync(join(PROJECT_ROOT, iosProjectPath)) ? readFileSync(join(PROJECT_ROOT, iosProjectPath), "utf8") : "";
+  const macOnboarding = existsSync(join(PROJECT_ROOT, macOnboardingPath)) ? readFileSync(join(PROJECT_ROOT, macOnboardingPath), "utf8") : "";
+  const macAppModel = existsSync(join(PROJECT_ROOT, macAppModelPath)) ? readFileSync(join(PROJECT_ROOT, macAppModelPath), "utf8") : "";
+  const macInfo = existsSync(join(PROJECT_ROOT, macInfoPath)) ? readFileSync(join(PROJECT_ROOT, macInfoPath), "utf8") : "";
+
+  for (const required of ["Camera", "Photos", "Location", "Notifications", "Voice", "Mac link"]) {
+    if (!iosPairing.includes(`title: "${required}"`)) violations.push(`${iosPairingPath}: iPhone onboarding must show ${required}`);
+  }
+  for (const required of [
+    "LocalNetworkPermissionPrimer.request()",
+    "AVCaptureDevice.requestAccess(for: .video)",
+    "PHPhotoLibrary.requestAuthorization(for: .readWrite)",
+    "requestLocationAuthorization(location)",
+    "IPhoneNotificationPermissionState.request()",
+    "VoicePermissionSummary.requestAll()",
+    "appLock.primeOnboardingAuthentication()",
+  ]) {
+    if (!iosPairing.includes(required)) violations.push(`${iosPairingPath}: iPhone onboarding requestAll must call ${required}`);
+  }
+  for (const required of [
+    "NSCameraUsageDescription",
+    "NSFaceIDUsageDescription",
+    "NSLocalNetworkUsageDescription",
+    "NSLocationAlwaysAndWhenInUseUsageDescription",
+    "NSLocationWhenInUseUsageDescription",
+    "NSMicrophoneUsageDescription",
+    "NSPhotoLibraryUsageDescription",
+    "NSSpeechRecognitionUsageDescription",
+    "NSBonjourServices",
+  ]) {
+    if (!iosInfo.includes(required)) violations.push(`${iosInfoPath}: missing ${required}`);
+    if (!iosProject.includes(required)) violations.push(`${iosProjectPath}: generated project settings must include ${required}`);
+  }
+
+  for (const required of [
+    "Computer control",
+    "Screen vision",
+    "App actions & triggers",
+    "Notifications",
+    "Voice input",
+    "Phone link",
+  ]) {
+    if (!macOnboarding.includes(`title: "${required}"`)) violations.push(`${macOnboardingPath}: Mac onboarding must show ${required}`);
+  }
+  for (const required of [
+    "BridgeHost.shared.start()",
+    "requestComputerControl()",
+    "requestScreenRecording()",
+    "requestAppAutomation()",
+    "requestNotifications()",
+    "requestVoiceInput()",
+  ]) {
+    if (!macAppModel.includes(required)) violations.push(`${macAppModelPath}: Mac onboarding requestAll must call ${required}`);
+  }
+  for (const required of [
+    "NSLocalNetworkUsageDescription",
+    "NSAppleEventsUsageDescription",
+    "NSMicrophoneUsageDescription",
+    "NSSpeechRecognitionUsageDescription",
+  ]) {
+    if (!macInfo.includes(required)) violations.push(`${macInfoPath}: missing ${required}`);
+  }
+
+  return { name: "native-onboarding-permissions-contract", violations };
+}
+
+/**
+ * D17: Autopilot is only trustworthy if users can see which background work is ready, which work is
  * bounded by review, and which work is held by the daily cap. This guards the same-name briefing RPC and
  * the native cards that explain pre-approved recipe exceptions.
  */
@@ -559,6 +639,7 @@ export function allChecks(): CheckResult[] {
     checkIosLiveActivityContract(),
     checkIosShareIntakeContract(),
     checkIosCompanionShortcutsContract(),
+    checkNativeOnboardingPermissionsContract(),
     checkAutopilotBriefingContract(),
   ];
 }

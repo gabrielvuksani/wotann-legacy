@@ -17,6 +17,9 @@ import {
   checkHumanLoopPolicy,
   checkIosLiveActivityContract,
   checkIosShareIntakeContract,
+  checkIosCompanionShortcutsContract,
+  checkNativeOnboardingPermissionsContract,
+  checkAutopilotBriefingContract,
   allChecks,
 } from "./lib/checks";
 
@@ -97,6 +100,18 @@ describe("immune system / checks satisfiable now", () => {
 
   test("the iOS share extension uses a configurable shared intake group", () => {
     expect(checkIosShareIntakeContract().violations).toEqual([]);
+  });
+
+  test("the iOS companion keeps Siri and Shortcuts capture entry points", () => {
+    expect(checkIosCompanionShortcutsContract().violations).toEqual([]);
+  });
+
+  test("native first-run onboarding asks for the permissions used by normal workflows", () => {
+    expect(checkNativeOnboardingPermissionsContract().violations).toEqual([]);
+  });
+
+  test("autopilot exposes a reviewable native briefing contract", () => {
+    expect(checkAutopilotBriefingContract().violations).toEqual([]);
   });
 
   test("no orphan modules, every module is wired", () => {
