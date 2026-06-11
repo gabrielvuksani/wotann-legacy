@@ -54,7 +54,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_get_text: { label: "Read page text", description: "Read just the visible text from the web page that is open." },
   browse_find_text: { label: "Find page text", description: "Find text on the open page, show snippets and action targets, and optionally scroll to a match." },
   browse_wait_for: { label: "Wait for a page", description: "Wait for text, URL changes, or a control to appear or disappear on the current page." },
-  browse_extract: { label: "Extract page items", description: "Pull links, headings, buttons, fields, forms, tables, or lists from the current page." },
+  browse_extract: { label: "Extract page items", description: "Pull links, headings, buttons, fields, forms, tables, or lists from the current page, with suggested actions for links, buttons, and fields." },
   browse_tabs: { label: "List browser tabs", description: "Show the tabs open in the agent's browser." },
   browse_switch_tab: { label: "Switch browser tabs", description: "Move the agent's browser back to another open tab." },
   browse_blocked_requests: { label: "Show blocked web requests", description: "Explain which off-list sites the browser blocked." },

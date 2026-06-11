@@ -144,6 +144,7 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(extract?.description).toContain("forms");
+    expect(extract?.description).toContain("suggested actions");
   });
 
   test("describes browser upload as a plain-language page action", async () => {

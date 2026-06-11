@@ -33,6 +33,46 @@ function formatTarget(target: ElementTarget): string {
   return `${target.role} "${clipped}"`;
 }
 
+function clean(value: string | undefined): string {
+  return (value ?? "").trim();
+}
+
+function extractedAction(kind: string, item: Record<string, string>, pageState: string): Json | undefined {
+  const name = clean(item["text"] ?? item["label"] ?? item["name"]);
+  if (name.length === 0) return undefined;
+
+  if (kind === "links") return { tool: "browse_click", arguments: { role: "link", name, pageState } };
+  if (kind === "buttons") {
+    const role = clean(item["role"]) || "button";
+    return { tool: "browse_click", arguments: { role, name, pageState } };
+  }
+  if (kind !== "fields") return undefined;
+
+  const tag = clean(item["tag"]).toLowerCase();
+  const type = clean(item["type"]).toLowerCase();
+  const options = clean(item["options"]);
+  if (type === "checkbox" || type === "radio") {
+    return { tool: "browse_click", arguments: { role: type, name, pageState } };
+  }
+  if (type === "file") {
+    return { tool: "browse_upload_file", arguments: { role: "button", name, pageState }, missing: ["paths"] };
+  }
+  if (tag === "select" || type === "select" || options.length > 0) {
+    return {
+      tool: "browse_select",
+      arguments: { role: "combobox", name, pageState },
+      missing: ["option"],
+      ...(options.length > 0 ? { options } : {}),
+    };
+  }
+  return { tool: "browse_type", arguments: { role: "textbox", name, pageState, replace: true }, missing: ["text"] };
+}
+
+function extractedItemJson(kind: string, item: Record<string, string>, pageState: string): Json {
+  const action = extractedAction(kind, item, pageState);
+  return { ...item, ...(action !== undefined ? { suggestedAction: action } : {}) };
+}
+
 export const browseGetText = defineTool({
   name: "browse_get_text",
   description:
@@ -157,13 +197,17 @@ export const browseExtract = defineTool({
     if (ctx.browser === undefined) return { ok: false, content: "The browser isn't available right now." };
     const result = await ctx.browser.extract(args.kind, args.limit ?? 30);
     const view = await ctx.browser.currentPage();
-    const data: Json = { kind: result.kind, items: result.items.map((item) => ({ ...item })), pageState: view.state, ...browserTrustData(view) };
+    const items = result.items.map((item) => extractedItemJson(result.kind, item, view.state));
+    const hasSuggestedActions = items.some((item) => typeof item === "object" && item !== null && !Array.isArray(item) && "suggestedAction" in item);
+    const data: Json = { kind: result.kind, items, pageState: view.state, ...browserTrustData(view) };
     return {
       ok: true,
       content:
         `${args.kind} on the current page:\n` +
         `${formatBrowserTrustBoundary(view)}\n\n` +
-        `${formatItems(result.items)}\n\nPage state: ${view.state}`,
+        `${formatItems(result.items)}` +
+        (hasSuggestedActions ? "\n\nActionable items include exact suggested action arguments in data.items[].suggestedAction." : "") +
+        `\n\nPage state: ${view.state}`,
       data,
     };
   },

@@ -1,0 +1,126 @@
+import { expect, test } from "bun:test";
+
+import { browseExtract } from "./perception-tools";
+import type { BrowserSession } from "./session";
+
+const currentState = "page-current";
+
+const fakeBrowser: BrowserSession = {
+  async read(url) {
+    return { url, title: "Read", state: "page-read", snapshot: "", text: "" };
+  },
+  async currentPage() {
+    return { url: "https://example.com/current", title: "Current", state: currentState, snapshot: "", text: "" };
+  },
+  async findText() {
+    return { view: await this.currentPage(), matches: [] };
+  },
+  async waitFor() {
+    return this.currentPage();
+  },
+  async extract(kind) {
+    if (kind === "buttons") return { kind, items: [{ text: "Submit order", role: "button" }] };
+    if (kind === "fields") {
+      return {
+        kind,
+        items: [
+          { label: "Email", tag: "input", type: "email", options: "" },
+          { label: "Plan", tag: "select", type: "", options: "Free / Pro" },
+        ],
+      };
+    }
+    return { kind, items: [{ text: "Home", href: "https://example.com/" }] };
+  },
+  async screenshot() {
+    return { url: "https://example.com/current", title: "Current", pageState: currentState, imageUrl: "", width: 1, height: 1 };
+  },
+  async tabs() {
+    return [];
+  },
+  async switchToTab() {
+    return this.currentPage();
+  },
+  blockedRequests() {
+    return [];
+  },
+  async click() {
+    return this.currentPage();
+  },
+  async hover() {
+    return this.currentPage();
+  },
+  async type() {
+    return this.currentPage();
+  },
+  async select() {
+    return this.currentPage();
+  },
+  async upload() {
+    return this.currentPage();
+  },
+  async download() {
+    return { url: "", title: "", pageState: "", snapshot: "", text: "", fileName: "", path: "", bytes: 0 };
+  },
+  async press() {
+    return this.currentPage();
+  },
+  async scroll() {
+    return this.currentPage();
+  },
+  async back() {
+    return this.currentPage();
+  },
+  async undo() {
+    return this.currentPage();
+  },
+  allows() {
+    return true;
+  },
+  allow() {},
+  setAllowlist() {},
+  async close() {},
+};
+
+test("browse_extract suggests exact next actions for links, buttons, and fields", async () => {
+  const links = await browseExtract.invoke({ kind: "links", limit: 5 }, { root: "/", browser: fakeBrowser });
+  expect(links.ok).toBe(true);
+  expect(links.content).toContain("suggested action arguments");
+  expect(links.data).toMatchObject({
+    pageState: currentState,
+    items: [
+      {
+        suggestedAction: { tool: "browse_click", arguments: { role: "link", name: "Home", pageState: currentState } },
+      },
+    ],
+  });
+
+  const buttons = await browseExtract.invoke({ kind: "buttons", limit: 5 }, { root: "/", browser: fakeBrowser });
+  expect(buttons.data).toMatchObject({
+    items: [
+      {
+        suggestedAction: { tool: "browse_click", arguments: { role: "button", name: "Submit order", pageState: currentState } },
+      },
+    ],
+  });
+
+  const fields = await browseExtract.invoke({ kind: "fields", limit: 5 }, { root: "/", browser: fakeBrowser });
+  expect(fields.data).toMatchObject({
+    items: [
+      {
+        suggestedAction: {
+          tool: "browse_type",
+          arguments: { role: "textbox", name: "Email", pageState: currentState, replace: true },
+          missing: ["text"],
+        },
+      },
+      {
+        suggestedAction: {
+          tool: "browse_select",
+          arguments: { role: "combobox", name: "Plan", pageState: currentState },
+          missing: ["option"],
+          options: "Free / Pro",
+        },
+      },
+    ],
+  });
+});
