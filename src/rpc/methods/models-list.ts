@@ -13,6 +13,7 @@ function toWire(m: ModelOption): Json {
     provider: m.provider,
     efforts: m.efforts.map((e) => ({ value: e.value, label: e.label })),
     isDefault: m.isDefault ?? false,
+    supportsImages: m.supportsImages ?? null,
   };
 }
 

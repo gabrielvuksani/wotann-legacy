@@ -45,6 +45,7 @@ struct ModelOption: Identifiable, Sendable {
     let provider: String
     let efforts: [EffortOption]
     let isDefault: Bool
+    let supportsImages: Bool?
 
     init?(json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
@@ -57,6 +58,11 @@ struct ModelOption: Identifiable, Sendable {
             return EffortOption(value: value, label: e["label"] as? String ?? value)
         }
         self.isDefault = json["isDefault"] as? Bool ?? false
+        self.supportsImages = json["supportsImages"] as? Bool
+    }
+
+    var menuLabel: String {
+        supportsImages == false ? "\(label) \u{00B7} Text only" : label
     }
 }
 

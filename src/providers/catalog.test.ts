@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { MODEL_CATALOG, catalogForProvider, defaultModel } from "./catalog";
+import { MODEL_CATALOG, catalogForProvider, defaultModel, modelSupportsImages } from "./catalog";
 import { isReasoningEffort } from "./effort";
 
 describe("providers/catalog", () => {
@@ -54,6 +54,14 @@ describe("providers/catalogForProvider", () => {
     for (const m of menu) expect(m.efforts).toEqual([]);
     expect(defaultModel(menu).id).toBe("nvidia/nemotron-3-ultra-550b-a55b");
   });
+
+  test("known NVIDIA text models are marked as not image-capable", () => {
+    const menu = catalogForProvider("nvidia");
+    expect(menu.find((m) => m.id === "nvidia/nemotron-3-ultra-550b-a55b")?.supportsImages).toBe(false);
+    expect(modelSupportsImages("nvidia", "nvidia/nemotron-3-ultra-550b-a55b")).toBe(false);
+    expect(modelSupportsImages("nvidia", "nvidia/nemotron-3-super-120b-a12b")).toBe(false);
+    expect(modelSupportsImages("nvidia", "unknown/vision-model")).toBeUndefined();
+  });
 });
 
 import { optionsForLiveIds } from "./catalog";
@@ -62,9 +70,11 @@ describe("providers/catalog optionsForLiveIds", () => {
   test("a known id keeps its curated label and ladder; unknown ids get honest fallbacks", () => {
     const options = optionsForLiveIds("nvidia", ["nvidia/nemotron-3-ultra-550b-a55b", "deepseek-ai/deepseek-v4"]);
     expect(options[0]!.label).toBe("Nemotron 3 Ultra");
+    expect(options[0]!.supportsImages).toBe(false);
     expect(options[1]!.label).toBe("deepseek-v4");
     expect(options[1]!.provider).toBe("NVIDIA");
     expect(options[1]!.efforts).toEqual([]);
+    expect(options[1]!.supportsImages).toBeUndefined();
   });
 
   test("the configured model wins the default; else the curated default; else the first", () => {

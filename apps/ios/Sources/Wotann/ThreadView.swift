@@ -1802,11 +1802,11 @@ struct ConsoleComposer: View {
     @ViewBuilder private func modelEntries(_ options: [ModelChoice], provider: String?) -> some View {
         ForEach(options) { choice in
             if choice.efforts.isEmpty {
-                modelItem(choice.label, choice.id, nil, provider: provider,
+                modelItem(choice.menuLabel, choice.id, nil, provider: provider,
                           on: currentModelId == choice.id && currentEffort == nil)
             } else {
                 ForEach(choice.efforts) { effort in
-                    modelItem("\(choice.label) \u{00B7} \(effort.label)", choice.id, effort.value, provider: provider,
+                    modelItem("\(choice.menuLabel) \u{00B7} \(effort.label)", choice.id, effort.value, provider: provider,
                               on: currentModelId == choice.id && currentEffort == effort.value)
                 }
             }

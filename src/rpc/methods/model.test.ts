@@ -63,10 +63,14 @@ describe("rpc/model methods", () => {
 
   test("models.list returns the catalog with a default id that is in the list", async () => {
     const c = ctx();
-    const r = (await call(c, "models.list", {})) as { models: { id: string }[]; defaultModel: string };
+    const r = (await call(c, "models.list", {})) as {
+      models: { id: string; supportsImages: boolean | null }[];
+      defaultModel: string;
+    };
     expect(r.models.length).toBeGreaterThan(0);
     expect(r.defaultModel).toBe("gpt-5.5");
     expect(r.models.some((m) => m.id === r.defaultModel)).toBe(true);
+    expect(r.models.find((m) => m.id === "gpt-5.5")?.supportsImages).toBeNull();
   });
 
   test("session.model writes a model_set the driver projection can read back", async () => {
@@ -144,12 +148,19 @@ describe("rpc/model methods", () => {
   test("models.list {all} groups every configured provider, active first", async () => {
     const c = ctx({ providerRouter: fakeRouter, providerInfo: { kind: "nvidia", model: "nvidia/nemotron-3-ultra-550b-a55b" } });
     const r = (await call(c, "models.list", { all: true })) as {
-      models: { id: string }[];
+      models: { id: string; supportsImages: boolean | null }[];
       defaultModel: string;
-      groups: { kind: string; label: string; active: boolean; models: { id: string }[]; defaultModel: string }[];
+      groups: {
+        kind: string;
+        label: string;
+        active: boolean;
+        models: { id: string; supportsImages: boolean | null }[];
+        defaultModel: string;
+      }[];
     };
     expect(r.groups.map((g) => g.kind)).toEqual(["nvidia", "ollama"]);
     expect(r.groups[0]).toMatchObject({ label: "NVIDIA", active: true, defaultModel: "nvidia/nemotron-3-ultra-550b-a55b" });
+    expect(r.groups[0]?.models.find((m) => m.id === "nvidia/nemotron-3-ultra-550b-a55b")?.supportsImages).toBe(false);
     expect(r.groups[1]).toMatchObject({ label: "Ollama", active: false, defaultModel: "gemma4:e4b" });
     expect(r.groups[1]?.models.map((m) => m.id)).toEqual(["gemma4:e4b", "qwen3:8b"]);
     expect(r.models).toEqual(r.groups[0]?.models ?? []);

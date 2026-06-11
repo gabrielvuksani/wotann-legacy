@@ -13,6 +13,8 @@ export interface ModelOption {
   readonly provider: string;
   readonly efforts: readonly EffortOption[];
   readonly isDefault?: boolean;
+  /** True/false when verified; undefined means this build has not proven the image-input boundary. */
+  readonly supportsImages?: boolean;
 }
 
 // The reasoning ladder offered on the pill, labelled by the model's own scale (no marketing names like
@@ -54,9 +56,22 @@ const GEMINI_CATALOG: readonly ModelOption[] = [
 // NVIDIA's hosted catalog (build.nvidia.com) behind the OpenAI wire. reasoning_effort is not part
 // of that contract, so these offer no effort ladder and the adapter never sends one (2026-06 ids, #82).
 const NVIDIA_CATALOG: readonly ModelOption[] = [
-  { id: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra", provider: "NVIDIA", efforts: [], isDefault: true },
-  { id: "nvidia/nemotron-3-super-120b-a12b", label: "Nemotron 3 Super", provider: "NVIDIA", efforts: [] },
-  { id: "moonshotai/kimi-k2.5", label: "Kimi K2.5", provider: "NVIDIA", efforts: [] },
+  {
+    id: "nvidia/nemotron-3-ultra-550b-a55b",
+    label: "Nemotron 3 Ultra",
+    provider: "NVIDIA",
+    efforts: [],
+    isDefault: true,
+    supportsImages: false,
+  },
+  {
+    id: "nvidia/nemotron-3-super-120b-a12b",
+    label: "Nemotron 3 Super",
+    provider: "NVIDIA",
+    efforts: [],
+    supportsImages: false,
+  },
+  { id: "moonshotai/kimi-k2.5", label: "Kimi K2.5", provider: "NVIDIA", efforts: [], supportsImages: false },
 ];
 
 // Local servers have no curated menu at all: whatever the user pulled into LM Studio or Ollama IS
@@ -110,6 +125,17 @@ function liveEfforts(kind: string | undefined, id: string): readonly EffortOptio
   return [];
 }
 
+/** Whether this build has verified image input for a provider/model pair. `undefined` means unknown,
+ * not "safe to claim vision". The runtime only strips images for known-unsupported pairs; unknown
+ * models still fail honestly at the provider boundary if their API rejects images. */
+export function modelSupportsImages(kind: string | undefined, model: string | null | undefined): boolean | undefined {
+  if (model === null || model === undefined || model.length === 0) return undefined;
+  const known = catalogForProvider(kind).find((m) => m.id === model)?.supportsImages;
+  if (known !== undefined) return known;
+  if (kind === "nvidia" && model.startsWith("nvidia/nemotron-3-")) return false;
+  return undefined;
+}
+
 /**
  * Merge ids served live by the provider with the curated catalog's metadata: a known id keeps its
  * label and ladder, an unknown one gets honest fallbacks. The default prefers the configured model
@@ -134,6 +160,7 @@ export function optionsForLiveIds(
       provider: known?.provider ?? group,
       efforts: known?.efforts ?? liveEfforts(kind, id),
       isDefault: id === defaultId,
+      ...(known?.supportsImages !== undefined ? { supportsImages: known.supportsImages } : {}),
     };
   });
 }

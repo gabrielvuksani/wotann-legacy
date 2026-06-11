@@ -1306,13 +1306,15 @@ struct ModelChoice: Identifiable, Sendable {
     let provider: String
     let efforts: [EffortChoice]
     let isDefault: Bool
+    let supportsImages: Bool?
 
-    init(id: String, label: String, provider: String, efforts: [EffortChoice], isDefault: Bool) {
+    init(id: String, label: String, provider: String, efforts: [EffortChoice], isDefault: Bool, supportsImages: Bool? = nil) {
         self.id = id
         self.label = label
         self.provider = provider
         self.efforts = efforts
         self.isDefault = isDefault
+        self.supportsImages = supportsImages
     }
 
     init?(json: [String: Any]) {
@@ -1325,6 +1327,11 @@ struct ModelChoice: Identifiable, Sendable {
             return EffortChoice(value: value, label: label)
         }
         self.isDefault = json["isDefault"] as? Bool ?? false
+        self.supportsImages = json["supportsImages"] as? Bool
+    }
+
+    var menuLabel: String {
+        supportsImages == false ? "\(label) \u{00B7} Text only" : label
     }
 }
 

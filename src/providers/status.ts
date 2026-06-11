@@ -1,5 +1,5 @@
 import type { ProviderConfig } from "./factory";
-import { catalogForProvider } from "./catalog";
+import { catalogForProvider, modelSupportsImages } from "./catalog";
 
 /**
  * A non-secret description of the configured model provider, for status surfaces (the first screen,
@@ -46,6 +46,12 @@ const LOCAL_LABELS: Record<string, string> = {
   ollama: "Ollama",
 };
 
+function imageSupportSuffix(kind: string, model: string | null): string {
+  return modelSupportsImages(kind, model) === false
+    ? " Text-only model: Wotann will use text and accessibility controls instead of screen images."
+    : "";
+}
+
 /**
  * Turn a provider description (or null, when the daemon is running but not signed in) into the
  * status the app renders. Plain-language and honest: a not-signed-in daemon says so, rather than
@@ -68,7 +74,8 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       provider: info.kind,
       model,
       label: "ChatGPT",
-      detail: model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.",
+      detail: (model ? `Signed in with your ChatGPT plan, using ${model}.` : "Signed in with your ChatGPT plan.") +
+        imageSupportSuffix(info.kind, model),
     };
   }
   const localLabel = LOCAL_LABELS[info.kind];
@@ -80,9 +87,10 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       model,
       label: localLabel,
       detail:
-        friendly !== null
+        (friendly !== null
           ? `Running locally with ${localLabel}, model ${friendly}. Nothing leaves this Mac.`
-          : `Running locally with ${localLabel}. Nothing leaves this Mac.`,
+          : `Running locally with ${localLabel}. Nothing leaves this Mac.`) +
+        imageSupportSuffix(info.kind, model),
     };
   }
   const keyLabel = API_KEY_LABELS[info.kind];
@@ -94,7 +102,8 @@ export function describeAuth(info: ProviderInfo | null): AuthStatus {
       provider: info.kind,
       model,
       label: keyLabel,
-      detail: friendly !== null ? `Using your ${keyLabel}, model ${friendly}.` : `Using your ${keyLabel}.`,
+      detail: (friendly !== null ? `Using your ${keyLabel}, model ${friendly}.` : `Using your ${keyLabel}.`) +
+        imageSupportSuffix(info.kind, model),
     };
   }
   if (info.kind === "scripted") {

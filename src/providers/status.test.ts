@@ -32,6 +32,8 @@ describe("providers/status", () => {
     expect(s.label).toBe("NVIDIA key");
     expect(s.model).toBe("nvidia/nemotron-3-ultra-550b-a55b");
     expect(s.detail).toContain("Nemotron 3 Ultra");
+    expect(s.detail).toContain("Text-only model");
+    expect(s.detail).toContain("screen images");
     expect(s.detail).not.toContain("550b");
   });
 

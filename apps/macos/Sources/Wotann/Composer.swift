@@ -258,9 +258,9 @@ struct Composer: View {
     ) -> some View {
         ForEach(options) { option in
             if option.efforts.isEmpty {
-                Button(option.label) { change(option.id, nil, provider) }
+                Button(option.menuLabel) { change(option.id, nil, provider) }
             } else {
-                Menu(option.label) {
+                Menu(option.menuLabel) {
                     ForEach(option.efforts) { effort in
                         Button(effort.label) { change(option.id, effort.value, provider) }
                     }

@@ -27,6 +27,14 @@ import { retriesFor, backoffMs } from "./retry";
 import { buildVerifyMessages, parseVerdict, rateEvidence, shouldRerunVerification, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
+import {
+  IMAGE_DEPENDENT_TOOLS,
+  imageSupportForTarget,
+  imageTargetForTurn,
+  renderImageCapabilityNote,
+  unsupportedImageNote,
+  withToolImagesForModel,
+} from "./image-capability";
 
 export interface TurnResult {
   readonly ok: boolean;
@@ -195,21 +203,6 @@ function toolCallSignature(call: ToolCall): string {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-function withToolImages(state: AgentState, toolName: string, images: readonly ImageInput[] | undefined): AgentState {
-  if (images === undefined || images.length === 0) return state;
-  return {
-    ...state,
-    messages: [
-      ...state.messages,
-      {
-        role: "user",
-        content: `Visual output from ${toolName}. Use this image only as evidence for that tool result.`,
-        images,
-      },
-    ],
-  };
-}
-
 function withUpdatedState(next: NextStep, state: AgentState): NextStep {
   return next.type === "call_model" ? { type: "call_model", messages: state.messages } : next;
 }
@@ -338,6 +331,8 @@ export async function runTurn(
   // A pinned provider routes the WHOLE turn - main model calls, verification, subagents, and
   // memory extraction - so a conversation set to a local model never sends a token to a cloud one.
   const turnProvider = resolveTurnProvider(services, selection?.provider);
+  const imageTarget = imageTargetForTurn(services, selection);
+  const imageSupport = imageSupportForTarget(imageTarget);
   const memoryPrivacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
   const memoryCaptureAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsCapture(memoryPrivacy);
   const memoryReviewRequired = memoryPrivacy !== undefined && memoryPrivacyRequiresReview(memoryPrivacy);
@@ -376,7 +371,10 @@ export async function runTurn(
   // a web action; ask and full see the whole toolset (consent governs use).
   const toolSchemas = toToolSchemas(
     services.registry.list().filter(
-      (tool) => toolAllowed(access, tool.risk) && (tool.name !== "update_artifact" || artifactOpen),
+      (tool) =>
+        toolAllowed(access, tool.risk) &&
+        (tool.name !== "update_artifact" || artifactOpen) &&
+        (imageSupport !== false || !IMAGE_DEPENDENT_TOOLS.has(tool.name)),
     ),
   );
 
@@ -498,6 +496,10 @@ export async function runTurn(
   let systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
   const accessNote = renderAccessNote(access);
   if (accessNote) systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${accessNote}` : accessNote;
+  if (imageSupport === false) {
+    const imageNote = renderImageCapabilityNote(imageTarget);
+    systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${imageNote}` : imageNote;
+  }
   // When the Canvas is open, show the document to the model so a "make it warmer" rewrites it in place.
   systemPrompt = await withArtifactContext(systemPrompt, activeArtifactId, services);
   let state = initialState(systemPrompt, history);
@@ -552,7 +554,25 @@ export async function runTurn(
     });
   }
 
-  let transition = reduce(state, { type: "user_message", text: userText, images: userImages, attachments: userAttachments });
+  if (imageSupport === false && userImages.length > 0) {
+    await log("image_omitted", {
+      source: "user_message",
+      count: userImages.length,
+      provider: imageTarget.kind ?? null,
+      model: imageTarget.model ?? null,
+      reason: "model_does_not_support_images",
+    });
+  }
+  const modelUserText = imageSupport === false && userImages.length > 0
+    ? `${userText}\n\n${unsupportedImageNote(`${userImages.length} attached image${userImages.length === 1 ? "" : "s"}`, imageTarget)}`
+    : userText;
+  const modelUserImages = imageSupport === false ? [] : userImages;
+  let transition = reduce(state, {
+    type: "user_message",
+    text: modelUserText,
+    images: modelUserImages,
+    attachments: userAttachments,
+  });
   state = transition.state;
   let next: NextStep = transition.next;
 
@@ -732,7 +752,17 @@ export async function runTurn(
           ok: result.ok,
           content: result.content,
         });
-        state = withToolImages(transition.state, step.call.name, result.images);
+        const imageUpdate = withToolImagesForModel(transition.state, step.call.name, result.images, imageSupport, imageTarget);
+        if (imageUpdate.omittedCount > 0) {
+          await log("image_omitted", {
+            source: step.call.name,
+            count: imageUpdate.omittedCount,
+            provider: imageTarget.kind ?? null,
+            model: imageTarget.model ?? null,
+            reason: "model_does_not_support_images",
+          });
+        }
+        state = imageUpdate.state;
         next = withUpdatedState(transition.next, state);
         break;
       }
