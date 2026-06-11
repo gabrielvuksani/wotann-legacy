@@ -221,7 +221,8 @@ private struct ThreadConversation: View {
                                 openCanvas: { artifactId in model.openCanvas(artifactId) },
                                 promote: { turn in model.promote(turn) },
                                 forkFrom: { seq in await openFork(seq) },
-                                editFrom: { seq, text in await openEdited(seq, text) }
+                                editFrom: { seq, text in await openEdited(seq, text) },
+                                followUp: turn.id == model.latest?.id ? { text in composerDraft = text } : nil
                             )
                             .id(turn.id)
                         }
@@ -745,6 +746,7 @@ struct TurnBubbles: View {
     let promote: (Turn) -> Void
     let forkFrom: (Int) async -> Void
     let editFrom: (Int, String) async -> Void
+    var followUp: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -770,6 +772,9 @@ struct TurnBubbles: View {
                 ArtifactCard(type: turn.artifactType ?? "doc") { openCanvas(artifactId) }
             } else if turn.finished, !turn.answer.isEmpty {
                 OpenInCanvasButton { promote(turn) }
+            }
+            if turn.finished, !turn.answer.isEmpty, let followUp {
+                FollowUpStrip(pick: followUp)
             }
             if let failure = turn.failure { FailureNote(text: failure) }
         }
@@ -855,6 +860,42 @@ struct UserBubble: View {
                 }
             }
         }
+    }
+}
+
+private struct FollowUpStrip: View {
+    let pick: (String) -> Void
+
+    private let actions: [(title: String, symbol: String, prompt: String)] = [
+        ("Keep going", "arrow.forward", "Keep going."),
+        ("Make a plan", "checklist", "Turn this into a concrete plan."),
+        ("Use my Mac", "desktopcomputer", "Use my Mac to take the next step."),
+    ]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 7) {
+                ForEach(actions, id: \.title) { action in
+                    Button { pick(action.prompt) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: action.symbol)
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text(action.title)
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(Ink.ink2)
+                        .padding(.horizontal, 11)
+                        .frame(height: 31)
+                        .background(Ink.sunk, in: Capsule())
+                        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.trailing, 16)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.top, 2)
     }
 }
 

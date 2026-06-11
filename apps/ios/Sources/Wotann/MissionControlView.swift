@@ -99,7 +99,11 @@ struct MissionControlView: View {
                                 SectionLabel(isWorking ? "Recent" : "Pick up where you left off")
                                 LazyVGrid(columns: grid, spacing: 9) {
                                     ForEach(recent.prefix(12)) { session in
-                                        LedgerPageCard(session: session).onTapGesture { openExisting(session) }
+                                        Button { openExisting(session) } label: {
+                                            LedgerPageCard(session: session)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(recentCardLabel(session))
                                     }
                                 }
                             }
@@ -260,5 +264,10 @@ struct MissionControlView: View {
 
     private func openBriefingRun(_ run: AutonomyBriefingRun) {
         activeThread = ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, projectId: app.selectedProjectId, isNew: false)
+    }
+
+    private func recentCardLabel(_ session: SessionSummary) -> String {
+        if session.preview.isEmpty { return session.title }
+        return "\(session.title), \(session.preview)"
     }
 }
