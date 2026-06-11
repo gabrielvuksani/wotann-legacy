@@ -298,6 +298,7 @@ describe("rpc/tools.list", () => {
       available: true,
     });
     expect(selection?.description).toContain("Finder");
+    expect(selection?.description).toContain("reveal/open");
     expect(openSelection).toMatchObject({
       label: "Open Finder selection",
       category: "desktop",

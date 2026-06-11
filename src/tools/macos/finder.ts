@@ -37,6 +37,10 @@ export function parseFinderSelection(output: string, limit: number): readonly st
 }
 
 function statSelection(path: string): Json {
+  const suggestedActions: readonly Json[] = [
+    { tool: "reveal_in_finder", arguments: { path } },
+    { tool: "open_item", arguments: { target: path }, requiresConfirmation: true },
+  ];
   try {
     const stat = statSync(path);
     const kind = stat.isDirectory() ? "folder" : stat.isFile() ? "file" : "other";
@@ -47,6 +51,7 @@ function statSelection(path: string): Json {
       kind,
       ...(stat.isFile() ? { bytes: stat.size } : {}),
       modifiedAt: stat.mtime.toISOString(),
+      suggestedActions,
     };
   } catch {
     return {
@@ -54,6 +59,7 @@ function statSelection(path: string): Json {
       name: basename(path),
       parent: dirname(path),
       kind: "unknown",
+      suggestedActions,
     };
   }
 }
@@ -64,6 +70,7 @@ function formatFinderSelection(paths: readonly string[], truncated: boolean): st
   for (const [index, path] of paths.entries()) {
     lines.push(`${index + 1}. ${basename(path)} - ${dirname(path)}`);
   }
+  lines.push("Each selected item includes exact reveal_in_finder and confirmation-gated open_item arguments.");
   if (truncated) lines.push("Selection was truncated; use fewer selected items for a complete list.");
   return lines.join("\n");
 }
@@ -127,7 +134,8 @@ export const finderSelection = defineTool({
   name: "finder_selection",
   description:
     "Read the files and folders currently selected in Finder. Returns bounded paths and metadata only; " +
-    "it does not open or read file contents. Asks first because filenames and folder names can be private.",
+    "it does not open or read file contents. Results include exact reveal_in_finder and confirmation-gated " +
+    "open_item follow-up arguments. Asks first because filenames and folder names can be private.",
   risk: "caution",
   schema: finderSelectionSchema,
   async run(args, ctx) {

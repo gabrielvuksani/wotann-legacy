@@ -40,12 +40,28 @@ describe("finder_selection", () => {
       const data = result.data as {
         resultCount: number;
         truncated: boolean;
-        results: readonly { path: string; name: string; parent: string; kind: string; bytes?: number; modifiedAt?: string }[];
+        results: readonly {
+          path: string;
+          name: string;
+          parent: string;
+          kind: string;
+          bytes?: number;
+          modifiedAt?: string;
+          suggestedActions: readonly { tool: string; arguments: Record<string, string>; requiresConfirmation?: boolean }[];
+        }[];
       };
       expect(data).toMatchObject({ resultCount: 2, truncated: true });
       expect(data.results[0]).toMatchObject({ path: note, name: "Note.md", parent: dir, kind: "file", bytes: 13 });
       expect(data.results[0]?.modifiedAt).toBeString();
+      expect(data.results[0]?.suggestedActions).toEqual([
+        { tool: "reveal_in_finder", arguments: { path: note } },
+        { tool: "open_item", arguments: { target: note }, requiresConfirmation: true },
+      ]);
       expect(data.results[1]).toMatchObject({ path: missing, name: "Missing.md", parent: dir, kind: "unknown" });
+      expect(data.results[1]?.suggestedActions).toEqual([
+        { tool: "reveal_in_finder", arguments: { path: missing } },
+        { tool: "open_item", arguments: { target: missing }, requiresConfirmation: true },
+      ]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
