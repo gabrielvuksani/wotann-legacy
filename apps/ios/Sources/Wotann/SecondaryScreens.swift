@@ -289,6 +289,7 @@ struct ActivityView: View {
 // Memory: what the agent knows about you (the continuity surface), from memory.list, with forget.
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
+    let openThread: ThreadOpenAction
     @State private var items: [MemoryItem] = []
     @State private var unreachable = false
     @State private var suggestions: [MemoryItem] = []
@@ -300,7 +301,6 @@ struct MemoryView: View {
     @State private var query = ""
     @State private var kindFilter: MemoryKindFilter = .all
     @State private var sourceFilter: MemorySourceFilter = .all
-    @State private var activeThread: ThreadModel?
     @State private var forgetCandidate: MemoryItem?
     @State private var forgetSourceCandidate: MemoryItem?
     @State private var editorMode: MemoryEditorMode?
@@ -488,11 +488,6 @@ struct MemoryView: View {
         .background(Ink.paper)
         .task(id: loadToken) { await loadDebounced() }
         .refreshable { await load() }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await load() } }) { model in
-            ThreadView(model: model) { sessionId, title in
-                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
-            }
-        }
         .sheet(item: $editorMode) { mode in
             MemoryEditSheet(title: mode.title, text: $editText, kind: $editKind) {
                 switch mode {
@@ -921,7 +916,7 @@ struct MemoryView: View {
     }
 
     private func openSession(_ sessionId: String, title: String) {
-        activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
+        openThread(ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false))
     }
 }
 
@@ -1271,7 +1266,7 @@ private struct MemoryActivityCard: View {
 // Artifacts: retained documents and drafts, using the same daemon store as the Mac app.
 struct ArtifactsView: View {
     @Environment(AppModel.self) private var app
-    @State private var activeThread: ThreadModel?
+    let openThread: ThreadOpenAction
     @State private var loadFailure: String?
 
     var body: some View {
@@ -1303,11 +1298,6 @@ struct ArtifactsView: View {
         .task { await loadArtifacts() }
         .task(id: app.selectedProjectId) { await loadArtifacts() }
         .refreshable { await loadArtifacts() }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await loadArtifacts() } }) { model in
-            ThreadView(model: model) { sessionId, title in
-                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
-            }
-        }
     }
 
     private func loadArtifacts() async {
@@ -1330,7 +1320,7 @@ struct ArtifactsView: View {
                 )
                 model.openArtifact = artifact
                 loadFailure = nil
-                activeThread = model
+                openThread(model)
             } catch {
                 loadFailure = "Couldn't open that artifact. Make sure your Mac is awake, then try again."
             }
@@ -1649,18 +1639,14 @@ struct AccountView: View {
     }
 
     private var settingsLink: some View {
-        NavigationLink {
-            SettingsView()
-        } label: {
+        NavigationLink(value: AccountRoute.settings) {
             row("Settings", value: "Review", symbol: "gearshape")
         }
         .buttonStyle(.plain)
     }
 
     private var activityLink: some View {
-        NavigationLink {
-            ActivityView()
-        } label: {
+        NavigationLink(value: AccountRoute.activity) {
             row("Activity", value: "Open", symbol: "waveform.path.ecg")
         }
         .buttonStyle(.plain)

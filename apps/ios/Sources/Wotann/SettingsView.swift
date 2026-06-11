@@ -11,6 +11,7 @@ private let goalCadenceChoices: [(value: String, title: String)] = [
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppLock.self) private var appLock
+    let openThread: ThreadOpenAction
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
@@ -19,7 +20,6 @@ struct SettingsView: View {
     @State private var goalTriggerPath = ""
     @State private var browserHost = ""
     @State private var chatImportPath = ""
-    @State private var activeThread: ThreadModel?
     @State private var mcpAddPresented = false
     @State private var mcpAddName = ""
     @State private var mcpAddCommand = ""
@@ -111,11 +111,6 @@ struct SettingsView: View {
                     mcpAddArgs = ""
                     mcpAddEnv = ""
                 }
-            }
-        }
-        .fullScreenCover(item: $activeThread, onDismiss: { Task { await app.loadAutonomyReview() } }) { model in
-            ThreadView(model: model) { sessionId, title in
-                activeThread = ThreadModel(sessionId: sessionId, title: title, link: app.link, isNew: false)
             }
         }
     }
@@ -776,25 +771,25 @@ struct SettingsView: View {
     private func runGoal(_ goal: AutonomyGoal) {
         Task {
             guard let sessionId = await app.runAutonomyGoal(goal) else { return }
-            activeThread = ThreadModel(sessionId: sessionId, title: goal.title, link: app.link, isNew: false)
+            openThread(ThreadModel(sessionId: sessionId, title: goal.title, link: app.link, isNew: false))
         }
     }
 
     private func openRun(_ run: AutonomyGoalRun) {
-        activeThread = ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, isNew: false)
+        openThread(ThreadModel(sessionId: run.sessionId, title: run.goalTitle, link: app.link, isNew: false))
     }
 
     private func resumeRun(_ run: AutonomyGoalRun) {
         Task {
             guard let sessionId = await app.resumeAutonomyGoalRun(run) else { return }
-            activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
+            openThread(ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false))
         }
     }
 
     private func resumeBriefingRun(_ run: AutonomyBriefingRun) {
         Task {
             guard let sessionId = await app.resumeAutonomyGoalRun(goalId: run.goalId) else { return }
-            activeThread = ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false)
+            openThread(ThreadModel(sessionId: sessionId, title: run.goalTitle, link: app.link, isNew: false))
         }
     }
 
@@ -815,7 +810,7 @@ struct SettingsView: View {
         app.chatImportPath = path
         Task {
             guard let result = await app.runChatImport() else { return }
-            activeThread = ThreadModel(sessionId: result.preview.sessionId, title: result.preview.sourceTitle, link: app.link, isNew: false)
+            openThread(ThreadModel(sessionId: result.preview.sessionId, title: result.preview.sourceTitle, link: app.link, isNew: false))
         }
     }
 
