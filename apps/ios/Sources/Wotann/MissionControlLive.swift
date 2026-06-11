@@ -13,26 +13,46 @@ final class LiveWork {
     var elapsed: TimeInterval = 0
     private var startedAt = Date()
     private var started = false
+    private var activeSession: String?
 
     func run(session: String, link: HomeLink) async {
-        guard !started else { return }
+        guard !started || activeSession != session else { return }
+        reset(for: session)
         started = true
-        startedAt = Date()
         let ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard let self else { return }
+                guard let self, self.activeSession == session else { return }
                 self.elapsed = Date().timeIntervalSince(self.startedAt)
             }
         }
-        defer { ticker.cancel() }
+        defer {
+            ticker.cancel()
+            if activeSession == session {
+                activeSession = nil
+                started = false
+            }
+        }
         while !Task.isCancelled {
             do {
-                for try await frame in link.events(session: session) { fold(frame) }
+                for try await frame in link.events(session: session) {
+                    guard activeSession == session else { break }
+                    fold(frame)
+                }
             } catch { }
-            if Task.isCancelled { break }
+            if Task.isCancelled || activeSession != session { break }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
         }
+    }
+
+    private func reset(for session: String) {
+        activeSession = session
+        startedAt = Date()
+        elapsed = 0
+        action = "Starting"
+        symbol = "circle.dotted"
+        place = nil
+        frame = nil
     }
 
     private func fold(_ frame: SSEFrame) {

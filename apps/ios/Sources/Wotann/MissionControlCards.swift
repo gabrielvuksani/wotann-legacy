@@ -65,7 +65,7 @@ struct WorkingHero: View {
             .padding(.top, 11)
         }
         .padding(.top, 6)
-        .task { await live.run(session: session.id, link: link) }
+        .task(id: session.id) { await live.run(session: session.id, link: link) }
     }
 }
 
@@ -154,7 +154,7 @@ struct RunningTile: View {
         }
         .buttonStyle(.plain)
         .padding(.bottom, 7)
-        .task { await live.run(session: session.id, link: link) }
+        .task(id: session.id) { await live.run(session: session.id, link: link) }
     }
 }
 
