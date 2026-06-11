@@ -30,25 +30,20 @@ struct WorkspaceShell: View {
     enum Root: Hashable { case workspace, artifacts, memory, you }
     @Environment(AppModel.self) private var app
     @State private var root: Root = .workspace
-    private let tabContentBottomInset: CGFloat = 64
 
     var body: some View {
         TabView(selection: $root) {
             Tab("Workspace", systemImage: "square.grid.2x2", value: Root.workspace) {
                 MissionControlView()
-                    .safeAreaPadding(.bottom, tabContentBottomInset)
             }
             Tab("Artifacts", systemImage: "doc.text", value: Root.artifacts) {
                 ArtifactsView()
-                    .safeAreaPadding(.bottom, tabContentBottomInset)
             }
             Tab("Memory", systemImage: "bookmark", value: Root.memory) {
                 MemoryView()
-                    .safeAreaPadding(.bottom, tabContentBottomInset)
             }
             Tab("You", systemImage: "person.crop.circle", value: Root.you) {
                 NavigationStack { AccountView() }
-                    .safeAreaPadding(.bottom, tabContentBottomInset)
             }
         }
         .tint(Ink.clay)

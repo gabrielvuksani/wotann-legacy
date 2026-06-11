@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+private enum TabScrollMetrics {
+    static let bottomTail: CGFloat = 112
+}
+
 // A plain serif screen header in the locked language, for the secondary tabs (which have no pushes,
 // so they need no navigation bar).
 struct ScreenHeader: View {
@@ -160,7 +164,7 @@ struct ActivityView: View {
                         .padding(.horizontal, 18).padding(.bottom, 10)
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, TabScrollMetrics.bottomTail)
             }
         }
         .background(Ink.paper)
@@ -478,7 +482,7 @@ struct MemoryView: View {
                     }
                 }
                 .padding(.horizontal, mode == .recipes ? 18 : 0)
-                .padding(.bottom, 24)
+                .padding(.bottom, TabScrollMetrics.bottomTail)
             }
         }
         .background(Ink.paper)
@@ -1292,7 +1296,7 @@ struct ArtifactsView: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, 24)
+                .padding(.bottom, TabScrollMetrics.bottomTail)
             }
         }
         .background(Ink.paper)
@@ -1638,7 +1642,7 @@ struct AccountView: View {
                     .font(.system(size: 11.5)).foregroundStyle(Ink.ink3)
                     .padding(.top, 6)
                 }
-                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 28)
+                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, TabScrollMetrics.bottomTail)
             }
         }
         .background(Ink.paper)
