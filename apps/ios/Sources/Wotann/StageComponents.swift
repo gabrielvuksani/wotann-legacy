@@ -314,16 +314,22 @@ struct ConsentGate: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 10) {
-                    Button { deny() } label: {
+                    Button {
+                        Tactile.notify(.warning)
+                        deny()
+                    } label: {
                         Text("Don't allow").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.ink)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .background(Ink.sunk, in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain)
-                    Button { allow() } label: {
+                    }.buttonStyle(TouchButton())
+                    Button {
+                        Tactile.notify(.success)
+                        allow()
+                    } label: {
                         Text("Allow").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.onInk)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .background(Ink.ink, in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(TouchButton())
                 }
             }
             .padding(18)

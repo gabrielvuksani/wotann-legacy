@@ -137,6 +137,19 @@ extension View {
     }
 }
 
+// A minimal press response for custom-drawn controls. SwiftUI's default button chrome is wrong for the
+// paper/ink system, but a tiny scale/opacity response makes conversation controls feel physically held.
+struct TouchButton: ButtonStyle {
+    var pressedScale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 private func liftColor(light: Double, dark: Double) -> Color {
     Color(uiColor: UIColor { trait in
         trait.userInterfaceStyle == .dark

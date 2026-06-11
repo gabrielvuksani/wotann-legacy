@@ -921,7 +921,10 @@ private struct FollowUpStrip: View {
         ScrollView(.horizontal) {
             HStack(spacing: 7) {
                 ForEach(actions, id: \.title) { action in
-                    Button { pick(action.prompt) } label: {
+                    Button {
+                        Tactile.selection()
+                        pick(action.prompt)
+                    } label: {
                         HStack(spacing: 6) {
                             Image(systemName: action.symbol)
                                 .font(.system(size: 10.5, weight: .semibold))
@@ -934,7 +937,7 @@ private struct FollowUpStrip: View {
                         .background(Ink.sunk, in: Capsule())
                         .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TouchButton())
                 }
             }
             .padding(.trailing, 16)
@@ -1140,7 +1143,10 @@ private struct AnswerActions: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button { voice.toggle(text) } label: {
+            Button {
+                Tactile.selection()
+                voice.toggle(text)
+            } label: {
                 Image(systemName: voice.isSpeaking(text) ? "stop.circle.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(voice.isSpeaking(text) ? Ink.clay : Ink.ink3)
@@ -1148,9 +1154,12 @@ private struct AnswerActions: View {
                     .background(Ink.sunk, in: Capsule())
                     .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TouchButton())
             .accessibilityLabel(voice.isSpeaking(text) ? "Stop speaking" : "Read aloud")
-            Button { UIPasteboard.general.string = text } label: {
+            Button {
+                UIPasteboard.general.string = text
+                Tactile.notify(.success)
+            } label: {
                 Image(systemName: "doc.on.doc")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Ink.ink3)
@@ -1158,7 +1167,7 @@ private struct AnswerActions: View {
                     .background(Ink.sunk, in: Capsule())
                     .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TouchButton())
             .accessibilityLabel("Copy answer")
         }
     }
@@ -1177,7 +1186,10 @@ struct TurnWork: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(.easeOut(duration: 0.18)) { open.toggle() } } label: {
+            Button {
+                Tactile.selection()
+                withAnimation(.easeOut(duration: 0.18)) { open.toggle() }
+            } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "checkmark.seal").font(.system(size: 11.5)).foregroundStyle(Ink.clay.opacity(0.85))
                     Text(open ? "What it did" : receiptText).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink2).lineLimit(1)
@@ -1185,7 +1197,7 @@ struct TurnWork: View {
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Ink.ink3)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TouchButton())
 
             if open {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -1200,7 +1212,7 @@ struct TurnWork: View {
                             .foregroundStyle(Ink.ink3)
                             .padding(.top, 2)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TouchButton())
                     }
                     Text(receiptText).font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.ink3).padding(.top, 2)
                 }
@@ -2045,7 +2057,7 @@ struct QuestionCard: View {
                             .background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.clayLine, lineWidth: 0.5))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TouchButton())
                     }
                 }
             }
@@ -2065,7 +2077,7 @@ struct QuestionCard: View {
                         .frame(width: 38, height: 38)
                         .background(canSend ? Ink.ink : Ink.ink3, in: Circle())
                 }
-                .buttonStyle(.plain).disabled(!canSend)
+                .buttonStyle(TouchButton()).disabled(!canSend)
             }
         }
         .padding(16)
