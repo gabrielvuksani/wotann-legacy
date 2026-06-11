@@ -166,6 +166,11 @@ function sourceControl(control: DesktopControlTarget): { readonly role: string; 
   return { role: control.role, name: control.name };
 }
 
+function fieldPlanName(field: DesktopControlTarget): string {
+  const name = field.name.trim();
+  return name.length > 0 ? name : "editable field";
+}
+
 function setValueStep(control: DesktopControlTarget, app?: string): Json {
   const step: Record<string, Json> = { action: "set_value", role: control.role, value: "<value>" };
   const title = control.name.trim();
@@ -188,14 +193,14 @@ function keyStep(key: string): Json {
 
 function planIntent(field: DesktopControlTarget, action: DesktopControlTarget | "return", app?: string): string {
   const appName = app !== undefined && app.trim().length > 0 ? ` in ${app.trim()}` : "";
-  const fieldName = field.name.trim();
+  const fieldName = fieldPlanName(field);
   const actionName = action === "return" ? "press Return" : action.name.trim();
   return `Fill ${fieldName} and ${actionName}${appName}`;
 }
 
 function planTitle(field: DesktopControlTarget, action: DesktopControlTarget | "return"): string {
   const actionName = action === "return" ? "Return" : action.name.trim();
-  return `Fill ${field.name.trim()} -> ${actionName}`;
+  return `Fill ${fieldPlanName(field)} -> ${actionName}`;
 }
 
 function planJson(plan: DesktopControlPlanHint): Json {
@@ -219,8 +224,12 @@ export function suggestedControlPlans(
   app?: string,
 ): readonly DesktopControlPlanHint[] {
   const plans: DesktopControlPlanHint[] = [];
+  const editableFields = controls.filter((control) => control.canSetValue);
   for (const field of controls) {
-    if (!field.canSetValue || field.name.trim().length === 0) continue;
+    if (!field.canSetValue) continue;
+    const hasReadableName = field.name.trim().length > 0;
+    const isOnlyEditableField = editableFields.length === 1 && editableFields[0] === field;
+    if (!hasReadableName && !isOnlyEditableField) continue;
     const primary = nearestPrimaryAction(field, controls);
     if (primary !== undefined) {
       const intent = planIntent(field, primary, app);
@@ -233,10 +242,12 @@ export function suggestedControlPlans(
           steps: [setValueStep(field, app), clickStep(primary, app)],
         },
         missing: ["steps[0].value"],
-        reason: "Visible editable field plus primary action control.",
+        reason: hasReadableName
+          ? "Visible editable field plus primary action control."
+          : "Only visible editable field plus primary action control.",
         sourceControls: [sourceControl(field), sourceControl(primary)],
       });
-    } else if (fieldUsesReturn(field)) {
+    } else if (hasReadableName && fieldUsesReturn(field)) {
       const intent = planIntent(field, "return", app);
       plans.push({
         tool: "desktop_execute",

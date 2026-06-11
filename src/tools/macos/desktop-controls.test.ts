@@ -161,6 +161,44 @@ describe("desktop_list_controls", () => {
     ]);
   });
 
+  test("suggests a bounded plan for one unnamed editable field plus a primary action", () => {
+    const controls = controlTargets([
+      { role: "AXTextField", name: "", depth: 2, x: 80, y: 90 },
+      { role: "AXButton", name: "Submit", depth: 2, x: 190, y: 90 },
+    ], 10, "osascript");
+
+    expect(suggestedControlPlans(controls, 2, "osascript")).toEqual([
+      {
+        tool: "desktop_execute",
+        title: "Fill editable field -> Submit",
+        intent: "Fill editable field and Submit in osascript",
+        arguments: {
+          intent: "Fill editable field and Submit in osascript",
+          steps: [
+            { action: "set_value", role: "AXTextField", app: "osascript", value: "<value>" },
+            { action: "click", role: "AXButton", title: "Submit", app: "osascript" },
+          ],
+        },
+        missing: ["steps[0].value"],
+        reason: "Only visible editable field plus primary action control.",
+        sourceControls: [
+          { role: "AXTextField", name: "" },
+          { role: "AXButton", name: "Submit" },
+        ],
+      },
+    ]);
+  });
+
+  test("does not plan against ambiguous unnamed editable fields", () => {
+    const controls = controlTargets([
+      { role: "AXTextField", name: "", depth: 2, x: 80, y: 90 },
+      { role: "AXTextField", name: "", depth: 2, x: 80, y: 130 },
+      { role: "AXButton", name: "Submit", depth: 2, x: 190, y: 160 },
+    ], 10, "Dialog");
+
+    expect(suggestedControlPlans(controls, 2, "Dialog")).toEqual([]);
+  });
+
   test("points unnamed controls at visual fallback instead of guessing", () => {
     const controls = controlTargets([
       { role: "AXButton", name: "", depth: 2, x: 40, y: 50 },
