@@ -210,12 +210,10 @@ private struct ThreadConversation: View {
                         ForEach(model.turns) { turn in
                             TurnBubbles(
                                 turn: turn,
-                                isLatest: turn.id == model.latest?.id,
                                 openCanvas: { artifactId in model.openCanvas(artifactId) },
                                 promote: { turn in model.promote(turn) },
                                 forkFrom: { seq in await openFork(seq) },
-                                editFrom: { seq, text in await openEdited(seq, text) },
-                                scrollToBottom: { scrollDown(proxy, animated: false) }
+                                editFrom: { seq, text in await openEdited(seq, text) }
                             )
                             .id(turn.id)
                         }
@@ -225,8 +223,9 @@ private struct ThreadConversation: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 // Follow conversation-level changes from the parent. Streaming text is handled by the row
-                // itself so the whole screen is not animated on every token.
+                // on a coarse latest-turn signal, not by installing scroll observers on every row.
                 .onChange(of: scrollSignal) { _, _ in scrollDown(proxy, animated: !model.running) }
+                .onChange(of: liveFollowSignal) { _, _ in scrollDown(proxy, animated: false) }
                 .onAppear { scrollDown(proxy, animated: false) }
             }
         }
@@ -237,6 +236,11 @@ private struct ThreadConversation: View {
     private var scrollSignal: String {
         let t = model.latest
         return "\(model.turns.count).\(t?.finished ?? false).\(model.running).\(model.question?.callId ?? "")"
+    }
+
+    private var liveFollowSignal: String {
+        guard let turn = model.latest, turn.running else { return "idle" }
+        return "\(turn.id).\(turn.answer.count / 640).\(turn.steps.count).\(turn.actionStepCount)"
     }
 
     private func scrollDown(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -598,15 +602,10 @@ private struct StagePane: View, Equatable {
 // with the receipt one tap away.
 struct TurnBubbles: View {
     let turn: Turn
-    let isLatest: Bool
     let openCanvas: (String) -> Void
     let promote: (Turn) -> Void
     let forkFrom: (Int) async -> Void
     let editFrom: (Int, String) async -> Void
-    let scrollToBottom: () -> Void
-
-    private var liveAnswerBucket: Int { turn.answer.count / 640 }
-    private var liveStepBucket: Int { turn.steps.count / 5 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -636,12 +635,6 @@ struct TurnBubbles: View {
             if let failure = turn.failure { FailureNote(text: failure) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: liveAnswerBucket) { _, _ in
-            if isLatest, turn.running { scrollToBottom() }
-        }
-        .onChange(of: liveStepBucket) { _, _ in
-            if isLatest, turn.running { scrollToBottom() }
-        }
     }
 
     // A quiet "working" line under your message while the answer has not started (the detail is in the
@@ -1071,7 +1064,7 @@ struct ConsoleComposer: View {
                 attachmentStrip
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Menu {
                     Button {
                         showFileImporter = true
@@ -1123,36 +1116,11 @@ struct ConsoleComposer: View {
                         .frame(width: 30, height: 30)
                 }
                 .layoutPriority(2)
-                Spacer(minLength: 6)
+                Spacer(minLength: 2)
                 // The model + effort, in a pill (the locked detail). Tapping picks the model and
                 // reasoning; with more than one configured provider the picker groups by provider,
                 // and a pick outside the active section pins the conversation to that provider.
-                Menu {
-                    if visibleGroups.count > 1 {
-                        ForEach(visibleGroups) { group in
-                            Section(group.label) {
-                                modelEntries(group.models, provider: group.active ? nil : group.kind)
-                            }
-                        }
-                    } else {
-                        modelEntries(models, provider: nil)
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "cpu").font(.system(size: 10.5))
-                        Text(modelLabel)
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                            .allowsTightening(true)
-                            .frame(maxWidth: 132, alignment: .leading)
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                    }
-                    .foregroundStyle(Ink.ink2)
-                    .padding(.leading, 11).padding(.trailing, 10).padding(.vertical, 7)
-                    .background(Ink.sunk, in: Capsule())
-                    .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
-                }
+                modelPicker
                 .layoutPriority(1)
                 voiceButton
                     .layoutPriority(2)
@@ -1179,6 +1147,45 @@ struct ConsoleComposer: View {
             draft = nil
             focused = true
         }
+    }
+
+    private var modelPicker: some View {
+        Menu {
+            if visibleGroups.count > 1 {
+                ForEach(visibleGroups) { group in
+                    Section(group.label) {
+                        modelEntries(group.models, provider: group.active ? nil : group.kind)
+                    }
+                }
+            } else {
+                modelEntries(models, provider: nil)
+            }
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                modelPill(maxWidth: 124, showsText: true)
+                modelPill(maxWidth: 88, showsText: true)
+                modelPill(maxWidth: nil, showsText: false)
+            }
+        }
+    }
+
+    private func modelPill(maxWidth: CGFloat?, showsText: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "cpu").font(.system(size: 10.5))
+            if showsText {
+                Text(modelLabel)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .allowsTightening(true)
+                    .frame(maxWidth: maxWidth, alignment: .leading)
+            }
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+        }
+        .foregroundStyle(Ink.ink2)
+        .padding(.leading, 11).padding(.trailing, 10).padding(.vertical, 7)
+        .background(Ink.sunk, in: Capsule())
+        .overlay(Capsule().stroke(Ink.hair2, lineWidth: 0.5))
     }
 
     private func seedIfNeeded() {
