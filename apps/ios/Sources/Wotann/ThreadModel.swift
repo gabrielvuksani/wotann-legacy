@@ -911,6 +911,7 @@ func symbolFor(_ tool: String) -> String {
     case "run_command": return "terminal"
     case "mcp_servers_list", "mcp_server_read", "mcp_server_tools_probe", "mcp_server_tool_call": return "puzzlepiece.extension"
     case "desktop_read": return "macwindow"
+    case "desktop_context": return "rectangle.stack"
     case "desktop_list_windows", "desktop_list_controls": return "list.bullet.rectangle"
     case "desktop_focus_window": return "rectangle.on.rectangle"
     case "desktop_screenshot": return "camera.viewfinder"
@@ -978,6 +979,7 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
     case "mcp_server_read": return "Reading MCP config"
     case "mcp_server_tools_probe": return "Checking MCP tools for \(s("id") ?? "server")"
     case "mcp_server_tool_call": return "Calling MCP tool \(s("toolName") ?? "tool")"
+    case "desktop_context": return "Checking current Mac context"
     case "desktop_list_windows": return "Listing app windows"
     case "desktop_read": return s("app").map { "Reading the screen in \($0)" } ?? "Reading the screen"
     case "desktop_list_controls": return s("app").map { "Listing controls in \($0)" } ?? "Listing screen controls"
@@ -1070,7 +1072,7 @@ private func browserPromptInjectionLabel(_ raw: String) -> String {
 // The Ledger's serif verb (past tense), the printed-page voice for the trust receipt.
 func ledgerVerb(_ tool: String) -> String {
     switch tool {
-    case "browse_read", "browse_find_text", "files_read", "files_read_many", "files_search", "finder_selection", "spotlight_search", "desktop_list_windows": return "Read"
+    case "browse_read", "browse_find_text", "files_read", "files_read_many", "files_search", "finder_selection", "spotlight_search", "desktop_context", "desktop_list_windows": return "Read"
     case "browse_hover": return "Hovered"
     case "browse_click": return "Clicked"
     case "browse_type", "browse_fill_form", "browse_press": return "Filled"
@@ -1150,6 +1152,7 @@ func ledgerTarget(_ tool: String, _ args: [String: Any], _ frame: StageFrame?) -
     case "desktop_double_click_point", "desktop_right_click_point": return "\(s("x") ?? "?"),\(s("y") ?? "?")"
     case "desktop_drag_point": return "\(s("fromX") ?? "?"),\(s("fromY") ?? "?") to \(s("toX") ?? "?"),\(s("toY") ?? "?")"
     case "desktop_execute": return s("intent").map(shortArg) ?? "Mac app plan"
+    case "desktop_context": return "current Mac context"
     case "desktop_list_windows": return "app windows"
     case "desktop_read", "desktop_list_controls": return s("app") ?? ""
     case "desktop_focus_window":

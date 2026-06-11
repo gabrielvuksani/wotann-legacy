@@ -806,6 +806,7 @@ private func stepLabel(for tool: String) -> String {
     case "mcp_server_read": return "Reading MCP config"
     case "mcp_server_tools_probe": return "Checking MCP tools"
     case "mcp_server_tool_call": return "Calling an MCP tool"
+    case "desktop_context": return "Checking current Mac context"
     case "desktop_read": return "Reading the screen"
     case "desktop_list_controls": return "Listing screen controls"
     case "desktop_focus_window": return "Focusing a window"
@@ -878,6 +879,8 @@ func nativeActionSummary(_ name: String, _ args: [String: Any]) -> String? {
     case "desktop_read":
         if let app = text("app") { return "Read what is on your screen in \(app)" }
         return "Read what is on your screen"
+    case "desktop_context":
+        return "Check which Mac app and window are currently in front"
     case "desktop_list_controls":
         if let app = text("app") { return "List actionable controls in \(app)" }
         return "List actionable controls on your screen"

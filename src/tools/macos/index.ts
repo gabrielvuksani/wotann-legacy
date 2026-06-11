@@ -20,7 +20,7 @@ import {
 } from "./computer-use";
 import { desktopExecute } from "./desktop-execute";
 import { desktopFocusWindow } from "./desktop-focus";
-import { desktopListWindows } from "./desktop-windows";
+import { desktopContext, desktopListWindows } from "./desktop-windows";
 import { desktopListControls } from "./desktop-controls";
 import { clipboardRead, clipboardWrite, revealInFinder } from "./extras";
 import { finderSelection } from "./finder";
@@ -48,6 +48,7 @@ export function macosTools(): readonly RegisteredTool[] {
     // Rung 3: operate any app's native UI through the Accessibility sidecar (read the screen, click,
     // type, press a key, scroll). Each asks first.
     desktopListWindows,
+    desktopContext,
     desktopFocusWindow,
     desktopListControls,
     desktopRead,

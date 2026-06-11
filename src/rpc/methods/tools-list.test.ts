@@ -180,6 +180,14 @@ describe("rpc/tools.list", () => {
       available: false,
     });
     expect(windows?.description).toContain("running Mac apps");
+    const context = (await list()).find((t) => t.name === "desktop_context");
+    expect(context).toMatchObject({
+      label: "Check current Mac context",
+      category: "desktop",
+      risk: "caution",
+      available: false,
+    });
+    expect(context?.description).toContain("frontmost Mac app");
     const focus = (await list()).find((t) => t.name === "desktop_focus_window");
     expect(focus).toMatchObject({
       label: "Focus an app window",

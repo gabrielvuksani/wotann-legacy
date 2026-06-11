@@ -100,6 +100,7 @@ describe("macosTools", () => {
         "create_note",
         "draft_email",
         "desktop_list_windows",
+        "desktop_context",
         "desktop_focus_window",
         "desktop_list_controls",
         "desktop_read",

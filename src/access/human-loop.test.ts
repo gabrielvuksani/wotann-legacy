@@ -41,6 +41,7 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("desktop_execute")).toBe("desktop_control");
     expect(humanLoopClass("desktop_focus_window")).toBe("desktop_control");
     expect(humanLoopClass("desktop_set_value")).toBe("desktop_control");
+    expect(humanLoopClass("desktop_context")).toBe("desktop_observe");
     expect(humanLoopClass("desktop_list_windows")).toBe("desktop_observe");
     expect(humanLoopClass("finder_selection")).toBe("desktop_observe");
     expect(humanLoopClass("spotlight_search")).toBe("desktop_observe");

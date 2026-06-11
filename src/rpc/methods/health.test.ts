@@ -107,6 +107,7 @@ describe("rpc/health", () => {
     expect(r.toolNames).toContain("mcp_servers_list");
     expect(r.toolNames).toContain("mcp_server_read");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_list_windows");
+    if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_context");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_focus_window");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_list_controls");
     if (process.platform === "darwin") expect(r.toolNames).toContain("desktop_double_click_point");
