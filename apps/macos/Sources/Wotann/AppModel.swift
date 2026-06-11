@@ -1657,7 +1657,8 @@ func shortTitle(_ text: String) -> String {
     let prefixes = [
         "handle this: ", "handle this ", "hey wotann: ", "hey wotann ", "wotann: ", "wotann ",
         "can you please ", "could you please ", "would you please ", "can you ", "could you ",
-        "would you ", "please ", "i need you to ", "help me with: ", "help me with ",
+        "would you ", "reply with exactly ", "reply exactly ", "respond with exactly ",
+        "say exactly ", "please ", "i need you to ", "help me with: ", "help me with ",
         "help me: ", "help me ", "take care of: ", "take care of ", "look into: ", "look into "
     ]
     for _ in 0..<3 {
@@ -1680,7 +1681,7 @@ func shortTitle(_ text: String) -> String {
     while words.count > 1 && words.joined(separator: " ").count > 34 {
         words.removeLast()
     }
-    let trailing = Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"])
+    let trailing = Set(["a", "an", "and", "at", "for", "from", "i", "in", "my", "of", "on", "or", "the", "to", "with"])
     while words.count > 1, let last = words.last, trailing.contains(last.lowercased()) {
         words.removeLast()
     }

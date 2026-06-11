@@ -12,7 +12,7 @@ const FILE_SUFFIX = ".session.jsonl";
 const MAX_LEN = 200;
 const TITLE_WORDS = 4;
 const TITLE_MAX_LEN = 34;
-const TRAILING_TITLE_WORDS = new Set(["a", "an", "and", "at", "for", "from", "in", "my", "of", "on", "or", "the", "to", "with"]);
+const TRAILING_TITLE_WORDS = new Set(["a", "an", "and", "at", "for", "from", "i", "in", "my", "of", "on", "or", "the", "to", "with"]);
 const PROMPT_PREFIXES = [
   /^handle\s+this:?\s+/i,
   /^hey\s+wotann[:,]?\s+/i,
@@ -23,6 +23,10 @@ const PROMPT_PREFIXES = [
   /^can\s+you\s+/i,
   /^could\s+you\s+/i,
   /^would\s+you\s+/i,
+  /^reply\s+with\s+exactly\s+/i,
+  /^reply\s+exactly\s+/i,
+  /^respond\s+with\s+exactly\s+/i,
+  /^say\s+exactly\s+/i,
   /^please\s+/i,
   /^i\s+need\s+you\s+to\s+/i,
   /^help\s+me\s+with:?\s+/i,

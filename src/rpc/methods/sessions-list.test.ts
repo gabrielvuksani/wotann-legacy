@@ -16,6 +16,7 @@ import { appendEvent } from "../../sessions/store";
 // past once - the pill would silently forget the choice on reopen).
 interface SessionWire {
   readonly id: string;
+  readonly title: string;
   readonly accessLevel: string;
   readonly projectId: string | null;
   readonly model: string | null;
@@ -65,6 +66,23 @@ describe("rpc/sessions.list wire shape", () => {
     expect(s1?.accessLevel).toBe("full");
     expect(s1?.projectId).toBe("p1");
     expect(s1?.lastClient).toEqual({ surface: "ios", deviceName: "Gabriel's iPhone" });
+  });
+
+  test("generates very short human titles while preserving the full prompt as preview", async () => {
+    const dir = join(home, "sessions");
+    await appendEvent(dir, "s-title", { kind: "user_message", data: { text: "Reply with exactly density" } });
+    await appendEvent(dir, "s-title", { kind: "assistant_message", data: { text: "density" } });
+    await appendEvent(dir, "s-work", { kind: "user_message", data: { text: "Please find the files I touched last week" } });
+
+    const res = await dispatch({ id: "x", method: "sessions.list", params: {} }, ctx());
+    if (!res.ok) throw new Error("sessions.list failed");
+    const sessions = (res.result as unknown as { sessions: (SessionWire & { preview: string })[] }).sessions;
+    const exact = sessions.find((s) => s.id === "s-title");
+    const work = sessions.find((s) => s.id === "s-work");
+    expect(exact?.title).toBe("Density");
+    expect(exact?.preview).toBe("density");
+    expect(work?.title).toBe("Find the files");
+    expect(work?.preview).toBe("Please find the files I touched last week");
   });
 
   test("a plain conversation reports null model and effort (the provider default)", async () => {

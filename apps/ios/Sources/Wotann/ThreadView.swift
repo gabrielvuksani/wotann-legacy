@@ -266,7 +266,7 @@ private struct ThreadConversation: View {
     }
 
     private var conversationAlignment: Alignment {
-        .bottom
+        compactSettledThread ? .top : .bottom
     }
 
     private var conversationBottomPadding: CGFloat {
