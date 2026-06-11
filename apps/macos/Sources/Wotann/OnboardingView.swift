@@ -113,26 +113,39 @@ struct OnboardingView: View {
             }
             .frame(maxWidth: 390)
 
-            if app.requestingComputerControl ||
-                app.requestingScreenRecording ||
-                app.requestingAppAutomation ||
-                app.requestingNotifications ||
-                app.requestingVoiceInput {
+            if app.requestingMacPermissions {
                 progressPermissions
-                Button("Continue") { app.finishPermissionsOnboarding() }
+                Button("Set up later") { app.finishPermissionsOnboarding() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.ink3)
             } else {
                 if phoneLinkWaiting { progressPermissions }
-                Button(action: { app.requestAllMacPermissionsFromOnboarding() }) {
-                    Text("Allow Mac permissions")
+                if setupReady {
+                    Button(action: { app.finishPermissionsOnboarding() }) {
+                        Text("Enter Wotann")
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    Text("You can still repair permissions later in Settings if macOS changes them.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.ink3)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 360)
+                } else {
+                    Button(action: { app.requestAllMacPermissionsFromOnboarding() }) {
+                        Text("Allow Mac permissions")
+                    }
+                    .buttonStyle(InkButtonStyle())
+                    Text("This is the one-time setup for app control, screen vision, notifications, voice, and Apple app triggers.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.ink3)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 370)
+                    Button("Set up later") { app.finishPermissionsOnboarding() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.ink3)
                 }
-                .buttonStyle(InkButtonStyle())
-                Button("Continue") { app.finishPermissionsOnboarding() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.ink3)
             }
         }
     }
@@ -155,6 +168,10 @@ struct OnboardingView: View {
 
     private var phoneLinkWaiting: Bool {
         bridge.nodeID == nil && bridge.unavailable == nil
+    }
+
+    private var setupReady: Bool {
+        app.macPermissionsReady && !phoneLinkWaiting
     }
 
     private var phoneLinkNote: String {

@@ -179,6 +179,16 @@ final class AppModel {
 
     var macPermissionTotalCount: Int { 5 }
 
+    var macPermissionsReady: Bool { macPermissionReadyCount == macPermissionTotalCount }
+
+    var requestingMacPermissions: Bool {
+        requestingComputerControl ||
+            requestingScreenRecording ||
+            requestingAppAutomation ||
+            requestingNotifications ||
+            requestingVoiceInput
+    }
+
     var macPermissionSummaryTitle: String {
         if macPermissionReadyCount == macPermissionTotalCount { return "Ready" }
         if macPermissionReadyCount == 0 { return "Needs setup" }
