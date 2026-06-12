@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 
 import type { RuntimeServices } from "../runtime/services";
+import { createModelCallBudget } from "../runtime/services";
 import { memoryPrivacyAllowsWrite } from "../memory/privacy";
 import { confinePath } from "../tools/guards/path-confinement";
 import { knownAppEventKeys, recordObservedAppEvents } from "./app-event-log";
@@ -221,9 +222,17 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
         goalCanRunWithSettings(goal, latest.settings) &&
         goalDueToRun(startedAt, goal, latest.settings.hourLocal, options.services.workspaceRoot)
       ), remainingAutopilotRuns);
+      // One CROSS-TURN model-call pool for everything this tick runs (scheduled goals plus the
+      // app-event allowance below): each run still has its per-turn cap, but the runtime now
+      // also holds a line over the batch - defense in depth against anything that would spawn
+      // more runs than planned. Sized to the tick's legitimate maximum, so it only ever binds
+      // when something is going wrong.
+      const perRunCap = Math.max(1, Math.min(options.services.maxModelCalls ?? 8, latest.settings.nightBudget));
+      const tickBudget = createModelCallBudget(perRunCap * (dueGoals.length + MAX_GOALS_PER_TICK));
+      const tickServices: RuntimeServices = { ...options.services, modelCallBudget: tickBudget };
       for (const goal of dueGoals) {
         await runGoalDirect({
-          services: options.services,
+          services: tickServices,
           statePath: options.statePath,
           goal,
           now: startedAt,
@@ -264,7 +273,7 @@ export function startJournalScheduler(options: JournalSchedulerOptions): Running
           remainingRuns -= matches.length;
           for (const goal of matches) {
             await runGoalDirect({
-              services: options.services,
+              services: tickServices, // app-event runs draw from the same tick pool
               statePath: options.statePath,
               goal,
               now: startedAt,

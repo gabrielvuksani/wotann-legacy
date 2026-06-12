@@ -506,7 +506,10 @@ export async function runTurn(
       // are counted against the same model-call cap and reserve one final call for synthesis.
       runSubagents: async (input) => {
         const required = input.agents.length;
-        const available = Math.max(0, maxModelCalls - modelCalls - 1);
+        const available = Math.max(0, Math.min(
+          maxModelCalls - modelCalls - 1,
+          services.modelCallBudget === undefined ? Number.POSITIVE_INFINITY : services.modelCallBudget.remaining() - 1,
+        ));
         if (required > available) {
           return input.agents.map((agent) => ({
             name: agent.name,
@@ -518,6 +521,7 @@ export async function runTurn(
           }));
         }
         modelCalls += required;
+        services.modelCallBudget?.spend(required);
         await log("subagents_started", {
           task: clip(input.task, 300, 300),
           count: required,
@@ -586,6 +590,19 @@ export async function runTurn(
           const reply = `I stopped after ${maxModelCalls} model calls (a safety backstop against runaway loops). Raise it with AGENT_MAX_MODEL_CALLS, or narrow the question.`;
           services.onDelta?.(reply); // stream it so the user sees the reason, not silence
           return { ok: false, reply, steps };
+        }
+        // The cross-turn pool (background batches share one): check-then-spend runs
+        // synchronously, so sibling turns cannot double-spend the last call.
+        if (services.modelCallBudget !== undefined) {
+          if (services.modelCallBudget.remaining() < 1) {
+            await log("error", { message: "cross-turn model call budget exhausted" });
+            const reply =
+              "I paused this work because the shared model-call budget for this batch of background runs " +
+              "is used up. It resets on the next scheduled window.";
+            services.onDelta?.(reply);
+            return { ok: false, reply, steps };
+          }
+          services.modelCallBudget.spend(1);
         }
         // Intelligently retry transient model failures (5xx, 429, network) with backoff;
         // never retry auth or 4xx errors - the request itself is the problem there.

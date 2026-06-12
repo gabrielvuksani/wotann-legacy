@@ -164,6 +164,14 @@ export interface RuntimeServices {
   readonly verify?: boolean;
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;
+  /**
+   * A shared CROSS-TURN model-call allowance. Per-turn caps reset every turn, so a batch of
+   * background runs (an autopilot tick's goals) was bounded only by the scheduler's counts;
+   * sharing one budget across every turn in the batch makes the runtime itself hold the line.
+   * Counts the loop's model calls and subagent fan-outs; the per-turn verification and memory
+   * extraction calls (bounded constants) are not charged.
+   */
+  readonly modelCallBudget?: ModelCallBudget;
   /** Called after each step is logged - lets a UI stream progress live. */
   readonly onEvent?: (kind: string, data: Json) => void;
   /** Called as answer text streams in from the model - for live, token-by-token output. */
@@ -174,4 +182,22 @@ export interface RuntimeServices {
    * of being hard-killed mid-action (which would orphan the browser).
    */
   readonly signal?: AbortSignal;
+}
+
+/** A shared pool of model calls that several turns draw down together (see modelCallBudget). */
+export interface ModelCallBudget {
+  /** Calls still allowed across every turn sharing this budget (never negative). */
+  remaining(): number;
+  /** Record calls actually spent. */
+  spend(calls: number): void;
+}
+
+export function createModelCallBudget(limit: number): ModelCallBudget {
+  let used = 0;
+  return {
+    remaining: () => Math.max(0, limit - used),
+    spend: (calls) => {
+      used += Math.max(0, calls);
+    },
+  };
 }
