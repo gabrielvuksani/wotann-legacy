@@ -375,7 +375,7 @@ struct MemoryView: View {
 
     private func scanStatusPill(_ text: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: app.memoryScanningSessionId == nil && !app.memoryScanningRecent ? "brain" : "hourglass")
+            Image(systemName: app.memoryScanningSessionId == nil && !app.memoryScanningRecent ? "bookmark" : "hourglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.accent)
             Text(text)

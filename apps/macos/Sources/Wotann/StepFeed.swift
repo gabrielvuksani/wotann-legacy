@@ -116,11 +116,11 @@ func describeToolCall(name: String, args: [String: Any]) -> (symbol: String, tex
     case "open_website":
         return ("globe", "Opened \(s("host") ?? "a site")", nil)
     case "remember":
-        return ("brain", s("text").map { "Remembered \(quoted($0))" } ?? "Saved a memory", nil)
+        return ("bookmark", s("text").map { "Remembered \(quoted($0))" } ?? "Saved a memory", nil)
     case "recall":
-        return ("brain", s("query").map { "Recalled \(quoted($0))" } ?? "Searched its memory", nil)
+        return ("bookmark", s("query").map { "Recalled \(quoted($0))" } ?? "Searched its memory", nil)
     case "forget":
-        return ("brain", "Forgot a memory", nil)
+        return ("bookmark", "Forgot a memory", nil)
     case "update_artifact":
         return ("square.and.pencil", "Revised the document", nil)
     case "make_admin_case":

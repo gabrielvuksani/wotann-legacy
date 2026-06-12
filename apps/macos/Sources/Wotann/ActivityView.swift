@@ -232,7 +232,7 @@ struct ActivityRow: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 11)).foregroundStyle(Theme.accent).frame(width: 16)
         case "memory":
-            Image(systemName: "brain").font(.system(size: 11)).foregroundStyle(Theme.ink3).frame(width: 16)
+            Image(systemName: "bookmark").font(.system(size: 11)).foregroundStyle(Theme.ink3).frame(width: 16)
         default:
             Circle()
                 .fill(entry.consequential ? Theme.accent : Theme.ink3)

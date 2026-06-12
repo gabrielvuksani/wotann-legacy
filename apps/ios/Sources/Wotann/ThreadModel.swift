@@ -843,7 +843,7 @@ final class ThreadModel: Identifiable {
                 ? "Recalled: \(shortArg(first))"
                 : "Recalled \(relevantTotal) memories, including \(shortArg(first))"
             let detail = memoryRecallStepDetail(payload: payload, memories: recalled, total: relevantTotal)
-            turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "brain",
+            turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "bookmark",
                                        text: text, running: false, kind: .note, detail: detail))
             turn.refreshLiveStageState()
         case "memory_captured":
@@ -851,7 +851,7 @@ final class ThreadModel: Identifiable {
             // the "I'll remember that" moment is visible here, not only later in the Memory tab.
             let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
-            turn.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "brain",
+            turn.steps.append(TurnStep(id: "mem-\(UUID().uuidString)", symbol: "bookmark",
                                        text: "Remembered: \(shortArg(text))", running: false, kind: .note))
             turn.refreshLiveStageState()
         case "history_compacted":
@@ -989,7 +989,7 @@ func symbolFor(_ tool: String) -> String {
     case "desktop_wait_for": return "hourglass"
     case "desktop_key", "desktop_shortcut": return "command"
     case "clipboard_read", "clipboard_write": return "doc.on.clipboard"
-    case "remember", "recall", "forget": return "brain"
+    case "remember", "recall", "forget": return "bookmark"
     case "make_admin_case": return "doc.text.magnifyingglass"
     default: return "circle.dotted"
     }

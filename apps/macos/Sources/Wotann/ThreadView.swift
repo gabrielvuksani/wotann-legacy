@@ -138,7 +138,7 @@ struct ThreadView: View {
             Spacer()
             if !model.entries.isEmpty {
                 Button(action: { model.scanMemory() }) {
-                    Image(systemName: model.memoryScanning ? "hourglass" : "brain")
+                    Image(systemName: model.memoryScanning ? "hourglass" : "bookmark")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.ink3)
                         .frame(width: 28, height: 26)

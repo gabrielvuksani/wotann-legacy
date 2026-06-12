@@ -179,7 +179,7 @@ private struct ThreadHeader: View {
                 )
                 if !model.turns.isEmpty {
                     Button { model.scanMemory() } label: {
-                        Image(systemName: model.memoryScanning ? "hourglass" : "brain")
+                        Image(systemName: model.memoryScanning ? "hourglass" : "bookmark")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Ink.ink3)
                             .frame(width: 30, height: 28)

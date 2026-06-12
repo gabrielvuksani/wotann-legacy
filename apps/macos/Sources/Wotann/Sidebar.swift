@@ -17,7 +17,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .today: return "house"
-        case .memory: return "brain"
+        case .memory: return "bookmark"
         case .artifacts: return "doc.on.doc"
         case .recipes: return "arrow.triangle.2.circlepath"
         case .activity: return "list.bullet"

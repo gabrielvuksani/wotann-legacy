@@ -594,7 +594,7 @@ struct MemoryView: View {
 
     private func memoryScanStatusCard(_ text: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: scanningSourceId == nil && !scanningRecent ? "brain" : "hourglass")
+            Image(systemName: scanningSourceId == nil && !scanningRecent ? "bookmark" : "hourglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Ink.clay)
             Text(text)

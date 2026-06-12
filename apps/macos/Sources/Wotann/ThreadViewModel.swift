@@ -741,13 +741,13 @@ final class ThreadViewModel: Identifiable {
                 ? "Recalled: \(shortFeedText(first))"
                 : "Recalled \(relevantTotal) memories, including \(shortFeedText(first))"
             turn.steps.append(noteStep(
-                symbol: "brain",
+                symbol: "bookmark",
                 text: text,
                 detail: memoryRecallStepDetail(payload: payload, memories: recalled, total: relevantTotal)))
         case "memory_captured":
             let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let label = text.isEmpty ? "Saved something to memory" : "Remembered: \(shortFeedText(text))"
-            turn.steps.append(noteStep(symbol: "brain", text: label))
+            turn.steps.append(noteStep(symbol: "bookmark", text: label))
         case "history_compacted":
             let dropped = payload["droppedSteps"] as? Int ?? 0
             guard dropped > 0 else { return }
