@@ -1722,6 +1722,8 @@ struct AccountView: View {
                         row(UIDevice.current.name, value: shortID(device), symbol: "iphone", mono: true)
                     }
 
+                    IPhoneAccessRepairCard()
+
                     settingsLink
 
                     activityLink

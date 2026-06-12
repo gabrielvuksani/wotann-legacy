@@ -504,12 +504,18 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const violations: string[] = [];
   const iosPairingPath = "apps/ios/Sources/Wotann/PairingView.swift";
   const iosInfoPath = "apps/ios/Sources/Wotann/Info.plist";
+  const iosMissionControlPath = "apps/ios/Sources/Wotann/MissionControlView.swift";
+  const iosSecondaryPath = "apps/ios/Sources/Wotann/SecondaryScreens.swift";
+  const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
   const iosProjectPath = "apps/ios/project.yml";
   const macOnboardingPath = "apps/macos/Sources/Wotann/OnboardingView.swift";
   const macAppModelPath = "apps/macos/Sources/Wotann/AppModel.swift";
   const macInfoPath = "apps/macos/Resources/Info.plist";
   const iosPairing = existsSync(join(PROJECT_ROOT, iosPairingPath)) ? readFileSync(join(PROJECT_ROOT, iosPairingPath), "utf8") : "";
   const iosInfo = existsSync(join(PROJECT_ROOT, iosInfoPath)) ? readFileSync(join(PROJECT_ROOT, iosInfoPath), "utf8") : "";
+  const iosMissionControl = existsSync(join(PROJECT_ROOT, iosMissionControlPath)) ? readFileSync(join(PROJECT_ROOT, iosMissionControlPath), "utf8") : "";
+  const iosSecondary = existsSync(join(PROJECT_ROOT, iosSecondaryPath)) ? readFileSync(join(PROJECT_ROOT, iosSecondaryPath), "utf8") : "";
+  const iosSettings = existsSync(join(PROJECT_ROOT, iosSettingsPath)) ? readFileSync(join(PROJECT_ROOT, iosSettingsPath), "utf8") : "";
   const iosProject = existsSync(join(PROJECT_ROOT, iosProjectPath)) ? readFileSync(join(PROJECT_ROOT, iosProjectPath), "utf8") : "";
   const macOnboarding = existsSync(join(PROJECT_ROOT, macOnboardingPath)) ? readFileSync(join(PROJECT_ROOT, macOnboardingPath), "utf8") : "";
   const macAppModel = existsSync(join(PROJECT_ROOT, macAppModelPath)) ? readFileSync(join(PROJECT_ROOT, macAppModelPath), "utf8") : "";
@@ -530,6 +536,13 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
     "appLock.primeOnboardingAuthentication()",
   ]) {
     if (!iosPairing.includes(required)) violations.push(`${iosPairingPath}: iPhone onboarding requestAll must call ${required}`);
+  }
+  for (const [path, source] of [
+    [iosMissionControlPath, iosMissionControl],
+    [iosSecondaryPath, iosSecondary],
+    [iosSettingsPath, iosSettings],
+  ] as const) {
+    if (!source.includes("IPhoneAccessRepairCard()")) violations.push(`${path}: signed-in UI must keep missing iPhone permissions repairable`);
   }
   for (const required of [
     "NSCameraUsageDescription",

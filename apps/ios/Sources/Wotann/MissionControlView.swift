@@ -55,6 +55,9 @@ struct MissionControlView: View {
                             .padding(.top, 2)
                             .padding(.bottom, 13)
 
+                            IPhoneAccessRepairCard()
+                                .padding(.bottom, 13)
+
                             if ProactiveDesk.shouldShow(briefing: app.autonomyBriefing, journal: app.latestJournal) {
                                 ProactiveDesk(
                                     briefing: app.autonomyBriefing,

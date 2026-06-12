@@ -41,6 +41,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
                     appLockControl
+                    IPhoneAccessRepairCard()
                     awayModeControl
                     settingsLink("cpu", "Models & providers", value: nil) {
                         settingsPage("Models & providers") { modelProviderControl }
