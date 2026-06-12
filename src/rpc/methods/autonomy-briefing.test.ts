@@ -76,7 +76,10 @@ describe("rpc autonomy briefing", () => {
     const now = new Date();
     const today = now.toISOString();
     const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-    const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
+    // bun test pins TZ=UTC; just after UTC midnight a plain now-2h lands on yesterday's
+    // calendar day and breaks the runs-today counts, so clamp to today's first second.
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 1);
+    const earlierToday = new Date(Math.max(now.getTime() - 2 * 60 * 60 * 1000, startOfToday.getTime())).toISOString();
     const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const duePrepare = makeGoal({
       id: "goal_prepare",
@@ -148,9 +151,9 @@ describe("rpc autonomy briefing", () => {
           accessLevel: "autopilot",
           resumedRunId: null,
           outcome: "blocked",
-          finishedAt: twoHoursAgo,
+          finishedAt: earlierToday,
           note: "Needs permission.",
-          ranAt: twoHoursAgo,
+          ranAt: earlierToday,
           reviewedAt: null,
         },
         {
@@ -165,9 +168,9 @@ describe("rpc autonomy briefing", () => {
           accessLevel: "autopilot",
           resumedRunId: null,
           outcome: "failed",
-          finishedAt: twoHoursAgo,
+          finishedAt: earlierToday,
           note: "Tool crashed.",
-          ranAt: twoHoursAgo,
+          ranAt: earlierToday,
           reviewedAt: null,
         },
         {
@@ -182,9 +185,9 @@ describe("rpc autonomy briefing", () => {
           accessLevel: "autopilot",
           resumedRunId: null,
           outcome: "blocked",
-          finishedAt: twoHoursAgo,
+          finishedAt: earlierToday,
           note: "Already acknowledged.",
-          ranAt: twoHoursAgo,
+          ranAt: earlierToday,
           reviewedAt: today,
         },
         {
