@@ -113,6 +113,18 @@ describe("runtime/history", () => {
     expect(msgs).toEqual([{ role: "assistant", content: "ok", toolCalls: [] }]);
   });
 
+  test("a replayed user message keeps a marker for images and named attachments", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "What is in this screenshot?", imageCount: 2 }),
+      ev(2, "assistant_message", { text: "A login form." }),
+      ev(3, "user_message", { text: "Summarize the report", attachmentCount: 1, attachments: [{ name: "q3.pdf", charCount: 10 }] }),
+      ev(4, "assistant_message", { text: "Done." }),
+    ]);
+    expect(msgs[0]?.content).toContain("attached 2 images");
+    expect(msgs[0]?.content).toContain("not re-shown");
+    expect(msgs[2]?.content).toContain("attached files: q3.pdf");
+  });
+
   describe("recent-context budget (keeps a long conversation from overflowing the model)", () => {
     const longChat: SessionEvent[] = [];
     for (let i = 1; i <= 10; i++) {

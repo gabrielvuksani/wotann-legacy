@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { MODEL_CATALOG, catalogForProvider, defaultModel, modelSupportsImages } from "./catalog";
+import { MODEL_CATALOG, catalogForProvider, defaultModel, modelSupportsEffort, modelSupportsImages } from "./catalog";
 import { isReasoningEffort } from "./effort";
 
 describe("providers/catalog", () => {
@@ -61,6 +61,14 @@ describe("providers/catalogForProvider", () => {
     expect(modelSupportsImages("nvidia", "nvidia/nemotron-3-ultra-550b-a55b")).toBe(false);
     expect(modelSupportsImages("nvidia", "nvidia/nemotron-3-super-120b-a12b")).toBe(false);
     expect(modelSupportsImages("nvidia", "unknown/vision-model")).toBeUndefined();
+  });
+
+  test("effort capability: known empty ladders say false, known ladders say true, unknown stays unknown", () => {
+    expect(modelSupportsEffort("nvidia", "nvidia/nemotron-3-ultra-550b-a55b")).toBe(false);
+    expect(modelSupportsEffort("chatgpt-subscription", "gpt-5.5")).toBe(true);
+    expect(modelSupportsEffort("openai-compatible", "gpt-5-turbo-new")).toBe(true); // live gpt-5 family
+    expect(modelSupportsEffort("nvidia", "unknown/mystery-model")).toBeUndefined();
+    expect(modelSupportsEffort("nvidia", null)).toBeUndefined();
   });
 });
 

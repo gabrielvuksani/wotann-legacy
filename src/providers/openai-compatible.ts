@@ -36,6 +36,11 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
         model: opts?.model ?? config.model,
         messages: request.messages.map(toWireMessage),
         ...(opts?.effort ? { reasoning_effort: opts.effort } : {}),
+        // prompt_cache_key is OpenAI's wire; other compatible gateways (NVIDIA, local servers)
+        // may reject unknown fields, so only the real host gets the cache hint.
+        ...(opts?.cacheKey !== undefined && baseUrl.includes("api.openai.com")
+          ? { prompt_cache_key: opts.cacheKey }
+          : {}),
         ...(streaming ? { stream: true } : {}),
         ...(hasTools
           ? { tools: request.tools.map(toWireTool), tool_choice: "auto" as const }

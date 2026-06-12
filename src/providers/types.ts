@@ -27,6 +27,12 @@ export interface CompletionOptions {
   readonly model?: string;
   /** The conversation's chosen reasoning effort; omitted means the model's own default. */
   readonly effort?: ReasoningEffort;
+  /**
+   * A stable per-conversation key adapters may pass as the provider's prompt-cache hint
+   * (`prompt_cache_key`), so the many near-identical requests of one tool loop reuse their
+   * cached prefix instead of re-paying full prompt processing on every model call.
+   */
+  readonly cacheKey?: string;
 }
 
 /**

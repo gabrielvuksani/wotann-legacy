@@ -67,6 +67,29 @@ describe("providers/openai-compatible", () => {
     expect(chunks).toEqual(["Hi ", "there"]);
   });
 
+  test("the cache key reaches OpenAI as prompt_cache_key but never other gateways", async () => {
+    let body: { prompt_cache_key?: string } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return jsonResponse({ choices: [{ message: { content: "ok" } }] });
+    }) as unknown as typeof fetch;
+    const req: CompletionRequest = { messages: [{ role: "user", content: "hi" }], tools: [] };
+
+    const openai = openAICompatibleProvider({ apiKey: "sk-test", model: "gpt-x", fetchImpl: fakeFetch });
+    await openai.complete(req, { cacheKey: "sess-1" });
+    expect(body.prompt_cache_key).toBe("sess-1");
+
+    // NVIDIA/local gateways speak this wire too but may reject unknown fields.
+    const nvidia = openAICompatibleProvider({
+      apiKey: "nvapi-x",
+      model: "m",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      fetchImpl: fakeFetch,
+    });
+    await nvidia.complete(req, { cacheKey: "sess-1" });
+    expect(body.prompt_cache_key).toBeUndefined();
+  });
+
   test("a per-call model + effort override the configured model and add reasoning_effort", async () => {
     let body: { model?: string; reasoning_effort?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {

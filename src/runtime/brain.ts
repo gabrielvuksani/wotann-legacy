@@ -57,9 +57,10 @@ export function composeSystemPrompt(
 ): (userText: string) => string {
   const personaText = renderPersona(persona);
   return (userText: string): string => {
-    // The date note reads the clock per turn (it is a per-turn fact), so a long-lived daemon stays
-    // correct across midnight. The persona still renders first, keeping the cached prefix stable.
-    const parts: string[] = [personaText, operational, formatDateNote(new Date())];
+    // Stable content first, volatile content last: persona, rules, and the memory-usage
+    // instruction are byte-identical across a session's turns, so providers with implicit
+    // prefix caching reuse them; the per-turn date note and message-specific recall go after.
+    const parts: string[] = [personaText, operational];
     if (store !== undefined) {
       parts.push(
         options.memoryLearning === "off"
@@ -68,6 +69,9 @@ export function composeSystemPrompt(
           ? MEMORY_REVIEW_INSTRUCTION
           : MEMORY_INSTRUCTION,
       );
+    }
+    parts.push(formatDateNote(new Date()));
+    if (store !== undefined) {
       // The same selection pass feeds the driver's memory_recalled receipt, so the prompt
       // and what the user is shown cannot drift apart.
       const selection = selectPromptMemories(store, userText);

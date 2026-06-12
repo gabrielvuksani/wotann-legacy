@@ -71,6 +71,26 @@ describe("runtime/driver working context", () => {
     }
   });
 
+  test("a model with no effort ladder gets no effort knob, and the session rides as the cache key", async () => {
+    let captured: { effort?: string; cacheKey?: string } | undefined;
+    const provider: ModelProvider = {
+      id: "capture",
+      async complete(_request, opts) {
+        captured = { ...(opts?.effort ? { effort: opts.effort } : {}), ...(opts?.cacheKey ? { cacheKey: opts.cacheKey } : {}) };
+        return { content: "ok", toolCalls: [] };
+      },
+    };
+    // kimi-k2.5 is catalog-known with an empty effort ladder: sending reasoning_effort to it
+    // is a knob the model cannot turn, and some gateways reject unknown fields outright.
+    await runTurn(
+      services(provider, { providerInfo: { kind: "nvidia", model: "moonshotai/kimi-k2.5" } }),
+      "turnNoEffort",
+      "hello",
+    );
+    expect(captured?.effort).toBeUndefined();
+    expect(captured?.cacheKey).toBe("turnNoEffort");
+  });
+
   test("a huge tool result is clipped in the model's working context but kept whole in the log", async () => {
     const huge = "A".repeat(30_000) + " THE-MIDDLE-MARKER " + "Z".repeat(30_000);
     const bigRead = defineTool({

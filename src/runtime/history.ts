@@ -56,7 +56,7 @@ export function conversationFromEvents(
         messages.push({ role: "assistant", content: actionNote(actions), toolCalls: [] });
         actions = [];
       }
-      messages.push({ role: "user", content: text });
+      messages.push({ role: "user", content: withMediaNote(text, event.data) });
     } else if (event.kind === "assistant_message") {
       const content = actions.length > 0 ? `${text}\n\n${actionNote(actions)}` : text;
       actions = [];
@@ -96,6 +96,28 @@ function describeOutcome(data: unknown, toolNames: ReadonlyMap<string, string>):
 
 function actionNote(actions: readonly string[]): string {
   return `[Tool actions from this turn: ${actions.join("; ")}]`;
+}
+
+/**
+ * Image bytes are never replayed, but the model must still KNOW a past message carried media -
+ * otherwise "what was in the screenshot I sent?" reads as if nothing was ever attached.
+ */
+function withMediaNote(text: string, data: unknown): string {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return text;
+  const payload = data as { imageCount?: unknown; attachments?: unknown };
+  const notes: string[] = [];
+  const imageCount = typeof payload.imageCount === "number" ? payload.imageCount : 0;
+  if (imageCount > 0) {
+    notes.push(`the user attached ${imageCount} image${imageCount === 1 ? "" : "s"} (shown to you at the time, not re-shown here)`);
+  }
+  if (Array.isArray(payload.attachments)) {
+    const names = payload.attachments
+      .map((entry) => (typeof entry === "object" && entry !== null ? (entry as { name?: unknown }).name : undefined))
+      .filter((name): name is string => typeof name === "string" && name.length > 0)
+      .slice(0, 5);
+    if (names.length > 0) notes.push(`attached files: ${names.join(", ")}`);
+  }
+  return notes.length === 0 ? text : `${text}\n[${notes.join("; ")}]`;
 }
 
 /** Bound a single outcome line so a long one (e.g. a command's output) cannot bloat the replay. */

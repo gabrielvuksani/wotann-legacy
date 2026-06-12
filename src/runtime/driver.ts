@@ -14,7 +14,7 @@ import { modelOfSession } from "../providers/selection";
 import { DEFAULT_EFFORT } from "../providers/effort";
 import { ProviderAuthError } from "../providers/errors";
 import { unavailableProvider } from "../providers/unconfigured";
-import { providerGroupName } from "../providers/catalog";
+import { modelSupportsEffort, providerGroupName } from "../providers/catalog";
 import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
 import { selectPromptMemories } from "../memory/recall";
@@ -233,14 +233,20 @@ export async function runTurn(
   // Default reasoning effort to low when the conversation has not chosen one, so out of the box a turn
   // is fast and cheap (the user raises it per chat from the composer pill). The model itself stays the
   // provider's configured default (gpt-5.5) unless a model was chosen.
-  const modelOpts = selection
-    ? { model: selection.model, effort: selection.effort ?? DEFAULT_EFFORT }
-    : { effort: DEFAULT_EFFORT };
   // A pinned provider routes the WHOLE turn - main model calls, verification, subagents, and
   // memory extraction - so a conversation set to a local model never sends a token to a cloud one.
   const turnProvider = resolveTurnProvider(services, selection?.provider);
   const imageTarget = imageTargetForTurn(services, selection);
   const imageSupport = imageSupportForTarget(imageTarget);
+  // The effort knob only goes on the wire when the target model can actually turn it, and the
+  // session id rides as the prompt-cache key so the long multi-call tool loop reuses its prefix.
+  const modelOpts = {
+    ...(selection ? { model: selection.model } : {}),
+    ...(modelSupportsEffort(imageTarget.kind, imageTarget.model) === false
+      ? {}
+      : { effort: selection?.effort ?? DEFAULT_EFFORT }),
+    cacheKey: sessionId,
+  };
   const memoryPrivacy = services.memoryPrivacy ? await services.memoryPrivacy() : undefined;
   const memoryCaptureAllowed = memoryPrivacy === undefined || memoryPrivacyAllowsCapture(memoryPrivacy);
   const memoryReviewRequired = memoryPrivacy !== undefined && memoryPrivacyRequiresReview(memoryPrivacy);

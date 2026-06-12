@@ -125,6 +125,17 @@ function liveEfforts(kind: string | undefined, id: string): readonly EffortOptio
   return [];
 }
 
+/** Whether a provider/model pair can express a reasoning-effort ladder on its wire. `false` only
+ * for catalog-known models with an empty ladder (e.g. the NVIDIA nemotron family) - some
+ * OpenAI-compatible servers reject unknown fields rather than ignore them, so the runtime drops
+ * the effort for those instead of sending a knob the model cannot turn. Unknown stays undefined. */
+export function modelSupportsEffort(kind: string | undefined, model: string | null | undefined): boolean | undefined {
+  if (model === null || model === undefined || model.length === 0) return undefined;
+  const known = catalogForProvider(kind).find((m) => m.id === model);
+  if (known !== undefined) return known.efforts.length > 0;
+  return liveEfforts(kind, model).length > 0 ? true : undefined;
+}
+
 /** Whether this build has verified image input for a provider/model pair. `undefined` means unknown,
  * not "safe to claim vision". The runtime only strips images for known-unsupported pairs; unknown
  * models still fail honestly at the provider boundary if their API rejects images. */
