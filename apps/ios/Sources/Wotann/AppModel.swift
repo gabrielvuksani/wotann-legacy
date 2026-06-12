@@ -247,7 +247,13 @@ final class AppModel {
         guard isPaired else { return }
         switch connection {
         case .connected, .connecting: return
-        case .idle, .failed: await connect()
+        case .idle, .failed:
+            // A failed link often means the Mac fell asleep: touch its Bonjour wake beacon
+            // (sleep-proxy parked) before retrying, so arriving home wakes it transparently.
+            if case .failed = connection {
+                _ = await WakeTouch.touchSleepingMac()
+            }
+            await connect()
         }
     }
 
