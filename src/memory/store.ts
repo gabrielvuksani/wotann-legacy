@@ -4,8 +4,8 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { PROFILE_KINDS } from "./types";
-import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore, MemorySuggestion } from "./types";
-import { buildRecallVector, cosineRecallScore } from "./vector";
+import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore, MemorySuggestion, SearchOptions } from "./types";
+import { buildRecallVector, contentTokens, cosineRecallScore } from "./vector";
 import type { RecallVector } from "./vector";
 
 const DEFAULT_SEARCH_LIMIT = 6;
@@ -20,6 +20,34 @@ const BM25_SATURATION = 2.5;
 // without recency ever outranking genuinely better relevance. Applied only to matched rows.
 const RECENCY_WEIGHT = 0.15;
 const RECENCY_HALF_LIFE_DAYS = 30;
+// Real semantic recall: the best query-word/memory-word cosine in the on-device word-vector
+// space (MaxSim - one strong pair like espresso~coffee IS the match; averaging buried it,
+// live-probed at 0.64 for true pairs vs <=0.4 noise). Below the floor contributes nothing;
+// above it, the score scales into the weight. Both are judgment calls from the live probes.
+const SEMANTIC_MIN_SIM = 0.45;
+const SEMANTIC_SCORE_WEIGHT = 0.6;
+
+/** A stored blob back to floats. Copied to a fresh buffer: SQLite's view may be unaligned. */
+function blobToVector(blob: Uint8Array): Float32Array {
+  const copy = new Uint8Array(blob);
+  return new Float32Array(copy.buffer);
+}
+
+/** The best query-word/memory-word dot product (vectors are unit-normalized at fetch time).
+ * Pairs of mismatched dimensions (e.g. hand-built test vectors meeting a model upgrade) are
+ * skipped rather than compared. */
+function maxWordSim(queryVectors: readonly Float32Array[], rowVectors: readonly Float32Array[]): number {
+  let best = 0;
+  for (const q of queryVectors) {
+    for (const r of rowVectors) {
+      if (q.length !== r.length) continue;
+      let dot = 0;
+      for (let i = 0; i < q.length; i += 1) dot += q[i]! * r[i]!;
+      if (dot > best) best = dot;
+    }
+  }
+  return best;
+}
 
 function recencyBonus(createdAt: string, nowMs: number): number {
   const created = Date.parse(createdAt);
@@ -64,6 +92,13 @@ const SCHEMA_STATEMENTS: readonly string[] = [
      INSERT INTO memories_fts(memories_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
      INSERT INTO memories_fts(rowid, text) VALUES (new.rowid, new.text);
    END`,
+  // The word-vector dictionary for semantic recall: one row per WORD (shared by every memory,
+  // so there is no per-row staleness), unit-normalized float32 little-endian blobs. An EMPTY
+  // blob records a known out-of-vocabulary word so it is never asked of the helper again.
+  `CREATE TABLE IF NOT EXISTS memory_word_vectors (
+     word TEXT PRIMARY KEY,
+     vector BLOB NOT NULL
+   )`,
 ];
 
 interface Row {
@@ -304,6 +339,41 @@ export function openMemoryStore(path: string): MemoryStore {
     return vector;
   }
 
+  // The word-vector dictionary, cached in memory as it is touched. null = a known
+  // out-of-vocabulary word (stored as an empty blob); absent = never asked.
+  const selectWordVector = db.query<{ vector: Uint8Array }, [string]>(
+    "SELECT vector FROM memory_word_vectors WHERE word = ?",
+  );
+  const upsertWordVector = db.query<Row, [string, Uint8Array]>(
+    "INSERT OR REPLACE INTO memory_word_vectors (word, vector) VALUES (?, ?)",
+  );
+  const wordVectorCache = new Map<string, Float32Array | null>();
+
+  function loadWordVector(word: string): Float32Array | null | undefined {
+    if (wordVectorCache.has(word)) return wordVectorCache.get(word);
+    const row = selectWordVector.get(word);
+    if (row === null) return undefined; // never asked
+    const vector = row.vector.byteLength === 0 ? null : blobToVector(row.vector);
+    wordVectorCache.set(word, vector);
+    return vector;
+  }
+
+  // Per-row word vectors for the semantic pass, keyed by id and validated by text. Cleared
+  // when new dictionary entries land, because a row may then gain vectors it lacked.
+  const rowWordVectors = new Map<string, { text: string; vectors: readonly Float32Array[] }>();
+
+  function cachedRowWordVectors(id: string, text: string): readonly Float32Array[] {
+    const cached = rowWordVectors.get(id);
+    if (cached !== undefined && cached.text === text) return cached.vectors;
+    const vectors: Float32Array[] = [];
+    for (const word of new Set(contentTokens(text))) {
+      const vector = loadWordVector(word);
+      if (vector !== null && vector !== undefined) vectors.push(vector);
+    }
+    rowWordVectors.set(id, { text, vectors });
+    return vectors;
+  }
+
   function writeMemory(input: MemoryInput): MemoryRecord {
     // Near-duplicate: same kind + identical meaningful-token set is the same fact in
     // different words (e.g. the model's "The user's name is Gabriel." vs the
@@ -326,17 +396,20 @@ export function openMemoryStore(path: string): MemoryStore {
       return writeMemory(input);
     },
 
-    search(query: string, limit = DEFAULT_SEARCH_LIMIT): readonly MemoryRecord[] {
+    search(query: string, limit = DEFAULT_SEARCH_LIMIT, opts?: SearchOptions): readonly MemoryRecord[] {
       const match = toMatchQuery(query);
-      if (match === null) return [];
+      const queryWordVectors = [...(opts?.queryWordVectors?.values() ?? [])].filter((v) => v.length > 0);
+      if (match === null && queryWordVectors.length === 0) return [];
 
       const ranked = new Map<string, { row: Row; score: number }>();
-      const ftsRows = searchStmt.all(match, Math.max(limit * 4, limit));
-      // bm25 magnitudes (lower = better, typically negative) on a saturating absolute scale,
-      // so a lone strong match does not inflate weak runners-up into apparent near-ties.
-      for (const row of ftsRows) {
-        const magnitude = Math.max(-row.rank, 0);
-        ranked.set(row.id, { row, score: magnitude / (magnitude + BM25_SATURATION) });
+      if (match !== null) {
+        const ftsRows = searchStmt.all(match, Math.max(limit * 4, limit));
+        // bm25 magnitudes (lower = better, typically negative) on a saturating absolute scale,
+        // so a lone strong match does not inflate weak runners-up into apparent near-ties.
+        for (const row of ftsRows) {
+          const magnitude = Math.max(-row.rank, 0);
+          ranked.set(row.id, { row, score: magnitude / (magnitude + BM25_SATURATION) });
+        }
       }
 
       const queryVector = buildRecallVector(query);
@@ -350,12 +423,46 @@ export function openMemoryStore(path: string): MemoryStore {
         });
       }
 
+      // The semantic pass: MaxSim over unit word vectors. One strong pair (espresso~coffee)
+      // IS the match for short factual memories; below the floor the pair is treated as noise.
+      if (queryWordVectors.length > 0) {
+        for (const row of vectorCandidateStmt.all(VECTOR_CANDIDATE_LIMIT)) {
+          const sim = maxWordSim(queryWordVectors, cachedRowWordVectors(row.id, row.text));
+          if (sim < SEMANTIC_MIN_SIM) continue;
+          const semantic = ((sim - SEMANTIC_MIN_SIM) / (1 - SEMANTIC_MIN_SIM)) * SEMANTIC_SCORE_WEIGHT;
+          const existing = ranked.get(row.id);
+          ranked.set(row.id, { row, score: (existing?.score ?? 0) + semantic });
+        }
+      }
+
       const nowMs = Date.now();
       return [...ranked.values()]
         .map((entry) => ({ row: entry.row, score: entry.score + recencyBonus(entry.row.created_at, nowMs) }))
         .sort((a, b) => b.score - a.score || b.row.created_at.localeCompare(a.row.created_at))
         .slice(0, limit)
         .map(({ row }) => toRecord(row));
+    },
+
+    missingWordVectors(words: readonly string[]): readonly string[] {
+      return [...new Set(words)].filter((word) => loadWordVector(word) === undefined);
+    },
+
+    storeWordVectors(entries: ReadonlyMap<string, Float32Array>): void {
+      for (const [word, vector] of entries) {
+        upsertWordVector.run(word, new Uint8Array(vector.buffer.slice(vector.byteOffset, vector.byteOffset + vector.byteLength)));
+        wordVectorCache.set(word, vector.length === 0 ? null : vector);
+      }
+      // New dictionary words may give rows vectors they lacked when first scored.
+      if (entries.size > 0) rowWordVectors.clear();
+    },
+
+    wordVectorsFor(words: readonly string[]): ReadonlyMap<string, Float32Array> {
+      const found = new Map<string, Float32Array>();
+      for (const word of new Set(words)) {
+        const vector = loadWordVector(word);
+        if (vector !== null && vector !== undefined) found.set(word, vector);
+      }
+      return found;
     },
 
     profile(limit = DEFAULT_PROFILE_LIMIT): readonly MemoryRecord[] {

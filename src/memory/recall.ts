@@ -46,11 +46,14 @@ export function selectPromptMemories(
   store: MemoryStore | undefined,
   userText: string,
   visibleLimit = DEFAULT_VISIBLE_LIMIT,
+  queryWordVectors?: ReadonlyMap<string, Float32Array>,
 ): PromptMemorySelection {
   if (store === undefined) return EMPTY_SELECTION;
   const profile = store.profile();
   const profileIds = new Set(profile.map((record) => record.id));
-  const recalled = store.search(userText).filter((record) => !profileIds.has(record.id));
+  const recalled = store
+    .search(userText, undefined, queryWordVectors !== undefined ? { queryWordVectors } : undefined)
+    .filter((record) => !profileIds.has(record.id));
   const visible: PromptMemory[] = [
     ...profile.map((record): PromptMemory => ({ ...record, origin: "profile" })),
     ...recalled.map((record): PromptMemory => ({ ...record, origin: "recall" })),

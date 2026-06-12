@@ -61,6 +61,9 @@ export interface CuResult {
   readonly imageUrl?: string;
   readonly width?: number;
   readonly height?: number;
+  /** Word vectors from the embed_words command; an empty inner array = out-of-vocabulary. */
+  readonly vectors?: ReadonlyArray<readonly number[]>;
+  readonly dim?: number;
   readonly screenX?: number;
   readonly screenY?: number;
   readonly screenWidth?: number;

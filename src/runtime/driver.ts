@@ -17,6 +17,7 @@ import { unavailableProvider } from "../providers/unconfigured";
 import { modelSupportsEffort, providerGroupName } from "../providers/catalog";
 import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
+import { syncRecallWordVectors } from "../memory/embedding";
 import { selectPromptMemories } from "../memory/recall";
 import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
@@ -387,10 +388,22 @@ export async function runTurn(
   // otherwise fall back to the static one. Then, for a chat filed under a project, append that
   // project's standing instructions, and a note about this conversation's access level. The pure
   // core sees only the final string.
+  // Real semantic recall: the query's content-word vectors from the on-device dictionary
+  // (one bounded helper call that also backfills new memory words). Undefined when the Mac
+  // helper is absent - recall stays lexical. The SAME map feeds the composed prompt and the
+  // receipt selection below, so what the model sees and what the user is told cannot drift.
+  const queryWordVectors = services.composeSystemPrompt && services.memory
+    ? await syncRecallWordVectors(services.memory, userText)
+    : undefined;
   const basePrompt = services.composeSystemPrompt
-    ? await services.composeSystemPrompt(userText)
+    ? await services.composeSystemPrompt(userText, queryWordVectors)
     : services.systemPrompt;
-  const promptMemories = selectPromptMemories(services.composeSystemPrompt ? services.memory : undefined, userText);
+  const promptMemories = selectPromptMemories(
+    services.composeSystemPrompt ? services.memory : undefined,
+    userText,
+    undefined,
+    queryWordVectors,
+  );
   let systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
   const accessNote = renderAccessNote(access);
   if (accessNote) systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${accessNote}` : accessNote;

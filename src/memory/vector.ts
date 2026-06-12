@@ -33,11 +33,15 @@ export interface RecallVector {
   readonly magnitude: number;
 }
 
-function tokens(raw: string): string[] {
+/** The content words of a text: lowercased, stop words and single characters dropped. The one
+ * tokenization shared by the lexical recall vector and the semantic word-vector dictionary. */
+export function contentTokens(raw: string): string[] {
   return (raw.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(
     (term) => term.length >= 2 && !STOP_WORDS.has(term),
   );
 }
+
+const tokens = contentTokens;
 
 function stem(token: string): string {
   if (token.length > 6 && token.endsWith("ing")) return token.slice(0, -3);

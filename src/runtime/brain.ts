@@ -54,9 +54,9 @@ export function composeSystemPrompt(
   operational: string,
   store?: MemoryStore,
   options: { readonly memoryLearning?: "on" | "review" | "off" } = {},
-): (userText: string) => string {
+): (userText: string, queryWordVectors?: ReadonlyMap<string, Float32Array>) => string {
   const personaText = renderPersona(persona);
-  return (userText: string): string => {
+  return (userText: string, queryWordVectors?: ReadonlyMap<string, Float32Array>): string => {
     // Stable content first, volatile content last: persona, rules, and the memory-usage
     // instruction are byte-identical across a session's turns, so providers with implicit
     // prefix caching reuse them; the per-turn date note and message-specific recall go after.
@@ -73,8 +73,9 @@ export function composeSystemPrompt(
     parts.push(formatDateNote(new Date()));
     if (store !== undefined) {
       // The same selection pass feeds the driver's memory_recalled receipt, so the prompt
-      // and what the user is shown cannot drift apart.
-      const selection = selectPromptMemories(store, userText);
+      // and what the user is shown cannot drift apart (the driver hands BOTH the same
+      // query word vectors for the same reason).
+      const selection = selectPromptMemories(store, userText, undefined, queryWordVectors);
       const memory = buildMemoryContext(selection.profile, selection.recalled);
       if (memory.length > 0) parts.push(memory);
     }

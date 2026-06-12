@@ -28,6 +28,7 @@ import Foundation
 //   wotann-cu '{"cmd":"key","key":"return"}'
 //   wotann-cu '{"cmd":"shortcut","modifiers":["command"],"key":"f"}'
 //   wotann-cu '{"cmd":"scroll","direction":"down","amount":5}'
+//   wotann-cu '{"cmd":"embed_words","words":["coffee","espresso"]}'
 
 func emit(_ object: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: object),
@@ -62,6 +63,8 @@ case "ax_set_value":
     emit(setElementValue(role: command["role"] as? String, title: command["title"] as? String, value: command["value"] as? String ?? "", app: command["app"] as? String))
 case "screenshot":
     emit(captureScreenshot(command: command))
+case "embed_words":
+    emit(embedWords(command: command))
 case "click_point":
     emit(clickScreenshotPoint(command: command))
 case "right_click_point":

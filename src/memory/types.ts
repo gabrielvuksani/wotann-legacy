@@ -62,6 +62,17 @@ export interface MemoryStoreOverview {
 }
 
 /**
+ * Optional knobs for one search call. `queryWordVectors` carries the query's content-word
+ * vectors (unit-normalized, from the on-device word-embedding dictionary); when present,
+ * recall also ranks by the best query-word/memory-word similarity, so "espresso" finds the
+ * coffee memory with zero lexical overlap. Computed by the caller because fetching vectors
+ * is async (the Mac helper) while this store is synchronous.
+ */
+export interface SearchOptions {
+  readonly queryWordVectors?: ReadonlyMap<string, Float32Array>;
+}
+
+/**
  * The minimal durable-memory surface the shell depends on. Search combines FTS5
  * with a zero-cost local vector fallback without changing callers. Methods are
  * synchronous - the underlying store (bun:sqlite) is.
@@ -69,8 +80,14 @@ export interface MemoryStoreOverview {
 export interface MemoryStore {
   /** Save a memory (deduped on normalized kind+text); returns the stored record. */
   remember(input: MemoryInput): MemoryRecord;
-  /** Relevance-ranked recall for a free-text query (BM25 + local vector fallback). Safe against any input. */
-  search(query: string, limit?: number): readonly MemoryRecord[];
+  /** Relevance-ranked recall for a free-text query (BM25 + local vector + optional semantic). Safe against any input. */
+  search(query: string, limit?: number, opts?: SearchOptions): readonly MemoryRecord[];
+  /** Words with no dictionary entry yet (a stored out-of-vocabulary miss counts as known). */
+  missingWordVectors(words: readonly string[]): readonly string[];
+  /** Store unit-normalized word vectors; an empty vector records a known out-of-vocabulary word. */
+  storeWordVectors(entries: ReadonlyMap<string, Float32Array>): void;
+  /** Dictionary vectors for `words`; out-of-vocabulary and never-fetched words are omitted. */
+  wordVectorsFor(words: readonly string[]): ReadonlyMap<string, Float32Array>;
   /** The always-loaded profile block (the `PROFILE_KINDS`), most recent first. */
   profile(limit?: number): readonly MemoryRecord[];
   /** Every memory, most recent first - for a "what do you remember about me" view. */

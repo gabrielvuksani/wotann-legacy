@@ -103,7 +103,10 @@ export interface RuntimeServices {
    * Build the system prompt for each turn from the user's message - persona +
    * operational instructions + recalled memory. Takes precedence over `systemPrompt`.
    */
-  readonly composeSystemPrompt?: (userText: string) => string | Promise<string>;
+  readonly composeSystemPrompt?: (
+    userText: string,
+    queryWordVectors?: ReadonlyMap<string, Float32Array>,
+  ) => string | Promise<string>;
   /** Durable memory, when enabled. Handed to memory-aware tools via `ToolContext`. */
   readonly memory?: MemoryStore;
   /** Durable memory privacy policy. Default is local-only learning on when absent. */

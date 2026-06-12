@@ -28,6 +28,62 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(hits[0]?.text).toContain("passport");
   });
 
+  describe("word-vector dictionary + semantic recall", () => {
+    // Hand-built unit vectors: "coffee" and "espresso" point the same way, "weather" and
+    // "sunny" point another, "black" sits alone - the geometry the on-device model provides
+    // live, reproduced deterministically for tests.
+    const unit = (x: number, y: number, z: number): Float32Array => {
+      const m = Math.sqrt(x * x + y * y + z * z);
+      return new Float32Array([x / m, y / m, z / m]);
+    };
+    const dictionary = new Map<string, Float32Array>([
+      ["coffee", unit(1, 0.1, 0)],
+      ["espresso", unit(0.95, 0.12, 0)],
+      ["weather", unit(0, 1, 0.1)],
+      ["sunny", unit(0.05, 0.97, 0.1)],
+      ["black", unit(0, 0, 1)],
+      ["oov", new Float32Array(0)], // a known out-of-vocabulary word
+    ]);
+
+    test("stores and returns dictionary vectors, omitting known-OOV words", () => {
+      store.storeWordVectors(dictionary);
+      const got = store.wordVectorsFor(["coffee", "oov", "never-asked"]);
+      expect([...got.keys()]).toEqual(["coffee"]);
+      expect(got.get("coffee")?.length).toBe(3);
+      expect(got.get("coffee")?.[0]).toBeCloseTo(1 / Math.sqrt(1.01), 5);
+    });
+
+    test("missingWordVectors reports only never-seen words (known OOV is not re-asked)", () => {
+      store.storeWordVectors(dictionary);
+      expect(store.missingWordVectors(["coffee", "oov", "cortado"])).toEqual(["cortado"]);
+    });
+
+    test("a semantic-only query recalls the related memory with zero lexical overlap", () => {
+      store.remember({ kind: "preference", text: "Takes the coffee black, no sugar", source: "s" });
+      store.remember({ kind: "fact", text: "Prefers a sunny weather walk at noon", source: "s" });
+      store.storeWordVectors(dictionary);
+      // "espresso" appears in NO memory: FTS finds nothing, the lexical vector finds little -
+      // only the espresso~coffee word pair can rank the right memory first.
+      const hits = store.search("espresso", 2, { queryWordVectors: store.wordVectorsFor(["espresso"]) });
+      expect(hits[0]?.text).toContain("coffee");
+    });
+
+    test("the semantic pass never surfaces unrelated memories (noise floor holds)", () => {
+      store.remember({ kind: "fact", text: "Prefers a sunny weather walk at noon", source: "s" });
+      store.storeWordVectors(dictionary);
+      const hits = store.search("espresso", 4, { queryWordVectors: store.wordVectorsFor(["espresso"]) });
+      expect(hits).toEqual([]);
+    });
+
+    test("forgetting a memory does not orphan recall: the dictionary is shared, not per-row", () => {
+      const kept = store.remember({ kind: "preference", text: "Takes the coffee black", source: "s" });
+      store.storeWordVectors(dictionary);
+      store.forget(kept.id);
+      const hits = store.search("espresso", 2, { queryWordVectors: store.wordVectorsFor(["espresso"]) });
+      expect(hits).toEqual([]);
+    });
+  });
+
   test("search ranks the relevant memory first", () => {
     store.remember({ kind: "fact", text: "I like espresso in the morning", source: "s" });
     store.remember({ kind: "fact", text: "The car is due for service", source: "s" });

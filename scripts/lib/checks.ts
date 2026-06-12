@@ -212,7 +212,13 @@ export function checkMemoryFtsSafety(): CheckResult {
   if (!text.includes("WHERE memories_fts MATCH ?")) {
     violations.push(`${path}: FTS5 MATCH must remain parameterized`);
   }
-  if (!text.includes("const match = toMatchQuery(query)") || !text.includes("if (match === null) return []")) {
+  // The MATCH statement may only run under a sanitized non-null query; the semantic word-vector
+  // pass is allowed to proceed without one, but a query with neither signal must return early.
+  if (
+    !text.includes("const match = toMatchQuery(query)") ||
+    !text.includes("if (match === null && queryWordVectors.length === 0) return []") ||
+    !text.includes("if (match !== null) {")
+  ) {
     violations.push(`${path}: search() must sanitize and skip empty/punctuation-only queries before MATCH`);
   }
   return { name: "memory-fts-safety", violations };
