@@ -3,7 +3,7 @@
 
 export const GENERATED_STATS = {
   engineProtocol: 105,
-  rpcMethodCount: 91,
+  rpcMethodCount: 93,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -74,6 +74,8 @@ export const GENERATED_STATS = {
     "memory.updatePrivacy",
     "models.list",
     "persona.revertLatest",
+    "power.status",
+    "power.update",
     "projects.create",
     "projects.list",
     "projects.reorder",
