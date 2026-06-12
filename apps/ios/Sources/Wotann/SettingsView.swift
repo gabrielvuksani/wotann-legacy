@@ -41,6 +41,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
                     appLockControl
+                    awayModeControl
                     settingsLink("cpu", "Models & providers", value: nil) {
                         settingsPage("Models & providers") { modelProviderControl }
                     }
@@ -329,6 +330,30 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+        .settingCard()
+    }
+
+    private var awayModeControl: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { app.awayModeEnabled },
+                set: { app.awayModeEnabled = $0 }
+            )) {
+                SettingTitle(
+                    symbol: "iphone.radiowaves.left.and.right",
+                    title: "Away Mode",
+                    value: app.awayModeEnabled
+                        ? (app.awayProviderCount > 0
+                            ? "\(app.awayProviderCount) provider\(app.awayProviderCount == 1 ? "" : "s") ready"
+                            : "Waiting for sync")
+                        : "Off"
+                )
+            }
+            .tint(Ink.clay)
+            Text("When your Mac is unreachable, chat keeps working directly from this iPhone using provider keys synced securely over your pairing link. Turning this off removes the keys from this phone.")
+                .font(.system(size: 12))
+                .foregroundStyle(Ink.ink3)
         }
         .settingCard()
     }

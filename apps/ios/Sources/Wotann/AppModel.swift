@@ -32,6 +32,16 @@ final class AppModel {
     var recipesLoadFailed = false
     var autonomySettings = AutonomySettings()
     var powerStatus: MacPowerStatus?
+    /// Away Mode (#172): default ON - chat survives an unreachable Mac via Keychain-synced keys.
+    var awayModeEnabled: Bool = UserDefaults.standard.object(forKey: AppModel.awayModeEnabledKey) == nil
+        ? true
+        : UserDefaults.standard.bool(forKey: AppModel.awayModeEnabledKey) {
+        didSet {
+            UserDefaults.standard.set(awayModeEnabled, forKey: AppModel.awayModeEnabledKey)
+            Task { [weak self] in await self?.syncAwayCredentials() }
+        }
+    }
+    var awayProviderCount = AwayCredentialsStore.load().count
     var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
@@ -207,6 +217,7 @@ final class AppModel {
                 macName = name
             }
             rpcMethods = Set((health["rpcMethods"] as? [String]) ?? [])
+            await syncAwayCredentials()
             if deviceID == nil { deviceID = await link.deviceID() }
             await loadAuth()
             guard auth?.ready == true else {
@@ -770,6 +781,25 @@ final class AppModel {
             return ["kind": "app_event", "event": cleanPath]
         }
         return ["kind": "schedule"]
+    }
+
+    private static let awayModeEnabledKey = "wotann.awayModeEnabled"
+
+    /// Pull portable provider keys into the Keychain (or clear them when Away Mode is off).
+    /// Runs after every successful connect, so a key rotated on the Mac lands here next contact.
+    func syncAwayCredentials() async {
+        guard awayModeEnabled else {
+            AwayCredentialsStore.clear()
+            awayProviderCount = 0
+            return
+        }
+        guard rpcMethods.contains("providers.awayCredentials"),
+              let result = try? await link.rpc("providers.awayCredentials", [:]),
+              let rows = result["providers"] as? [[String: Any]]
+        else { return }
+        let credentials = rows.compactMap(AwayProviderCredential.init(json:))
+        AwayCredentialsStore.save(credentials)
+        awayProviderCount = credentials.count
     }
 
     func loadPowerStatus() async {
