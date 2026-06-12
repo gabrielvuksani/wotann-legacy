@@ -115,36 +115,36 @@ struct SettingsView: View {
     private var autonomyPage: some View {
         settingsPage("Autonomy") {
             autonomyMode
-                    StepperRow(
-                        symbol: "clock",
-                        title: "Journal hour",
-                        value: hourLabel,
-                        range: 0...23,
-                        binding: Binding(
-                            get: { app.autonomySettings.hourLocal },
-                            set: { value in Task { await app.updateAutonomySettings(hourLocal: value) } }
-                        )
-                    )
-                    StepperRow(
-                        symbol: "moon",
-                        title: "Scheduled effort",
-                        value: "\(app.autonomySettings.nightBudget) steps",
-                        range: 1...200,
-                        binding: Binding(
-                            get: { app.autonomySettings.nightBudget },
-                            set: { value in Task { await app.updateAutonomySettings(nightBudget: value) } }
-                        )
-                    )
-                    StepperRow(
-                        symbol: "bolt.circle",
-                        title: "Autopilot daily runs",
-                        value: "\(app.autonomySettings.autopilotDailyLimit)",
-                        range: 1...50,
-                        binding: Binding(
-                            get: { app.autonomySettings.autopilotDailyLimit },
-                            set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
-                        )
-                    )
+            StepperRow(
+                symbol: "clock",
+                title: "Journal hour",
+                value: hourLabel,
+                range: 0...23,
+                binding: Binding(
+                    get: { app.autonomySettings.hourLocal },
+                    set: { value in Task { await app.updateAutonomySettings(hourLocal: value) } }
+                )
+            )
+            StepperRow(
+                symbol: "moon",
+                title: "Scheduled effort",
+                value: "\(app.autonomySettings.nightBudget) steps",
+                range: 1...200,
+                binding: Binding(
+                    get: { app.autonomySettings.nightBudget },
+                    set: { value in Task { await app.updateAutonomySettings(nightBudget: value) } }
+                )
+            )
+            StepperRow(
+                symbol: "bolt.circle",
+                title: "Autopilot daily runs",
+                value: "\(app.autonomySettings.autopilotDailyLimit)",
+                range: 1...50,
+                binding: Binding(
+                    get: { app.autonomySettings.autopilotDailyLimit },
+                    set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
+                )
+            )
             autonomyBriefingCard
             goalsSection
             goalRunsSection
