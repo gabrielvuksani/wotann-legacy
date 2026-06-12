@@ -37,10 +37,18 @@ describe("runtime/retry retriesFor", () => {
 });
 
 describe("runtime/retry backoffMs", () => {
-  test("grows exponentially and caps at 5s", () => {
-    expect(backoffMs(1)).toBe(500);
-    expect(backoffMs(2)).toBe(1000);
-    expect(backoffMs(3)).toBe(2000);
-    expect(backoffMs(20)).toBe(5000);
+  test("grows exponentially with light jitter and caps near 5s", () => {
+    const within = (value: number, base: number): boolean => value >= base * 0.85 && value <= base * 1.15;
+    expect(within(backoffMs(1), 500)).toBe(true);
+    expect(within(backoffMs(2), 1000)).toBe(true);
+    expect(within(backoffMs(3), 2000)).toBe(true);
+    expect(within(backoffMs(20), 5000)).toBe(true);
+  });
+
+  test("honors a provider-stated reset, bounded so a long reset fails honestly instead of hanging", () => {
+    expect(backoffMs(1, 12)).toBe(12_000);
+    expect(backoffMs(3, 2)).toBe(2_000);
+    expect(backoffMs(1, 7200)).toBe(20_000);
+    expect(backoffMs(2, 0)).toBeGreaterThanOrEqual(850); // zero/invalid resets fall back to backoff
   });
 });

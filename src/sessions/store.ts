@@ -78,6 +78,21 @@ export async function readEvents(dir: string, id: string): Promise<SessionEvent[
   return events;
 }
 
+// Per-file event count, guarded by the file's byte size. Re-reading and re-parsing the WHOLE
+// log just to number the next line made every step of a turn O(session length) - a long-lived
+// chat got visibly slower with age. The size guard keeps the cache honest: any append, delete,
+// or recreate by another writer changes the byte size, which forces a recount on the slow path.
+const seqCache = new Map<string, { count: number; size: number }>();
+
+async function fileSize(path: string): Promise<number | null> {
+  try {
+    return (await stat(path)).size;
+  } catch (err) {
+    if (isENOENT(err)) return null;
+    throw err;
+  }
+}
+
 /**
  * Append one event to a session's log and return the stored record. The log is
  * strictly append-only: prior lines are never rewritten. `seq` is assigned as
@@ -89,14 +104,25 @@ export async function appendEvent(
   input: SessionEventInput,
 ): Promise<SessionEvent> {
   const path = sessionPath(dir, id);
-  const prior = await readEvents(dir, id);
+  const size = await fileSize(path);
+  const cached = seqCache.get(path);
+  let count: number;
+  if (size === null) {
+    count = 0;
+  } else if (cached !== undefined && cached.size === size) {
+    count = cached.count;
+  } else {
+    count = (await readEvents(dir, id)).length;
+  }
   const event: SessionEvent = {
-    seq: prior.length + 1,
+    seq: count + 1,
     at: input.at ?? new Date().toISOString(),
     kind: input.kind,
     data: input.data,
   };
+  const line = JSON.stringify(event) + "\n";
   await mkdir(dirname(path), { recursive: true });
-  await appendFile(path, JSON.stringify(event) + "\n", "utf8");
+  await appendFile(path, line, "utf8");
+  seqCache.set(path, { count: count + 1, size: (size ?? 0) + Buffer.byteLength(line, "utf8") });
   return event;
 }

@@ -32,6 +32,24 @@ describe("runtime/driver model error replies", () => {
     };
   }
 
+  test("a short provider-stated reset is waited out and the retry succeeds", async () => {
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "briefly-limited",
+      async complete() {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error('request failed: 429 Too Many Requests {"error":{"type":"rate_limit","resets_in_seconds":1}}');
+        }
+        return { content: "after the wait", toolCalls: [] };
+      },
+    };
+    const result = await runTurn(services(provider), "turnShortReset", "hi");
+    expect(result.ok).toBe(true);
+    expect(calls).toBe(2);
+    expect(result.reply).toBe("after the wait");
+  });
+
   test("a subscription rate-limit error does not leak raw provider JSON into chat", async () => {
     let calls = 0;
     const provider: ModelProvider = {
@@ -45,7 +63,9 @@ describe("runtime/driver model error replies", () => {
     };
     const result = await runTurn(services(provider), "turnLimit", "hi");
     expect(result.ok).toBe(false);
-    expect(calls).toBe(4); // initial call plus three rate-limit retries
+    // The provider said the limit resets in an hour: retrying now is pure waste, so the
+    // driver answers honestly on the FIRST failure instead of burning blind retries.
+    expect(calls).toBe(1);
     expect(result.reply).toContain("usage limit");
     expect(result.reply).toContain("about 1 hour");
     expect(result.reply).not.toContain("{");

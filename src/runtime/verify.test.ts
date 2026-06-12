@@ -36,6 +36,15 @@ describe("runtime/verify parseVerdict", () => {
     expect(parseVerdict("VERDICT: unverified | CONFIDENCE: low | NOTE: x").verdict).toBe("unverified");
   });
 
+  test("the labeled VERDICT wins over loose words in the NOTE", () => {
+    expect(parseVerdict("VERDICT: verified | CONFIDENCE: high | NOTE: nothing was contradicted").verdict).toBe("verified");
+    expect(parseVerdict("VERDICT: contradicted | CONFIDENCE: high | NOTE: the claim is not verified by results").verdict).toBe("contradicted");
+  });
+
+  test("a loose reply without the labeled field still parses by word", () => {
+    expect(parseVerdict("The answer is contradicted by the failed command.").verdict).toBe("contradicted");
+  });
+
   test("fail-safe: unparseable output is unverified, never falsely verified", () => {
     const v = parseVerdict("I think the answer looks pretty good to me");
     expect(v.verdict).toBe("unverified");

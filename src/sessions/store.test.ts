@@ -61,6 +61,27 @@ describe("sessions/store", () => {
     expect(events[0]).toEqual(first); // byte-identical to what we stored
   });
 
+  test("the seq cache notices an external append and recounts instead of duplicating seq", async () => {
+    const { appendFile } = await import("node:fs/promises");
+    await appendEvent(dir, "s-ext", { kind: "a", data: 1 });
+    // Another writer (or an import) adds a line behind the cache's back; the byte-size guard
+    // must force a recount so the next seq stays monotonic.
+    const foreign = JSON.stringify({ seq: 2, at: "2026-06-02T00:00:00.000Z", kind: "b", data: 2 });
+    await appendFile(sessionPath(dir, "s-ext"), foreign + "\n", "utf8");
+    const third = await appendEvent(dir, "s-ext", { kind: "c", data: 3 });
+    expect(third.seq).toBe(3);
+    expect((await readEvents(dir, "s-ext")).map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  test("deleting a session log restarts seq at 1 (no stale cache leak)", async () => {
+    const { rm: rmFile } = await import("node:fs/promises");
+    await appendEvent(dir, "s-del", { kind: "a", data: 1 });
+    await appendEvent(dir, "s-del", { kind: "b", data: 2 });
+    await rmFile(sessionPath(dir, "s-del"));
+    const fresh = await appendEvent(dir, "s-del", { kind: "c", data: 3 });
+    expect(fresh.seq).toBe(1);
+  });
+
   test("structured nested JSON survives a round-trip", async () => {
     const data = { a: [1, 2, { b: "c" }], d: null, e: true };
     await appendEvent(dir, "s4", { kind: "complex", data });

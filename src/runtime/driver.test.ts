@@ -18,8 +18,6 @@ import { openMemoryStore } from "../memory/store";
 import { memoryTools } from "../memory/tools";
 import { extractMemories } from "../memory/capture";
 import { filesWrite } from "../tools/builtins/files-write";
-import { composeSystemPrompt } from "./brain";
-import { DEFAULT_PERSONA } from "../persona/defaults";
 import { ACCESS_SET } from "../access/level";
 
 function call(id: string, name: string, args: Json = {}): ModelResponse {
@@ -508,29 +506,7 @@ describe("runtime/driver", () => {
     expect(result.errorKind).toBe("auth");
   });
 
-  test("composeSystemPrompt seeds the system message with memory recalled for this turn", async () => {
-    const memory = openMemoryStore(join(dir, "mem-seed.db"));
-    try {
-      memory.remember({ kind: "profile", text: "Your name is Gabriel", source: "seed" });
-      const provider = scriptedProvider([{ content: "Hi Gabriel!", toolCalls: [] }]);
-      const svc = services(provider, {
-        composeSystemPrompt: composeSystemPrompt(DEFAULT_PERSONA, "operational rules", memory),
-        memory,
-      });
-      await runTurn(svc, "turnSeed", "hello");
-      expect(provider.calls[0]?.messages[0]?.role).toBe("system");
-      expect(provider.calls[0]?.messages[0]?.content ?? "").toContain("Your name is Gabriel");
-      const recalled = (await readEvents(dir, "turnSeed")).find((event) => event.kind === "memory_recalled");
-      expect(recalled?.data).toMatchObject({
-        profileCount: 1,
-        relevantCount: 0,
-        totalCount: 1,
-        memories: [{ kind: "profile", text: "Your name is Gabriel", origin: "profile" }],
-      });
-    } finally {
-      memory.close();
-    }
-  });
+  // The memory-seeding and tool-output-bounding context tests live in driver-context.test.ts.
 
   test("a memory tool writes through the store wired in services (ctx.memory)", async () => {
     const memory = openMemoryStore(join(dir, "mem-write.db"));

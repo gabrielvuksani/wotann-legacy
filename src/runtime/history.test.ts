@@ -124,14 +124,16 @@ describe("runtime/history", () => {
       expect(conversationFromEvents(longChat)).toHaveLength(20);
     });
 
-    test("a budget keeps only the most recent messages that fit, dropping the oldest", () => {
+    test("a budget keeps the recent tail plus the first user message as the task anchor", () => {
       // each message is ~23 chars; a 60-char budget fits the last 2 messages, not more.
       const msgs = conversationFromEvents(longChat, { maxChars: 60 });
       expect(msgs.length).toBeLessThan(20);
-      expect(msgs.length).toBeGreaterThanOrEqual(1);
-      // the most recent message is always present; the oldest is dropped
+      // the most recent message is always present; the middle is dropped
       expect(msgs[msgs.length - 1]).toEqual({ role: "assistant", content: `a10-${"y".repeat(20)}`, toolCalls: [] });
-      expect(msgs.some((m) => m.content.startsWith("u1-"))).toBe(false);
+      expect(msgs.some((m) => m.content.startsWith("u5-"))).toBe(false);
+      // the FIRST user message is the task statement; losing it makes "do the same as
+      // before" lose its referent, so it rides in front of the recent window.
+      expect(msgs[0]!.content.startsWith("u1-")).toBe(true);
     });
 
     test("always keeps at least the most recent message, even if it alone exceeds the budget", () => {

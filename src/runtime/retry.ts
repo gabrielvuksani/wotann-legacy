@@ -52,7 +52,19 @@ export function retriesFor(err: unknown): number {
   return 0;
 }
 
-/** Backoff before retry attempt N (1-based): 500ms, 1s, 2s, ... capped at 5s. */
-export function backoffMs(attempt: number): number {
-  return Math.min(500 * 2 ** (attempt - 1), 5000);
+// A provider-stated reset is worth waiting out, but only up to a point - a "resets in an hour"
+// should fail the turn honestly and immediately rather than hang it or burn blind retries.
+export const MAX_RESET_WAIT_MS = 20_000;
+
+/**
+ * Backoff before retry attempt N (1-based): 500ms, 1s, 2s, ... capped at 5s, with light jitter
+ * so concurrent turns don't retry in lockstep. When the provider said when its limit resets
+ * (429 payloads carry `resets_in_seconds`/`retry_after`), honor that instead - bounded.
+ */
+export function backoffMs(attempt: number, resetSeconds?: number): number {
+  if (resetSeconds !== undefined && Number.isFinite(resetSeconds) && resetSeconds > 0) {
+    return Math.min(Math.ceil(resetSeconds * 1000), MAX_RESET_WAIT_MS);
+  }
+  const base = Math.min(500 * 2 ** (attempt - 1), 5000);
+  return Math.round(base * (0.85 + Math.random() * 0.3));
 }

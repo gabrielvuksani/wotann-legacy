@@ -143,13 +143,18 @@ export function buildVerifyMessages(
  * Parse the verifier's one-line response into a structured verdict. Fail-safe: anything we
  * can't read as an explicit pass becomes `unverified` - we never CLAIM a verification we did
  * not actually get. The word-boundary on `verified` avoids matching inside `unverified`.
+ * The labeled VERDICT field wins when present, so a NOTE like "nothing was contradicted"
+ * cannot flip an honest verified into a contradiction.
  */
 export function parseVerdict(text: string): Verdict {
-  const verdict: VerifyVerdict = /\bcontradicted\b/i.test(text)
-    ? "contradicted"
-    : /\bverified\b/i.test(text)
-      ? "verified"
-      : "unverified";
+  const labeled = text.match(/verdict:\s*(verified|unverified|contradicted)\b/i)?.[1]?.toLowerCase();
+  const verdict: VerifyVerdict = labeled === "contradicted" || labeled === "verified" || labeled === "unverified"
+    ? labeled
+    : /\bcontradicted\b/i.test(text)
+      ? "contradicted"
+      : /\bverified\b/i.test(text)
+        ? "verified"
+        : "unverified";
   const confidence: VerifyConfidence = /confidence:\s*high/i.test(text)
     ? "high"
     : /confidence:\s*low/i.test(text)

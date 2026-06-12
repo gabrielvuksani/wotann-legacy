@@ -23,7 +23,8 @@ import type { CompletionOptions, ModelProvider } from "../providers/types";
 import type { RunSubagentsInput, SubagentResult, SubagentSpec } from "../tools/types";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
-import { retriesFor, backoffMs } from "./retry";
+import { retriesFor, backoffMs, MAX_RESET_WAIT_MS } from "./retry";
+import { providerErrorPayload, publicModelErrorReply } from "./model-errors";
 import { buildVerifyMessages, parseVerdict, rateEvidence, shouldRerunVerification, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 import type { RuntimeServices } from "./services";
@@ -52,6 +53,13 @@ export interface TurnResult {
 // calls are NOT limited; only model round-trips count. Override with AGENT_MAX_MODEL_CALLS.
 const DEFAULT_MAX_MODEL_CALLS = 100;
 const MAX_REPEATED_TOOL_CALLS = 3;
+
+// One huge page read or command dump must not ride the live message list for the rest of the
+// turn - that is the dominant token cost on long tool chains and eventually hard-fails the
+// context window. The durable log and the UI keep the FULL text; only the model's working
+// context gets the head+tail cut (tail-weighted: page reads put the visible text at the bottom).
+const TOOL_CONTEXT_HEAD_CHARS = 6_000;
+const TOOL_CONTEXT_TAIL_CHARS = 18_000;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -104,87 +112,6 @@ async function runReadOnlySubagents(
       }
     }),
   );
-}
-
-const PUBLIC_ERROR_MAX_LENGTH = 180;
-
-function objectValue(value: unknown): { readonly [key: string]: unknown } | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as { readonly [key: string]: unknown }
-    : undefined;
-}
-
-function parseJsonTail(message: string): unknown {
-  const start = message.indexOf("{");
-  if (start === -1) return null;
-  try {
-    return JSON.parse(message.slice(start));
-  } catch {
-    return null;
-  }
-}
-
-function providerErrorPayload(message: string): {
-  readonly type?: string;
-  readonly resetSeconds?: number;
-} {
-  const root = objectValue(parseJsonTail(message));
-  const error = objectValue(root?.["error"]);
-  const type = error?.["type"] ?? root?.["type"];
-  const resetSeconds =
-    error?.["resets_in_seconds"] ?? root?.["resets_in_seconds"] ?? error?.["retry_after"] ?? root?.["retry_after"];
-  return {
-    ...(typeof type === "string" ? { type } : {}),
-    ...(typeof resetSeconds === "number" && Number.isFinite(resetSeconds) ? { resetSeconds } : {}),
-  };
-}
-
-function roughDuration(seconds: number): string {
-  if (seconds < 90) return "less than a minute";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `about ${minutes} minute${minutes === 1 ? "" : "s"}`;
-  const hours = Math.round(seconds / 3600);
-  if (hours < 36) return `about ${hours} hour${hours === 1 ? "" : "s"}`;
-  const days = Math.round(seconds / 86400);
-  return `about ${days} day${days === 1 ? "" : "s"}`;
-}
-
-function publicErrorDetail(message: string): string {
-  const jsonStart = message.indexOf("{");
-  const withoutPayload = (jsonStart === -1 ? message : message.slice(0, jsonStart)).trim();
-  if (withoutPayload.length <= PUBLIC_ERROR_MAX_LENGTH) return withoutPayload;
-  return `${withoutPayload.slice(0, PUBLIC_ERROR_MAX_LENGTH - 3)}...`;
-}
-
-function publicModelErrorReply(err: unknown): string {
-  const message = errMessage(err);
-  const payload = providerErrorPayload(message);
-  const searchText = `${message} ${payload.type ?? ""}`.toLowerCase();
-
-  if (err instanceof ProviderAuthError) {
-    const detail = publicErrorDetail(message);
-    return detail.length > 0
-      ? `I need you to sign in again before I can use the model. ${detail}`
-      : "I need you to sign in again before I can use the model.";
-  }
-
-  if (
-    payload.type === "usage_limit_reached" ||
-    /\b429\b/.test(message) ||
-    searchText.includes("usage limit") ||
-    searchText.includes("rate limit") ||
-    searchText.includes("too many requests")
-  ) {
-    const reset = payload.resetSeconds === undefined ? "" : ` It resets in ${roughDuration(payload.resetSeconds)}.`;
-    return `The model is temporarily unavailable because the ChatGPT plan hit its usage limit.${reset} Try again later or switch to another configured provider.`;
-  }
-
-  if (/\b5\d\d\b/.test(message) || searchText.includes("service unavailable") || searchText.includes("server error")) {
-    return "The model service is temporarily unavailable. I retried and it still failed.";
-  }
-
-  const detail = publicErrorDetail(message);
-  return detail.length > 0 ? `I couldn't reach the model: ${detail}` : "I couldn't reach the model.";
 }
 
 function stableJson(value: Json): string {
@@ -388,9 +315,11 @@ export async function runTurn(
         )) {
           add(candidate);
         }
-      } catch {
-        // Memory extraction is opportunistic. The completed user turn must not fail
-        // just because the background extractor could not produce memories.
+      } catch (err) {
+        // Memory extraction is opportunistic. The completed user turn must not fail just
+        // because the background extractor could not run - but a fully silent failure made
+        // "memory stopped learning" undiagnosable, so leave a quiet receipt.
+        await log("memory_extraction_failed", { message: errMessage(err) });
       }
     }
 	    for (const candidate of candidates) {
@@ -417,9 +346,11 @@ export async function runTurn(
     if (services.verify !== true || actions.length === 0) return undefined;
     const verifyOnce = async (attempt: number): Promise<Verdict> => {
       try {
+        // The verifier runs on the same pinned model/effort as the turn it judges, so a chat
+        // pinned to a local model is not silently verified by a different remote default.
         const response = await turnProvider.complete(
           { messages: buildVerifyMessages(userText, actions, answer), tools: [] },
-          services.signal ? { signal: services.signal } : undefined,
+          { ...modelOpts, ...(services.signal ? { signal: services.signal } : {}) },
         );
         const verdict = parseVerdict(response.content);
         const evidence = rateEvidence(verdict, actions);
@@ -597,7 +528,11 @@ export async function runTurn(
             if (services.signal?.aborted) return stopped("kill switch (during model call)");
             const message = errMessage(err);
             const maxRetries = retriesFor(err);
-            if (attempt >= maxRetries) {
+            // A provider-stated reset far beyond any sane in-turn wait means retrying now is
+            // pure waste: answer honestly ("resets in about an hour") on the first failure.
+            const resetSeconds = providerErrorPayload(message).resetSeconds;
+            const hopeless = resetSeconds !== undefined && resetSeconds * 1000 > MAX_RESET_WAIT_MS;
+            if (attempt >= maxRetries || hopeless) {
               await log("error", { message });
               const errorKind = err instanceof ProviderAuthError ? "auth" : "model";
               const reply = publicModelErrorReply(err);
@@ -606,7 +541,9 @@ export async function runTurn(
             }
             if (streamedChars > 0) services.onEvent?.("delta_reset", { reason: "model_retry", attempt: attempt + 1, of: maxRetries, chars: streamedChars });
             await log("retry", { attempt: attempt + 1, of: maxRetries, message });
-            await sleep(backoffMs(attempt + 1));
+            // A short provider-stated reset is worth waiting out; it succeeds where three
+            // quick exponential retries would just give up.
+            await sleep(backoffMs(attempt + 1, resetSeconds));
           }
         }
         const risks: Record<string, Risk> = {};
@@ -732,7 +669,7 @@ export async function runTurn(
           callId: step.call.id,
           toolName: step.call.name,
           ok: result.ok,
-          content: result.content,
+          content: clip(result.content, TOOL_CONTEXT_HEAD_CHARS, TOOL_CONTEXT_TAIL_CHARS),
         });
         const imageUpdate = withToolImagesForModel(transition.state, step.call.name, result.images, imageSupport, imageTarget);
         if (imageUpdate.omittedCount > 0) {
@@ -761,8 +698,10 @@ export async function runTurn(
 
       case "respond": {
         await log("assistant_message", { text: step.text });
-        await captureMemories(step.text);
         const verdict = await runVerification(step.text);
+        // A contradicted answer is proven unreliable; extracting "facts" from it would
+        // launder a hallucination into durable memory.
+        if (verdict?.verdict !== "contradicted") await captureMemories(step.text);
         return { ok: true, reply: step.text, steps, ...(verdict ? { verdict } : {}) };
       }
 

@@ -104,7 +104,9 @@ function clipOutcome(s: string, max = 200): string {
 }
 
 /** Keep the most recent messages whose combined length fits the budget, always keeping at least the
- * latest one. Walks newest-first so the kept window is the tail of the conversation. */
+ * latest one. Walks newest-first so the kept window is the tail of the conversation. The FIRST user
+ * message is the task anchor: when the window would drop it, it is re-pinned in front, because a long
+ * chat that loses its original ask makes "do the same as before" lose its referent. */
 function clampToRecent(messages: readonly Message[], maxChars?: number): Message[] {
   if (maxChars === undefined || maxChars <= 0 || messages.length === 0) return [...messages];
   let total = 0;
@@ -114,6 +116,11 @@ function clampToRecent(messages: readonly Message[], maxChars?: number): Message
     if (total > maxChars) break;
     start = i;
   }
-  if (start === messages.length) start = messages.length - 1; // the latest message alone exceeds the budget; keep it
+  if (start === messages.length) return messages.slice(messages.length - 1); // the latest alone exceeds the budget; keep just it
+  if (start === 0) return [...messages];
+  const anchorIndex = messages.findIndex((message) => message.role === "user");
+  if (anchorIndex !== -1 && anchorIndex < start) {
+    return [messages[anchorIndex]!, ...messages.slice(start)];
+  }
   return messages.slice(start);
 }
