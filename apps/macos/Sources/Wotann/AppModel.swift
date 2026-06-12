@@ -1147,7 +1147,8 @@ final class AppModel {
     func refreshScheduledWake() {
         Task.detached { [weak self] in
             let out = (try? Self.runProcess("/usr/bin/pmset", ["-g", "sched"])) ?? ""
-            let enabled = out.contains("wakeorpoweron")
+            // pmset prints the repeat as wakeorpoweron OR wakepoweron depending on version; accept both.
+            let enabled = out.contains("wakeorpoweron") || out.contains("wakepoweron")
             await MainActor.run { self?.scheduledWakeEnabled = enabled }
         }
     }
