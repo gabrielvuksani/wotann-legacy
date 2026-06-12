@@ -20,6 +20,9 @@ export const filesSearch = defineTool({
     "Find files in the workspace whose path or text content contains the query " +
     "(case-insensitive). Read-only. Returns matching relative paths.",
   risk: "safe",
+  // A pure read of workspace state: order-independent with the other files reads, so the
+  // driver may overlap a consecutive run of them.
+  parallelizable: true,
   schema: z.object({
     query: z.string().min(1),
     limit: z.number().int().positive().max(50).optional(),

@@ -21,6 +21,9 @@ export const filesReadMany = defineTool({
     "separate files_read calls when you need multiple files. Read-only. Returns each file's " +
     "contents under a '===== FILE: <path> =====' header; unreadable paths are flagged inline.",
   risk: "safe",
+  // A pure read of workspace state: order-independent with the other files reads, so the
+  // driver may overlap a consecutive run of them.
+  parallelizable: true,
   schema: z.object({
     paths: z.array(z.string().min(1)).min(1).max(MAX_FILES),
     maxBytesPerFile: z.number().int().positive().max(1_000_000).optional(),

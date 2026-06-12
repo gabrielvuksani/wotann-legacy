@@ -87,6 +87,15 @@ export interface ToolSpec<A> {
   readonly name: string;
   readonly description: string;
   readonly risk: Risk;
+  /**
+   * Opt-in: this tool's run is order-independent with every other parallelizable tool - a
+   * pure read of stable state (the workspace, a database), never a shared live surface (the
+   * browser page, the desktop), never turn-parking (ask_question) or model-call spend
+   * (subagents). The driver may overlap a consecutive run of such calls; their results still
+   * enter the model's context in call order. `risk: "safe"` alone is NOT enough - safe means
+   * "needs no approval", not "order does not matter".
+   */
+  readonly parallelizable?: boolean;
   readonly schema: z.ZodType<A>;
   run(args: A, ctx: ToolContext): Promise<ToolResult>;
 }
@@ -101,6 +110,8 @@ export interface RegisteredTool {
   readonly name: string;
   readonly description: string;
   readonly risk: Risk;
+  /** See ToolSpec.parallelizable - whether the driver may overlap this call with its neighbors. */
+  readonly parallelizable: boolean;
   readonly schema: z.ZodType<unknown>;
   invoke(rawArgs: Json, ctx: ToolContext): Promise<ToolResult>;
 }

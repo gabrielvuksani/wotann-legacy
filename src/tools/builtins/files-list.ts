@@ -19,6 +19,9 @@ export const filesList = defineTool({
     "List files in the workspace with their byte sizes, largest first. Read-only. " +
     "Use this to find the largest/biggest files or get an overview of the workspace.",
   risk: "safe",
+  // A pure read of workspace state: order-independent with the other files reads, so the
+  // driver may overlap a consecutive run of them.
+  parallelizable: true,
   schema: z.object({
     subdir: z.string().optional(),
     limit: z.number().int().positive().max(200).optional(),

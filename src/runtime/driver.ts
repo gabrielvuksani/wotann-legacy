@@ -3,7 +3,7 @@ import { reduce } from "../core/loop";
 import { initialState } from "../core/state";
 import type { AgentEvent } from "../core/events";
 import type { NextStep } from "../core/next-step";
-import type { ImageInput, Message, ModelResponse, Risk, TextAttachment, ToolCall } from "../core/types";
+import type { ImageInput, Message, ModelResponse, PlannedCall, Risk, TextAttachment, ToolCall } from "../core/types";
 import type { AgentState } from "../core/state";
 import { appendEvent, readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
@@ -20,7 +20,7 @@ import type { CapturedMemory } from "../memory/capture";
 import { selectPromptMemories } from "../memory/recall";
 import type { Json } from "../shared/json";
 import type { CompletionOptions, ModelProvider } from "../providers/types";
-import type { RunSubagentsInput, SubagentResult, SubagentSpec } from "../tools/types";
+import type { RunSubagentsInput, SubagentResult, SubagentSpec, ToolResult } from "../tools/types";
 import { conversationFromEvents } from "./history";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs, MAX_RESET_WAIT_MS } from "./retry";
@@ -60,6 +60,26 @@ const MAX_REPEATED_TOOL_CALLS = 3;
 // context gets the head+tail cut (tail-weighted: page reads put the visible text at the bottom).
 const TOOL_CONTEXT_HEAD_CHARS = 6_000;
 const TOOL_CONTEXT_TAIL_CHARS = 18_000;
+
+// One model response often fans out several independent reads (read three files, list a
+// directory, search twice). The longest HEAD run of pending calls that are safe AND whose
+// tools opted in as order-independent (`parallelizable`) may overlap in wall-clock time; the
+// cap keeps a burst of reads from stampeding the disk. The prefix stops at the first non-safe
+// or non-opted-in call, so approval gates and ordering semantics stay exactly serial.
+const MAX_PARALLEL_TOOLS = 8;
+
+function parallelizableToolPrefix(
+  pending: readonly PlannedCall[],
+  registry: RuntimeServices["registry"],
+): readonly PlannedCall[] {
+  const prefix: PlannedCall[] = [];
+  for (const planned of pending) {
+    if (prefix.length >= MAX_PARALLEL_TOOLS || planned.risk !== "safe") break;
+    if (registry.get(planned.call.name)?.parallelizable !== true) break;
+    prefix.push(planned);
+  }
+  return prefix;
+}
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -502,6 +522,98 @@ export async function runTurn(
 
   let steps = 0;
   let modelCalls = 0;
+
+  // Run one tool call with the turn's full context. Declared once per turn; the closures read
+  // live bindings (modelCalls, state), so behavior matches the old per-call inline literal.
+  const executeTool = async (toolCall: ToolCall): Promise<ToolResult> => {
+    const tool = services.registry.get(toolCall.name);
+    if (!tool) return { ok: false, content: `unknown tool: ${toolCall.name}` };
+    return tool.invoke(toolCall.arguments, {
+      root: fileRoot,
+      memory: services.memory,
+      memoryPrivacy,
+      sessionId,
+      browser: services.browserFor?.(sessionId) ?? services.browser,
+      allowlist: services.browserAllowlist,
+      confirmSiteAccess,
+      // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry
+      // only - routed to the `stage` event, never persisted (the frame is regenerable).
+      onStage: (frame) => services.onEvent?.("stage", frame as unknown as Json),
+      // Let a tool ask the user a question mid-turn (the ask_question tool); the daemon parks
+      // the turn and resumes with the answer. Absent on the CLI, where the tool says it can't.
+      askUser: services.askUser,
+      // Let a tool spend extra model calls on no-tool specialist perspectives. These calls
+      // are counted against the same model-call cap and reserve one final call for synthesis.
+      runSubagents: async (input) => {
+        const required = input.agents.length;
+        const available = Math.max(0, maxModelCalls - modelCalls - 1);
+        if (required > available) {
+          return input.agents.map((agent) => ({
+            name: agent.name,
+            focus: agent.focus,
+            ok: false,
+            content:
+              `Skipped: running ${required} subagents would exceed the model-call cap ` +
+              `(${maxModelCalls}) after reserving one call for synthesis.`,
+          }));
+        }
+        modelCalls += required;
+        await log("subagents_started", {
+          task: clip(input.task, 300, 300),
+          count: required,
+          agents: input.agents.map((agent) => ({ name: agent.name, focus: agent.focus })),
+        });
+        const results = await runReadOnlySubagents(turnProvider, input, {
+          ...modelOpts,
+          ...(services.signal ? { signal: services.signal } : {}),
+        });
+        await log("subagents_finished", {
+          count: results.length,
+          okCount: results.filter((result) => result.ok).length,
+          agents: results.map((result) => ({
+            name: result.name,
+            ok: result.ok,
+            content: clip(result.content, 300, 500),
+          })),
+        });
+        return results;
+      },
+      // Bound to the open document only when one is open and the store is wired; the
+      // update_artifact tool calls this, and it records a version on each change.
+      ...(artifactOpen && services.saveArtifact
+        ? { updateArtifact: (content: string) => services.saveArtifact!(activeArtifactId!, content) }
+        : {}),
+      // Create a new artifact (e.g. a comparison) for this conversation; the driver supplies the
+      // session + its project so the tool only carries the content.
+      ...(services.createArtifact
+        ? {
+            createArtifact: (input: { type: string; title: string; content: string }) =>
+              services.createArtifact!({ ...input, sessionId, projectId: projectOfSession(priorEvents) }),
+          }
+        : {}),
+    });
+  };
+
+  // Overlap a head run of order-independent safe reads: execution is an I/O-scheduling concern
+  // of this shell, so later results PARK here until the pure core asks for them - the reducer
+  // still consumes one ordered tool_result at a time and the durable log keeps its serial
+  // call/result interleaving. Pure reads only, so a turn that aborts mid-run orphans nothing.
+  const prefetchedToolResults = new Map<string, ToolResult>();
+  const takeToolResult = async (toolCall: ToolCall): Promise<ToolResult> => {
+    const prefetched = prefetchedToolResults.get(toolCall.id);
+    if (prefetched !== undefined) {
+      prefetchedToolResults.delete(toolCall.id);
+      return prefetched;
+    }
+    const batch = parallelizableToolPrefix(state.pending, services.registry);
+    if (batch.length > 1 && batch[0]?.call.id === toolCall.id) {
+      const settled = await Promise.all(batch.map((planned) => executeTool(planned.call)));
+      for (let i = 1; i < batch.length; i += 1) prefetchedToolResults.set(batch[i]!.call.id, settled[i]!);
+      return settled[0]!;
+    }
+    return executeTool(toolCall);
+  };
+
   for (;;) {
     if (services.signal?.aborted) return stopped("kill switch");
     steps += 1;
@@ -593,73 +705,7 @@ export async function runTurn(
           name: step.call.name,
           arguments: step.call.arguments,
         });
-        const tool = services.registry.get(step.call.name);
-        const result = tool
-          ? await tool.invoke(step.call.arguments, {
-              root: fileRoot,
-              memory: services.memory,
-              memoryPrivacy,
-              sessionId,
-              browser: services.browserFor?.(sessionId) ?? services.browser,
-              allowlist: services.browserAllowlist,
-              confirmSiteAccess,
-              // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry
-              // only - routed to the `stage` event, never persisted (the frame is regenerable).
-              onStage: (frame) => services.onEvent?.("stage", frame as unknown as Json),
-              // Let a tool ask the user a question mid-turn (the ask_question tool); the daemon parks
-              // the turn and resumes with the answer. Absent on the CLI, where the tool says it can't.
-              askUser: services.askUser,
-              // Let a tool spend extra model calls on no-tool specialist perspectives. These calls
-              // are counted against the same model-call cap and reserve one final call for synthesis.
-              runSubagents: async (input) => {
-                const required = input.agents.length;
-                const available = Math.max(0, maxModelCalls - modelCalls - 1);
-                if (required > available) {
-                  return input.agents.map((agent) => ({
-                    name: agent.name,
-                    focus: agent.focus,
-                    ok: false,
-                    content:
-                      `Skipped: running ${required} subagents would exceed the model-call cap ` +
-                      `(${maxModelCalls}) after reserving one call for synthesis.`,
-                  }));
-                }
-                modelCalls += required;
-                await log("subagents_started", {
-                  task: clip(input.task, 300, 300),
-                  count: required,
-                  agents: input.agents.map((agent) => ({ name: agent.name, focus: agent.focus })),
-                });
-                const results = await runReadOnlySubagents(turnProvider, input, {
-                  ...modelOpts,
-                  ...(services.signal ? { signal: services.signal } : {}),
-                });
-                await log("subagents_finished", {
-                  count: results.length,
-                  okCount: results.filter((result) => result.ok).length,
-                  agents: results.map((result) => ({
-                    name: result.name,
-                    ok: result.ok,
-                    content: clip(result.content, 300, 500),
-                  })),
-                });
-                return results;
-              },
-              // Bound to the open document only when one is open and the store is wired; the
-              // update_artifact tool calls this, and it records a version on each change.
-              ...(artifactOpen && services.saveArtifact
-                ? { updateArtifact: (content: string) => services.saveArtifact!(activeArtifactId!, content) }
-                : {}),
-              // Create a new artifact (e.g. a comparison) for this conversation; the driver supplies the
-              // session + its project so the tool only carries the content.
-              ...(services.createArtifact
-                ? {
-                    createArtifact: (input: { type: string; title: string; content: string }) =>
-                      services.createArtifact!({ ...input, sessionId, projectId: projectOfSession(priorEvents) }),
-                  }
-                : {}),
-            })
-          : { ok: false, content: `unknown tool: ${step.call.name}` };
+        const result = await takeToolResult(step.call);
         await log("tool_result", {
           id: step.call.id,
           ok: result.ok,

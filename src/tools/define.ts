@@ -19,6 +19,7 @@ export function defineTool<A>(spec: ToolSpec<A>): RegisteredTool {
     name: spec.name,
     description: spec.description,
     risk: spec.risk,
+    parallelizable: spec.parallelizable === true,
     schema: spec.schema as z.ZodType<unknown>,
     async invoke(rawArgs: Json, ctx: ToolContext): Promise<ToolResult> {
       const parsed = spec.schema.safeParse(rawArgs);

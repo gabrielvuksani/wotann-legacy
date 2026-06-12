@@ -14,6 +14,9 @@ export const filesRead = defineTool({
   name: "files_read",
   description: "Read a UTF-8 text file from the workspace by relative path. Read-only.",
   risk: "safe",
+  // A pure read of workspace state: order-independent with the other files reads, so the
+  // driver may overlap a consecutive run of them.
+  parallelizable: true,
   schema: z.object({
     path: z.string().min(1),
     maxBytes: z.number().int().positive().max(1_000_000).optional(),

@@ -35,6 +35,7 @@ test("autopilot preapproved recipes can carry out narrow browser submissions", a
     name: "browse_execute",
     description: "Run a browser action plan.",
     risk: "caution",
+    parallelizable: false,
     schema: z.any(),
     invoke: async () => ({ ok: true, content: "submitted support ticket" }),
   }]);
