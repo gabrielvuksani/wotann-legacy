@@ -259,7 +259,7 @@ struct SettingsView: View {
                         )
                     }
                     .toggleStyle(.switch)
-                    Text("Your iPhone can always reach Wotann: this Mac stays awake while it is plugged in. On battery, normal sleep applies.")
+                    Text("Your iPhone can reach Wotann while this Mac is plugged in with the lid open, or closed with a display connected. A modern MacBook still sleeps when closed with no display - that is hardware, not a setting. On battery, normal sleep applies.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.ink3)
                 }

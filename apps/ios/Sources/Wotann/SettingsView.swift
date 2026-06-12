@@ -163,7 +163,7 @@ struct SettingsView: View {
                         )
                     }
                     .tint(Ink.clay)
-                    Text("Your Mac stays awake while plugged in so Wotann is always reachable from this phone. On battery, normal sleep applies.")
+                    Text("Your Mac stays awake while plugged in with the lid open, or closed with a display connected. A modern MacBook still sleeps when closed with no display. On battery, normal sleep applies.")
                         .font(.system(size: 12))
                         .foregroundStyle(Ink.ink3)
                 }
