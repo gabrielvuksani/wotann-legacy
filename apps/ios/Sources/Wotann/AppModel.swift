@@ -806,6 +806,21 @@ final class AppModel {
         let credentials = rows.compactMap(AwayProviderCredential.init(json:))
         AwayCredentialsStore.save(credentials)
         awayProviderCount = credentials.count
+        // The Away memory snapshot: a small read-only slice of what the Mac knows, so an
+        // away turn still knows the user. Refreshed on every contact; capped and on-device.
+        if let memoryResult = try? await link.rpc("memory.list", ["limit": 48]),
+           let rows = memoryResult["memories"] as? [[String: Any]] {
+            let facts = rows.compactMap { row -> String? in
+                guard let text = row["text"] as? String, !text.isEmpty else { return nil }
+                let kind = row["kind"] as? String ?? ""
+                return (kind == "profile" || kind == "preference" || kind == "fact") ? text : nil
+            }
+            UserDefaults.standard.set(Array(facts.prefix(24)), forKey: "wotann.awayMemoryFacts")
+        }
+    }
+
+    static func awayMemoryFacts() -> [String] {
+        UserDefaults.standard.stringArray(forKey: "wotann.awayMemoryFacts") ?? []
     }
 
     func loadPowerStatus() async {

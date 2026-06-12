@@ -15,6 +15,7 @@ struct PairingView: View {
     @State private var entered = ""
     @State private var enteredCode = ""
     @State private var scanning = false
+    @State private var awayChatPresented = false
     @State private var permissions = IPhonePermissionSummary.placeholder
     @State private var requestingPermissions = false
 
@@ -89,9 +90,17 @@ struct PairingView: View {
                     .padding(.horizontal, 30)
                 Button("Try again") { Task { await app.connect() } }
                     .buttonStyle(InkButton())
+                if app.awayModeEnabled && app.awayProviderCount > 0 {
+                    Button("Chat in Away Mode") { awayChatPresented = true }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Ink.clay)
+                }
                 Button("Use a different Mac") { app.unpair() }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Ink.ink2)
+            }
+            .sheet(isPresented: $awayChatPresented) {
+                AwayChatView(memoryFacts: AppModel.awayMemoryFacts())
             }
 
         default:
