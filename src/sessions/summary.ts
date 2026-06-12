@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 
-import { readEvents } from "./store";
+import { deriveFromSession } from "./derived";
 import { eventText } from "./payload";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession } from "../access/level";
@@ -159,7 +159,8 @@ export async function listSessionSummaries(dir: string): Promise<SessionSummary[
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const id = name.slice(0, -FILE_SUFFIX.length);
     try {
-      const summary = summarizeEvents(id, await readEvents(dir, id));
+      // Cached until the log changes: every list call re-summarized every session before this.
+      const summary = await deriveFromSession("summary", dir, id, (events) => summarizeEvents(id, events));
       if (summary !== null) summaries.push(summary);
     } catch {
       continue; // a malformed or oddly-named log should not sink the rest

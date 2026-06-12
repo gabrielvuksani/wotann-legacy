@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 
-import { readEvents } from "./store";
+import { deriveFromSession } from "./derived";
 import { eventText } from "./payload";
 import { describeAction, isConsequential } from "./activity";
 import type { SessionEvent } from "./types";
@@ -108,7 +108,8 @@ export async function recentActivity(dir: string, limit = 60): Promise<ActivityE
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const id = name.slice(0, -FILE_SUFFIX.length);
     try {
-      all.push(...activityForSession(id, await readEvents(dir, id)));
+      // Cached until the log changes: every poll re-derived every session before this.
+      all.push(...(await deriveFromSession("feed", dir, id, (events) => activityForSession(id, events))));
     } catch {
       continue; // one bad log should not sink the feed
     }

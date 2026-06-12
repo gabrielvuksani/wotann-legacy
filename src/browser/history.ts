@@ -2,8 +2,8 @@ import { readdir } from "node:fs/promises";
 
 import type { Json } from "../shared/json";
 import { describeAction } from "../sessions/activity";
+import { deriveFromSession } from "../sessions/derived";
 import { eventText } from "../sessions/payload";
-import { readEvents } from "../sessions/store";
 import type { SessionEvent } from "../sessions/types";
 
 const FILE_SUFFIX = ".session.jsonl";
@@ -351,7 +351,10 @@ export async function recentBrowserHistory(
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const sessionId = name.slice(0, -FILE_SUFFIX.length);
     try {
-      all.push(...browserHistoryForSession(sessionId, await readEvents(dir, sessionId)));
+      // Cached until the log changes; host/text filters run after, on the cached projection.
+      all.push(...(await deriveFromSession("browser-history", dir, sessionId, (events) =>
+        browserHistoryForSession(sessionId, events),
+      )));
     } catch {
       continue;
     }

@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 
-import { readEvents } from "./store";
+import { deriveFromSession } from "./derived";
 import { summarizeEvents } from "./summary";
 import type { SessionEvent } from "./types";
 
@@ -130,11 +130,23 @@ export async function recentMemoryActivity(
     if (!name.endsWith(FILE_SUFFIX)) continue;
     const id = name.slice(0, -FILE_SUFFIX.length);
     try {
-      all.push(...memoryActivityForSession(id, await readEvents(dir, id), liveIds));
+      // The cache holds the UNFILTERED projection (liveIds varies per call - the set of
+      // still-live memories shrinks as the user forgets things); the filter runs after.
+      const rows = await deriveFromSession("memory-activity", dir, id, (events) =>
+        memoryActivityForSession(id, events),
+      );
+      all.push(...rows.filter((row) => rowPassesLiveFilter(row, liveIds)));
     } catch {
       continue;
     }
   }
   all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return all.slice(0, limit);
+}
+
+/** The same drop rule memoryActivityForSession applies inline when given liveIds. */
+function rowPassesLiveFilter(row: RecentMemoryActivity, liveIds?: ReadonlySet<string>): boolean {
+  if (liveIds === undefined) return true;
+  if (row.action !== "saved" && row.action !== "suggested") return true;
+  return row.memoryId === undefined || liveIds.has(row.memoryId);
 }
