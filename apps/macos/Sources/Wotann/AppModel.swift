@@ -85,6 +85,9 @@ final class AppModel {
     var autonomySettings = AutonomySettings()
     var autonomyBriefing = AutonomyBriefing()
     var powerStatus: MacPowerStatus?
+    /// Whether a pmset repeating wake is scheduled (read root-free from `pmset -g sched`).
+    var scheduledWakeEnabled: Bool?
+    var scheduledWakeError: String?
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
@@ -1136,6 +1139,51 @@ final class AppModel {
             self.latestJournal = try? await client.latestJournal()
             self.latestSelfImprovement = try? await client.latestSelfImprovement()
         }
+    }
+
+    /// R3 remote half (#172): a closed sleeping Mac cannot be woken from cellular, but pmset
+    /// can WAKE IT ON A SCHEDULE so parked work still drains. Reading the schedule is
+    /// root-free; setting it rides ONE macOS administrator prompt per change (osascript).
+    func refreshScheduledWake() {
+        Task.detached { [weak self] in
+            let out = (try? Self.runProcess("/usr/bin/pmset", ["-g", "sched"])) ?? ""
+            let enabled = out.contains("wakeorpoweron")
+            await MainActor.run { self?.scheduledWakeEnabled = enabled }
+        }
+    }
+
+    func setScheduledWake(_ enabled: Bool) {
+        let hour = autonomySettings.hourLocal
+        let command = enabled
+            ? "pmset repeat wakeorpoweron MTWRFSU \(String(format: "%02d", hour)):00:00"
+            : "pmset repeat cancel"
+        Task.detached { [weak self] in
+            do {
+                _ = try Self.runProcess(
+                    "/usr/bin/osascript",
+                    ["-e", "do shell script \"\(command)\" with administrator privileges"]
+                )
+                await MainActor.run { self?.scheduledWakeError = nil }
+            } catch {
+                // The user cancelling the password prompt lands here - reflect, never pretend.
+                await MainActor.run { self?.scheduledWakeError = "Not changed - the administrator prompt was cancelled or failed." }
+            }
+            await MainActor.run { self?.refreshScheduledWake() }
+        }
+    }
+
+    nonisolated private static func runProcess(_ path: String, _ args: [String]) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard process.terminationStatus == 0 else { throw DaemonError.badResponse }
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     func refreshPowerStatus() {

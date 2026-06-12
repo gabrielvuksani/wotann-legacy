@@ -61,11 +61,13 @@ struct SettingsView: View {
             app.refreshAutonomyReview()
             app.checkMacPermissions()
             app.refreshPowerStatus()
+            app.refreshScheduledWake()
         }
         .refreshable {
             app.refreshAutonomyReview()
             app.checkMacPermissions()
             app.refreshPowerStatus()
+            app.refreshScheduledWake()
         }
         .sheet(isPresented: $mcpAddPresented) {
             McpAddServerSheet(
@@ -262,6 +264,26 @@ struct SettingsView: View {
                     Text("Your iPhone can reach Wotann while this Mac is plugged in with the lid open, or closed with a display connected. A modern MacBook still sleeps when closed with no display - that is hardware, not a setting. On battery, normal sleep applies.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.ink3)
+                    Toggle(isOn: Binding(
+                        get: { app.scheduledWakeEnabled ?? false },
+                        set: { app.setScheduledWake($0) }
+                    )) {
+                        SettingTitle(
+                            symbol: "alarm",
+                            title: "Wake for scheduled work",
+                            value: app.scheduledWakeEnabled == true
+                                ? String(format: "Daily at %02d:00", app.autonomySettings.hourLocal)
+                                : "Off"
+                        )
+                    }
+                    .toggleStyle(.switch)
+                    .disabled(app.scheduledWakeEnabled == nil)
+                    Text("Even closed and asleep, this Mac wakes once a day at the Journal hour to run scheduled goals and parked work, then sleeps again. Changing this asks for your administrator password.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.ink3)
+                    if let error = app.scheduledWakeError {
+                        Text(error).font(.system(size: 11.5)).foregroundStyle(Theme.danger)
+                    }
                 }
                 Divider().overlay(Theme.hair)
                 autonomyBriefing
