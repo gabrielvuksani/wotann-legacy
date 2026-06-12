@@ -107,6 +107,33 @@ describe("providers/router", () => {
     expect(await router.liveModelsFor("missing")).toBe(null);
   });
 
+  test("liveModelsFor serves an expired successful listing stale while the refresh hangs", async () => {
+    const { setSystemTime } = await import("bun:test");
+    await seedStore();
+    let calls = 0;
+    let release: (() => void) | undefined;
+    const fetchImpl = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response(JSON.stringify({ data: [{ id: "gemma4:e4b" }] }), { status: 200 });
+      return new Promise<Response>((resolve) => {
+        release = () => resolve(new Response(JSON.stringify({ data: [{ id: "qwen3:8b" }] }), { status: 200 }));
+      });
+    }) as unknown as typeof fetch;
+    const router = createProviderRouter({ choicePath, env: env(), fetchImpl });
+    try {
+      expect(await router.liveModelsFor("ollama")).toEqual(["gemma4:e4b"]);
+      setSystemTime(new Date(Date.now() + 11 * 60_000)); // past the 10min OK TTL
+      // The expired-but-successful listing answers NOW; the hanging refresh runs underneath.
+      expect(await router.liveModelsFor("ollama")).toEqual(["gemma4:e4b"]);
+      expect(calls).toBe(2);
+      release?.();
+      await Bun.sleep(1);
+      expect(await router.liveModelsFor("ollama")).toEqual(["qwen3:8b"]);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("configuredKinds lists the active kind first and appends an unstored plan when signed in", async () => {
     await seedStore();
     await writeFile(join(dir, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: "t" } }));

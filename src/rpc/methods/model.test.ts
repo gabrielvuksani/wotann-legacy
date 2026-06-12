@@ -73,6 +73,25 @@ describe("rpc/model methods", () => {
     expect(r.models.find((m) => m.id === "gpt-5.5")?.supportsImages).toBeNull();
   });
 
+  test("models.list serves the curated catalog within its deadline when a listing hangs", async () => {
+    // A sleeping local server hangs its /models fetch until the 5s abort; the menu must not
+    // wait for it. The hanging promise here never resolves - only the deadline answers.
+    const hangingRouter: ProviderRouter = {
+      ...fakeRouter,
+      liveModelsFor: () => new Promise<readonly string[] | null>(() => {}),
+    };
+    const c = ctx({
+      providerInfo: { kind: "nvidia", model: "nvidia/nemotron-3-ultra-550b-a55b" },
+      providerRouter: hangingRouter,
+    });
+    const started = Date.now();
+    const r = (await call(c, "models.list", { provider: "ollama" })) as { models: { id: string }[] };
+    expect(Date.now() - started).toBeLessThan(4_000); // far below the 5s fetch abort
+    // Ollama has no curated fallback (invented local ids would be dishonest), so the menu is
+    // honestly empty now and goes live on a later ask once the background fetch lands.
+    expect(r.models).toEqual([]);
+  });
+
   test("session.model writes a model_set the driver projection can read back", async () => {
     const c = ctx();
     const res = (await call(c, "session.model", {

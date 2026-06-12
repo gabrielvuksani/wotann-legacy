@@ -31,11 +31,28 @@ function menuOf(kind: string | undefined, live: readonly string[] | null, config
   return { models: catalog.map(toWire), defaultModel: defaultModel(catalog).id };
 }
 
+// A menu must open fast even when a configured provider is unreachable (a sleeping local
+// server hangs its listing until the 5s fetch abort, and the grouped menu waits on the
+// slowest kind). Wait briefly; past the deadline serve the curated catalog NOW - the fetch
+// keeps running underneath and lands in the listing cache, so the next ask gets live ids.
+const MENU_WAIT_MS = 1_200;
+
+function boundedListing(listing: Promise<readonly string[] | null>): Promise<readonly string[] | null> {
+  return Promise.race([
+    listing.catch(() => null),
+    new Promise<null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), MENU_WAIT_MS);
+      timer.unref?.();
+    }),
+  ]);
+}
+
 /** The ACTIVE provider's menu, served through the auth session so an env-configured provider
  * (no store entry) still lists live. */
 async function activeMenu(services: RuntimeServices): Promise<Menu> {
   const info = services.providerInfo;
-  const live = (await services.auth?.liveModels().catch(() => null)) ?? null;
+  const listing = services.auth?.liveModels();
+  const live = listing !== undefined ? await boundedListing(listing) : null;
   return menuOf(info?.kind, live, info?.model ?? null);
 }
 
@@ -44,7 +61,7 @@ async function routedMenu(services: RuntimeServices, kind: string): Promise<Menu
   const router = services.providerRouter;
   const config = router?.configFor(kind) ?? null;
   if (router === undefined || config === null) return { models: [], defaultModel: "" };
-  const live = await router.liveModelsFor(kind).catch(() => null);
+  const live = await boundedListing(router.liveModelsFor(kind));
   return menuOf(kind, live, "model" in config ? config.model : null);
 }
 

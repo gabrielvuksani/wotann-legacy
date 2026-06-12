@@ -93,4 +93,37 @@ describe("auth session live models", () => {
     const session = createAuthSession({ initialConfig: null, resolve: () => null });
     expect(await session.liveModels()).toBeNull();
   });
+
+  test("an expired successful listing serves stale-while-revalidate instead of blocking", async () => {
+    const { setSystemTime } = await import("bun:test");
+    let calls = 0;
+    let releaseSecond: (() => void) | undefined;
+    const fakeFetch = (() => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [{ id: "gpt-5.5" }] }), { status: 200 }));
+      }
+      // The refresh hangs (a sleeping server) until the test releases it.
+      return new Promise<Response>((resolve) => {
+        releaseSecond = () => resolve(new Response(JSON.stringify({ data: [{ id: "gpt-6" }] }), { status: 200 }));
+      });
+    }) as unknown as typeof fetch;
+    const session = createAuthSession({
+      initialConfig: { kind: "openai-compatible", apiKey: "sk-x", model: "m" },
+      resolve: () => ({ kind: "openai-compatible", apiKey: "sk-x", model: "m" }),
+      fetchImpl: fakeFetch,
+    });
+    try {
+      expect(await session.liveModels()).toEqual(["gpt-5.5"]);
+      setSystemTime(new Date(Date.now() + 11 * 60_000)); // past the 10min OK TTL
+      // The stale listing answers immediately even though the refresh fetch is hanging.
+      expect(await session.liveModels()).toEqual(["gpt-5.5"]);
+      expect(calls).toBe(2); // the background refresh DID start
+      releaseSecond?.();
+      await Bun.sleep(1);
+      expect(await session.liveModels()).toEqual(["gpt-6"]); // the refresh landed for the next ask
+    } finally {
+      setSystemTime();
+    }
+  });
 });

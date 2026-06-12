@@ -140,17 +140,22 @@ export function createAuthSession(opts: CreateAuthSessionOptions): AuthSession {
       if (config === null) return null;
       const ttl = modelsCache?.ids === null ? MODELS_MISS_TTL_MS : MODELS_OK_TTL_MS;
       if (modelsCache !== null && Date.now() - modelsCache.at < ttl) return modelsCache.ids;
-      if (modelsInflight !== null) return modelsInflight;
-      const asked = config;
-      modelsInflight = listLiveModelIds(asked, opts.fetchImpl)
-        .then((ids) => {
-          // Cache only if the provider has not changed mid-fetch - a switch must not poison the next menu.
-          if (config === asked) modelsCache = { ids, at: Date.now() };
-          return ids;
-        })
-        .finally(() => {
-          modelsInflight = null;
-        });
+      if (modelsInflight === null) {
+        const asked = config;
+        modelsInflight = listLiveModelIds(asked, opts.fetchImpl)
+          .then((ids) => {
+            // Cache only if the provider has not changed mid-fetch - a switch must not poison the next menu.
+            if (config === asked) modelsCache = { ids, at: Date.now() };
+            return ids;
+          })
+          .finally(() => {
+            modelsInflight = null;
+          });
+      }
+      // Stale-while-revalidate: an expired SUCCESSFUL listing is better menu truth than
+      // blocking the pill behind a slow refresh - serve it now and let the refresh land in
+      // the cache for the next ask. Only a never-listed (or last-missed) kind waits the wire.
+      if (modelsCache !== null && modelsCache.ids !== null) return modelsCache.ids;
       return modelsInflight;
     },
   };
