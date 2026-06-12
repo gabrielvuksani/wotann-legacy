@@ -24,6 +24,7 @@ struct WotannApp: App {
 struct RootContainer: View {
     @State private var host = DaemonHost.shared
     @AppStorage(MacAppearance.storageKey) private var appearanceRaw = MacAppearance.defaultRaw
+    @AppStorage(ThemePack.storageKey) private var themePackRaw = ThemePack.nightfall.rawValue
 
     private var appearance: MacAppearance {
         MacAppearance(rawValue: appearanceRaw) ?? .dark
@@ -43,7 +44,11 @@ struct RootContainer: View {
             }
         }
         .preferredColorScheme(appearance.scheme)
+        // A pack switch re-identifies the root so every Theme token and display font re-resolves;
+        // re-applying the appearance repaints the window background in the new pack's paper.
+        .id(themePackRaw)
         .onChange(of: appearanceRaw) { _, raw in MacAppearance.apply(rawValue: raw) }
+        .onChange(of: themePackRaw) { _, _ in MacAppearance.apply(rawValue: appearanceRaw) }
         .task {
             MacAppearance.apply(rawValue: appearanceRaw)
             await host.start()

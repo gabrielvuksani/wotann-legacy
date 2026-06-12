@@ -84,27 +84,144 @@ enum MacAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-// The restrained, warm, native palette chosen in the concept review: warm paper, ink type, hairlines,
-// a single muted clay accent, and solid ink buttons. The dark variant keeps the same clay/graphite
-// language instead of flipping into a generic blue-black desktop theme.
+// One mode's worth of a pack: every solid surface/ink/accent value as 0xRRGGBB.
+struct MacPackColors {
+    let paper: UInt32, surface: UInt32, surface2: UInt32
+    let ink: UInt32, ink2: UInt32, ink3: UInt32, onInk: UInt32
+    let accent: UInt32, onAccent: UInt32
+    let working: UInt32, ok: UInt32, danger: UInt32
+}
+
+// The shared visual identities, matching the iOS packs hue-for-hue so a user's phone and Mac wear
+// the same skin: Nightfall (default, graphite + brass, plain SF), Clay (the original warm
+// paper/clay/serif), Graphite (cool blue, rounded), Moss (green + phosphor, mono). Identity is
+// scope- and model-agnostic by rule: no pack references any provider's branding.
+enum ThemePack: String, CaseIterable, Identifiable {
+    case nightfall, clay, graphite, moss
+    var id: String { rawValue }
+
+    static let storageKey = "theme.pack"
+    static var current: ThemePack {
+        ThemePack(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .nightfall
+    }
+
+    var title: String {
+        switch self {
+        case .nightfall: return "Nightfall"
+        case .clay: return "Clay"
+        case .graphite: return "Graphite"
+        case .moss: return "Moss"
+        }
+    }
+
+    // The display typeface is part of the identity: Clay keeps the editorial serif; the others
+    // speak SF so the default no longer reads like anyone else's brand.
+    var display: Font.Design {
+        switch self {
+        case .nightfall: return .default
+        case .clay: return .serif
+        case .graphite: return .rounded
+        case .moss: return .monospaced
+        }
+    }
+
+    var light: MacPackColors {
+        switch self {
+        case .nightfall: return MacPackColors(
+            paper: 0xF2F1EC, surface: 0xFBFAF7, surface2: 0xFFFFFF,
+            ink: 0x191915, ink2: 0x67645B, ink3: 0x9C998F, onInk: 0xF6F5F0,
+            accent: 0xA87A1C, onAccent: 0xF6F5F0,
+            working: 0xB9763A, ok: 0x3E7A4F, danger: 0xB23A2F)
+        case .clay: return MacPackColors(
+            paper: 0xEDEAE3, surface: 0xFFFFFF, surface2: 0xFAF8F4,
+            ink: 0x1C1916, ink2: 0x6F6760, ink3: 0xA8A096, onInk: 0xFFFFFF,
+            accent: 0xB0552F, onAccent: 0xFFFFFF,
+            working: 0xC2823A, ok: 0x3F7D52, danger: 0xB23A2F)
+        case .graphite: return MacPackColors(
+            paper: 0xF1F2F5, surface: 0xFBFCFE, surface2: 0xFFFFFF,
+            ink: 0x16181D, ink2: 0x5D6370, ink3: 0x959BA8, onInk: 0xF5F7FB,
+            accent: 0x3265D6, onAccent: 0xF5F7FB,
+            working: 0xAD7E37, ok: 0x2F7D62, danger: 0xB23A2F)
+        case .moss: return MacPackColors(
+            paper: 0xEEF2EC, surface: 0xFAFCF9, surface2: 0xFFFFFF,
+            ink: 0x16201A, ink2: 0x5C6E62, ink3: 0x90A095, onInk: 0xF2F7F1,
+            accent: 0x247A4C, onAccent: 0xF2F7F1,
+            working: 0xA8823B, ok: 0x3E7A4F, danger: 0xB23A2F)
+        }
+    }
+
+    var dark: MacPackColors {
+        switch self {
+        case .nightfall: return MacPackColors(
+            paper: 0x131311, surface: 0x21211D, surface2: 0x282822,
+            ink: 0xEDEDE6, ink2: 0xABA89C, ink3: 0x76746B, onInk: 0x161613,
+            accent: 0xD9962E, onAccent: 0x161613,
+            working: 0xD79A52, ok: 0x6FAE80, danger: 0xE06C61)
+        case .clay: return MacPackColors(
+            paper: 0x171412, surface: 0x211D19, surface2: 0x2B251F,
+            ink: 0xF2EDE4, ink2: 0xC7BAAC, ink3: 0x8F8377, onInk: 0x171412,
+            accent: 0xD88A59, onAccent: 0x171412,
+            working: 0xDCA85A, ok: 0x70B27E, danger: 0xE06C61)
+        case .graphite: return MacPackColors(
+            paper: 0x101114, surface: 0x1E2025, surface2: 0x24262C,
+            ink: 0xE8EAF0, ink2: 0xA3A8B5, ink3: 0x6E7480, onInk: 0x14161A,
+            accent: 0x5B8DEF, onAccent: 0x14161A,
+            working: 0xD0A35C, ok: 0x5FAE8E, danger: 0xE06C61)
+        case .moss: return MacPackColors(
+            paper: 0x0E1310, surface: 0x1A231C, surface2: 0x202A22,
+            ink: 0xE4EEE5, ink2: 0x9FB3A3, ink3: 0x6B7F6F, onInk: 0x101711,
+            accent: 0x4FBF7E, onAccent: 0x101711,
+            working: 0xC9A24E, ok: 0x6FAE80, danger: 0xE06C61)
+        }
+    }
+}
+
+// Build a color that resolves from the ACTIVE pack's palette for the current appearance. The
+// provider closure runs at resolve time, so a pack switch (which re-identifies the root and
+// re-applies the window background) re-reads ThemePack.current with zero call-site changes.
+private func packColor(_ keyPath: KeyPath<MacPackColors, UInt32>, opacity: Double = 1) -> Color {
+    Color(nsColor: NSColor(name: nil) { appearance in
+        let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
+        return NSColor(hex: colors[keyPath: keyPath], opacity: opacity)
+    })
+}
+
+// An ink-colored hairline at an opacity, from the active pack, so dividers stay in its family.
+private func packInkLine(_ opacity: Double) -> Color {
+    Color(nsColor: NSColor(name: nil) { appearance in
+        let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
+        return NSColor(hex: colors.ink, opacity: opacity)
+    })
+}
+
+// The same identity vocabulary as before; every token now resolves from the active pack. Clay
+// reproduces the original values exactly, so nothing shifts for anyone who picks it.
 enum Theme {
-    static let paper = Color(light: 0xEDEAE3, dark: 0x171412)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x211D19)
-    static let surface2 = Color(light: 0xFAF8F4, dark: 0x2B251F)
-    static let ink = Color(light: 0x1C1916, dark: 0xF2EDE4)
-    static let ink2 = Color(light: 0x6F6760, dark: 0xC7BAAC)
-    static let ink3 = Color(light: 0xA8A096, dark: 0x8F8377)
-    static let onInk = Color(light: 0xFFFFFF, dark: 0x171412)
-    static let hair = Color(light: 0x1C1610, dark: 0xF6E8D9, opacity: 0.12)
-    static let hair2 = Color(light: 0x1C1610, dark: 0xF6E8D9, opacity: 0.18)
-    static let accent = Color(light: 0xB0552F, dark: 0xD88A59)
-    static let onAccent = Color(light: 0xFFFFFF, dark: 0x171412)
-    static let accentSoft = Color(light: 0xB0552F, dark: 0xD88A59, opacity: 0.14)
-    static let working = Color(light: 0xC2823A, dark: 0xDCA85A)
-    static let ok = Color(light: 0x3F7D52, dark: 0x70B27E)
+    static let paper = packColor(\.paper)
+    static let surface = packColor(\.surface)
+    static let surface2 = packColor(\.surface2)
+    static let ink = packColor(\.ink)
+    static let ink2 = packColor(\.ink2)
+    static let ink3 = packColor(\.ink3)
+    static let onInk = packColor(\.onInk)
+    static let hair = packInkLine(0.12)
+    static let hair2 = packInkLine(0.18)
+    static let accent = packColor(\.accent)
+    static let onAccent = packColor(\.onAccent)
+    static let accentSoft = packColor(\.accent, opacity: 0.14)
+    static let working = packColor(\.working)
+    static let ok = packColor(\.ok)
     // A muted brick red for a failed step in the work feed, kept in the warm family (not a bright system red).
-    static let danger = Color(light: 0xB23A2F, dark: 0xE06C61)
-    static let paperNSColor = NSColor.adaptive(light: 0xEDEAE3, dark: 0x171412)
+    static let danger = packColor(\.danger)
+    static let paperNSColor = NSColor(name: nil) { appearance in
+        let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
+        return NSColor(hex: colors.paper)
+    }
+
+    // The active pack's display face: the sidebar wordmark and any editorial headline.
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: ThemePack.current.display)
+    }
 
     enum Radius {
         static let card: CGFloat = 12

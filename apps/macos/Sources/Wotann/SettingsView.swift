@@ -13,6 +13,7 @@ private let goalCadenceChoices: [(value: String, title: String)] = [
 struct SettingsView: View {
     @Bindable var app: AppModel
     @AppStorage(MacAppearance.storageKey) private var appearanceRaw = MacAppearance.defaultRaw
+    @AppStorage(ThemePack.storageKey) private var themePackRaw = ThemePack.nightfall.rawValue
     @State private var goalTitle = ""
     @State private var goalPrompt = ""
     @State private var goalMode = "prepare"
@@ -296,13 +297,50 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Appearance")
             VStack(alignment: .leading, spacing: 12) {
-                SettingTitle(symbol: "circle.lefthalf.filled", title: "Theme", value: selectedAppearance.title)
+                SettingTitle(symbol: "circle.lefthalf.filled", title: "Theme", value: "\(selectedPack.title) \u{00B7} \(selectedAppearance.title)")
                 HStack(spacing: 8) {
                     ForEach(MacAppearance.allCases) { option in
                         ModeButton(title: option.title, active: selectedAppearance == option) {
                             appearanceRaw = option.rawValue
                             MacAppearance.apply(rawValue: option.rawValue)
                         }
+                    }
+                }
+                // The identity packs: each swatch previews its dark paper + accent in its own
+                // display face. The whole app re-skins on click; the iPhone offers the same four.
+                HStack(spacing: 8) {
+                    ForEach(ThemePack.allCases) { pack in
+                        Button {
+                            themePackRaw = pack.rawValue
+                        } label: {
+                            HStack(spacing: 7) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color(hex: pack.dark.paper))
+                                        .frame(width: 16, height: 16)
+                                        .overlay(Circle().strokeBorder(Theme.hair2, lineWidth: 0.5))
+                                    Circle()
+                                        .fill(Color(hex: pack.dark.accent))
+                                        .frame(width: 7, height: 7)
+                                }
+                                Text(pack.title)
+                                    .font(.system(size: 11.5, weight: .semibold, design: pack.display))
+                                    .foregroundStyle(selectedPack == pack ? Theme.ink : Theme.ink3)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                selectedPack == pack ? AnyShapeStyle(Theme.accentSoft) : AnyShapeStyle(Color.clear),
+                                in: RoundedRectangle(cornerRadius: Theme.Radius.button)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: Theme.Radius.button)
+                                    .strokeBorder(selectedPack == pack ? Theme.accent.opacity(0.4) : Theme.hair, lineWidth: 0.5)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(pack.title) theme")
                     }
                 }
             }
@@ -312,6 +350,10 @@ struct SettingsView: View {
 
     private var selectedAppearance: MacAppearance {
         MacAppearance(rawValue: appearanceRaw) ?? .dark
+    }
+
+    private var selectedPack: ThemePack {
+        ThemePack(rawValue: themePackRaw) ?? .nightfall
     }
 
     private var permissionsSection: some View {

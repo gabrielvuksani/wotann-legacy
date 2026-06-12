@@ -186,7 +186,7 @@ private struct SidebarFooter: View {
                     Circle()
                         .fill(pairSelected || pairHover ? Theme.accent : Theme.ink)
                     Text("W")
-                        .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                        .font(Theme.display(12.5))
                         .foregroundStyle(pairSelected || pairHover ? Theme.onAccent : Theme.onInk)
                     Circle()
                         .fill(Theme.paper)
