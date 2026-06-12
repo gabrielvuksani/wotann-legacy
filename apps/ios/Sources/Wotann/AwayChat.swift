@@ -3,8 +3,9 @@ import SwiftUI
 
 // Away Mode's chat engine (#172 R4): when the Mac is unreachable, a turn runs DIRECTLY from
 // this phone against the user's own provider (Keychain-synced keys), clearly badged, with a
-// LOCAL transcript - never silently mixed into Mac conversations. No tools exist here; the
-// engine's job is honest conversation plus parking Mac-needing work for reconnect.
+// LOCAL transcript - merged back only through the paired Mac import path when the link returns.
+// Its only phone-native hands are EventKit Calendar/Reminders writes; Mac files, browser,
+// shell, and desktop stay parked.
 
 struct AwayMessage: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
@@ -20,10 +21,11 @@ struct AwayMessage: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/** The local-only away transcript: small, capped, on-device. Merging into Mac history is a
- *  deliberate later step (the daemon's chat-import path), not an implicit side effect. */
+/** The local away transcript: small, capped, on-device, then idempotently imported into Mac
+ *  history after reconnect through the daemon's chat-import path. */
 enum AwayTranscriptStore {
     private static let key = "wotann.awayTranscript"
+    private static let mergedFingerprintKey = "wotann.awayTranscript.mergedFingerprint"
     private static let cap = 200
 
     static func load() -> [AwayMessage] {
@@ -41,6 +43,40 @@ enum AwayTranscriptStore {
 
     static func clear() {
         UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: mergedFingerprintKey)
+    }
+
+    static func needsMerge() -> Bool {
+        guard let fingerprint = fingerprint(load()) else { return false }
+        return UserDefaults.standard.string(forKey: mergedFingerprintKey) != fingerprint
+    }
+
+    static func markMerged() {
+        guard let fingerprint = fingerprint(load()) else { return }
+        UserDefaults.standard.set(fingerprint, forKey: mergedFingerprintKey)
+    }
+
+    static func exportJSONL(sessionId: String) -> String? {
+        let rows = load().filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !rows.isEmpty else { return nil }
+        let formatter = ISO8601DateFormatter()
+        let lines = rows.compactMap { message -> String? in
+            let row: [String: Any] = [
+                "sessionId": sessionId,
+                "role": message.role,
+                "content": message.text,
+                "createdAt": formatter.string(from: message.at),
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+        guard !lines.isEmpty else { return nil }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func fingerprint(_ messages: [AwayMessage]) -> String? {
+        guard let last = messages.last else { return nil }
+        return "\(messages.count)|\(last.id.uuidString)|\(last.at.timeIntervalSince1970)|\(last.text.count)"
     }
 }
 
@@ -76,7 +112,7 @@ enum AwayChatClient {
         credential: AwayProviderCredential,
         system: String,
         history: [AwayMessage],
-        onDelta: @escaping @Sendable (String) -> Void
+        onDelta: @escaping @Sendable (String) async -> Void
     ) async throws {
         let base = (credential.baseUrl ?? defaultBaseUrl(for: credential.kind))
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -110,7 +146,7 @@ enum AwayChatClient {
                   let delta = choices.first?["delta"] as? [String: Any],
                   let content = delta["content"] as? String, !content.isEmpty
             else { continue }
-            onDelta(content)
+            await onDelta(content)
         }
     }
 }
@@ -124,6 +160,7 @@ struct AwayChatView: View {
     @State private var running = false
     @State private var errorText: String?
     @State private var parkedNote: String?
+    @State private var localActionNote: String?
 
     private var credential: AwayProviderCredential? { AwayChatClient.usableCredential() }
 
@@ -152,6 +189,10 @@ struct AwayChatView: View {
                     Text(parkedNote).font(.system(size: 12)).foregroundStyle(Ink.ink3)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
                 }
+                if let localActionNote {
+                    Text(localActionNote).font(.system(size: 12)).foregroundStyle(Ink.ok)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+                }
                 composer
             }
             .background(Ink.paper)
@@ -167,7 +208,10 @@ struct AwayChatView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your Mac is unreachable, so this chat runs directly from your iPhone on your own provider key. No tools, nothing touches the Mac, and this transcript stays on the phone.")
+            Text("Your Mac is unreachable, so this chat runs directly from your iPhone on your own provider key. Mac tools stay parked, and the transcript merges back to your Mac when the link returns.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Ink.ink3)
+            Text("Phone hands available while away: add a reminder or add a calendar event. Anything needing your Mac can be parked.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Ink.ink3)
             if credential == nil {
@@ -213,6 +257,7 @@ struct AwayChatView: View {
         _ = SharedIntakeStore.enqueue(SharedIntakeItem(prompt: prompt, source: "Away Mode"))
         draft = ""
         parkedNote = "Parked for your Mac - it runs automatically when the link returns."
+        localActionNote = nil
     }
 
     private func send() {
@@ -220,6 +265,8 @@ struct AwayChatView: View {
         guard !prompt.isEmpty, let credential else { return }
         draft = ""
         errorText = nil
+        parkedNote = nil
+        localActionNote = nil
         messages.append(AwayMessage(role: "user", text: prompt))
         var reply = AwayMessage(role: "assistant", text: "")
         messages.append(reply)
@@ -228,10 +275,20 @@ struct AwayChatView: View {
         let facts = memoryFacts
         let history = messages.dropLast()
         Task {
+            let buffer = AwayReplyBuffer()
+            let now = ISO8601DateFormatter().string(from: Date())
+            let timeZone = TimeZone.current.identifier
             let system = "You are Wotann answering from the user's iPhone in Away Mode: their Mac "
                 + "(where your tools, files, browser, and full memory live) is unreachable right now. "
                 + "Be direct and useful with knowledge alone; when a request needs the Mac, say so and "
                 + "suggest parking it for when the link returns."
+                + "\nYou have two local iPhone hands only when the user explicitly asks: create an Apple Reminders reminder, or create an Apple Calendar event. "
+                + "To use one, include exactly one hidden block at the end of your answer in this form: "
+                + "<wotann_phone_action>{\"kind\":\"reminder\",\"title\":\"...\",\"notes\":\"...\",\"dueAt\":\"2026-06-12T18:00:00-04:00\"}</wotann_phone_action> "
+                + "or <wotann_phone_action>{\"kind\":\"calendar_event\",\"title\":\"...\",\"notes\":\"...\",\"startAt\":\"2026-06-12T18:00:00-04:00\",\"endAt\":\"2026-06-12T19:00:00-04:00\"}</wotann_phone_action>. "
+                + "Use ISO-8601 local times with an offset. If the date or time is unclear, ask a question and do not emit the block. "
+                + "Do not emit the block for Mac files, desktop, browser, shell, provider settings, or anything except those two iPhone actions. "
+                + "Current iPhone time is \(now), timezone \(timeZone)."
                 + (facts.isEmpty ? "" : "\nWhat you remember about the user:\n" + facts.map { "- \($0)" }.joined(separator: "\n"))
             do {
                 try await AwayChatClient.stream(
@@ -239,14 +296,33 @@ struct AwayChatView: View {
                     system: system,
                     history: Array(history),
                     onDelta: { delta in
-                        Task { @MainActor in
-                            reply.text += delta
+                        let visible = await buffer.append(delta)
+                        await MainActor.run {
+                            reply.text = visible
                             if let index = messages.lastIndex(where: { $0.id == reply.id }) {
                                 messages[index] = reply
                             }
                         }
                     }
                 )
+                let extraction = await buffer.final()
+                await MainActor.run {
+                    reply.text = extraction.visibleText
+                    if let index = messages.lastIndex(where: { $0.id == reply.id }) {
+                        messages[index] = reply
+                    }
+                }
+                if let action = extraction.action {
+                    do {
+                        let result = try await AwayEventKitHands.shared.perform(action)
+                        await MainActor.run {
+                            messages.append(AwayMessage(role: "assistant", text: result))
+                            localActionNote = result
+                        }
+                    } catch {
+                        await MainActor.run { errorText = error.localizedDescription }
+                    }
+                }
             } catch {
                 await MainActor.run { errorText = error.localizedDescription }
             }

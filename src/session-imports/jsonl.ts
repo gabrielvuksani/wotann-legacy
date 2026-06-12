@@ -378,6 +378,14 @@ export async function importConversationFile(
   options: Omit<ImportOptions, "importPath"> = {},
 ): Promise<ConversationImportResult> {
   const text = await readFile(path, "utf8");
+  return await importConversationText(sessionsDir, text, { ...options, importPath: path });
+}
+
+export async function importConversationText(
+  sessionsDir: string,
+  text: string,
+  options: ImportOptions = {},
+): Promise<ConversationImportResult> {
   const lines = parseJsonl(text);
   const source = options.source ?? detectSource(lines);
   const originalId = lines.map((line) => originalIdFromLine(line, source)).find((id): id is string => id !== null) ?? null;
@@ -385,7 +393,7 @@ export async function importConversationFile(
   const preview = previewFromMessages({
     source,
     originalId,
-    sessionId: stableSessionId({ source, originalId, importPath: path, text }),
+    sessionId: stableSessionId({ source, originalId, importPath: options.importPath, text }),
     messages,
   });
   if (messages.length === 0) return { ...preview, imported: false, skippedReason: "no_messages" };
@@ -397,11 +405,11 @@ export async function importConversationFile(
       return !existingKeys.has(key) && !existingKeys.has(lineAgnosticKey);
     });
     if (unseen.length === 0) return { ...preview, imported: false, skippedReason: "already_imported" };
-    await appendImportedMessages(sessionsDir, preview.sessionId, source, path, originalId, unseen);
+    await appendImportedMessages(sessionsDir, preview.sessionId, source, options.importPath ?? "inline-jsonl", originalId, unseen);
     return { ...preview, imported: true, skippedReason: null };
   }
 
-  await appendImportedMessages(sessionsDir, preview.sessionId, source, path, originalId, messages);
+  await appendImportedMessages(sessionsDir, preview.sessionId, source, options.importPath ?? "inline-jsonl", originalId, messages);
 
   return { ...preview, imported: true, skippedReason: null };
 }

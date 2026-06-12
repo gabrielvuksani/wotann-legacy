@@ -3,7 +3,7 @@
 
 export const GENERATED_STATS = {
   engineProtocol: 105,
-  rpcMethodCount: 94,
+  rpcMethodCount: 95,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -49,6 +49,7 @@ export const GENERATED_STATS = {
     "imports.previewDirectory",
     "imports.run",
     "imports.runDirectory",
+    "imports.runText",
     "improvements.latest",
     "journal.latest",
     "mcp.server",

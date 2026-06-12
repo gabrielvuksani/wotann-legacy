@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import CoreLocation
+import EventKit
 import Photos
 import UserNotifications
 
@@ -233,6 +234,8 @@ struct IPhonePermissionSummary {
     let location: CLAuthorizationStatus
     let notifications: IPhoneNotificationPermissionState
     let voice: VoicePermissionSummary
+    let calendar: EKAuthorizationStatus
+    let reminders: EKAuthorizationStatus
     let deviceAuthTitle: String
     let deviceAuthReady: Bool
     let deviceAuthStatus: String
@@ -246,6 +249,8 @@ struct IPhonePermissionSummary {
             location: CLLocationManager().authorizationStatus,
             notifications: .unknown,
             voice: .current,
+            calendar: AwayEventKitHands.calendarStatus,
+            reminders: AwayEventKitHands.remindersStatus,
             deviceAuthTitle: "Face ID",
             deviceAuthReady: false,
             deviceAuthStatus: "Checking",
@@ -270,6 +275,8 @@ struct IPhonePermissionSummary {
             location: CLLocationManager().authorizationStatus,
             notifications: await IPhoneNotificationPermissionState.current(),
             voice: .current,
+            calendar: AwayEventKitHands.calendarStatus,
+            reminders: AwayEventKitHands.remindersStatus,
             deviceAuthTitle: auth.title,
             deviceAuthReady: auth.ready,
             deviceAuthStatus: auth.status,
@@ -283,8 +290,10 @@ struct IPhonePermissionSummary {
     var locationReady: Bool { location == .authorizedAlways }
     var notificationsReady: Bool { notifications.ready }
     var voiceReady: Bool { voice.ready }
+    var calendarReady: Bool { AwayEventKitHands.calendarReady(calendar) }
+    var remindersReady: Bool { AwayEventKitHands.remindersReady(reminders) }
     var allReady: Bool {
-        cameraReady && photosReady && locationReady && notificationsReady && voiceReady && deviceAuthReady && localNetworkPrimed
+        cameraReady && photosReady && locationReady && notificationsReady && voiceReady && calendarReady && remindersReady && deviceAuthReady && localNetworkPrimed
     }
     var needsPrompt: Bool {
         camera == .notDetermined ||
@@ -293,6 +302,8 @@ struct IPhonePermissionSummary {
         location == .authorizedWhenInUse ||
         notifications.needsPrompt ||
         voice.needsPrompt ||
+        AwayEventKitHands.needsCalendarPrompt(calendar) ||
+        AwayEventKitHands.needsRemindersPrompt(reminders) ||
         deviceAuthNeedsPrompt ||
         !localNetworkPrimed
     }
@@ -316,6 +327,8 @@ struct IPhonePermissionSummary {
         await requestLocationAuthorization(location)
         _ = await IPhoneNotificationPermissionState.request()
         await VoicePermissionSummary.requestAll()
+        await AwayEventKitHands.shared.requestCalendarAccess()
+        await AwayEventKitHands.shared.requestRemindersAccess()
         await appLock.primeOnboardingAuthentication()
         return await current(appLock: appLock)
     }
@@ -422,6 +435,8 @@ struct IPhonePermissionCard: View {
                 IPhonePermissionLine(title: "Location", ready: summary.locationReady, status: status(summary.location))
                 IPhonePermissionLine(title: "Notifications", ready: summary.notificationsReady, status: summary.notifications.status)
                 IPhonePermissionLine(title: "Voice", ready: summary.voiceReady, status: summary.voice.status)
+                IPhonePermissionLine(title: "Calendar", ready: summary.calendarReady, status: status(summary.calendar))
+                IPhonePermissionLine(title: "Reminders", ready: summary.remindersReady, status: status(summary.reminders))
                 IPhonePermissionLine(title: summary.deviceAuthTitle, ready: summary.deviceAuthReady, status: summary.deviceAuthStatus)
                 IPhonePermissionLine(title: "Mac link", ready: summary.localNetworkPrimed, status: summary.localNetworkPrimed ? "Asked" : "Needed")
             }
@@ -470,6 +485,16 @@ struct IPhonePermissionCard: View {
         switch status {
         case .authorizedAlways: return "Always"
         case .authorizedWhenInUse: return "While using"
+        case .notDetermined: return "Needed"
+        case .denied, .restricted: return "Off"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private func status(_ status: EKAuthorizationStatus) -> String {
+        switch status {
+        case .fullAccess: return "Allowed"
+        case .writeOnly: return "Write"
         case .notDetermined: return "Needed"
         case .denied, .restricted: return "Off"
         @unknown default: return "Unknown"

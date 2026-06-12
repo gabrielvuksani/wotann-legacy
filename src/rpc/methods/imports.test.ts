@@ -77,6 +77,34 @@ describe("rpc/imports", () => {
     expect(nonJsonl.error.message).toContain(".jsonl");
   });
 
+  test("imports bounded JSONL text from a paired phone and appends only new lines", async () => {
+    const firstText = [
+      JSON.stringify({ sessionId: "away-phone-1", role: "user", content: "I am away from my Mac", createdAt: "2026-06-12T09:00:00.000Z" }),
+      JSON.stringify({ sessionId: "away-phone-1", role: "assistant", content: "I can still help from your phone.", createdAt: "2026-06-12T09:00:03.000Z" }),
+      "",
+    ].join("\n");
+
+    const first = await dispatch({ id: "it1", method: "imports.runText", params: { text: firstText, source: "generic", path: "iPhone Away Mode" } }, ctx());
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error("unreachable");
+    expect(first.result).toMatchObject({ imported: true, messageCount: 2, firstUserText: "I am away from my Mac" });
+
+    const grownText = [
+      firstText.trimEnd(),
+      JSON.stringify({ sessionId: "away-phone-1", role: "user", content: "Add this transcript to my Mac", createdAt: "2026-06-12T09:01:00.000Z" }),
+      "",
+    ].join("\n");
+    const second = await dispatch({ id: "it2", method: "imports.runText", params: { text: grownText, source: "generic", path: "iPhone Away Mode" } }, ctx());
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error("unreachable");
+    expect(second.result).toMatchObject({ imported: true, messageCount: 3, skippedReason: null });
+
+    const third = await dispatch({ id: "it3", method: "imports.runText", params: { text: grownText, source: "generic", path: "iPhone Away Mode" } }, ctx());
+    expect(third.ok).toBe(true);
+    if (!third.ok) throw new Error("unreachable");
+    expect(third.result).toMatchObject({ imported: false, skippedReason: "already_imported" });
+  });
+
   test("previews and imports a local directory of JSONL conversations", async () => {
     const sourceDir = join(dir, "exports");
     await mkdir(sourceDir);

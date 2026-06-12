@@ -55,6 +55,7 @@ targets:
       # hickory-resolver) and Network (iroh's path monitoring). Without these the app fails to link.
       - sdk: SystemConfiguration.framework
       - sdk: Network.framework
+      - sdk: EventKit.framework
     info:
       path: Sources/Wotann/Info.plist
       properties:
@@ -63,9 +64,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WotannAppGroupIdentifier: $(WOTANN_APP_GROUP_IDENTIFIER)
         NSCameraUsageDescription: Wotann uses the camera to scan the pairing QR code shown on your Mac and to attach a photo to a message when you choose Take Photo.
+        NSCalendarsUsageDescription: Wotann can add calendar events you explicitly ask for while your Mac is away.
+        NSCalendarsWriteOnlyAccessUsageDescription: Wotann can add calendar events you explicitly ask for while your Mac is away.
         NSFaceIDUsageDescription: Wotann uses Face ID only when you turn on app lock to protect your local workspace.
         NSMicrophoneUsageDescription: Wotann uses the microphone only when you tap the mic to dictate a message or steer a running task.
         NSPhotoLibraryUsageDescription: Wotann lets you attach a photo to a message so your Mac can reason about it for that turn.
+        NSRemindersFullAccessUsageDescription: Wotann can add reminders you explicitly ask for while your Mac is away.
+        NSRemindersUsageDescription: Wotann can add reminders you explicitly ask for while your Mac is away.
         NSSpeechRecognitionUsageDescription: Wotann uses speech recognition only when you tap the mic so your spoken request becomes text in the composer.
         NSLocalNetworkUsageDescription: Wotann connects directly and securely to your paired Mac so you can watch and direct it from your iPhone.
         NSSupportsLiveActivities: true

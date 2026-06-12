@@ -44,6 +44,7 @@ import { method as health } from "./methods/health";
 import { method as importsPreviewDirectory } from "./methods/imports-preview-directory";
 import { method as importsPreview } from "./methods/imports-preview";
 import { method as importsRunDirectory } from "./methods/imports-run-directory";
+import { method as importsRunText } from "./methods/imports-run-text";
 import { method as importsRun } from "./methods/imports-run";
 import { method as improvementsLatest } from "./methods/improvements-latest";
 import { method as journalLatest } from "./methods/journal-latest";
@@ -140,6 +141,7 @@ export const methods: readonly RegisteredMethod[] = [
   importsPreviewDirectory,
   importsPreview,
   importsRunDirectory,
+  importsRunText,
   importsRun,
   improvementsLatest,
   journalLatest,

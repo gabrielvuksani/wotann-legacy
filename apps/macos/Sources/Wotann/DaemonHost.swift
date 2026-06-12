@@ -134,6 +134,7 @@ enum Workspace {
         "imports.run",
         "imports.previewDirectory",
         "imports.runDirectory",
+        "imports.runText",
         "recipes.list",
         "recipes.activate",
         "recipes.export",

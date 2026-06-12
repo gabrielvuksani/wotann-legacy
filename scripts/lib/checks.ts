@@ -515,7 +515,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const macAppModel = existsSync(join(PROJECT_ROOT, macAppModelPath)) ? readFileSync(join(PROJECT_ROOT, macAppModelPath), "utf8") : "";
   const macInfo = existsSync(join(PROJECT_ROOT, macInfoPath)) ? readFileSync(join(PROJECT_ROOT, macInfoPath), "utf8") : "";
 
-  for (const required of ["Camera", "Photos", "Location", "Notifications", "Voice", "Mac link"]) {
+  for (const required of ["Camera", "Photos", "Location", "Notifications", "Voice", "Calendar", "Reminders", "Mac link"]) {
     if (!iosPairing.includes(`title: "${required}"`)) violations.push(`${iosPairingPath}: iPhone onboarding must show ${required}`);
   }
   for (const required of [
@@ -525,18 +525,24 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
     "requestLocationAuthorization(location)",
     "IPhoneNotificationPermissionState.request()",
     "VoicePermissionSummary.requestAll()",
+    "AwayEventKitHands.shared.requestCalendarAccess()",
+    "AwayEventKitHands.shared.requestRemindersAccess()",
     "appLock.primeOnboardingAuthentication()",
   ]) {
     if (!iosPairing.includes(required)) violations.push(`${iosPairingPath}: iPhone onboarding requestAll must call ${required}`);
   }
   for (const required of [
     "NSCameraUsageDescription",
+    "NSCalendarsUsageDescription",
+    "NSCalendarsWriteOnlyAccessUsageDescription",
     "NSFaceIDUsageDescription",
     "NSLocalNetworkUsageDescription",
     "NSLocationAlwaysAndWhenInUseUsageDescription",
     "NSLocationWhenInUseUsageDescription",
     "NSMicrophoneUsageDescription",
     "NSPhotoLibraryUsageDescription",
+    "NSRemindersFullAccessUsageDescription",
+    "NSRemindersUsageDescription",
     "NSSpeechRecognitionUsageDescription",
     "NSBonjourServices",
   ]) {

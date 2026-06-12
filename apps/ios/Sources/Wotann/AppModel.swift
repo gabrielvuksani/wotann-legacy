@@ -235,6 +235,7 @@ final class AppModel {
                 await WotannLiveActivityController.shared.endAll()
                 return
             }
+            await mergeAwayTranscriptIfNeeded()
             await loadTools()
             await loadModelDefaults()
             await refresh()
@@ -307,6 +308,20 @@ final class AppModel {
                 signInError = nil
             }
         }
+    }
+
+    func mergeAwayTranscriptIfNeeded() async {
+        guard rpcMethods.contains("imports.runText"), AwayTranscriptStore.needsMerge() else { return }
+        let sessionId = "wotann-away-\(deviceID ?? "phone")"
+        guard let jsonl = AwayTranscriptStore.exportJSONL(sessionId: sessionId),
+              let result = try? await link.rpc("imports.runText", [
+                  "text": jsonl,
+                  "source": "generic",
+                  "path": "iPhone Away Mode",
+              ]),
+              ChatImportResult(json: result) != nil
+        else { return }
+        AwayTranscriptStore.markMerged()
     }
 
     // The daemon's provider-aware default, so Mission Control seeds new threads honestly instead of

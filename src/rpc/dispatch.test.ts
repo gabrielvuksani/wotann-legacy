@@ -99,6 +99,7 @@ describe("rpc/dispatch (generated router)", () => {
       "imports.previewDirectory",
       "imports.run",
       "imports.runDirectory",
+      "imports.runText",
       "improvements.latest",
       "journal.latest",
       "mcp.server",
