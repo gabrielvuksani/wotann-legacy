@@ -90,6 +90,7 @@ export async function runDaemon(): Promise<void> {
     journalScheduler.stop();
     bridge.stop();
     daemon.stop();
+    services.power?.stop(); // release the wake assertion; caffeinate -w would catch us anyway
     await services.closeBrowsers?.();
     process.exit(0);
   };

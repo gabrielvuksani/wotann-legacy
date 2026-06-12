@@ -60,10 +60,12 @@ struct SettingsView: View {
         .onAppear {
             app.refreshAutonomyReview()
             app.checkMacPermissions()
+            app.refreshPowerStatus()
         }
         .refreshable {
             app.refreshAutonomyReview()
             app.checkMacPermissions()
+            app.refreshPowerStatus()
         }
         .sheet(isPresented: $mcpAddPresented) {
             McpAddServerSheet(
@@ -239,6 +241,27 @@ struct SettingsView: View {
                     set: { app.updateAutonomySettings(autopilotDailyLimit: $0) }
                 ), in: 1...50) {
                     SettingTitle(symbol: "bolt.circle", title: "Autopilot daily runs", value: "\(app.autonomySettings.autopilotDailyLimit)")
+                }
+                if app.powerStatus?.available == true {
+                    Divider().overlay(Theme.hair)
+                    // Stay available (#172): autonomous and remote work both die when the Mac
+                    // sleeps; the assertion only holds on AC power, so it cannot drain a battery.
+                    Toggle(isOn: Binding(
+                        get: { app.powerStatus?.enabled ?? false },
+                        set: { app.setStayAvailable($0) }
+                    )) {
+                        SettingTitle(
+                            symbol: "powerplug",
+                            title: "Keep Mac available",
+                            value: app.powerStatus?.enabled == true
+                                ? (app.powerStatus?.active == true ? "Awake while plugged in" : "Turning on")
+                                : "Off"
+                        )
+                    }
+                    .toggleStyle(.switch)
+                    Text("Your iPhone can always reach Wotann: this Mac stays awake while it is plugged in. On battery, normal sleep applies.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.ink3)
                 }
                 Divider().overlay(Theme.hair)
                 autonomyBriefing

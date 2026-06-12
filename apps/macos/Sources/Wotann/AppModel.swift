@@ -84,6 +84,7 @@ final class AppModel {
     var recipes: [RecipeSummary] = []
     var autonomySettings = AutonomySettings()
     var autonomyBriefing = AutonomyBriefing()
+    var powerStatus: MacPowerStatus?
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
     var browserAllowlistStatus: String?
@@ -1134,6 +1135,22 @@ final class AppModel {
             self.autonomyGoalRuns = (try? await client.listGoalRuns()) ?? []
             self.latestJournal = try? await client.latestJournal()
             self.latestSelfImprovement = try? await client.latestSelfImprovement()
+        }
+    }
+
+    func refreshPowerStatus() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.powerStatus = try? await client.powerStatus()
+        }
+    }
+
+    func setStayAvailable(_ enabled: Bool) {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            self.powerStatus = try? await client.updatePower(stayAvailable: enabled)
         }
     }
 

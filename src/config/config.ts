@@ -24,6 +24,8 @@ export interface AppConfig {
   readonly recipesPath: string;
   /** JSON document for local autonomy state, including the latest nightly journal. */
   readonly autonomyPath: string;
+  /** JSON sidecar for the Stay-available choice (the caffeinate-backed sleep assertion). */
+  readonly powerPath: string;
   /** Optional daemon-owned phone bridge binary; absent keeps the macOS UI fallback in charge. */
   readonly bridgeBinPath?: string;
   readonly bridgeKeyPath: string;
@@ -271,6 +273,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     artifactsPath: join(home, "artifacts.json"),
     recipesPath: join(home, "recipes.json"),
     autonomyPath: join(home, "autonomy.json"),
+    powerPath: join(home, "power.json"),
     ...(env["AGENT_BRIDGE_BIN"] ? { bridgeBinPath: env["AGENT_BRIDGE_BIN"] } : {}),
     bridgeKeyPath: env["AGENT_BRIDGE_KEY_PATH"] ?? join(home, "bridge.key"),
     bridgeDevicesPath: env["AGENT_BRIDGE_DEVICES_PATH"] ?? join(home, "bridge.devices.json"),

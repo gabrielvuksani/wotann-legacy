@@ -145,14 +145,43 @@ struct SettingsView: View {
                     set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
                 )
             )
+            if app.powerStatus?.available == true {
+                // Stay available (#172): scheduled work and this phone's reach both die when the
+                // Mac sleeps. The assertion only holds on AC power, so it cannot drain a battery.
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: Binding(
+                        get: { app.powerStatus?.enabled ?? false },
+                        set: { value in Task { await app.setStayAvailable(value) } }
+                    )) {
+                        SettingTitle(
+                            symbol: "powerplug",
+                            title: "Keep Mac available",
+                            value: app.powerStatus?.enabled == true
+                                ? (app.powerStatus?.active == true ? "Awake on power" : "Turning on")
+                                : "Off"
+                        )
+                    }
+                    .tint(Ink.clay)
+                    Text("Your Mac stays awake while plugged in so Wotann is always reachable from this phone. On battery, normal sleep applies.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Ink.ink3)
+                }
+                .settingCard()
+            }
             autonomyBriefingCard
             goalsSection
             goalRunsSection
             latestJournal
             latestImprovement
         }
-        .task { await app.loadAutonomyReview() }
-        .refreshable { await app.loadAutonomyReview() }
+        .task {
+            await app.loadAutonomyReview()
+            await app.loadPowerStatus()
+        }
+        .refreshable {
+            await app.loadAutonomyReview()
+            await app.loadPowerStatus()
+        }
     }
 
     // A navigation row to one settings subpage: icon, name, current value at a glance.

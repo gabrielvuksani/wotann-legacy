@@ -24,6 +24,21 @@ enum DaemonError: Error {
     case badResponse
 }
 
+// The Stay-available state (#172): whether this Mac holds a sleep-prevention assertion so the
+// paired phone can always reach the daemon. `active` means the assertion child is running now;
+// the OS only honors it while on AC power, so the mode can never drain a battery.
+struct MacPowerStatus: Sendable {
+    let available: Bool
+    let enabled: Bool
+    let active: Bool
+
+    init(json: [String: Any]) {
+        available = json["available"] as? Bool ?? false
+        enabled = json["enabled"] as? Bool ?? false
+        active = json["active"] as? Bool ?? false
+    }
+}
+
 // The result of chat.send. A small Sendable value (not the raw [String: Any]) so it can cross
 // from the client actor back to the main actor.
 struct SendResult: Sendable {
@@ -592,6 +607,15 @@ actor DaemonClient {
               let parsed = AutonomySettings(json: settings)
         else { return AutonomySettings() }
         return parsed
+    }
+
+    func powerStatus() async throws -> MacPowerStatus {
+        MacPowerStatus(json: try await rpc("power.status", [:]))
+    }
+
+    @discardableResult
+    func updatePower(stayAvailable: Bool) async throws -> MacPowerStatus {
+        MacPowerStatus(json: try await rpc("power.update", ["stayAvailable": stayAvailable]))
     }
 
     func latestJournal() async throws -> JournalRecord? {

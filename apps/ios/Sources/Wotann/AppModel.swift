@@ -31,6 +31,7 @@ final class AppModel {
     var artifactsLoadFailed = false
     var recipesLoadFailed = false
     var autonomySettings = AutonomySettings()
+    var powerStatus: MacPowerStatus?
     var autonomyBriefing = AutonomyBriefing()
     var memoryPrivacy = MemoryPrivacySettings()
     var browserAllowlist = BrowserAllowlistSettings()
@@ -769,6 +770,19 @@ final class AppModel {
             return ["kind": "app_event", "event": cleanPath]
         }
         return ["kind": "schedule"]
+    }
+
+    func loadPowerStatus() async {
+        guard rpcMethods.contains("power.status") else { return }
+        if let result = try? await link.rpc("power.status", [:]) {
+            powerStatus = MacPowerStatus(json: result)
+        }
+    }
+
+    func setStayAvailable(_ enabled: Bool) async {
+        if let result = try? await link.rpc("power.update", ["stayAvailable": enabled]) {
+            powerStatus = MacPowerStatus(json: result)
+        }
     }
 
     func updateAutonomySettings(mode: String? = nil, hourLocal: Int? = nil, nightBudget: Int? = nil, autopilotDailyLimit: Int? = nil) async {

@@ -168,6 +168,11 @@ export interface RuntimeServices {
   /** Budget on model round-trips (the scarce resource); cheap tool calls don't count. */
   readonly maxModelCalls?: number;
   /**
+   * Stay-available control (#172): a caffeinate-backed sleep-prevention assertion so the
+   * paired phone can reach this Mac. Absent on builds without power control wired.
+   */
+  readonly power?: import("../power/stay-available").PowerController;
+  /**
    * A shared CROSS-TURN model-call allowance. Per-turn caps reset every turn, so a batch of
    * background runs (an autopilot tick's goals) was bounded only by the scheduler's counts;
    * sharing one budget across every turn in the batch makes the runtime itself hold the line.

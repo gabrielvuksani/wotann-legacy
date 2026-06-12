@@ -555,6 +555,20 @@ struct AutonomySettings: Sendable, Equatable {
     }
 }
 
+// The Mac's Stay-available state (#172): whether it holds a sleep-prevention assertion so this
+// phone can always reach the daemon. The assertion only holds on AC power - never on battery.
+struct MacPowerStatus: Sendable, Equatable {
+    var available: Bool
+    var enabled: Bool
+    var active: Bool
+
+    init(json: [String: Any]) {
+        available = json["available"] as? Bool ?? false
+        enabled = json["enabled"] as? Bool ?? false
+        active = json["active"] as? Bool ?? false
+    }
+}
+
 struct AutonomyBriefingGoal: Identifiable, Sendable, Equatable {
     let id: String
     let title: String

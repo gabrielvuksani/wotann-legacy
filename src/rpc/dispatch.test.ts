@@ -124,6 +124,8 @@ describe("rpc/dispatch (generated router)", () => {
       "memory.updatePrivacy",
       "models.list",
       "persona.revertLatest",
+      "power.status",
+      "power.update",
       "projects.create",
       "projects.list",
       "projects.reorder",

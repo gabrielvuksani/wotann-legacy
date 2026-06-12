@@ -18,6 +18,7 @@ import { createBrowserSession, browserTools, createBrowserPool } from "./browser
 import type { BrowserSession } from "./browser";
 import { mergeAllowlists, readBrowserAllowlistSync } from "./browser/allowlist-store";
 import { loadPersona } from "./persona";
+import { createPowerController } from "./power/stay-available";
 import { readProjects } from "./projects/store";
 import { projectById, renderProjectContext } from "./projects/model";
 import { randomUUID } from "node:crypto";
@@ -129,6 +130,7 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     artifactsPath: config.artifactsPath,
     recipesPath: config.recipesPath,
     autonomyPath: config.autonomyPath,
+    power: createPowerController({ statePath: config.powerPath }),
     memoryPrivacyPath: config.memoryPrivacyPath,
     providerChoicePath: config.providerChoicePath,
     personaPath: config.personaPath,
