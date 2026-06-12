@@ -54,7 +54,13 @@ struct ProjectChip: View {
                 Circle().fill(app.selectedProject.map { Color(hexString: $0.colorHex) } ?? Ink.ink3)
                     .frame(width: 9, height: 9)
                 Text(app.selectedProject?.name ?? "All")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink).lineLimit(1)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Ink.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 150, alignment: .leading)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.ink3)
             }
             .padding(.leading, 11).padding(.trailing, 10).padding(.vertical, 6)
@@ -95,7 +101,13 @@ struct ProjectMenu: View {
         Button { set(); onPick() } label: {
             HStack(spacing: 9) {
                 Circle().fill(color).frame(width: 9, height: 9)
-                Text(name).font(.system(size: 13, weight: selected ? .semibold : .regular)).foregroundStyle(Ink.ink).lineLimit(1)
+                Text(name)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(Ink.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+                    .allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
                 if selected { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Ink.clay) }
             }
