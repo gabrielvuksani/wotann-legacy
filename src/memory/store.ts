@@ -6,12 +6,27 @@ import { randomUUID } from "node:crypto";
 import { PROFILE_KINDS } from "./types";
 import type { MemoryInput, MemoryKind, MemoryRecord, MemoryStore, MemorySuggestion } from "./types";
 import { buildRecallVector, cosineRecallScore } from "./vector";
+import type { RecallVector } from "./vector";
 
 const DEFAULT_SEARCH_LIMIT = 6;
 const DEFAULT_PROFILE_LIMIT = 24;
 const VECTOR_CANDIDATE_LIMIT = 1000;
 const VECTOR_MIN_SCORE = 0.20;
 const VECTOR_SCORE_WEIGHT = 0.65;
+// Absolute bm25 saturation: score = m/(m+K). The old best-relative ratio flattened real
+// relevance gaps - one strong hit made five weak ones look like near-ties.
+const BM25_SATURATION = 2.5;
+// A fresh correction should beat a stale near-tie ("I switched to oat milk last week"),
+// without recency ever outranking genuinely better relevance. Applied only to matched rows.
+const RECENCY_WEIGHT = 0.15;
+const RECENCY_HALF_LIFE_DAYS = 30;
+
+function recencyBonus(createdAt: string, nowMs: number): number {
+  const created = Date.parse(createdAt);
+  if (Number.isNaN(created)) return 0;
+  const ageDays = Math.max(0, nowMs - created) / 86_400_000;
+  return RECENCY_WEIGHT * Math.pow(0.5, ageDays / RECENCY_HALF_LIFE_DAYS);
+}
 
 /**
  * Schema: a normal `memories` table (the source of truth, with a real primary key
@@ -276,6 +291,19 @@ export function openMemoryStore(path: string): MemoryStore {
     return null;
   }
 
+  // Recall vectors are pure functions of a row's text; recomputing them for up to 1000
+  // candidates on EVERY search was the hot spot of recall. Keyed by id, validated by text,
+  // so an update() rewrite recomputes and a forgotten row just leaves a tiny dead entry.
+  const rowVectors = new Map<string, { text: string; vector: RecallVector | null }>();
+
+  function cachedRowVector(id: string, text: string): RecallVector | null {
+    const cached = rowVectors.get(id);
+    if (cached !== undefined && cached.text === text) return cached.vector;
+    const vector = buildRecallVector(text);
+    rowVectors.set(id, { text, vector });
+    return vector;
+  }
+
   function writeMemory(input: MemoryInput): MemoryRecord {
     // Near-duplicate: same kind + identical meaningful-token set is the same fact in
     // different words (e.g. the model's "The user's name is Gabriel." vs the
@@ -304,18 +332,16 @@ export function openMemoryStore(path: string): MemoryStore {
 
       const ranked = new Map<string, { row: Row; score: number }>();
       const ftsRows = searchStmt.all(match, Math.max(limit * 4, limit));
-      // bm25 magnitudes (lower = better, typically negative), normalized so the best match scores 1
-      // and a distant second scores like one - positional rank flattened real relevance gaps.
-      let best = 0;
-      for (const row of ftsRows) best = Math.max(best, -row.rank);
+      // bm25 magnitudes (lower = better, typically negative) on a saturating absolute scale,
+      // so a lone strong match does not inflate weak runners-up into apparent near-ties.
       for (const row of ftsRows) {
-        const score = best > 0 ? Math.max(-row.rank, 0) / best : 1;
-        ranked.set(row.id, { row, score });
+        const magnitude = Math.max(-row.rank, 0);
+        ranked.set(row.id, { row, score: magnitude / (magnitude + BM25_SATURATION) });
       }
 
       const queryVector = buildRecallVector(query);
       for (const row of vectorCandidateStmt.all(VECTOR_CANDIDATE_LIMIT)) {
-        const vectorScore = cosineRecallScore(queryVector, buildRecallVector(row.text));
+        const vectorScore = cosineRecallScore(queryVector, cachedRowVector(row.id, row.text));
         if (vectorScore < VECTOR_MIN_SCORE) continue;
         const existing = ranked.get(row.id);
         ranked.set(row.id, {
@@ -324,7 +350,9 @@ export function openMemoryStore(path: string): MemoryStore {
         });
       }
 
+      const nowMs = Date.now();
       return [...ranked.values()]
+        .map((entry) => ({ row: entry.row, score: entry.score + recencyBonus(entry.row.created_at, nowMs) }))
         .sort((a, b) => b.score - a.score || b.row.created_at.localeCompare(a.row.created_at))
         .slice(0, limit)
         .map(({ row }) => toRecord(row));

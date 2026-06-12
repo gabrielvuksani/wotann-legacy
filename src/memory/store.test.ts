@@ -45,6 +45,22 @@ describe("memory/store (bun:sqlite + FTS5)", () => {
     expect(store.search("expresso")[0]?.text).toBe("Gabriel prefers espresso before deep work.");
   });
 
+  test("a fresh correction outranks a stale near-tie on the same topic", () => {
+    store.remember({
+      kind: "preference",
+      text: "Gabriel takes whole milk in his latte",
+      source: "s",
+      createdAt: "2025-09-01T00:00:00.000Z",
+    });
+    store.remember({
+      kind: "preference",
+      text: "Gabriel switched to oat milk in his latte",
+      source: "s",
+      createdAt: new Date().toISOString(),
+    });
+    expect(store.search("milk latte")[0]?.text).toContain("oat milk");
+  });
+
   test("profile() returns only the always-loaded kinds", () => {
     store.remember({ kind: "profile", text: "Your name is Gabriel", source: "s" });
     store.remember({ kind: "preference", text: "You prefer immutable data", source: "s" });
