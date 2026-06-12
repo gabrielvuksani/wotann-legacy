@@ -1,7 +1,7 @@
 import type { CompletionOptions, CompletionRequest, ModelProvider } from "./types";
 import { consumeChatStream } from "./openai-stream";
-import { parseWireResponse, toWireMessage, toWireTool } from "./openai-wire";
-import { timeoutSignal, TOTAL_TIMEOUT_MS } from "./request-timeout";
+import { toWireMessage, toWireTool } from "./openai-wire";
+import { timeoutSignal, CONNECT_TIMEOUT_MS, TOTAL_TIMEOUT_MS } from "./request-timeout";
 
 export interface OpenAICompatibleConfig {
   readonly apiKey: string;
@@ -10,6 +10,8 @@ export interface OpenAICompatibleConfig {
   readonly baseUrl?: string;
   /** Injectable fetch, for tests. */
   readonly fetchImpl?: typeof fetch;
+  /** Injectable connect ceiling, for tests; live calls use CONNECT_TIMEOUT_MS. */
+  readonly connectTimeoutMs?: number;
 }
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -28,9 +30,6 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
     id: "openai-compatible",
     async complete(request: CompletionRequest, opts?: CompletionOptions) {
       const hasTools = request.tools.length > 0;
-      // Stream when someone is watching (onDelta wired), so the answer appears live; otherwise the
-      // plain JSON response is simpler and some gateways still handle it better.
-      const streaming = opts?.onDelta !== undefined;
       const body = {
         // A per-call model (the conversation's selection) overrides the configured default.
         model: opts?.model ?? config.model,
@@ -41,14 +40,23 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
         ...(opts?.cacheKey !== undefined && baseUrl.includes("api.openai.com")
           ? { prompt_cache_key: opts.cacheKey }
           : {}),
-        ...(streaming ? { stream: true } : {}),
+        // ALWAYS stream, watched or not (an unwatched call just discards deltas). A plain JSON
+        // response holds the connection silent for the model's whole think time, so the only
+        // stall bound for background turns (verify, extraction, goals, subagents) was the 600s
+        // total ceiling. A stream produces headers immediately, which lets the connect ceiling
+        // below catch a dead connection in seconds - and it is the SAME wire path every watched
+        // turn already exercises daily on these gateways.
+        stream: true,
         ...(hasTools
           ? { tools: request.tools.map(toWireTool), tool_choice: "auto" as const }
           : {}),
       };
 
-      // A whole-request ceiling (kill switch OR timeout) - generous, never a short connect one.
-      const { signal, clear } = timeoutSignal(opts?.signal, TOTAL_TIMEOUT_MS);
+      // Two ceilings, both joined with the kill switch: a connect bound until the response
+      // begins (a silence before headers is a dead connection, not a thinking model), then the
+      // generous whole-request ceiling over the stream itself.
+      const total = timeoutSignal(opts?.signal, TOTAL_TIMEOUT_MS);
+      const connect = timeoutSignal(total.signal, config.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
       try {
         const response = await doFetch(`${baseUrl}/chat/completions`, {
           method: "POST",
@@ -58,8 +66,9 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
             ...(config.apiKey.length > 0 ? { authorization: `Bearer ${config.apiKey}` } : {}),
           },
           body: JSON.stringify(body),
-          signal, // the kill switch and the timeout, combined
+          signal: connect.signal, // kill switch + total ceiling + connect ceiling, combined
         });
+        connect.clear(); // the response began; the stream stays bounded by the total ceiling
 
         if (!response.ok) {
           const detail = await response.text().catch(() => "");
@@ -68,11 +77,10 @@ export function openAICompatibleProvider(config: OpenAICompatibleConfig): ModelP
           );
         }
 
-        if (streaming) return await consumeChatStream(response, opts?.onDelta);
-        const json: unknown = await response.json();
-        return parseWireResponse(json);
+        return await consumeChatStream(response, opts?.onDelta);
       } finally {
-        clear();
+        connect.clear();
+        total.clear();
       }
     },
   };

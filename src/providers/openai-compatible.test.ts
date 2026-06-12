@@ -2,11 +2,14 @@ import { test, expect, describe } from "bun:test";
 import { openAICompatibleProvider } from "./openai-compatible";
 import type { CompletionRequest } from "./types";
 
-function jsonResponse(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
+// The adapter always streams now, so every fake answers on the SSE wire.
+function sseResponse(content: string, status = 200): Response {
+  const sse = [
+    `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}`,
+    "data: [DONE]",
+    "",
+  ].join("\n\n");
+  return new Response(sse, { status, headers: { "content-type": "text/event-stream" } });
 }
 
 describe("providers/openai-compatible", () => {
@@ -16,7 +19,7 @@ describe("providers/openai-compatible", () => {
     const fakeFetch = (async (url: unknown, init: unknown) => {
       capturedUrl = String(url);
       capturedInit = init as RequestInit;
-      return jsonResponse({ choices: [{ message: { content: "ok" } }] });
+      return sseResponse("ok");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({ apiKey: "sk-test", model: "gpt-x", fetchImpl: fakeFetch });
@@ -71,7 +74,7 @@ describe("providers/openai-compatible", () => {
     let body: { prompt_cache_key?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
       body = JSON.parse(String((init as RequestInit).body));
-      return jsonResponse({ choices: [{ message: { content: "ok" } }] });
+      return sseResponse("ok");
     }) as unknown as typeof fetch;
     const req: CompletionRequest = { messages: [{ role: "user", content: "hi" }], tools: [] };
 
@@ -94,7 +97,7 @@ describe("providers/openai-compatible", () => {
     let body: { model?: string; reasoning_effort?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
       body = JSON.parse(String((init as RequestInit).body));
-      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+      return sseResponse("x");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({ apiKey: "k", model: "configured-default", fetchImpl: fakeFetch });
@@ -107,7 +110,7 @@ describe("providers/openai-compatible", () => {
     let body: { messages?: unknown[] } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
       body = JSON.parse(String((init as RequestInit).body));
-      return jsonResponse({ choices: [{ message: { content: "seen" } }] });
+      return sseResponse("seen");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
@@ -134,7 +137,7 @@ describe("providers/openai-compatible", () => {
     let body: { model?: string; reasoning_effort?: string } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
       body = JSON.parse(String((init as RequestInit).body));
-      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+      return sseResponse("x");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
@@ -147,7 +150,7 @@ describe("providers/openai-compatible", () => {
     let url = "";
     const fakeFetch = (async (u: unknown) => {
       url = String(u);
-      return jsonResponse({ choices: [{ message: { content: "" } }] });
+      return sseResponse("");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({
@@ -167,11 +170,43 @@ describe("providers/openai-compatible", () => {
     await expect(provider.complete({ messages: [], tools: [] })).rejects.toThrow(/401/);
   });
 
+  test("streams even when nobody watches: background turns ride the same wire", async () => {
+    let body: { stream?: boolean } = {};
+    const fakeFetch = (async (_u: unknown, init: unknown) => {
+      body = JSON.parse(String((init as RequestInit).body));
+      return sseResponse("quiet answer");
+    }) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
+    // No onDelta wired - a verification / extraction / goal call.
+    const res = await provider.complete({ messages: [{ role: "user", content: "verify" }], tools: [] });
+    expect(body.stream).toBe(true);
+    expect(res.content).toBe("quiet answer");
+  });
+
+  test("a connection that never answers fails at the connect ceiling, not the 600s total", async () => {
+    // The fake honors the abort signal the way a real socket would: it hangs until aborted.
+    const fakeFetch = ((_u: unknown, init?: { signal?: AbortSignal }) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+      })) as unknown as typeof fetch;
+
+    const provider = openAICompatibleProvider({
+      apiKey: "k",
+      model: "m",
+      fetchImpl: fakeFetch,
+      connectTimeoutMs: 25,
+    });
+    const started = Date.now();
+    await expect(provider.complete({ messages: [], tools: [] })).rejects.toThrow(/connection timeout/);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   test("omits the tools fields when there are no tools", async () => {
     let body: { tools?: unknown; tool_choice?: unknown } = {};
     const fakeFetch = (async (_u: unknown, init: unknown) => {
       body = JSON.parse(String((init as RequestInit).body));
-      return jsonResponse({ choices: [{ message: { content: "x" } }] });
+      return sseResponse("x");
     }) as unknown as typeof fetch;
 
     const provider = openAICompatibleProvider({ apiKey: "k", model: "m", fetchImpl: fakeFetch });
