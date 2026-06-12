@@ -1145,11 +1145,8 @@ final class AppModel {
     /// can WAKE IT ON A SCHEDULE so parked work still drains. Reading the schedule is
     /// root-free; setting it rides ONE macOS administrator prompt per change (osascript).
     func refreshScheduledWake() {
-        Task.detached { [weak self] in
-            let out = (try? Self.runProcess("/usr/bin/pmset", ["-g", "sched"])) ?? ""
-            // pmset prints the repeat as wakeorpoweron OR wakepoweron depending on version; accept both.
-            let enabled = out.contains("wakeorpoweron") || out.contains("wakepoweron")
-            await MainActor.run { self?.scheduledWakeEnabled = enabled }
+        Task {
+            scheduledWakeEnabled = await Self.readScheduledWakeEnabled()
         }
     }
 
@@ -1158,19 +1155,34 @@ final class AppModel {
         let command = enabled
             ? "pmset repeat wakeorpoweron MTWRFSU \(String(format: "%02d", hour)):00:00"
             : "pmset repeat cancel"
-        Task.detached { [weak self] in
+        Task {
+            let didChange = await Self.applyScheduledWakeCommand(command)
+            scheduledWakeError = didChange ? nil : "Not changed - the administrator prompt was cancelled or failed."
+            refreshScheduledWake()
+        }
+    }
+
+    nonisolated private static func readScheduledWakeEnabled() async -> Bool {
+        await Task.detached {
+            let out = (try? Self.runProcess("/usr/bin/pmset", ["-g", "sched"])) ?? ""
+            // pmset prints the repeat as wakeorpoweron OR wakepoweron depending on version; accept both.
+            return out.contains("wakeorpoweron") || out.contains("wakepoweron")
+        }.value
+    }
+
+    nonisolated private static func applyScheduledWakeCommand(_ command: String) async -> Bool {
+        await Task.detached {
             do {
                 _ = try Self.runProcess(
                     "/usr/bin/osascript",
                     ["-e", "do shell script \"\(command)\" with administrator privileges"]
                 )
-                await MainActor.run { self?.scheduledWakeError = nil }
+                return true
             } catch {
                 // The user cancelling the password prompt lands here - reflect, never pretend.
-                await MainActor.run { self?.scheduledWakeError = "Not changed - the administrator prompt was cancelled or failed." }
+                return false
             }
-            await MainActor.run { self?.refreshScheduledWake() }
-        }
+        }.value
     }
 
     nonisolated private static func runProcess(_ path: String, _ args: [String]) throws -> String {
