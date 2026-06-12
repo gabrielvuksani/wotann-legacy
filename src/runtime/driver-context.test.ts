@@ -117,4 +117,34 @@ describe("runtime/driver working context", () => {
     const logged = (await readEvents(dir, "turnBig")).find((event) => event.kind === "tool_result");
     expect((logged?.data as { content?: string }).content).toBe(huge);
   });
+
+  test("the verifier judges against the SAME clip the model saw, not a narrower one", async () => {
+    // The sentinel sits ~12k chars from the end: beyond the old 8k verifier tail, inside the
+    // 18k tail the model context keeps. A verifier fed less than the model can return false
+    // "unverified" on long reads - this pins evidence parity between the two readers.
+    const huge = "A".repeat(30_000) + " DEEP-TAIL-EVIDENCE " + "Z".repeat(12_000);
+    const bigRead = defineTool({
+      name: "big_read",
+      description: "returns a very large read result",
+      risk: "safe",
+      schema: z.object({}),
+      async run() {
+        return { ok: true, content: huge };
+      },
+    });
+    const provider = scriptedProvider([
+      call("c1", "big_read"),
+      { content: "The page mentions deep tail evidence.", toolCalls: [] },
+      { content: "VERDICT: verified | CONFIDENCE: high | NOTE: consistent with the read", toolCalls: [] },
+    ]);
+    const result = await runTurn(
+      services(provider, { registry: createRegistry([bigRead]), verify: true }),
+      "turnVerifyParity",
+      "read it",
+    );
+    expect(result.ok).toBe(true);
+    const verifyCall = provider.calls[2];
+    const evidence = verifyCall?.messages.find((m) => m.role === "user")?.content ?? "";
+    expect(evidence).toContain("DEEP-TAIL-EVIDENCE");
+  });
 });

@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, shouldRerunVerification, rateEvidence } from "./verify";
+import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, fitEvidenceToBudget, shouldRerunVerification, rateEvidence } from "./verify";
 import type { VerifyAction } from "./verify";
 
 describe("runtime/verify clip", () => {
@@ -125,6 +125,47 @@ describe("runtime/verify formatActionsForVerify", () => {
   });
 });
 
+describe("runtime/verify fitEvidenceToBudget", () => {
+  test("returns actions unchanged when the total fits the budget", () => {
+    const actions: VerifyAction[] = [
+      { name: "files_read", ok: true, detail: "a".repeat(100) },
+      { name: "browse_read", ok: true, detail: "b".repeat(100) },
+    ];
+    expect(fitEvidenceToBudget(actions, 1_000)).toEqual(actions);
+  });
+
+  test("floors the OLDEST actions first; the newest keeps its full detail", () => {
+    const actions: VerifyAction[] = [
+      { name: "old_read", ok: true, detail: "O".repeat(10_000) },
+      { name: "new_read", ok: true, detail: "N".repeat(10_000) },
+    ];
+    const fitted = fitEvidenceToBudget(actions, 12_000);
+    expect(fitted[1]?.detail).toBe("N".repeat(10_000));
+    expect(fitted[0]?.detail.length).toBeLessThan(10_000);
+    expect(fitted[0]?.detail).toContain("chars omitted");
+    // Order, names, and outcomes survive - only the detail shrinks.
+    expect(fitted.map((a) => a.name)).toEqual(["old_read", "new_read"]);
+    expect(fitted.every((a) => a.ok)).toBe(true);
+  });
+
+  test("never drops an action entirely, even when the budget is exhausted", () => {
+    const actions: VerifyAction[] = [
+      { name: "first", ok: false, detail: "F".repeat(20_000) },
+      { name: "second", ok: true, detail: "S".repeat(20_000) },
+      { name: "third", ok: true, detail: "T".repeat(20_000) },
+    ];
+    const fitted = fitEvidenceToBudget(actions, 20_000);
+    expect(fitted).toHaveLength(3);
+    expect(fitted[2]?.detail).toBe("T".repeat(20_000));
+    expect(fitted[0]?.detail.length).toBeGreaterThan(0);
+    expect(fitted[1]?.detail.length).toBeGreaterThan(0);
+  });
+
+  test("handles an empty action list", () => {
+    expect(fitEvidenceToBudget([], 1_000)).toEqual([]);
+  });
+});
+
 describe("runtime/verify buildVerifyMessages", () => {
   test("builds a system + user pair carrying the request, actions, and answer", () => {
     const msgs = buildVerifyMessages("read the bun page", [{ name: "browse_read", ok: true, detail: "bun page" }], "Bun is fast.");
@@ -135,5 +176,20 @@ describe("runtime/verify buildVerifyMessages", () => {
     expect(user).toContain("read the bun page");
     expect(user).toContain("browse_read");
     expect(user).toContain("Bun is fast.");
+  });
+
+  test("bounds total evidence: a long-stale action shrinks while the newest stays whole", () => {
+    const actions: VerifyAction[] = Array.from({ length: 12 }, (_, i) => ({
+      name: `read_${i}`,
+      ok: true,
+      detail: `HEAD-${i} ` + "x".repeat(9_000) + ` TAIL-${i}`,
+    }));
+    const msgs = buildVerifyMessages("read everything", actions, "All read.");
+    const user = msgs[1]?.role === "user" ? msgs[1].content : "";
+    // Every action is still present by name and outcome...
+    for (let i = 0; i < 12; i += 1) expect(user).toContain(`read_${i} -> ok`);
+    // ...and the newest action's detail survives in full while the total stays bounded.
+    expect(user).toContain("TAIL-11");
+    expect(user.length).toBeLessThan(100_000);
   });
 });

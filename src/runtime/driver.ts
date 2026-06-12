@@ -666,10 +666,14 @@ export async function runTurn(
           content: result.content,
           data: result.data ?? null,
         });
-        // Give the verifier real evidence. A page read puts its structural outline up top and
-        // its visible TEXT at the bottom, so weight the tail heavily - that's where the actual
-        // content (the thing the answer is judged against) lives.
-        actions.push({ name: step.call.name, ok: result.ok, detail: clip(result.content, 1000, 8000) });
+        // Evidence parity: the verifier judges against the SAME clip the model worked from -
+        // one clip, two readers. A narrower verifier cut returned false "unverified" when an
+        // answer's support lived past it; buildVerifyMessages bounds the TOTAL across actions.
+        actions.push({
+          name: step.call.name,
+          ok: result.ok,
+          detail: clip(result.content, TOOL_CONTEXT_HEAD_CHARS, TOOL_CONTEXT_TAIL_CHARS),
+        });
         transition = reduce(state, {
           type: "tool_result",
           callId: step.call.id,
