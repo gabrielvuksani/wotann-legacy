@@ -64,6 +64,9 @@ final class AppModel {
     var defaultEffort: String?
     var deviceID: String?
     var macName: String?   // the paired Mac's real name, reported by the daemon's health probe
+    // The daemon's advertised RPC names, so newer phone features (like the live screen peek)
+    // show only when the connected Mac actually speaks them - no protocol bump needed.
+    var rpcMethods: Set<String> = []
     let locationTriggers = LocationTriggerCoordinator()
     var sharedIntakeQueue: [SharedIntakeItem] = []
     var pendingShortcutDestination: WotannDestination?
@@ -191,6 +194,7 @@ final class AppModel {
             if let name = (health["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 macName = name
             }
+            rpcMethods = Set((health["rpcMethods"] as? [String]) ?? [])
             if deviceID == nil { deviceID = await link.deviceID() }
             await loadAuth()
             guard auth?.ready == true else {

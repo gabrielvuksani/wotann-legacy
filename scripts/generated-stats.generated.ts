@@ -3,7 +3,7 @@
 
 export const GENERATED_STATS = {
   engineProtocol: 105,
-  rpcMethodCount: 90,
+  rpcMethodCount: 91,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -35,6 +35,7 @@ export const GENERATED_STATS = {
     "cu.automationPermission",
     "cu.permission",
     "cu.screenPermission",
+    "desktop.peek",
     "goals.create",
     "goals.delete",
     "goals.list",

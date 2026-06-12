@@ -70,10 +70,16 @@ struct WorkingHero: View {
 }
 
 // The idle hero: a calm ready desk. The breathing clay cursor rests in a soft ring (your Mac, present and
-// ready), with an invitation. Tapping anywhere starts a new task. Never an empty launcher.
+// ready), with an invitation. Tapping anywhere starts a new task. Never an empty launcher. When the
+// connected Mac speaks desktop.peek, a quiet eye opens the live screen peek - the companion moment.
 struct ReadyDeskHero: View {
     @Environment(AppModel.self) private var app
     let onNew: () -> Void
+    @State private var showPeek = false
+
+    private var canPeek: Bool {
+        app.connection == .connected && app.rpcMethods.contains("desktop.peek")
+    }
 
     var body: some View {
         Button(action: onNew) {
@@ -88,6 +94,21 @@ struct ReadyDeskHero: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
+                if canPeek {
+                    Button {
+                        Tactile.selection()
+                        showPeek = true
+                    } label: {
+                        Image(systemName: "eye")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ink.ink2)
+                            .frame(width: 32, height: 32)
+                            .background(Ink.sunk, in: Circle())
+                            .overlay(Circle().stroke(Ink.hair, lineWidth: 0.5))
+                    }
+                    .buttonStyle(TouchButton())
+                    .accessibilityLabel("Peek at the Mac screen")
+                }
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Ink.clay)
@@ -104,6 +125,9 @@ struct ReadyDeskHero: View {
         .buttonStyle(.plain)
         .padding(.top, 2)
         .padding(.bottom, 2)
+        .sheet(isPresented: $showPeek) {
+            MacPeekSheet()
+        }
     }
 
     private var readyRing: some View {
