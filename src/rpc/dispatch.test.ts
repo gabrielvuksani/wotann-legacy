@@ -85,6 +85,7 @@ describe("rpc/dispatch (generated router)", () => {
       "cu.automationPermission",
       "cu.permission",
       "cu.screenPermission",
+      "desktop.peek",
       "goals.create",
       "goals.delete",
       "goals.list",
