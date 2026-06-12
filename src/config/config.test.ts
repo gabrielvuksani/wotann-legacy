@@ -69,6 +69,7 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     expect(cfg.autonomyMode).toBe("off");
     expect(cfg.selfImproveEnabled).toBe(false);
     expect(cfg.autonomyPath).toBe("/workspace/.agent/autonomy.json");
+    expect(cfg.wakeBeaconPidPath).toBe("/workspace/.agent/wake-beacon.pid");
     expect(cfg.bridgeBinPath).toBeUndefined();
     expect(cfg.bridgeKeyPath).toBe("/workspace/.agent/bridge.key");
     expect(cfg.bridgeDevicesPath).toBe("/workspace/.agent/bridge.devices.json");

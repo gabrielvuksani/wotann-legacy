@@ -81,7 +81,7 @@ export async function runDaemon(): Promise<void> {
   });
   // The wake touch point (#172): a tiny accept-and-close LAN port, Bonjour-parked with the
   // network's sleep proxy so the paired phone can wake this Mac from closed-lid sleep.
-  const wakeBeacon = createWakeBeacon();
+  const wakeBeacon = createWakeBeacon({ pidPath: config.wakeBeaconPidPath });
   if (wakeBeacon.port() !== null) console.log(`wake beacon on tcp ${wakeBeacon.port()} (_wotann._tcp)`);
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);

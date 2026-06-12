@@ -26,6 +26,8 @@ export interface AppConfig {
   readonly autonomyPath: string;
   /** JSON sidecar for the Stay-available choice (the caffeinate-backed sleep assertion). */
   readonly powerPath: string;
+  /** Pid file for the Bonjour wake-beacon registration child, used to reap restart orphans. */
+  readonly wakeBeaconPidPath: string;
   /** Optional daemon-owned phone bridge binary; absent keeps the macOS UI fallback in charge. */
   readonly bridgeBinPath?: string;
   readonly bridgeKeyPath: string;
@@ -274,6 +276,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     recipesPath: join(home, "recipes.json"),
     autonomyPath: join(home, "autonomy.json"),
     powerPath: join(home, "power.json"),
+    wakeBeaconPidPath: join(home, "wake-beacon.pid"),
     ...(env["AGENT_BRIDGE_BIN"] ? { bridgeBinPath: env["AGENT_BRIDGE_BIN"] } : {}),
     bridgeKeyPath: env["AGENT_BRIDGE_KEY_PATH"] ?? join(home, "bridge.key"),
     bridgeDevicesPath: env["AGENT_BRIDGE_DEVICES_PATH"] ?? join(home, "bridge.devices.json"),
