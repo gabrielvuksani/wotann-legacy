@@ -195,7 +195,7 @@ struct SettingsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Settings")
-                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .font(Theme.display(29, .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
             Text("Autonomy is local to this Mac. Review what changed, then undo or activate anything before trusting it.")
                 .font(.system(size: 15)).foregroundStyle(Theme.ink2)
@@ -1082,7 +1082,7 @@ private struct ApiKeySheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(isLocal ? "Use a local model" : "Use an API key")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(Theme.display(18, .bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -1146,7 +1146,7 @@ private struct McpAddServerSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Add MCP Server")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(Theme.display(18, .bold))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 Button("Cancel") { dismiss() }

@@ -23,7 +23,7 @@ struct ContextBar: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text("Wotann").font(.serif(21)).foregroundStyle(Ink.ink)
+                Text("Wotann").font(.display(21)).foregroundStyle(Ink.ink)
             }
             Spacer(minLength: 8)
             ProjectChip(menuOpen: $menuOpen)

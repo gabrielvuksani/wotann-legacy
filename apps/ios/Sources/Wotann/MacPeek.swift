@@ -43,7 +43,7 @@ struct MacPeekSheet: View {
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Your Mac, live").font(.serif(18)).foregroundStyle(Ink.ink)
+                Text("Your Mac, live").font(.display(18)).foregroundStyle(Ink.ink)
                 if let captured = state.capturedAt {
                     Text(captureLine(captured))
                         .font(.system(size: 11)).foregroundStyle(Ink.ink3)

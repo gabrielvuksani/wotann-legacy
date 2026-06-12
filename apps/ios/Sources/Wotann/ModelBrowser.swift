@@ -105,7 +105,7 @@ struct ModelBrowserSheet: View {
 
     private var header: some View {
         HStack {
-            Text("Model").font(.serif(18)).foregroundStyle(Ink.ink)
+            Text("Model").font(.display(18)).foregroundStyle(Ink.ink)
             Spacer()
             Button {
                 dismiss()

@@ -29,7 +29,7 @@ struct PairingView: View {
                         BrandMark(size: 64)
                             .liftSmall()
                             .padding(.bottom, 20)
-                        Text("Wotann").font(.serif(34)).foregroundStyle(Ink.ink)
+                        Text("Wotann").font(.display(34)).foregroundStyle(Ink.ink)
                         Text("Pair with your Mac")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(Ink.ink2)

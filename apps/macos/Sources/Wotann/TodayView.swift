@@ -100,7 +100,7 @@ struct TodayView: View {
         VStack(spacing: 18) {
             VStack(spacing: 6) {
                 Text(greeting)
-                    .font(.system(size: 33, weight: .bold))
+                    .font(Theme.display(33, .bold))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
                 Text("What can I take off your plate?")

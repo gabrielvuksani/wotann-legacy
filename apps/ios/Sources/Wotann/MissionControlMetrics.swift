@@ -50,7 +50,7 @@ struct MissionMetric: View {
                 if highlighted { PulseDot() }
             }
             Text(value)
-                .font(.serif(22))
+                .font(.display(22))
                 .foregroundStyle(highlighted ? Ink.clayInk : Ink.ink)
                 .monospacedDigit()
             Text(label)

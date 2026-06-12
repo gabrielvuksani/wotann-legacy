@@ -216,10 +216,6 @@ extension Font {
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: CurrentTheme.pack.display)
     }
-    // The historical name for the display face; every call site now renders the themed design.
-    static func serif(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        display(size, weight)
-    }
     // SF Mono, for the Ledger's targets and any verbatim payload (a command, a url).
     static func monoUI(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)

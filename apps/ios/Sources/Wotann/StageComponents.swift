@@ -292,7 +292,7 @@ struct ConsentGate: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     ClayGlyph(symbol: "checkmark.shield")
-                    Text("Wotann needs your OK").font(.serif(16)).foregroundStyle(Ink.ink)
+                    Text("Wotann needs your OK").font(.display(16)).foregroundStyle(Ink.ink)
                 }
                 Text(approval.summary).font(.system(size: 14)).foregroundStyle(Ink.ink2)
                 if let reason = approval.humanLoopReason {

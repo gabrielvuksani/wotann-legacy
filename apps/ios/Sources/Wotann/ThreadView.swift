@@ -158,7 +158,7 @@ private struct ThreadHeader: View {
                 }
                 .buttonStyle(.plain)
                 Text(headerTitle)
-                    .font(.serif(19))
+                    .font(.display(19))
                     .foregroundStyle(Ink.ink)
                     .lineLimit(nil)
                     .minimumScaleFactor(0.82)
@@ -650,7 +650,7 @@ private struct RecentConversationPickups: View {
                             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.clayLine, lineWidth: 0.5))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(session.title)
-                                .font(.serif(14.5))
+                                .font(.display(14.5))
                                 .foregroundStyle(Ink.ink)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -2084,7 +2084,7 @@ struct QuestionCard: View {
                 Text("Wotann is asking").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ink3)
                 Spacer()
             }
-            Text(question.question).font(.serif(17)).foregroundStyle(Ink.ink)
+            Text(question.question).font(.display(17)).foregroundStyle(Ink.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
             if !question.options.isEmpty {

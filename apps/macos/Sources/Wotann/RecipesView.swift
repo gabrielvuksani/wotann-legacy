@@ -65,7 +65,7 @@ struct RecipesView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Recipes")
-                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .font(Theme.display(29, .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
             Text("Repeat useful work without granting it extra trust. Every run starts as a normal conversation.")
                 .font(.system(size: 15)).foregroundStyle(Theme.ink2)

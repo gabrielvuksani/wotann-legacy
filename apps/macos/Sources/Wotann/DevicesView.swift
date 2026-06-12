@@ -32,7 +32,7 @@ struct DevicesView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Devices")
-                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .font(Theme.display(29, .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
             Text("Pair a phone with this Mac and check the home link before you walk away.")
                 .font(.system(size: 15)).foregroundStyle(Theme.ink2)

@@ -11,7 +11,7 @@ struct ScreenHeader: View {
     let title: String
     var body: some View {
         HStack {
-            Text(title).font(.serif(28)).foregroundStyle(Ink.ink)
+            Text(title).font(.display(28)).foregroundStyle(Ink.ink)
             Spacer()
         }
         .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
@@ -523,7 +523,7 @@ struct MemoryView: View {
 
     private var memoryHeader: some View {
         HStack {
-            Text("Memory").font(.serif(28)).foregroundStyle(Ink.ink)
+            Text("Memory").font(.display(28)).foregroundStyle(Ink.ink)
             Spacer()
             Button { scanRecentMemories() } label: {
                 Image(systemName: scanningRecent ? "hourglass" : "arrow.clockwise")

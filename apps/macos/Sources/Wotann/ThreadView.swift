@@ -99,7 +99,7 @@ struct ThreadView: View {
             // reads as one continuous experience, not a different-looking screen.
             VStack(spacing: 6) {
                 Text(timeOfDayGreeting())
-                    .font(.system(size: 33, weight: .bold))
+                    .font(Theme.display(33, .bold))
                     .tracking(-0.5)
                     .foregroundStyle(Theme.ink)
                 Text("What can I take off your plate?")

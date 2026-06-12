@@ -7,10 +7,10 @@ struct MacReadyTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("Ready on")
-                .font(.serif(size))
+                .font(.display(size))
                 .foregroundStyle(Ink.ink)
             Text(macName)
-                .font(.serif(size))
+                .font(.display(size))
                 .foregroundStyle(Ink.ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.82)

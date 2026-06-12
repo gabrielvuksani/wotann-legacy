@@ -238,7 +238,7 @@ struct AppLockGate: View {
                     .liftSmall()
                 VStack(spacing: 5) {
                     Text("Wotann")
-                        .font(.serif(30, .bold))
+                        .font(.display(30, .bold))
                         .foregroundStyle(Ink.ink)
                     Text(lock.gateDetail)
                         .font(.system(size: 13, weight: .medium))

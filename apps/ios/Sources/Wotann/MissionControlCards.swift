@@ -24,7 +24,7 @@ struct WorkingHero: View {
             }
             .padding(.horizontal, 4).padding(.top, 2).padding(.bottom, 8)
 
-            Text(session.title).font(.serif(22)).foregroundStyle(Ink.ink)
+            Text(session.title).font(.display(22)).foregroundStyle(Ink.ink)
                 .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2).padding(.bottom, 13)
 
@@ -217,7 +217,7 @@ struct CrossDevicePickupCard: View {
                         .foregroundStyle(Ink.clay)
                         .lineLimit(1)
                     Text(session.title)
-                        .font(.serif(17))
+                        .font(.display(17))
                         .foregroundStyle(Ink.ink)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -364,7 +364,7 @@ struct LedgerPageCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(session.title)
-                .font(.serif(13.5))
+                .font(.display(13.5))
                 .foregroundStyle(Ink.ink)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)

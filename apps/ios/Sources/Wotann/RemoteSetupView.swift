@@ -20,7 +20,7 @@ struct RemoteSetupView: View {
                     BrandMark(size: 64)
                         .liftSmall()
                         .padding(.bottom, 20)
-                    Text("Set up your Mac").font(.serif(32)).foregroundStyle(Ink.ink)
+                    Text("Set up your Mac").font(.display(32)).foregroundStyle(Ink.ink)
                     Text(app.macName ?? "Your Mac")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Ink.ink2)

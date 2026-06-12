@@ -79,7 +79,7 @@ struct ProactiveDesk: View {
             ClayGlyph(symbol: "sparkles")
             VStack(alignment: .leading, spacing: 3) {
                 Text("Mission queue")
-                    .font(.serif(19))
+                    .font(.display(19))
                     .foregroundStyle(Ink.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(headerSubtitle)

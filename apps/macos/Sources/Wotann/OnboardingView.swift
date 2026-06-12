@@ -18,7 +18,7 @@ struct OnboardingView: View {
                     mark
                     VStack(spacing: 9) {
                         Text(app.auth?.ready == true ? "Set up your Mac" : "Welcome to Wotann")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(Theme.display(30, .bold))
                             .tracking(-0.4)
                             .foregroundStyle(Theme.ink)
                         Text(app.auth?.ready == true

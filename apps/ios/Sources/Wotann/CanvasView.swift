@@ -52,7 +52,7 @@ struct CanvasView: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
-                Text(artifact?.title ?? "Document").font(.serif(17)).foregroundStyle(Ink.ink).lineLimit(1)
+                Text(artifact?.title ?? "Document").font(.display(17)).foregroundStyle(Ink.ink).lineLimit(1)
                 if model.artifactRevising {
                     HStack(spacing: 5) {
                         PulseDot()
@@ -137,7 +137,7 @@ struct ArtifactCard: View {
                     .font(.system(size: 16)).foregroundStyle(Ink.clay)
                     .frame(width: 34, height: 34).background(Ink.clayTint, in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(.serif(14)).foregroundStyle(Ink.ink)
+                    Text(label).font(.display(14)).foregroundStyle(Ink.ink)
                     Text("Open in Canvas").font(.system(size: 11)).foregroundStyle(Ink.ink3)
                 }
                 Spacer(minLength: 6)

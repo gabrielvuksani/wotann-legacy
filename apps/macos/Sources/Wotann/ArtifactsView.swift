@@ -61,7 +61,7 @@ struct ArtifactsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Artifacts")
-                .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                .font(Theme.display(29, .bold)).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
             Text("Everything Wotann made that you can open and edit. Drafts and documents, kept and revisable.")
                 .font(.system(size: 15)).foregroundStyle(Theme.ink2)

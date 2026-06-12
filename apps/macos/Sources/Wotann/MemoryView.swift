@@ -205,7 +205,7 @@ struct MemoryView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Memory")
-                    .font(.system(size: 29, weight: .bold)).tracking(-0.4)
+                    .font(Theme.display(29, .bold)).tracking(-0.4)
                     .foregroundStyle(Theme.ink)
                 Text("What Wotann remembers about you. It learns as you talk; forget anything anytime.")
                     .font(.system(size: 15)).foregroundStyle(Theme.ink2)
@@ -441,7 +441,7 @@ private struct MemoryOverviewCard: View {
                 .background(tint.opacity(0.11), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
                 Text(value)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(Theme.display(18, .bold))
                     .foregroundStyle(Theme.ink)
                 Text(title.uppercased())
                     .font(.system(size: 9.5, weight: .semibold))
@@ -822,7 +822,7 @@ private struct MemoryEditSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.system(size: 21, weight: .bold))
+                .font(Theme.display(21, .bold))
                 .foregroundStyle(Theme.ink)
             Picker("Type", selection: $kind) {
                 ForEach(editableMemoryKinds) { option in
