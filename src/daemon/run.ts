@@ -1,6 +1,7 @@
 import { loadConfig, resolveProvider } from "../config/config";
 import { buildServices } from "../index";
 import { createAuthSession } from "../providers/auth-session";
+import { createWakeBeacon } from "../power/wake-beacon";
 import { createProviderRouter } from "../providers/router";
 import { loadOrCreateToken } from "./token";
 import { startDaemon } from "./server";
@@ -78,6 +79,10 @@ export async function runDaemon(): Promise<void> {
     statePath: config.autonomyPath,
     appEventProducers: defaultAppEventProducers(),
   });
+  // The wake touch point (#172): a tiny accept-and-close LAN port, Bonjour-parked with the
+  // network's sleep proxy so the paired phone can wake this Mac from closed-lid sleep.
+  const wakeBeacon = createWakeBeacon();
+  if (wakeBeacon.port() !== null) console.log(`wake beacon on tcp ${wakeBeacon.port()} (_wotann._tcp)`);
   console.log(`agent daemon listening on ${daemon.url} (loopback only)`);
   console.log(`token file: ${config.tokenPath}`);
   console.log("local autonomy scheduler ready (off unless enabled in Settings or env)");
@@ -88,6 +93,7 @@ export async function runDaemon(): Promise<void> {
   // Shut down cleanly so we don't leave Chrome subprocesses behind.
   const shutdown = async (): Promise<void> => {
     journalScheduler.stop();
+    wakeBeacon.stop();
     bridge.stop();
     daemon.stop();
     services.power?.stop(); // release the wake assertion; caffeinate -w would catch us anyway
