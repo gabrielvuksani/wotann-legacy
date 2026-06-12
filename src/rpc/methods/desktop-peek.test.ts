@@ -65,11 +65,13 @@ describe("rpc desktop.peek", () => {
     }
   });
 
-  test("returns a transient screen image with geometry and a capture timestamp", async () => {
+  test("returns a transient screen image, asking the helper for a bounded JPEG by default", async () => {
+    // The fake answers ONLY when the command carries the data-saver fields: a peek is a phone
+    // preview, so the default capture is bounded (1600px longest edge) and JPEG-encoded.
     await withFakeSidecar(`#!/bin/sh
 case "$1" in
-  *'"cmd":"screenshot"'*)
-    printf '%s\\n' '{"ok":true,"app":"Notes","imageUrl":"data:image/png;base64,aGk=","width":1280,"height":800}'
+  *'"cmd":"screenshot"'*'"maxDim":1600'*'"format":"jpeg"'*)
+    printf '%s\\n' '{"ok":true,"app":"Notes","imageUrl":"data:image/jpeg;base64,aGk=","width":1280,"height":800}'
     ;;
   *)
     printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
@@ -82,12 +84,35 @@ esac
       const result = res.result as { available: boolean; image?: { imageUrl: string; width: number; height: number; app?: string; capturedAt: string } };
       expect(result.available).toBe(true);
       expect(result.image).toMatchObject({
-        imageUrl: "data:image/png;base64,aGk=",
+        imageUrl: "data:image/jpeg;base64,aGk=",
         width: 1280,
         height: 800,
         app: "Notes",
       });
       expect(typeof result.image?.capturedAt).toBe("string");
+    });
+  });
+
+  test("full:true asks for the untouched full-resolution capture instead", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *maxDim*|*format*)
+    printf '%s\\n' '{"ok":false,"error":"a full peek must not bound the capture"}'
+    ;;
+  *'"cmd":"screenshot"'*)
+    printf '%s\\n' '{"ok":true,"imageUrl":"data:image/png;base64,aGk=","width":3600,"height":2338}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const res = await dispatch({ id: 4, method: "desktop.peek", params: { full: true } }, ctx());
+      expect(res.ok).toBe(true);
+      if (!res.ok) throw new Error("unreachable");
+      const result = res.result as { available: boolean; image?: { imageUrl: string; width: number } };
+      expect(result.available).toBe(true);
+      expect(result.image).toMatchObject({ imageUrl: "data:image/png;base64,aGk=", width: 3600 });
     });
   });
 

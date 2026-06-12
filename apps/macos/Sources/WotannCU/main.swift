@@ -19,6 +19,7 @@ import Foundation
 //   wotann-cu '{"cmd":"ax_set_value","role":"AXTextField","title":"Search","value":"hello"}'
 //   wotann-cu '{"cmd":"screenshot"}'
 //   wotann-cu '{"cmd":"screenshot","app":"TextEdit"}'
+//   wotann-cu '{"cmd":"screenshot","maxDim":1600,"format":"jpeg"}'
 //   wotann-cu '{"cmd":"click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"right_click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'
 //   wotann-cu '{"cmd":"double_click_point","x":240,"y":180,"imageWidth":1200,"imageHeight":800,"screenX":0,"screenY":0,"screenWidth":1200,"screenHeight":800}'

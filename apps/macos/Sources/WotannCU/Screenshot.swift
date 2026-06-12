@@ -22,7 +22,7 @@ func captureScreenshot(command: [String: Any] = [:]) -> [String: Any] {
         let result = blockingCaptureImage(in: bounds)
         switch result {
         case .success(let image):
-            return encodeScreenshot(image: image, bounds: bounds, app: target.app)
+            return encodeScreenshot(image: image, bounds: bounds, app: target.app, command: command)
         case .failure(let error):
             return [
                 "ok": false,
@@ -149,19 +149,31 @@ private enum ScreenshotError: LocalizedError {
     }
 }
 
-private func encodeScreenshot(image: CGImage, bounds: CGRect, app: String?) -> [String: Any] {
-    let rep = NSBitmapImageRep(cgImage: image)
-    guard let png = rep.representation(using: .png, properties: [:]) else {
+// Optional bounded output for previews: `maxDim` caps the longest edge (in-memory downscale -
+// nothing ever touches disk) and `format: "jpeg"` swaps the lossless PNG for a compact JPEG.
+// Without those fields the capture is the untouched full-resolution PNG, as before. The
+// returned width/height always describe the ENCODED image while screenX/Y/Width/Height stay
+// the real screen geometry, so click_point's image-to-screen mapping holds at any scale.
+private func encodeScreenshot(image: CGImage, bounds: CGRect, app: String?, command: [String: Any]) -> [String: Any] {
+    let scaled = downscaledIfRequested(image: image, command: command)
+    let rep = NSBitmapImageRep(cgImage: scaled)
+    let wantsJpeg = (command["format"] as? String) == "jpeg"
+    // 0.7 keeps Retina text readable while cutting roughly an order of magnitude off PNG bytes.
+    let encoded = wantsJpeg
+        ? rep.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+        : rep.representation(using: .png, properties: [:])
+    guard let encoded else {
         return [
             "ok": false,
             "error": "Could not encode the screen image.",
         ]
     }
+    let mime = wantsJpeg ? "image/jpeg" : "image/png"
     var result: [String: Any] = [
         "ok": true,
-        "imageUrl": "data:image/png;base64,\(png.base64EncodedString())",
-        "width": image.width,
-        "height": image.height,
+        "imageUrl": "data:\(mime);base64,\(encoded.base64EncodedString())",
+        "width": scaled.width,
+        "height": scaled.height,
         "screenX": Int(bounds.minX.rounded()),
         "screenY": Int(bounds.minY.rounded()),
         "screenWidth": Int(bounds.width.rounded()),
@@ -169,6 +181,29 @@ private func encodeScreenshot(image: CGImage, bounds: CGRect, app: String?) -> [
     ]
     if let app { result["app"] = app }
     return result
+}
+
+// Resample so the longest edge fits `maxDim`, preserving aspect. Degrades safely: any failure
+// to build the scaling context returns the original image rather than failing the capture.
+private func downscaledIfRequested(image: CGImage, command: [String: Any]) -> CGImage {
+    guard let maxDim = finiteNumber(command["maxDim"]), maxDim >= 64 else { return image }
+    let longest = Double(max(image.width, image.height))
+    guard longest > maxDim else { return image }
+    let scale = maxDim / longest
+    let width = max(1, Int((Double(image.width) * scale).rounded()))
+    let height = max(1, Int((Double(image.height) * scale).rounded()))
+    guard let context = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return image }
+    context.interpolationQuality = .high
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    return context.makeImage() ?? image
 }
 
 private func screenshotPoint(command: [String: Any], xKey: String, yKey: String, commandName: String) -> (point: CGPoint, failure: [String: Any]?) {
