@@ -90,7 +90,7 @@ describe("runtime/history", () => {
     });
   });
 
-  test("a read (non-consequential) is still left out, so reads do not bloat later turns (#138)", () => {
+  test("a read's CONTENT never rides the replay, and a target-less read stays out entirely (#138)", () => {
     const msgs = conversationFromEvents([
       ev(1, "user_message", { text: "what is in notes.md" }),
       ev(2, "tool_call", { id: "c1", name: "files_read", arguments: {} }),
@@ -101,6 +101,57 @@ describe("runtime/history", () => {
       { role: "user", content: "what is in notes.md" },
       { role: "assistant", content: "It says hello.", toolCalls: [] },
     ]);
+  });
+
+  test("successful reads leave a target REFERENCE, so 'which page did you check?' has an answer", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "compare the pricing pages" }),
+      ev(2, "tool_call", { id: "c1", name: "browse_read", arguments: { url: "https://example.com/pricing" } }),
+      ev(3, "tool_result", { id: "c1", ok: true, content: "a giant page body", data: null }),
+      ev(4, "tool_call", { id: "c2", name: "files_read", arguments: { path: "notes/plan.md" } }),
+      ev(5, "tool_result", { id: "c2", ok: true, content: "the plan", data: null }),
+      ev(6, "assistant_message", { text: "Compared." }),
+    ]);
+    expect(msgs[1]?.content).toBe(
+      "Compared.\n\n[Also looked at: read https://example.com/pricing; read notes/plan.md]",
+    );
+    expect(msgs[1]?.content).not.toContain("giant page body");
+  });
+
+  test("a failed read leaves no reference, and duplicates collapse with a cap", () => {
+    const events = [
+      ev(1, "user_message", { text: "scan everything" }),
+      ev(2, "tool_call", { id: "f", name: "files_read", arguments: { path: "broken.md" } }),
+      ev(3, "tool_result", { id: "f", ok: false, content: "missing", data: null }),
+    ];
+    // Eight distinct successful reads, the first one repeated - unique keeps 8, the cap keeps 6.
+    for (let i = 1; i <= 8; i += 1) {
+      events.push(ev(10 + i * 2, "tool_call", { id: `r${i}`, name: "files_read", arguments: { path: `f${i}.md` } }));
+      events.push(ev(11 + i * 2, "tool_result", { id: `r${i}`, ok: true, content: "body", data: null }));
+    }
+    events.push(ev(40, "tool_call", { id: "dup", name: "files_read", arguments: { path: "f8.md" } }));
+    events.push(ev(41, "tool_result", { id: "dup", ok: true, content: "body", data: null }));
+    events.push(ev(42, "assistant_message", { text: "Scanned." }));
+
+    const msgs = conversationFromEvents(events);
+    const content = msgs[1]?.content ?? "";
+    expect(content).not.toContain("broken.md");
+    expect(content).toContain("read f3.md; read f4.md; read f5.md; read f6.md; read f7.md; read f8.md; and 2 more");
+    expect(content.match(/read f8\.md/g)).toHaveLength(1);
+  });
+
+  test("consequential outcomes and read references ride the same fold, actions first", () => {
+    const msgs = conversationFromEvents([
+      ev(1, "user_message", { text: "check the doc then save a summary" }),
+      ev(2, "tool_call", { id: "c1", name: "files_read", arguments: { path: "doc.md" } }),
+      ev(3, "tool_result", { id: "c1", ok: true, content: "doc body", data: null }),
+      ev(4, "tool_call", { id: "c2", name: "files_write", arguments: { path: "summary.md" } }),
+      ev(5, "tool_result", { id: "c2", ok: true, content: "Wrote summary.md", data: null }),
+      ev(6, "assistant_message", { text: "Saved." }),
+    ]);
+    expect(msgs[1]?.content).toBe(
+      "Saved.\n\n[Tool actions from this turn: Wrote summary.md]\n[Also looked at: read doc.md]",
+    );
   });
 
   test("entries with a missing or non-string text are skipped, not crashed on", () => {
