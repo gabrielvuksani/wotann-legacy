@@ -76,6 +76,7 @@ import { method as projectsCreate } from "./methods/projects-create";
 import { method as projectsList } from "./methods/projects-list";
 import { method as projectsReorder } from "./methods/projects-reorder";
 import { method as projectsUpdate } from "./methods/projects-update";
+import { method as providersAway } from "./methods/providers-away";
 import { method as questionsPending } from "./methods/questions-pending";
 import { method as recipesActivate } from "./methods/recipes-activate";
 import { method as recipesCreate } from "./methods/recipes-create";
@@ -171,6 +172,7 @@ export const methods: readonly RegisteredMethod[] = [
   projectsList,
   projectsReorder,
   projectsUpdate,
+  providersAway,
   questionsPending,
   recipesActivate,
   recipesCreate,

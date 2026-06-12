@@ -130,6 +130,7 @@ describe("rpc/dispatch (generated router)", () => {
       "projects.list",
       "projects.reorder",
       "projects.update",
+      "providers.awayCredentials",
       "questions.pending",
       "recipes.activate",
       "recipes.create",
