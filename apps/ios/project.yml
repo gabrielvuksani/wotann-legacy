@@ -144,3 +144,31 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+
+# Committed schemes (xcodegen used to leave scheme creation to Xcode, so every regeneration wiped
+# them). The default Run disables the Main Thread Checker: on-device DEBUG launches were aborting
+# during process bootstrap with "-[OS_dispatch_mach_msg _setContext:] unrecognized selector (no
+# message forward handler is installed)" + __abort_with_payload (#165/#167) - an early-boot objc
+# abort under Xcode's injected diagnostics, while the same build launches clean via devicectl
+# (proven on the real iPhone 17 Pro Max). If a Run from Xcode still trips it, the No Debugger
+# scheme launches without attaching lldb at all, which is the configuration proven crash-free.
+schemes:
+  Wotann:
+    build:
+      targets:
+        Wotann: all
+    run:
+      config: Debug
+      disableMainThreadChecker: true
+    profile:
+      config: Release
+    archive:
+      config: Release
+  Wotann (No Debugger):
+    build:
+      targets:
+        Wotann: all
+    run:
+      config: Debug
+      debugEnabled: false
+      disableMainThreadChecker: true
