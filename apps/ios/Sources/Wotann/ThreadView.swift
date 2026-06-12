@@ -1298,6 +1298,7 @@ struct ConsoleComposer: View {
     @State private var showCamera = false
     @State private var showFileImporter = false
     @State private var seeded = false
+    @State private var showModelBrowser = false
     @State private var voice = VoiceDictation()
     @State private var voiceBaseText = ""
     @FocusState private var focused: Bool
@@ -1455,28 +1456,58 @@ struct ConsoleComposer: View {
         }
     }
 
-    private var modelPicker: some View {
-        Menu {
-            if !suggestedModels.isEmpty {
-                Section("Suggested") {
-                    suggestedModelEntries(suggestedModels)
-                }
+    // A native menu reads well up to a dozen-and-some rows; a 121-model provider catalog needs
+    // search. Large catalogs open the browser sheet, small ones keep the familiar quick menu.
+    private var totalModelRows: Int {
+        visibleGroups.isEmpty ? models.count : visibleGroups.reduce(0) { $0 + $1.models.count }
+    }
+
+    @ViewBuilder private var modelPicker: some View {
+        if totalModelRows > 14 {
+            Button {
+                Tactile.selection()
+                showModelBrowser = true
+            } label: {
+                pillLabel
             }
-            if visibleGroups.count > 1 {
-                ForEach(visibleGroups) { group in
-                    Section(group.label) {
-                        modelEntries(group.models, provider: group.active ? nil : group.kind)
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showModelBrowser) {
+                ModelBrowserSheet(
+                    groups: visibleGroups,
+                    fallbackModels: models,
+                    currentModelId: currentModelId,
+                    currentEffort: currentEffort,
+                    currentProviderKind: providerKind,
+                    pick: { id, effort, provider in setModel(id, effort, provider) }
+                )
+            }
+        } else {
+            Menu {
+                if !suggestedModels.isEmpty {
+                    Section("Suggested") {
+                        suggestedModelEntries(suggestedModels)
                     }
                 }
-            } else {
-                modelEntries(models, provider: nil)
+                if visibleGroups.count > 1 {
+                    ForEach(visibleGroups) { group in
+                        Section(group.label) {
+                            modelEntries(group.models, provider: group.active ? nil : group.kind)
+                        }
+                    }
+                } else {
+                    modelEntries(models, provider: nil)
+                }
+            } label: {
+                pillLabel
             }
-        } label: {
-            ViewThatFits(in: .horizontal) {
-                modelPill(maxWidth: 124, showsText: true)
-                modelPill(maxWidth: 88, showsText: true)
-                modelPill(maxWidth: nil, showsText: false)
-            }
+        }
+    }
+
+    private var pillLabel: some View {
+        ViewThatFits(in: .horizontal) {
+            modelPill(maxWidth: 124, showsText: true)
+            modelPill(maxWidth: 88, showsText: true)
+            modelPill(maxWidth: nil, showsText: false)
         }
     }
 
