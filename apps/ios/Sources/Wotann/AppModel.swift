@@ -182,6 +182,12 @@ final class AppModel {
         pairingCode = nil
         UserDefaults.standard.removeObject(forKey: nodeKey)
         UserDefaults.standard.removeObject(forKey: pairingCodeKey)
+        // Unpairing severs the trust boundary the Away keys crossed on: wipe them, the away
+        // transcript, and the cached memory snapshot - none of it belongs to the next Mac.
+        AwayCredentialsStore.clear()
+        AwayTranscriptStore.clear()
+        UserDefaults.standard.removeObject(forKey: "wotann.awayMemoryFacts")
+        awayProviderCount = 0
         link.disconnect()
         connection = .idle
         sessions = []
