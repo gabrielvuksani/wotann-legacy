@@ -61,7 +61,18 @@ describe("providers/gemini-stream", () => {
     const res = parseGeminiStream(stream, (t) => chunks.push(t));
     expect(res.content).toBe("Hello");
     expect(chunks).toEqual(["Hel", "lo"]);
-    expect(res.toolCalls).toEqual([{ id: "call_0", name: "files_read", arguments: { path: "x" } }]);
+    // Ids are minted per response batch so two responses in one turn never share a "call_0";
+    // the natives fold receipt steps by id and a repeat would merge two different actions.
+    expect(res.toolCalls).toHaveLength(1);
+    expect(res.toolCalls[0]).toMatchObject({ name: "files_read", arguments: { path: "x" } });
+    expect(res.toolCalls[0]?.id).toMatch(/^call_[0-9a-f]{8}_0$/);
+  });
+
+  test("two parsed responses never reuse a synthesized call id", () => {
+    const one = sse({ candidates: [{ content: { parts: [{ functionCall: { name: "a", args: {} } }] }, finishReason: "STOP" }] });
+    const first = parseGeminiStream(one);
+    const second = parseGeminiStream(one);
+    expect(first.toolCalls[0]?.id).not.toBe(second.toolCalls[0]?.id);
   });
 
   test("skips thought parts and surfaces error payloads", () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { ModelResponse, ToolCall } from "../core/types";
@@ -35,6 +36,10 @@ const chunkSchema = z.object({
 function createAccumulator(onDelta?: (text: string) => void) {
   const textParts: string[] = [];
   const toolCalls: ToolCall[] = [];
+  // Gemini's wire has no call ids, so the adapter mints them. A bare positional "call_0"
+  // repeats on every response of a multi-step turn, and the natives fold receipt steps by id -
+  // so a per-response batch tag keeps every synthesized id unique across the whole session.
+  const batch = randomUUID().slice(0, 8);
   let finished = false;
   let failure: string | null = null;
 
@@ -61,7 +66,7 @@ function createAccumulator(onDelta?: (text: string) => void) {
         }
         if (part.functionCall !== undefined) {
           toolCalls.push({
-            id: `call_${toolCalls.length}`,
+            id: `call_${batch}_${toolCalls.length}`,
             name: part.functionCall.name,
             arguments: (part.functionCall.args ?? {}) as Json,
           });
