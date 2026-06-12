@@ -21,6 +21,7 @@ import {
   checkNativeOnboardingPermissionsContract,
   checkIosConversationPerformanceContract,
   checkIosConversationFitContract,
+  checkClosedLidAvailabilityContract,
   checkAutopilotBriefingContract,
   allChecks,
 } from "./lib/checks";
@@ -118,6 +119,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("iOS conversation chrome avoids truncating real names", () => {
     expect(checkIosConversationFitContract().violations).toEqual([]);
+  });
+
+  test("closed-lid availability explains the display or dummy-plug requirement", () => {
+    expect(checkClosedLidAvailabilityContract().violations).toEqual([]);
   });
 
   test("autopilot exposes a reviewable native briefing contract", () => {

@@ -676,6 +676,18 @@ export function checkIosConversationFitContract(): CheckResult {
   return { name: "ios-conversation-fit-contract", violations };
 }
 
+/** D20: closed-lid availability must stay first-class, not buried as vague sleep copy. */
+export function checkClosedLidAvailabilityContract(): CheckResult {
+  const violations: string[] = [];
+  for (const path of ["apps/macos/Sources/Wotann/SettingsView.swift", "apps/ios/Sources/Wotann/SettingsView.swift"]) {
+    const text = existsSync(join(PROJECT_ROOT, path)) ? readFileSync(join(PROJECT_ROOT, path), "utf8") : "";
+    for (const required of ["Closed-lid MacBook", "display signal", "dummy plug"]) {
+      if (!text.includes(required)) violations.push(`${path}: Stay Available must surface ${required}`);
+    }
+  }
+  return { name: "closed-lid-availability-contract", violations };
+}
+
 /**
  * D17: Autopilot is only trustworthy if users can see which background work is ready, which work is
  * bounded by review, and which work is held by the daily cap. This guards the same-name briefing RPC and
@@ -748,6 +760,7 @@ export function allChecks(): CheckResult[] {
     checkNativeOnboardingPermissionsContract(),
     checkIosConversationPerformanceContract(),
     checkIosConversationFitContract(),
+    checkClosedLidAvailabilityContract(),
     checkAutopilotBriefingContract(),
   ];
 }

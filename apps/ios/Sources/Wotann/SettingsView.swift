@@ -164,9 +164,14 @@ struct SettingsView: View {
                         )
                     }
                     .tint(Ink.clay)
-                    Text("Your Mac stays awake while plugged in with the lid open, or closed with a display connected. A modern MacBook still sleeps when closed with no display. On battery, normal sleep applies.")
+                    Text("Stay Available keeps Wotann reachable on AC power. With a MacBook lid closed, macOS still needs a connected display signal; without one, lid-close sleep wins.")
                         .font(.system(size: 12))
                         .foregroundStyle(Ink.ink3)
+                    BrowserAccessNote(
+                        symbol: "display",
+                        title: "Closed-lid MacBook",
+                        text: "Plug into power and attach any external display before closing the lid. A small HDMI or USB-C dummy plug counts when you do not want a real monitor."
+                    )
                 }
                 .settingCard()
             }
