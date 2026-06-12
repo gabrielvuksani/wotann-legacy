@@ -633,6 +633,50 @@ export function checkIosConversationPerformanceContract(): CheckResult {
 }
 
 /**
+ * D19: iOS conversation chrome should prefer wrapping and scaling over truncation for user-visible titles,
+ * project names, and Mac names. This keeps the new-conversation header and mission-control context honest
+ * when real device/project names are long.
+ */
+export function checkIosConversationFitContract(): CheckResult {
+  const violations: string[] = [];
+  const threadPath = "apps/ios/Sources/Wotann/ThreadView.swift";
+  const chromePath = "apps/ios/Sources/Wotann/MissionControlChrome.swift";
+  const thread = existsSync(join(PROJECT_ROOT, threadPath)) ? readFileSync(join(PROJECT_ROOT, threadPath), "utf8") : "";
+  const chrome = existsSync(join(PROJECT_ROOT, chromePath)) ? readFileSync(join(PROJECT_ROOT, chromePath), "utf8") : "";
+
+  const headerTitleStart = thread.indexOf("Text(headerTitle)");
+  const headerTitleEnd = headerTitleStart >= 0 ? thread.indexOf("\n            }\n            HStack", headerTitleStart) : -1;
+  const headerTitleBlock = headerTitleStart >= 0 && headerTitleEnd > headerTitleStart ? thread.slice(headerTitleStart, headerTitleEnd) : "";
+  if (!headerTitleBlock.includes(".lineLimit(nil)") || !headerTitleBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
+    violations.push(`${threadPath}: ThreadHeader title must wrap instead of truncating`);
+  }
+
+  const conversationProjectStart = thread.indexOf('Text(current?.name ?? "No project")');
+  const conversationProjectEnd = conversationProjectStart >= 0 ? thread.indexOf('Image(systemName: "chevron.down")', conversationProjectStart) : -1;
+  const conversationProjectBlock = conversationProjectStart >= 0 && conversationProjectEnd > conversationProjectStart
+    ? thread.slice(conversationProjectStart, conversationProjectEnd)
+    : "";
+  if (!conversationProjectBlock.includes(".lineLimit(2)") || !conversationProjectBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
+    violations.push(`${threadPath}: conversation project chip must wrap long project names`);
+  }
+
+  const homeProjectStart = chrome.indexOf("struct ProjectChip");
+  const homeProjectEnd = homeProjectStart >= 0 ? chrome.indexOf("struct ProjectMenu", homeProjectStart) : -1;
+  const homeProjectBlock = homeProjectStart >= 0 && homeProjectEnd > homeProjectStart ? chrome.slice(homeProjectStart, homeProjectEnd) : "";
+  if (!homeProjectBlock.includes(".lineLimit(2)") || !homeProjectBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
+    violations.push(`${chromePath}: home project chip must wrap long project names`);
+  }
+
+  const connPillStart = chrome.indexOf("struct ConnPill");
+  const connPillBlock = connPillStart >= 0 ? chrome.slice(connPillStart) : "";
+  if (!connPillBlock.includes(".lineLimit(2)") || !connPillBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
+    violations.push(`${chromePath}: Mac connection pill must wrap long Mac names`);
+  }
+
+  return { name: "ios-conversation-fit-contract", violations };
+}
+
+/**
  * D17: Autopilot is only trustworthy if users can see which background work is ready, which work is
  * bounded by review, and which work is held by the daily cap. This guards the same-name briefing RPC and
  * the native cards that explain pre-approved recipe exceptions.
@@ -703,6 +747,7 @@ export function allChecks(): CheckResult[] {
     checkIosCompanionShortcutsContract(),
     checkNativeOnboardingPermissionsContract(),
     checkIosConversationPerformanceContract(),
+    checkIosConversationFitContract(),
     checkAutopilotBriefingContract(),
   ];
 }

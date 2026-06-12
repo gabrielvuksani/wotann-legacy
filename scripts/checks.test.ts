@@ -20,6 +20,7 @@ import {
   checkIosCompanionShortcutsContract,
   checkNativeOnboardingPermissionsContract,
   checkIosConversationPerformanceContract,
+  checkIosConversationFitContract,
   checkAutopilotBriefingContract,
   allChecks,
 } from "./lib/checks";
@@ -113,6 +114,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("iOS conversation live updates stay off the token-level hot path", () => {
     expect(checkIosConversationPerformanceContract().violations).toEqual([]);
+  });
+
+  test("iOS conversation chrome avoids truncating real names", () => {
+    expect(checkIosConversationFitContract().violations).toEqual([]);
   });
 
   test("autopilot exposes a reviewable native briefing contract", () => {

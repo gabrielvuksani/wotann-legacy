@@ -380,8 +380,11 @@ private struct ConversationProjectMenu: View {
                     .frame(width: 7, height: 7)
                 Text(current?.name ?? "No project")
                     .font(.system(size: 11.5, weight: .semibold))
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
+                    .allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 128, alignment: .leading)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
