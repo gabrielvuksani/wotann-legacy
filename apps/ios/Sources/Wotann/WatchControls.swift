@@ -1,8 +1,8 @@
 import SwiftUI
 
-// Compact controls for the "watch from pocket" surface. The card itself remains a semantic live view of
-// the Mac; these controls expose the two actions the current backend can honestly honor from the phone:
-// steer the running turn from the composer, or stop it between steps.
+// The one live strip above the composer while Wotann works. It owns the live status - breathing dot,
+// current step, elapsed, where - in a single compact line, with Steer/Stop always reachable. Tapping the
+// status area opens the full Work Stage; the strip alone is the default so the keyboard area stays calm.
 struct WatchControlStrip: View {
     let onSteer: () -> Void
     let onStop: () -> Void
@@ -11,6 +11,8 @@ struct WatchControlStrip: View {
     let currentSymbol: String
     let placeText: String?
     let stepCount: Int
+    var expanded: Bool = false
+    var onToggle: (() -> Void)?
 
     init(
         onSteer: @escaping () -> Void,
@@ -19,7 +21,9 @@ struct WatchControlStrip: View {
         currentStep: String? = nil,
         currentSymbol: String = "sparkles",
         placeText: String? = nil,
-        stepCount: Int = 0
+        stepCount: Int = 0,
+        expanded: Bool = false,
+        onToggle: (() -> Void)? = nil
     ) {
         self.onSteer = onSteer
         self.onStop = onStop
@@ -28,27 +32,13 @@ struct WatchControlStrip: View {
         self.currentSymbol = currentSymbol.isEmpty ? "sparkles" : currentSymbol
         self.placeText = placeText
         self.stepCount = stepCount
+        self.expanded = expanded
+        self.onToggle = onToggle
     }
 
     var body: some View {
         HStack(spacing: 9) {
-            VStack(alignment: .leading, spacing: 3) {
-                metadata
-                HStack(spacing: 5) {
-                    Image(systemName: currentSymbol)
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(Ink.clay)
-                        .frame(width: 13)
-                    Text(stepText)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Ink.ink2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .allowsTightening(true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
+            statusArea
             Spacer(minLength: 4)
             Button {
                 Tactile.selection()
@@ -84,76 +74,70 @@ struct WatchControlStrip: View {
             .layoutPriority(2)
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .background(Ink.raised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
     }
 
-    @ViewBuilder
-    private var metadata: some View {
-        if let place = cleanPlaceText {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    statusGroup
-                    WatchMetaPill(symbol: "macwindow", text: place)
+    // The tappable left side: dot + step + time on one line, the quiet where/steps line under it only
+    // when there is something to say. The chevron makes the watch window discoverable without chrome.
+    private var statusArea: some View {
+        Button {
+            guard let onToggle else { return }
+            Tactile.selection()
+            onToggle()
+        } label: {
+            HStack(spacing: 8) {
+                PulseDot()
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(stepText)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Ink.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .allowsTightening(true)
+                        if elapsed >= 1 {
+                            Text(watchClock(elapsed))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Ink.ink3)
+                                .monospacedDigit()
+                        }
+                    }
+                    if let context = contextLine {
+                        Text(context)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Ink.ink3)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    statusGroup
-                    WatchMetaPill(symbol: "macwindow", text: place, maxWidth: 168)
+                if onToggle != nil {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Ink.ink3)
                 }
             }
-        } else {
-            statusGroup
+            .contentShape(Rectangle())
         }
-    }
-
-    private var statusGroup: some View {
-        HStack(spacing: 6) {
-            PulseDot()
-            Text("LIVE")
-                .font(.system(size: 9.5, weight: .heavy))
-                .tracking(0.8)
-                .foregroundStyle(Ink.clay)
-            WatchElapsedChip(elapsed: elapsed, compact: true)
-            if stepCount > 0 {
-                WatchMetaPill(symbol: "checklist", text: "\(stepCount) steps")
-            }
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(expanded ? "Hide the work window" : "Watch the work window")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
     }
 
     private var stepText: String {
         let clean = currentStep?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return clean.isEmpty ? "Watching your Mac work" : clean
+        return clean.isEmpty ? "Working on your Mac" : clean
     }
 
-    private var cleanPlaceText: String? {
-        let clean = placeText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return clean.isEmpty ? nil : clean
-    }
-}
-
-private struct WatchMetaPill: View {
-    let symbol: String
-    let text: String
-    var maxWidth: CGFloat?
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol)
-                .font(.system(size: 8.5, weight: .bold))
-            Text(text)
-                .font(.system(size: 9.5, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .allowsTightening(true)
+    private var contextLine: String? {
+        var parts: [String] = []
+        if let place = placeText?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
+            parts.append(place)
         }
-        .foregroundStyle(Ink.ink3)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2.5)
-        .background(Ink.sunk, in: Capsule())
-        .overlay(Capsule().stroke(Ink.hair, lineWidth: 0.5))
-        .frame(maxWidth: maxWidth, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
+        if stepCount > 0 { parts.append("\(stepCount) \(stepCount == 1 ? "step" : "steps")") }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
     }
 }
 

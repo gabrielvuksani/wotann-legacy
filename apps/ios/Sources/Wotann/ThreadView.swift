@@ -730,6 +730,9 @@ private struct StagePane: View, Equatable {
     let snapshot: LiveStageSnapshot
     let onSteer: () -> Void
     let onStop: () -> Void
+    // The strip is the default; the full Stage is an opt-in window. Persisted so someone who loves
+    // watching keeps the window across turns, and someone who wants a calm composer keeps the strip.
+    @AppStorage("thread.watchStageExpanded") private var stageExpanded = false
 
     static func == (lhs: StagePane, rhs: StagePane) -> Bool {
         lhs.snapshot == rhs.snapshot
@@ -738,14 +741,20 @@ private struct StagePane: View, Equatable {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 5) {
-                WorkStage(
-                    frame: snapshot.frame,
-                    thinking: snapshot.thinking,
-                    steps: snapshot.steps,
-                    running: true,
-                    elapsed: 0,
-                    compact: true
-                )
+                if stageExpanded {
+                    WorkStage(
+                        frame: snapshot.frame,
+                        thinking: snapshot.thinking,
+                        steps: snapshot.steps,
+                        running: true,
+                        elapsed: 0,
+                        compact: true
+                    )
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .bottom)),
+                        removal: .opacity
+                    ))
+                }
                 TimelineView(.periodic(from: snapshot.startedAt, by: 1)) { context in
                     WatchControlStrip(
                         onSteer: onSteer,
@@ -754,7 +763,11 @@ private struct StagePane: View, Equatable {
                         currentStep: snapshot.pocketStep,
                         currentSymbol: snapshot.pocketSymbol,
                         placeText: snapshot.pocketPlace,
-                        stepCount: snapshot.actionStepCount
+                        stepCount: snapshot.actionStepCount,
+                        expanded: stageExpanded,
+                        onToggle: {
+                            withAnimation(.spring(duration: 0.32)) { stageExpanded.toggle() }
+                        }
                     )
                     .transaction { transaction in
                         transaction.animation = nil
