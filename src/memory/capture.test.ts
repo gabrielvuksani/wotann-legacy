@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { buildMemoryExtractionMessages, extractMemories, parseModelMemories } from "./capture";
+import { buildMemoryExtractionMessages, ephemeralInstruction, extractMemories, parseModelMemories } from "./capture";
 
 describe("memory/capture extractMemories", () => {
   test("captures an explicit 'remember that ...' request as a fact", () => {
@@ -98,5 +98,48 @@ describe("memory/capture extractMemories", () => {
       "User: my password is correct-horse-battery-staple",
     );
     expect(out).toEqual([]);
+  });
+
+  test("ephemeralInstruction flags one-off reply instructions and tests, not durable preferences", () => {
+    expect(ephemeralInstruction("You prefer the assistant to reply with exactly 'compact'")).toBe(true);
+    expect(ephemeralInstruction("Reply with exactly the word 'density'")).toBe(true);
+    expect(ephemeralInstruction("Say exactly crisp")).toBe(true);
+    expect(ephemeralInstruction("You said this is a test")).toBe(true);
+    expect(ephemeralInstruction("In your next reply, use bullet points")).toBe(true);
+    expect(ephemeralInstruction("Gabriel takes his coffee black")).toBe(false);
+    expect(ephemeralInstruction("You prefer quiet hotels")).toBe(false);
+    expect(ephemeralInstruction("You want answers to be concise")).toBe(false);
+  });
+
+  test("model-assisted parsing refuses one-off reply instructions even with matching evidence", () => {
+    const out = parseModelMemories(
+      JSON.stringify({
+        memories: [
+          {
+            kind: "preference",
+            text: "You prefer the assistant to reply with exactly 'compact'",
+            evidence: "Reply with exactly compact",
+          },
+          {
+            kind: "episode",
+            text: "You asked the assistant to reply with exactly 'crisp'",
+            evidence: "reply with exactly crisp",
+          },
+          {
+            kind: "fact",
+            text: "You said this is a test",
+            evidence: "this is a test",
+          },
+        ],
+      }),
+      "User: Reply with exactly compact. Before that: reply with exactly crisp. Also this is a test.",
+    );
+    expect(out).toEqual([]);
+  });
+
+  test("the extraction prompt forbids one-off reply instructions and tests", () => {
+    const messages = buildMemoryExtractionMessages({ userText: "x", assistantText: "y" });
+    expect(messages[1]?.content).toContain("reply with exactly");
+    expect(messages[1]?.content).toContain("test messages");
   });
 });

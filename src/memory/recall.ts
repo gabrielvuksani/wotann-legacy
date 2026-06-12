@@ -1,7 +1,69 @@
-import type { MemoryRecord } from "./types";
+import type { MemoryRecord, MemoryStore } from "./types";
 
 const PROFILE_HEADER = "What I know about you:";
 const RECALL_HEADER = "Possibly relevant right now:";
+// Stored memories are ambient context, not talking points; without this line models tend to
+// open answers by reciting profile facts ("I know you take your coffee black...") every turn.
+const USAGE_NOTE =
+  "Use these silently when they help. Do not recite, list, or bring up stored memories unless " +
+  "the user asks about them or the task genuinely needs one.";
+
+const DEFAULT_VISIBLE_LIMIT = 8;
+
+/** Where a prompt memory came from: the always-on profile block or message-relevant recall. */
+export type PromptMemoryOrigin = "profile" | "recall";
+
+export interface PromptMemory extends MemoryRecord {
+  readonly origin: PromptMemoryOrigin;
+}
+
+export interface PromptMemorySelection {
+  readonly profile: readonly MemoryRecord[];
+  readonly recalled: readonly MemoryRecord[];
+  readonly profileCount: number;
+  readonly relevantCount: number;
+  readonly totalCount: number;
+  /** The bounded, origin-tagged list shown to the user in the turn receipt. */
+  readonly visible: readonly PromptMemory[];
+}
+
+const EMPTY_SELECTION: PromptMemorySelection = {
+  profile: [],
+  recalled: [],
+  profileCount: 0,
+  relevantCount: 0,
+  totalCount: 0,
+  visible: [],
+};
+
+/**
+ * One selection pass shared by the system prompt and the `memory_recalled` receipt, so what
+ * the model sees and what the user is told never diverge. Profile entries are ambient
+ * ("always loaded"); recalled entries matched *this* message and are the ones worth
+ * announcing in the live work feed.
+ */
+export function selectPromptMemories(
+  store: MemoryStore | undefined,
+  userText: string,
+  visibleLimit = DEFAULT_VISIBLE_LIMIT,
+): PromptMemorySelection {
+  if (store === undefined) return EMPTY_SELECTION;
+  const profile = store.profile();
+  const profileIds = new Set(profile.map((record) => record.id));
+  const recalled = store.search(userText).filter((record) => !profileIds.has(record.id));
+  const visible: PromptMemory[] = [
+    ...profile.map((record): PromptMemory => ({ ...record, origin: "profile" })),
+    ...recalled.map((record): PromptMemory => ({ ...record, origin: "recall" })),
+  ].slice(0, visibleLimit);
+  return {
+    profile,
+    recalled,
+    profileCount: profile.length,
+    relevantCount: recalled.length,
+    totalCount: profile.length + recalled.length,
+    visible,
+  };
+}
 
 function bullets(records: readonly MemoryRecord[]): string {
   return records.map((r) => `- ${r.text}`).join("\n");
@@ -28,6 +90,7 @@ export function buildMemoryContext(
   if (profile.length > 0) sections.push(`${PROFILE_HEADER}\n${bullets(profile)}`);
   if (freshRecall.length > 0) sections.push(`${RECALL_HEADER}\n${bullets(freshRecall)}`);
   if (sections.length === 0) return "";
+  sections.push(USAGE_NOTE);
 
   return `<memory>\n${sections.join("\n\n")}\n</memory>`;
 }

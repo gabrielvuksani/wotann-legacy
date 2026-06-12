@@ -43,6 +43,21 @@ export function unsafeToRemember(s: string): boolean {
   return /\b(password|passcode|api\s*key|secret|token|private\s+key|recovery\s+key|credit\s+card|card\s+number|ssn|social\s+security|one[-\s]?time\s+code|2fa|mfa|auth\s+code)\b/i.test(s);
 }
 
+/**
+ * One-off reply instructions and test prompts are about a single message, not the user.
+ * Saving "reply with exactly 'compact'" as a durable preference poisons every later turn
+ * (it rides the always-loaded profile block), so the automatic capture paths refuse them.
+ */
+export function ephemeralInstruction(s: string): boolean {
+  return (
+    /\b(?:reply|respond|answer|say)\b[^.!?\n]{0,40}\bexactly\b/i.test(s) ||
+    /\bexactly the (?:word|phrase|text)\b/i.test(s) ||
+    /\bthis is (?:just )?a test\b/i.test(s) ||
+    /\btest (?:message|prompt)\b/i.test(s) ||
+    /\bin your (?:next|first) (?:reply|response|message)\b/i.test(s)
+  );
+}
+
 function evidenceText(input: { readonly userText: string; readonly assistantText: string }): string {
   return `User: ${input.userText}\nAssistant: ${input.assistantText}`;
 }
@@ -115,6 +130,7 @@ export function buildMemoryExtractionMessages(input: {
         "- evidence must be an exact quote copied from the turn.\n" +
         "- text must be phrased about the user, e.g. \"You prefer quiet hotels\".\n" +
         "- profile/preference are stable and always useful; fact/episode are specific but useful later.\n" +
+        "- never save one-off reply instructions (\"reply with exactly ...\"), test messages, or anything true only for this single request.\n" +
         "- max 5 memories.\n\n" +
         evidenceText(input),
     },
@@ -140,6 +156,7 @@ export function parseModelMemories(content: string, turnText: string): readonly 
     const key = `${item.kind}\u0000${text.toLowerCase()}`;
     if (text.length === 0 || evidence.length === 0 || seen.has(key)) continue;
     if (unsafeToRemember(text) || unsafeToRemember(evidence)) continue;
+    if (ephemeralInstruction(text) || ephemeralInstruction(evidence)) continue;
     if (!haystack.includes(normalizedEvidence(evidence))) continue;
     seen.add(key);
     out.push({ kind: item.kind, text });

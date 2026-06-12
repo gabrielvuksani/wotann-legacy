@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Json } from "../shared/json";
 import { defineTool } from "../tools/define";
 import type { RegisteredTool } from "../tools/types";
-import { unsafeToRemember } from "./capture";
+import { ephemeralInstruction, unsafeToRemember } from "./capture";
 import { memoryPrivacyAllowsWrite, memoryPrivacyRequiresReview } from "./privacy";
 import type { MemoryKind } from "./types";
 
@@ -31,6 +31,13 @@ export const rememberTool = defineTool({
 	        ok: false,
 	        content: "That looks like a credential, payment number, government ID, or one-time code. I did not save it to memory.",
 	        data: { reason: "unsafe_memory_secret" },
+	      };
+	    }
+	    if (ephemeralInstruction(args.text)) {
+	      return {
+	        ok: false,
+	        content: "That reads like a one-off reply instruction or test, not a durable fact about the user. I did not save it.",
+	        data: { reason: "ephemeral_memory_instruction" },
 	      };
 	    }
 	    const kind: MemoryKind = args.kind ?? "fact";

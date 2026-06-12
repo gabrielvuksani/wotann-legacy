@@ -831,19 +831,18 @@ final class ThreadModel: Identifiable {
                 kind: .note))
             turn.refreshLiveStageState()
         case "memory_recalled":
+            // The always-on profile block rides every turn; announcing it each run reads as a glitch
+            // ("Used memory: you take your coffee black" forever). Only message-relevant recall earns
+            // a row; ambient profile stays reviewable in the Memory tab and the recall summary.
             let memories = payload["memories"] as? [[String: Any]] ?? []
-            let total = payload["totalCount"] as? Int ?? memories.count
-            guard total > 0 else { return }
-            let first = (memories.first?["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let text: String
-            if total == 1, let first, !first.isEmpty {
-                text = "Used memory: \(shortArg(first))"
-            } else if let first, !first.isEmpty {
-                text = "Used \(total) memories, including \(shortArg(first))"
-            } else {
-                text = "Used \(total) remembered \(total == 1 ? "detail" : "details")"
-            }
-            let detail = memoryRecallStepDetail(payload: payload, memories: memories, total: total)
+            let recalled = memories.filter { memoryEntryIsRecall($0) }
+            let relevantTotal = payload["relevantCount"] as? Int ?? recalled.count
+            guard relevantTotal > 0, let first = (recalled.first?["text"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty else { return }
+            let text = relevantTotal == 1
+                ? "Recalled: \(shortArg(first))"
+                : "Recalled \(relevantTotal) memories, including \(shortArg(first))"
+            let detail = memoryRecallStepDetail(payload: payload, memories: recalled, total: relevantTotal)
             turn.steps.append(TurnStep(id: "recall-\(UUID().uuidString)", symbol: "brain",
                                        text: text, running: false, kind: .note, detail: detail))
             turn.refreshLiveStageState()
@@ -1091,6 +1090,13 @@ func stepCaption(_ tool: String, _ args: [String: Any]) -> String {
 private func shortArg(_ s: String) -> String {
     let one = s.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? s
     return one.count > 40 ? String(one.prefix(40)) + "\u{2026}" : one
+}
+
+// Origin arrives from current daemons; older events fall back to kind (fact/episode = recall).
+func memoryEntryIsRecall(_ memory: [String: Any]) -> Bool {
+    if let origin = memory["origin"] as? String { return origin == "recall" }
+    let kind = (memory["kind"] as? String) ?? ""
+    return kind == "fact" || kind == "episode"
 }
 
 private func memoryRecallStepDetail(payload: [String: Any], memories: [[String: Any]], total: Int) -> String? {

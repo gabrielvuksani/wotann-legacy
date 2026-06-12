@@ -99,6 +99,17 @@ describe("memory/tools", () => {
     expect(memory.all()).toEqual([]);
   });
 
+  test("remember refuses one-off reply instructions so test prompts cannot poison the profile", async () => {
+    const saved = await rememberTool.invoke(
+      { text: "You prefer the assistant to reply with exactly 'compact'", kind: "preference" },
+      { root: dir, memory },
+    );
+
+    expect(saved.ok).toBe(false);
+    expect(saved.data).toEqual({ reason: "ephemeral_memory_instruction" });
+    expect(memory.all()).toEqual([]);
+  });
+
   test("remember honors an explicit kind (profile -> always-loaded)", async () => {
     await rememberTool.invoke({ text: "Your name is Gabriel", kind: "profile" }, { root: dir, memory });
     expect(memory.profile().some((r) => r.text.includes("Gabriel"))).toBe(true);

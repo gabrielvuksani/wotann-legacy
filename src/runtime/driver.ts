@@ -17,7 +17,7 @@ import { unavailableProvider } from "../providers/unconfigured";
 import { providerGroupName } from "../providers/catalog";
 import { memoryPrivacyAllowsCapture, memoryPrivacyAllowsKindCapture, memoryPrivacyRequiresReview } from "../memory/privacy";
 import type { CapturedMemory } from "../memory/capture";
-import type { MemoryRecord, MemoryStore } from "../memory/types";
+import { selectPromptMemories } from "../memory/recall";
 import type { Json } from "../shared/json";
 import type { CompletionOptions, ModelProvider } from "../providers/types";
 import type { RunSubagentsInput, SubagentResult, SubagentSpec } from "../tools/types";
@@ -52,7 +52,6 @@ export interface TurnResult {
 // calls are NOT limited; only model round-trips count. Override with AGENT_MAX_MODEL_CALLS.
 const DEFAULT_MAX_MODEL_CALLS = 100;
 const MAX_REPEATED_TOOL_CALLS = 3;
-const MAX_VISIBLE_PROMPT_MEMORIES = 8;
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -207,24 +206,6 @@ function withUpdatedState(next: NextStep, state: AgentState): NextStep {
   return next.type === "call_model" ? { type: "call_model", messages: state.messages } : next;
 }
 
-function memoriesForPrompt(memory: MemoryStore | undefined, userText: string): {
-  readonly profileCount: number;
-  readonly relevantCount: number;
-  readonly totalCount: number;
-  readonly visible: readonly MemoryRecord[];
-} {
-  if (memory === undefined) return { profileCount: 0, relevantCount: 0, totalCount: 0, visible: [] };
-  const profile = memory.profile();
-  const profileIds = new Set(profile.map((record) => record.id));
-  const relevant = memory.search(userText).filter((record) => !profileIds.has(record.id));
-  const all = [...profile, ...relevant];
-  return {
-    profileCount: profile.length,
-    relevantCount: relevant.length,
-    totalCount: all.length,
-    visible: all.slice(0, MAX_VISIBLE_PROMPT_MEMORIES),
-  };
-}
 
 /**
  * Append a project's standing instructions to the base system prompt when this session is filed
@@ -492,7 +473,7 @@ export async function runTurn(
   const basePrompt = services.composeSystemPrompt
     ? await services.composeSystemPrompt(userText)
     : services.systemPrompt;
-  const promptMemories = services.composeSystemPrompt ? memoriesForPrompt(services.memory, userText) : memoriesForPrompt(undefined, userText);
+  const promptMemories = selectPromptMemories(services.composeSystemPrompt ? services.memory : undefined, userText);
   let systemPrompt = await withProjectContext(basePrompt, priorEvents, services);
   const accessNote = renderAccessNote(access);
   if (accessNote) systemPrompt = systemPrompt && systemPrompt.length > 0 ? `${systemPrompt}\n\n${accessNote}` : accessNote;
@@ -550,6 +531,7 @@ export async function runTurn(
         text: memory.text,
         source: memory.source,
         createdAt: memory.createdAt,
+        origin: memory.origin,
       })),
     });
   }

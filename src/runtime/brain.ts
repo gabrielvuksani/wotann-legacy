@@ -1,4 +1,4 @@
-import { buildMemoryContext } from "../memory/recall";
+import { buildMemoryContext, selectPromptMemories } from "../memory/recall";
 import type { MemoryStore } from "../memory/types";
 import { renderPersona } from "../persona/render";
 import type { Persona } from "../persona/types";
@@ -68,7 +68,10 @@ export function composeSystemPrompt(
           ? MEMORY_REVIEW_INSTRUCTION
           : MEMORY_INSTRUCTION,
       );
-      const memory = buildMemoryContext(store.profile(), store.search(userText));
+      // The same selection pass feeds the driver's memory_recalled receipt, so the prompt
+      // and what the user is shown cannot drift apart.
+      const selection = selectPromptMemories(store, userText);
+      const memory = buildMemoryContext(selection.profile, selection.recalled);
       if (memory.length > 0) parts.push(memory);
     }
     return parts.filter((part) => part.length > 0).join("\n\n");

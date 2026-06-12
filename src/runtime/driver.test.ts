@@ -525,7 +525,7 @@ describe("runtime/driver", () => {
         profileCount: 1,
         relevantCount: 0,
         totalCount: 1,
-        memories: [{ kind: "profile", text: "Your name is Gabriel" }],
+        memories: [{ kind: "profile", text: "Your name is Gabriel", origin: "profile" }],
       });
     } finally {
       memory.close();
