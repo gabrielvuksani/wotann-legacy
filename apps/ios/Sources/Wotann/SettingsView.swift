@@ -32,6 +32,8 @@ struct SettingsView: View {
     @State private var apiKeyModel = ""
     @State private var apiKeyBaseUrl = ""
 
+    // Settings used to be one ~15-card scroll; the calm top level keeps the two
+    // glance-and-set controls inline and pushes everything deep onto focused subpages.
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: "Settings")
@@ -39,12 +41,80 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     appearanceControl
                     appLockControl
-                    modelProviderControl
-                    browserAllowlistControl
-                    mcpServersControl
-                    chatImportControl
-                    memoryPrivacyControl
-                    autonomyMode
+                    settingsLink("cpu", "Models & providers", value: nil) {
+                        settingsPage("Models & providers") { modelProviderControl }
+                    }
+                    settingsLink("sparkles", "Autonomy", value: autonomyModeLabel) {
+                        autonomyPage
+                    }
+                    settingsLink("brain", "Memory & privacy", value: nil) {
+                        settingsPage("Memory & privacy") { memoryPrivacyControl }
+                    }
+                    settingsLink("globe", "Web access", value: nil) {
+                        settingsPage("Web access") { browserAllowlistControl }
+                    }
+                    settingsLink("wrench.and.screwdriver", "Tools & MCP servers", value: mcpSummary) {
+                        settingsPage("Tools & MCP servers") { mcpServersControl }
+                    }
+                    settingsLink("square.and.arrow.down", "Import chats", value: nil) {
+                        settingsPage("Import chats") { chatImportControl }
+                    }
+                }
+                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 36)
+            }
+        }
+        .background(Ink.paper)
+        .sheet(isPresented: $mcpAddPresented) {
+            McpAddServerSheet(
+                name: $mcpAddName,
+                command: $mcpAddCommand,
+                url: $mcpAddUrl,
+                args: $mcpAddArgs,
+                env: $mcpAddEnv
+            ) { checkAfterInstall in
+                Task {
+                    await app.installMcpServer(
+                        name: mcpAddName,
+                        command: mcpAddCommand,
+                        url: mcpAddUrl,
+                        argsText: mcpAddArgs,
+                        envText: mcpAddEnv,
+                        checkAfterInstall: checkAfterInstall
+                    )
+                    mcpAddPresented = false
+                    mcpAddName = ""
+                    mcpAddCommand = ""
+                    mcpAddUrl = ""
+                    mcpAddArgs = ""
+                    mcpAddEnv = ""
+                }
+            }
+        }
+    }
+
+    private var autonomyModeLabel: String {
+        let mode = app.autonomySettings.mode
+        return mode == "off" ? "Off" : mode.prefix(1).uppercased() + mode.dropFirst()
+    }
+
+    private var mcpSummary: String? {
+        app.mcpServers.isEmpty ? nil : "\(app.mcpServers.count)"
+    }
+
+    // One focused subpage: the existing control(s), unchanged, on their own calm screen.
+    private func settingsPage<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 36)
+        }
+        .background(Ink.paper)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var autonomyPage: some View {
+        settingsPage("Autonomy") {
+            autonomyMode
                     StepperRow(
                         symbol: "clock",
                         title: "Journal hour",
@@ -75,44 +145,46 @@ struct SettingsView: View {
                             set: { value in Task { await app.updateAutonomySettings(autopilotDailyLimit: value) } }
                         )
                     )
-                    autonomyBriefingCard
-                    goalsSection
-                    goalRunsSection
-                    latestJournal
-                    latestImprovement
-                }
-                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 36)
-            }
+            autonomyBriefingCard
+            goalsSection
+            goalRunsSection
+            latestJournal
+            latestImprovement
         }
-        .background(Ink.paper)
         .task { await app.loadAutonomyReview() }
         .refreshable { await app.loadAutonomyReview() }
-        .sheet(isPresented: $mcpAddPresented) {
-            McpAddServerSheet(
-                name: $mcpAddName,
-                command: $mcpAddCommand,
-                url: $mcpAddUrl,
-                args: $mcpAddArgs,
-                env: $mcpAddEnv
-            ) { checkAfterInstall in
-                Task {
-                    await app.installMcpServer(
-                        name: mcpAddName,
-                        command: mcpAddCommand,
-                        url: mcpAddUrl,
-                        argsText: mcpAddArgs,
-                        envText: mcpAddEnv,
-                        checkAfterInstall: checkAfterInstall
-                    )
-                    mcpAddPresented = false
-                    mcpAddName = ""
-                    mcpAddCommand = ""
-                    mcpAddUrl = ""
-                    mcpAddArgs = ""
-                    mcpAddEnv = ""
+    }
+
+    // A navigation row to one settings subpage: icon, name, current value at a glance.
+    private func settingsLink<Destination: View>(
+        _ symbol: String,
+        _ title: String,
+        value: String?,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Ink.clay)
+                    .frame(width: 22)
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.ink)
+                Spacer(minLength: 8)
+                if let value {
+                    Text(value).font(.system(size: 12)).foregroundStyle(Ink.ink3).lineLimit(1)
                 }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Ink.ink3)
             }
+            .padding(.horizontal, 13).padding(.vertical, 13)
+            .background(Ink.card, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Ink.hair, lineWidth: 0.5))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(TouchButton())
     }
 
     private var hourLabel: String {
