@@ -1,41 +1,135 @@
 import SwiftUI
 import UIKit
 
-// The locked iOS design language (apps/macos/design/IOS-HOME-1PLUS.html, locked 2026-06-06): warm paper
-// and ink with one clay accent, an editorial serif for headlines and the Ledger, hierarchy from type
-// weight and three ink opacities rather than color. The app ships BOTH a warm-light and a warm-dark theme
-// with DARK as the default (Gabriel: "dark is better, design-wise"). Every token below resolves to a light
-// or a dark value from the active color scheme, so the hundreds of Ink.* callsites adapt with no change:
-// the theme is one setting (AppModel.appearance) that forces the app's color scheme, and these dynamic
-// colors follow it. The exact values are from the canonical mockup, so the app matches the lock.
+// The iOS visual identity system. One token vocabulary (Ink.*), several THEME PACKS: each pack
+// supplies a full light+dark palette and a display typeface, so the whole app re-skins from one
+// setting without touching its hundreds of call sites. Nightfall (warm graphite + brass, plain
+// SF) is the default; Clay is the original paper/clay/serif look for anyone who wants it back;
+// Graphite and Moss are cooler/greener voices. Dark stays the default appearance. Identity is
+// scope- and model-agnostic by rule: no pack references any provider's branding.
+
+// One mode's worth of a pack: every solid surface/ink/accent value as 0xRRGGBB.
+struct PackColors {
+    let paper: UInt, raised: UInt, card: UInt, sunk: UInt, screen: UInt
+    let ink: UInt, ink2: UInt, ink3: UInt, onInk: UInt
+    let accent: UInt, accentInk: UInt, ok: UInt, warm: UInt
+    let glint: UInt, tile: UInt
+}
+
+enum ThemePack: String, CaseIterable, Identifiable {
+    case nightfall, clay, graphite, moss
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .nightfall: return "Nightfall"
+        case .clay: return "Clay"
+        case .graphite: return "Graphite"
+        case .moss: return "Moss"
+        }
+    }
+
+    // The display typeface is part of the identity: Clay keeps the editorial serif; the others
+    // speak SF (plain, rounded, or mono) so the default no longer reads like anyone else's brand.
+    var display: Font.Design {
+        switch self {
+        case .nightfall: return .default
+        case .clay: return .serif
+        case .graphite: return .rounded
+        case .moss: return .monospaced
+        }
+    }
+
+    var light: PackColors {
+        switch self {
+        case .nightfall: return PackColors(
+            paper: 0xF2F1EC, raised: 0xE9E7E0, card: 0xFBFAF7, sunk: 0xECEAE3, screen: 0xFFFFFF,
+            ink: 0x191915, ink2: 0x67645B, ink3: 0x9C998F, onInk: 0xF6F5F0,
+            accent: 0xA87A1C, accentInk: 0x8A6210, ok: 0x3E7A4F, warm: 0xB9763A,
+            glint: 0xF4F2EC, tile: 0xE3DFD2)
+        case .clay: return PackColors(
+            paper: 0xEAE6DE, raised: 0xE3DED4, card: 0xFCFAF5, sunk: 0xF1ECE4, screen: 0xFFFFFF,
+            ink: 0x1B1814, ink2: 0x6E6056, ink3: 0xA89E91, onInk: 0xF6F2EA,
+            accent: 0xAE5230, accentInk: 0x8C3F22, ok: 0x3E7A4F, warm: 0xB9763A,
+            glint: 0xF6EFE9, tile: 0xE7DDCD)
+        case .graphite: return PackColors(
+            paper: 0xF1F2F5, raised: 0xE7E9EE, card: 0xFBFCFE, sunk: 0xEAECF1, screen: 0xFFFFFF,
+            ink: 0x16181D, ink2: 0x5D6370, ink3: 0x959BA8, onInk: 0xF5F7FB,
+            accent: 0x3265D6, accentInk: 0x2752AE, ok: 0x2F7D62, warm: 0xAD7E37,
+            glint: 0xF2F4F8, tile: 0xDFE3EB)
+        case .moss: return PackColors(
+            paper: 0xEEF2EC, raised: 0xE3E9E1, card: 0xFAFCF9, sunk: 0xE8EDE6, screen: 0xFFFFFF,
+            ink: 0x16201A, ink2: 0x5C6E62, ink3: 0x90A095, onInk: 0xF2F7F1,
+            accent: 0x247A4C, accentInk: 0x1B603B, ok: 0x3E7A4F, warm: 0xA8823B,
+            glint: 0xF0F4EE, tile: 0xDCE4DA)
+        }
+    }
+
+    var dark: PackColors {
+        switch self {
+        case .nightfall: return PackColors(
+            paper: 0x131311, raised: 0x1C1C19, card: 0x21211D, sunk: 0x181815, screen: 0x282822,
+            ink: 0xEDEDE6, ink2: 0xABA89C, ink3: 0x76746B, onInk: 0x161613,
+            accent: 0xD9962E, accentInk: 0xE8B45F, ok: 0x6FAE80, warm: 0xD79A52,
+            glint: 0x191915, tile: 0x2F2C23)
+        case .clay: return PackColors(
+            paper: 0x16120D, raised: 0x231D15, card: 0x262019, sunk: 0x1B1610, screen: 0x2B241B,
+            ink: 0xF1EBE0, ink2: 0xB6AB9A, ink3: 0x7E7466, onInk: 0x1B1610,
+            accent: 0xCD6B3D, accentInk: 0xE2895C, ok: 0x6FAE80, warm: 0xD79A52,
+            glint: 0x1A1610, tile: 0x33291C)
+        case .graphite: return PackColors(
+            paper: 0x101114, raised: 0x191B1F, card: 0x1E2025, sunk: 0x15171B, screen: 0x24262C,
+            ink: 0xE8EAF0, ink2: 0xA3A8B5, ink3: 0x6E7480, onInk: 0x14161A,
+            accent: 0x5B8DEF, accentInk: 0x86ABF5, ok: 0x5FAE8E, warm: 0xD0A35C,
+            glint: 0x14161A, tile: 0x2A2D35)
+        case .moss: return PackColors(
+            paper: 0x0E1310, raised: 0x161D18, card: 0x1A231C, sunk: 0x121A14, screen: 0x202A22,
+            ink: 0xE4EEE5, ink2: 0x9FB3A3, ink3: 0x6B7F6F, onInk: 0x101711,
+            accent: 0x4FBF7E, accentInk: 0x7AD8A2, ok: 0x6FAE80, warm: 0xC9A24E,
+            glint: 0x111812, tile: 0x27332A)
+        }
+    }
+}
+
+// The active pack. Views read it indirectly through every Ink token; switching writes the default,
+// updates this global, and the app root re-identifies (WotannApp `.id`) so everything re-resolves.
+enum CurrentTheme {
+    static let storageKey = "theme.pack"
+    static var pack: ThemePack = {
+        guard let raw = UserDefaults.standard.string(forKey: storageKey),
+              let saved = ThemePack(rawValue: raw) else { return .nightfall }
+        return saved
+    }()
+}
+
 enum Ink {
-    static let paper  = dyn(0xEAE6DE, 0x16120D)   // the canvas / background
-    static let raised = dyn(0xE3DED4, 0x231D15)   // a step up from paper
-    static let card   = dyn(0xFCFAF5, 0x262019)   // the touchable surface
-    static let sunk   = dyn(0xF1ECE4, 0x1B1610)   // an inset (chips, fields, window chrome)
-    static let screen = dyn(0xFFFFFF, 0x2B241B)   // the brightest lit surface (a watched page, a window's content)
-    static let ink    = dyn(0x1B1814, 0xF1EBE0)   // primary text and solid buttons
-    static let ink2   = dyn(0x6E6056, 0xB6AB9A)   // secondary text
-    static let ink3   = dyn(0xA89E91, 0x7E7466)   // tertiary text and placeholders
-    static let onInk  = dyn(0xF6F2EA, 0x1B1610)   // text on an ink surface (ink inverts, so this does too)
-    static let clay   = dyn(0xAE5230, 0xCD6B3D)   // the one accent, spent reluctantly
-    static let clayInk = dyn(0x8C3F22, 0xE2895C)  // clay text on a clay tint (darker on light, lighter on dark)
-    static let ok     = dyn(0x3E7A4F, 0x6FAE80)   // free / safe
-    static let warm   = dyn(0xB9763A, 0xD79A52)   // in-progress timers
+    static let paper  = token(\.paper)    // the canvas / background
+    static let raised = token(\.raised)   // a step up from paper
+    static let card   = token(\.card)     // the touchable surface
+    static let sunk   = token(\.sunk)     // an inset (chips, fields, window chrome)
+    static let screen = token(\.screen)   // the brightest lit surface (a watched page, a window's content)
+    static let ink    = token(\.ink)      // primary text and solid buttons
+    static let ink2   = token(\.ink2)     // secondary text
+    static let ink3   = token(\.ink3)     // tertiary text and placeholders
+    static let onInk  = token(\.onInk)    // text on an ink surface (ink inverts, so this does too)
+    static let clay   = token(\.accent)   // the one accent, spent reluctantly (named for the original pack)
+    static let clayInk = token(\.accentInk) // accent text on an accent tint
+    static let ok     = token(\.ok)       // free / safe
+    static let warm   = token(\.warm)     // in-progress timers
 
-    // The inner core of the clay cursor: it tracks the surface (near-white on light, near-black on dark), so
-    // the cursor reads as a clay ring rather than a filled bullseye in either theme. (the locked --innerdot)
-    static let glint = dyn(0xF6EFE9, 0x1A1610)
+    // The inner core of the accent cursor: it tracks the surface (near-white on light, near-black on
+    // dark), so the cursor reads as a ring rather than a filled bullseye in either appearance.
+    static let glint = token(\.glint)
 
-    // The little element-icon tile in a perceived row (was a warm gradient): a flat, recessed surface that
-    // adapts, in keeping with the no-decorative-gradient rule.
-    static let tile = dyn(0xE7DDCD, 0x33291C)
+    // The little element-icon tile in a perceived row: a flat, recessed surface that adapts.
+    static let tile = token(\.tile)
 
-    // Opacity-based tokens: warm-black hairlines on light, warm-white on dark; the clay wash per theme.
-    static let hair     = warmLine(light: 0.07, dark: 0.085)  // the lightest divider
-    static let hair2    = warmLine(light: 0.13, dark: 0.16)   // a firmer divider / border
-    static let clayTint = clayWash(light: 0.09, dark: 0.15)   // the cursor's warm wash, target fills
-    static let clayLine = clayWash(light: 0.32, dark: 0.42)   // a clay border on a target / needs-you
+    // Opacity-based tokens: ink-colored hairlines, accent-colored washes - derived from the active
+    // pack so every theme's dividers and target fills stay in its own family.
+    static let hair     = inkLine(light: 0.07, dark: 0.085)  // the lightest divider
+    static let hair2    = inkLine(light: 0.13, dark: 0.16)   // a firmer divider / border
+    static let clayTint = accentWash(light: 0.09, dark: 0.15) // the cursor's wash, target fills
+    static let clayLine = accentWash(light: 0.32, dark: 0.42) // an accent border on a target / needs-you
 
     // The modal scrim: a light dim on paper, a heavier dim on dark, so a sheet reads over either ground.
     static let scrim = Color(uiColor: UIColor { trait in
@@ -57,30 +151,32 @@ enum Tactile {
     }
 }
 
-// Build a color that resolves to one warm hex on light and another on dark: the heart of the theme system.
-private func dyn(_ light: UInt, _ dark: UInt) -> Color {
+// Build a color that resolves from the ACTIVE pack's palette for the current appearance: the heart
+// of the theme system. The provider closure runs at resolve time, so a pack switch (which forces a
+// root re-identify) re-reads CurrentTheme.pack everywhere with zero call-site changes.
+private func token(_ keyPath: KeyPath<PackColors, UInt>) -> Color {
     Color(uiColor: UIColor { trait in
-        UIColor(rgb: trait.userInterfaceStyle == .dark ? dark : light)
+        let colors = trait.userInterfaceStyle == .dark ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+        return UIColor(rgb: colors[keyPath: keyPath])
     })
 }
 
-// A warm-ink hairline at an opacity: warm-black (27,24,20) on light, warm-white (241,235,224) on dark, so a
-// divider always reads against the surface it sits on.
-private func warmLine(light: Double, dark: Double) -> Color {
+// An ink-colored hairline at an opacity, from the active pack, so a divider always reads as part of
+// that pack's family against the surface it sits on.
+private func inkLine(light: Double, dark: Double) -> Color {
     Color(uiColor: UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 241 / 255, green: 235 / 255, blue: 224 / 255, alpha: dark)
-            : UIColor(red: 27 / 255, green: 24 / 255, blue: 20 / 255, alpha: light)
+        let dark_ = trait.userInterfaceStyle == .dark
+        let colors = dark_ ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+        return UIColor(rgb: colors.ink).withAlphaComponent(dark_ ? dark : light)
     })
 }
 
-// The clay accent at an opacity, per theme (light clay 174,82,48 / dark clay 205,107,61): the cursor wash,
-// a target fill, a clay border.
-private func clayWash(light: Double, dark: Double) -> Color {
+// The pack's accent at an opacity: the cursor wash, a target fill, an accent border.
+private func accentWash(light: Double, dark: Double) -> Color {
     Color(uiColor: UIColor { trait in
-        trait.userInterfaceStyle == .dark
-            ? UIColor(red: 205 / 255, green: 107 / 255, blue: 61 / 255, alpha: dark)
-            : UIColor(red: 174 / 255, green: 82 / 255, blue: 48 / 255, alpha: light)
+        let dark_ = trait.userInterfaceStyle == .dark
+        let colors = dark_ ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+        return UIColor(rgb: colors.accent).withAlphaComponent(dark_ ? dark : light)
     })
 }
 
@@ -115,9 +211,14 @@ extension Color {
 }
 
 extension Font {
-    // New York (the editorial serif) at a size and weight: headlines, the brand, the Ledger verbs.
+    // The active pack's display face at a size and weight: headlines, the brand, the Ledger verbs.
+    // Serif only when the Clay pack asks for it - the default identity speaks SF.
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: CurrentTheme.pack.display)
+    }
+    // The historical name for the display face; every call site now renders the themed design.
     static func serif(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+        display(size, weight)
     }
     // SF Mono, for the Ledger's targets and any verbatim payload (a command, a url).
     static func monoUI(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {

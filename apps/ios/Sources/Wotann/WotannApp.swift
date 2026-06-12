@@ -23,6 +23,9 @@ struct WotannApp: App {
                 // Dark by default; follows the You > Appearance setting. Set at the window root so it themes
                 // the whole app, the secondary tabs, and the full-screen thread cover alike.
                 .preferredColorScheme(app.colorScheme)
+                // A pack switch re-identifies the root so every Ink token and display font re-resolves
+                // against the new palette; rare enough that a full rebuild is the simple, correct move.
+                .id(app.themePack)
                 .task {
                     appLock.refreshAvailability()
                     app.loadShortcutHandoff()

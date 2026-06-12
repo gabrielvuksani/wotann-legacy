@@ -47,7 +47,7 @@ struct SettingsView: View {
                     settingsLink("sparkles", "Autonomy", value: autonomyModeLabel) {
                         autonomyPage
                     }
-                    settingsLink("brain", "Memory & privacy", value: nil) {
+                    settingsLink("bookmark", "Memory & privacy", value: nil) {
                         settingsPage("Memory & privacy") { memoryPrivacyControl }
                     }
                     settingsLink("globe", "Web access", value: nil) {
@@ -196,7 +196,7 @@ struct SettingsView: View {
 
     private var appearanceControl: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingTitle(symbol: "circle.lefthalf.filled", title: "Appearance", value: app.appearance.label)
+            SettingTitle(symbol: "circle.lefthalf.filled", title: "Appearance", value: "\(app.themePack.label) \u{00B7} \(app.appearance.label)")
             HStack(spacing: 6) {
                 ForEach(AppModel.Appearance.allCases) { option in
                     Button { app.appearance = option } label: {
@@ -207,6 +207,39 @@ struct SettingsView: View {
                             .background(app.appearance == option ? Ink.ink : Ink.sunk, in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
+                }
+            }
+            // The identity packs: each swatch previews its dark paper + accent, in its own display
+            // face, so the choice reads before it is made. The whole app re-skins on tap.
+            HStack(spacing: 6) {
+                ForEach(ThemePack.allCases) { pack in
+                    Button {
+                        Tactile.selection()
+                        app.themePack = pack
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(hex: pack.dark.paper))
+                                    .frame(width: 26, height: 26)
+                                    .overlay(Circle().stroke(Ink.hair2, lineWidth: 0.5))
+                                Circle()
+                                    .fill(Color(hex: pack.dark.accent))
+                                    .frame(width: 10, height: 10)
+                            }
+                            Text(pack.label)
+                                .font(.system(size: 10.5, weight: .semibold, design: pack.display))
+                                .foregroundStyle(app.themePack == pack ? Ink.ink : Ink.ink3)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(app.themePack == pack ? AnyShapeStyle(Ink.sunk) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(app.themePack == pack ? Ink.clayLine : Color.clear, lineWidth: 1))
+                    }
+                    .buttonStyle(TouchButton())
+                    .accessibilityLabel("\(pack.label) theme")
                 }
             }
         }

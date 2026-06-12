@@ -80,6 +80,15 @@ final class AppModel {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: themeKey) }
     }
 
+    // The visual identity pack (palette + display face). Switching writes the default, updates the
+    // global every Ink token reads, and the app root re-identifies so the whole app re-resolves.
+    var themePack: ThemePack {
+        didSet {
+            UserDefaults.standard.set(themePack.rawValue, forKey: CurrentTheme.storageKey)
+            CurrentTheme.pack = themePack
+        }
+    }
+
     enum Appearance: String, CaseIterable, Identifiable {
         case dark, light, system
         var id: String { rawValue }
@@ -128,6 +137,8 @@ final class AppModel {
     init() {
         // Dark is the default until the user picks otherwise (the choice persists in UserDefaults).
         appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: themeKey) ?? "") ?? .dark
+        // The identity pack global already loaded itself from UserDefaults at startup.
+        themePack = CurrentTheme.pack
         // A real pairing persists in UserDefaults; WOTANN_HOME_NODE is a dev/testing seed (e.g. to point
         // the Simulator at a bridge on this Mac) that neither persists nor overrides a real pairing.
         homeNodeID = UserDefaults.standard.string(forKey: nodeKey)
