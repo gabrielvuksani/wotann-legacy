@@ -10,9 +10,9 @@ export function checkMacCapabilitiesSurfaceContract(): { readonly name: string; 
   const clientPath = "apps/macos/Sources/Wotann/DaemonClient.swift";
   const modelPath = "apps/macos/Sources/Wotann/CapabilityModels.swift";
   const settingsPath = "apps/macos/Sources/Wotann/SettingsView.swift";
-  const componentsPath = "apps/macos/Sources/Wotann/SettingsComponents.swift";
+  const capabilityViewPath = "apps/macos/Sources/Wotann/SettingsCapabilities.swift";
   const sources = new Map(
-    [appModelPath, appAuthPath, clientPath, modelPath, settingsPath, componentsPath].map((path) => [
+    [appModelPath, appAuthPath, clientPath, modelPath, settingsPath, capabilityViewPath].map((path) => [
       path,
       existsSync(join(PROJECT_ROOT, path)) ? readFileSync(join(PROJECT_ROOT, path), "utf8") : "",
     ]),
@@ -26,14 +26,14 @@ export function checkMacCapabilitiesSurfaceContract(): { readonly name: string; 
     [appModelPath, "loadTools()"],
     [appAuthPath, "func loadTools()"],
     [settingsPath, "capabilitiesSection"],
-    [settingsPath, "What Wotann can do"],
-    [settingsPath, "capabilityGroups"],
-    [componentsPath, "struct CapabilityGroupCard"],
-    [componentsPath, "struct CapabilityRow"],
+    [capabilityViewPath, "var capabilitiesSection"],
+    [capabilityViewPath, "What Wotann can do"],
+    [capabilityViewPath, "capabilityGroups"],
+    [capabilityViewPath, "struct CapabilityGroupCard"],
+    [capabilityViewPath, "struct CapabilityRow"],
   ] as const) {
     if (!sources.get(path)?.includes(required)) violations.push(`${path}: missing ${required}`);
   }
 
   return { name: "mac-capabilities-surface-contract", violations };
 }
-

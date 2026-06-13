@@ -481,56 +481,6 @@ struct SettingsView: View {
         }
     }
 
-    // What Wotann can actually do on this Mac, from the daemon's tool registry. The same RPC powers the
-    // iPhone's "What Wotann can do" surface, so desktop users see abilities and setup gaps in one place.
-    @ViewBuilder private var capabilitiesSection: some View {
-        if !app.tools.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionLabel("What Wotann can do")
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingTitle(
-                        symbol: "wand.and.stars",
-                        title: "Abilities",
-                        value: "\(availableToolCount) of \(app.tools.count) ready"
-                    )
-                    Text("This list comes from the live tool registry, so it reflects what this Mac can really ask Wotann to do.")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    LazyVGrid(columns: capabilityColumns, alignment: .leading, spacing: 10) {
-                        ForEach(capabilityGroups, id: \.title) { group in
-                            CapabilityGroupCard(title: group.title, tools: group.tools)
-                        }
-                    }
-                }
-                .settingsCard()
-            }
-        }
-    }
-
-    private var capabilityColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: 240), spacing: 10, alignment: .top)]
-    }
-
-    private var availableToolCount: Int {
-        app.tools.filter(\.available).count
-    }
-
-    private var capabilityGroups: [(title: String, tools: [ToolInfo])] {
-        let order: [(key: String, title: String)] = [
-            ("files", "Your files"),
-            ("browser", "The web"),
-            ("desktop", "Your Mac"),
-            ("memory", "Memory"),
-            ("system", "System"),
-            ("other", "In a chat"),
-        ]
-        return order.compactMap { entry in
-            let group = app.tools.filter { $0.category == entry.key }
-            return group.isEmpty ? nil : (title: entry.title, tools: group)
-        }
-    }
-
     private var browserAllowlistControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Browser access")
