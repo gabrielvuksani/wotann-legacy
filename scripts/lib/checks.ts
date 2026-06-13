@@ -608,21 +608,21 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   const stagePath = "apps/ios/Sources/Wotann/ThreadStage.swift";
   const messagesPath = "apps/ios/Sources/Wotann/ThreadMessages.swift";
   const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
-  const modelPath = "apps/ios/Sources/Wotann/ThreadModel.swift";
+  const turnModelPath = "apps/ios/Sources/Wotann/ThreadTurnModels.swift";
   const view = existsSync(join(PROJECT_ROOT, viewPath)) ? readFileSync(join(PROJECT_ROOT, viewPath), "utf8") : "";
   const stage = existsSync(join(PROJECT_ROOT, stagePath)) ? readFileSync(join(PROJECT_ROOT, stagePath), "utf8") : "";
   const messages = existsSync(join(PROJECT_ROOT, messagesPath)) ? readFileSync(join(PROJECT_ROOT, messagesPath), "utf8") : "";
   const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
-  const model = existsSync(join(PROJECT_ROOT, modelPath)) ? readFileSync(join(PROJECT_ROOT, modelPath), "utf8") : "";
+  const turnModel = existsSync(join(PROJECT_ROOT, turnModelPath)) ? readFileSync(join(PROJECT_ROOT, turnModelPath), "utf8") : "";
 
   if (!messages.includes("if live {\n            Text(text).textSelection(.disabled)") || !messages.includes("if !live { parsed = Self.render(text) }")) {
     violations.push(`${messagesPath}: ThreadAnswer must render live text plainly and parse markdown only after settling`);
   }
-  if (!model.includes("@ObservationIgnored var liveStageState = LiveStageTurnState()")) {
-    violations.push(`${modelPath}: Turn must keep an ignored cached LiveStageTurnState for the Watch card`);
+  if (!turnModel.includes("@ObservationIgnored var liveStageState = LiveStageTurnState()")) {
+    violations.push(`${turnModelPath}: Turn must keep an ignored cached LiveStageTurnState for the Watch card`);
   }
-  if (!model.includes("var liveStageRevision = 0")) {
-    violations.push(`${modelPath}: Turn must expose a coarse liveStageRevision signal`);
+  if (!turnModel.includes("var liveStageRevision = 0")) {
+    violations.push(`${turnModelPath}: Turn must expose a coarse liveStageRevision signal`);
   }
   if (!stage.includes("_ = turn.liveStageRevision") || !stage.includes("let state = turn.liveStageState")) {
     violations.push(`${stagePath}: LiveStageSnapshot must observe liveStageRevision and read liveStageState`);
