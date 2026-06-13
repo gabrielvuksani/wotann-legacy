@@ -689,7 +689,7 @@ export function checkIosConversationFitContract(): CheckResult {
 /** D20: closed-lid availability must stay first-class, not buried as vague sleep copy. */
 export function checkClosedLidAvailabilityContract(): CheckResult {
   const violations: string[] = [];
-  for (const path of ["apps/macos/Sources/Wotann/SettingsView.swift", "apps/ios/Sources/Wotann/SettingsView.swift"]) {
+  for (const path of ["apps/macos/Sources/Wotann/SettingsView.swift", "apps/ios/Sources/Wotann/SettingsAutonomyPage.swift"]) {
     const text = existsSync(join(PROJECT_ROOT, path)) ? readFileSync(join(PROJECT_ROOT, path), "utf8") : "";
     for (const required of ["Closed-lid MacBook", "display signal", "dummy plug"]) {
       if (!text.includes(required)) violations.push(`${path}: Stay Available must surface ${required}`);
@@ -710,7 +710,7 @@ export function checkAutopilotBriefingContract(): CheckResult {
   const macModelsPath = "apps/macos/Sources/Wotann/AutonomyModels.swift";
   const iosModelsPath = "apps/ios/Sources/Wotann/AutonomyWireModels.swift";
   const macSettingsPath = "apps/macos/Sources/Wotann/SettingsView.swift";
-  const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
+  const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsAutonomyPage.swift";
   const iosMissionPath = "apps/ios/Sources/Wotann/MissionControlProactive.swift";
   const briefing = existsSync(join(PROJECT_ROOT, briefingPath)) ? readFileSync(join(PROJECT_ROOT, briefingPath), "utf8") : "";
   const rpc = existsSync(join(PROJECT_ROOT, rpcPath)) ? readFileSync(join(PROJECT_ROOT, rpcPath), "utf8") : "";
