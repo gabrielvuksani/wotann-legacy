@@ -603,8 +603,10 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
 export function checkIosConversationPerformanceContract(): CheckResult {
   const violations: string[] = [];
   const viewPath = "apps/ios/Sources/Wotann/ThreadView.swift";
+  const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
   const modelPath = "apps/ios/Sources/Wotann/ThreadModel.swift";
   const view = existsSync(join(PROJECT_ROOT, viewPath)) ? readFileSync(join(PROJECT_ROOT, viewPath), "utf8") : "";
+  const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const model = existsSync(join(PROJECT_ROOT, modelPath)) ? readFileSync(join(PROJECT_ROOT, modelPath), "utf8") : "";
 
   if (!view.includes("if live {\n            Text(text).textSelection(.disabled)") || !view.includes("if !live { parsed = Self.render(text) }")) {
@@ -622,11 +624,11 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   if (view.includes("Array(turn.steps.suffix(")) {
     violations.push(`${viewPath}: LiveStageSnapshot must not rebuild directly from turn.steps`);
   }
-  const liveSignalStart = view.indexOf("private var liveSignal: String");
-  const liveSignalEnd = liveSignalStart >= 0 ? view.indexOf("\n    }\n}", liveSignalStart) : -1;
-  const liveSignalBlock = liveSignalStart >= 0 && liveSignalEnd > liveSignalStart ? view.slice(liveSignalStart, liveSignalEnd) : "";
+  const liveSignalStart = newConversation.indexOf("private var liveSignal: String");
+  const liveSignalEnd = liveSignalStart >= 0 ? newConversation.indexOf("\n    }\n}", liveSignalStart) : -1;
+  const liveSignalBlock = liveSignalStart >= 0 && liveSignalEnd > liveSignalStart ? newConversation.slice(liveSignalStart, liveSignalEnd) : "";
   if (!liveSignalBlock.includes("turn.liveStageRevision") || liveSignalBlock.includes("turn.steps.count") || liveSignalBlock.includes("turn.actionStepCount")) {
-    violations.push(`${viewPath}: ConversationScrollFollower must use liveStageRevision, not raw step/action counts`);
+    violations.push(`${newConversationPath}: ConversationScrollFollower must use liveStageRevision, not raw step/action counts`);
   }
 
   return { name: "ios-conversation-performance-contract", violations };
@@ -640,8 +642,10 @@ export function checkIosConversationPerformanceContract(): CheckResult {
 export function checkIosConversationFitContract(): CheckResult {
   const violations: string[] = [];
   const threadPath = "apps/ios/Sources/Wotann/ThreadView.swift";
+  const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
   const chromePath = "apps/ios/Sources/Wotann/MissionControlChrome.swift";
   const thread = existsSync(join(PROJECT_ROOT, threadPath)) ? readFileSync(join(PROJECT_ROOT, threadPath), "utf8") : "";
+  const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const chrome = existsSync(join(PROJECT_ROOT, chromePath)) ? readFileSync(join(PROJECT_ROOT, chromePath), "utf8") : "";
 
   const headerTitleStart = thread.indexOf("Text(headerTitle)");
@@ -651,13 +655,13 @@ export function checkIosConversationFitContract(): CheckResult {
     violations.push(`${threadPath}: ThreadHeader title must wrap instead of truncating`);
   }
 
-  const conversationProjectStart = thread.indexOf('Text(current?.name ?? "No project")');
-  const conversationProjectEnd = conversationProjectStart >= 0 ? thread.indexOf('Image(systemName: "chevron.down")', conversationProjectStart) : -1;
+  const conversationProjectStart = newConversation.indexOf('Text(current?.name ?? "No project")');
+  const conversationProjectEnd = conversationProjectStart >= 0 ? newConversation.indexOf('Image(systemName: "chevron.down")', conversationProjectStart) : -1;
   const conversationProjectBlock = conversationProjectStart >= 0 && conversationProjectEnd > conversationProjectStart
-    ? thread.slice(conversationProjectStart, conversationProjectEnd)
+    ? newConversation.slice(conversationProjectStart, conversationProjectEnd)
     : "";
   if (!conversationProjectBlock.includes(".lineLimit(2)") || !conversationProjectBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
-    violations.push(`${threadPath}: conversation project chip must wrap long project names`);
+    violations.push(`${newConversationPath}: conversation project chip must wrap long project names`);
   }
 
   const homeProjectStart = chrome.indexOf("struct ProjectChip");
