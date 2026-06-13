@@ -22,6 +22,16 @@ extension AppModel {
         }
     }
 
+    // Load the real ability catalog for the Settings trust surface. It intentionally ignores transient
+    // failures: Settings can still work offline, and a later refresh will refill the list.
+    func loadTools() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let self, let tools = try? await client.listTools() else { return }
+            self.tools = tools
+        }
+    }
+
     // Ask the daemon whether it is signed in and ready, so the app can prompt sign-in honestly
     // instead of letting the first turn fail with a cryptic auth error.
     func checkAuth() {

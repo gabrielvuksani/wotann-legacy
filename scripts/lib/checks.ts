@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { DISPATCHER_FILE, PROJECT_ROOT, renderDispatcher } from "./dispatcher";
 import { GENERATED_STATS_FILE, generatedStats, renderGeneratedStats } from "./generated-stats";
 import { unclassifiedToolNames } from "../../src/access/human-loop";
+export { checkMacCapabilitiesSurfaceContract } from "./native-contracts";
+import { checkMacCapabilitiesSurfaceContract } from "./native-contracts";
 
 const SRC = join(PROJECT_ROOT, "src");
 const SCRIPTS = join(PROJECT_ROOT, "scripts");
@@ -769,6 +771,7 @@ export function allChecks(): CheckResult[] {
     checkIosConversationPerformanceContract(),
     checkIosConversationFitContract(),
     checkClosedLidAvailabilityContract(),
+    checkMacCapabilitiesSurfaceContract(),
     checkAutopilotBriefingContract(),
   ];
 }

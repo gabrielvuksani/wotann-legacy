@@ -76,6 +76,8 @@ final class AppModel {
     var models: [ModelOption] = []
     /// Every configured provider's menu; with more than one, the pills show provider sections.
     var modelGroups: [ModelGroup] = []
+    /// The agent's real abilities from tools.list, shown in Settings as "What Wotann can do."
+    var tools: [ToolInfo] = []
     var defaultModelId = ""
     /// The new-conversation draft config set from the Today composer's pills; applied when you ask.
     var draftAccess: AccessLevel = .ask
@@ -124,6 +126,7 @@ final class AppModel {
         client = DaemonClient(token: token)
         checkAuth()
         loadModels()
+        loadTools()
     }
 
     func startConversation(_ text: String) {

@@ -827,6 +827,14 @@ actor DaemonClient {
         return (models, r["defaultModel"] as? String ?? models.first?.id ?? "", groups)
     }
 
+    // The real ability catalog from tools.list, in the same plain-language shape the iPhone uses for
+    // "What Wotann can do." This is a trust surface, not a hardcoded marketing list.
+    func listTools() async throws -> [ToolInfo] {
+        let r = try await rpc("tools.list", [:])
+        let raw = r["tools"] as? [[String: Any]] ?? []
+        return raw.compactMap { ToolInfo(json: $0) }
+    }
+
     // Set a conversation's model and (optionally) reasoning effort. A provider kind pins THIS
     // conversation to that configured provider (the grouped pill sends it for picks outside the
     // active group). The next turn reads all three from the session log and runs on them.

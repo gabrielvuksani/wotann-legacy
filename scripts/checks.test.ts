@@ -22,6 +22,7 @@ import {
   checkIosConversationPerformanceContract,
   checkIosConversationFitContract,
   checkClosedLidAvailabilityContract,
+  checkMacCapabilitiesSurfaceContract,
   checkAutopilotBriefingContract,
   allChecks,
 } from "./lib/checks";
@@ -123,6 +124,10 @@ describe("immune system / checks satisfiable now", () => {
 
   test("closed-lid availability explains the display or dummy-plug requirement", () => {
     expect(checkClosedLidAvailabilityContract().violations).toEqual([]);
+  });
+
+  test("macOS Settings exposes the live tools.list capability surface", () => {
+    expect(checkMacCapabilitiesSurfaceContract().violations).toEqual([]);
   });
 
   test("autopilot exposes a reviewable native briefing contract", () => {
