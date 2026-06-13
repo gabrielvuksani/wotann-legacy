@@ -22,7 +22,7 @@ final class ThreadModel: Identifiable {
     private(set) var title: String
     let isNew: Bool
     let seedText: String      // pre-fills the composer on a new thread (a tapped suggestion); not sent
-    private let link: HomeLink
+    let link: HomeLink
     private let initialText: String?
 
     nonisolated var id: String { sessionId }
@@ -35,7 +35,7 @@ final class ThreadModel: Identifiable {
     // whose content to reload once a revise turn settles (so the Canvas reseeds to the agent's new version).
     var openArtifact: Artifact?
     var artifactRevising = false
-    private var reloadArtifactId: String?
+    var reloadArtifactId: String?
 
     // A built-in catalog so the model picker ALWAYS works, even before models.list returns over the link
     // (a slow or blipped connection used to leave the picker permanently disabled with a bare "Model"
@@ -68,8 +68,8 @@ final class ThreadModel: Identifiable {
     var memoryScanStatus: String?
 
     private var streamTask: Task<Void, Never>?
-    private var ready = false
-    private var readyWaiters: [CheckedContinuation<Void, Never>] = []
+    var ready = false
+    var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastSeq: Int?
     private var initialConfigPersisted = false
     @ObservationIgnored private var locallyGeneratedTitle: String?
@@ -240,145 +240,7 @@ final class ThreadModel: Identifiable {
         }
     }
 
-    // ---- Canvas (artifacts) ----
-
-    // Open an artifact full-screen in the Canvas (from a turn's card). Fetches the full content; a missing
-    // artifact just does nothing rather than opening a blank Canvas.
-    func openCanvas(_ id: String) {
-        Task { [weak self] in
-            guard let self else { return }
-            guard let result = try? await self.link.rpc("artifacts.get", ["id": id]),
-                  let json = result["artifact"] as? [String: Any],
-                  let artifact = Artifact(json: json) else { return }
-            self.openArtifact = artifact
-        }
-    }
-
-    // Promote a turn's answer into a retained, editable document and open it (the "Open in Canvas" action on
-    // a plain answer). Reuses the turn's artifact if it was promoted before, so reopening never duplicates.
-    // Persisted under this conversation and its context, so it shows on the Mac and the artifacts list too.
-    func promote(_ turn: Turn) {
-        if let existing = turn.artifactId { openCanvas(existing); return }
-        let body = turn.answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            let result = try? await self.link.rpc("artifacts.upsert", [
-                "title": self.title, "content": body, "sessionId": self.sessionId, "type": "doc",
-            ])
-            guard let json = result?["artifact"] as? [String: Any], let artifact = Artifact(json: json) else { return }
-            turn.artifactId = artifact.id
-            turn.artifactType = artifact.type
-            self.openArtifact = artifact
-        }
-    }
-
-    func closeCanvas() { openArtifact = nil; artifactRevising = false; reloadArtifactId = nil }
-
-    // Revise the open document from the Canvas composer ("make it warmer"): a normal turn, tagged with the
-    // artifact id so the daemon gives the agent the document and it rewrites it in place. The open Canvas
-    // reseeds to the new version when the turn settles.
-    func reviseOpenArtifact(_ text: String) {
-        guard let artifact = openArtifact else { return }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        reloadArtifactId = artifact.id
-        artifactRevising = true
-        send(trimmed, artifactId: artifact.id)
-    }
-
-    // Reload the open artifact after a revise turn finishes, so the Canvas shows the agent's new version.
-    // Only reseeds if the same artifact is still open (the user may have closed or switched it meanwhile).
-    private func reloadOpenArtifact() async {
-        guard let id = reloadArtifactId else { return }
-        reloadArtifactId = nil
-        defer { artifactRevising = false }
-        guard let result = try? await link.rpc("artifacts.get", ["id": id]),
-              let json = result["artifact"] as? [String: Any],
-              let artifact = Artifact(json: json) else { return }
-        if openArtifact?.id == id { openArtifact = artifact }
-    }
-
-    // Load the model catalog the picker offers, and adopt the default if none is chosen yet. If the link
-    // is slow or returns nothing, keep the built-in fallback so the picker never goes dead (the bug where
-    // it stayed disabled on "Model"). The real catalog replaces the fallback the moment it arrives.
-    // {all:true} also brings every configured provider's menu, so the picker can group by provider.
-    func loadModels() async {
-        guard let result = try? await link.rpc("models.list", ["all": true]) else { return }
-        let loaded = (result["models"] as? [[String: Any]] ?? []).compactMap { ModelChoice(json: $0) }
-        if !loaded.isEmpty { models = loaded }
-        modelGroups = (result["groups"] as? [[String: Any]] ?? []).compactMap { ModelGroupChoice(json: $0) }
-        if modelId == nil { modelId = (result["defaultModel"] as? String) ?? models.first(where: { $0.isDefault })?.id }
-    }
-
-    // Set the conversation's permission level (Ask first / Read only / Full access). Optimistic locally,
-    // persisted on the daemon. The egress gate still always prompts regardless of this, by design.
-    func setAccess(_ level: String) {
-        accessLevel = level
-        Task { [weak self] in
-            guard let self else { return }
-            _ = try? await self.link.rpc("session.access", ["sessionId": self.sessionId, "level": level])
-        }
-    }
-
-    // Set the conversation's model and reasoning effort, optionally pinning a provider (a pick from
-    // a non-active group in the grouped picker). Optimistic locally, persisted on the daemon.
-    func setModel(_ id: String, effort newEffort: String?, provider: String? = nil) {
-        modelId = id
-        effort = newEffort
-        providerKind = provider
-        var params: [String: Any] = ["sessionId": sessionId, "model": id]
-        if let newEffort { params["effort"] = newEffort }
-        if let provider { params["provider"] = provider }
-        Task { [weak self] in
-            guard let self else { return }
-            _ = try? await self.link.rpc("session.model", params)
-        }
-    }
-
-    // Friendly labels for the composer pills.
-    var accessLabel: String {
-        switch accessLevel {
-        case "read": return "Read only"
-        case "full": return "Full access"
-        default: return "Ask first"
-        }
-    }
-
-    var modelLabel: String {
-        // Resolve to the chosen model, else the catalog default, else the first, so the pill always reads
-        // a real model name (never a bare "Model") even before a pick or before the catalog loads.
-        let chosen = resolvedModelChoice
-        let name = chosen?.label ?? resolvedModelId ?? "Model"
-        let effortLabel = chosen?.efforts.first(where: { $0.value == resolvedEffort })?.label ?? resolvedEffort
-        var label = name
-        if let effortLabel, !effortLabel.isEmpty { label = "\(name) \u{00B7} \(effortLabel)" }
-        if let pinned = pinnedGroupLabel { label = "\(label) \u{00B7} \(pinned)" }
-        return label
-    }
-
-    /// The pinned provider's section name ("Ollama"), when this chat runs off the active provider.
-    var pinnedGroupLabel: String? {
-        guard let providerKind else { return nil }
-        return modelGroups.first { $0.kind == providerKind && !$0.active }?.label
-    }
-
-    private var resolvedModelChoice: ModelChoice? {
-        if let modelId {
-            // A pinned conversation's model may live outside the active menu - search the groups too.
-            return models.first { $0.id == modelId }
-                ?? modelGroups.flatMap(\.models).first { $0.id == modelId }
-        }
-        return models.first(where: { $0.isDefault }) ?? models.first
-    }
-
-    private var resolvedModelId: String? {
-        modelId ?? resolvedModelChoice?.id
-    }
-
-    private var resolvedEffort: String? {
-        effort ?? resolvedModelChoice?.efforts.first?.value
-    }
+    // ---- Dispatch / streaming ----
 
     private func dispatch(_ turn: Turn, _ text: String, artifactId: String? = nil, images: [ChatImageAttachment] = [], attachments: [ChatFileAttachment] = []) async {
         await awaitReady()
@@ -587,7 +449,7 @@ final class ThreadModel: Identifiable {
     // Fold one streamed step into its turn: the agent's thinking before it acts (a transient caption AND a
     // recorded thought step), a tool call (a feed line plus a typeset ledger entry), or a note. Mirrors
     // the Mac's work feed, now routed to the specific turn rather than always the latest. (#142)
-    private func handleStep(_ turn: Turn, _ data: [String: Any]) {
+    func handleStep(_ turn: Turn, _ data: [String: Any]) {
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
         switch kind {
@@ -718,82 +580,4 @@ final class ThreadModel: Identifiable {
         }
     }
 
-    // Replay an existing conversation as past turns, rebuilding not just the user/assistant text but the
-    // WORK each turn did - the steps it took and the typeset ledger - so reopening a finished thread shows
-    // what it did, not only the answer (the trust receipt persists across a reopen). session.history returns
-    // a compact replay projection; each kept work event is folded into its turn through the SAME handleStep
-    // the live stream uses, so a replayed turn matches a watched one without replaying every repetitive
-    // perception/read frame from long CU/browser turns. (#142/#135/#119) Live perception frames are not
-    // persisted (regenerable), so a replayed turn has no Work Stage window - which is right, since the
-    // window only shows while running.
-    private func loadHistory() async {
-        guard let result = try? await link.rpc("session.history", ["sessionId": sessionId, "compact": true]) else { return }
-        let events = result["events"] as? [[String: Any]] ?? []
-        var built: [Turn] = []
-        var current: Turn?
-
-        // The turn work folds into, starting one if the log opens with the agent acting before any message.
-        func turnForWork() -> Turn {
-            if let current { return current }
-            let turn = Turn(userText: nil, running: false)
-            built.append(turn)
-            current = turn
-            return turn
-        }
-
-        for event in events {
-            let kind = event["kind"] as? String ?? ""
-            let data = event["data"] as? [String: Any] ?? [:]
-            switch kind {
-            case "user_message":
-                guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let turn = Turn(
-                    userText: text,
-                    imageCount: data["imageCount"] as? Int ?? 0,
-                    attachmentCount: data["attachmentCount"] as? Int ?? 0,
-                    userSeq: event["seq"] as? Int,
-                    running: false
-                )
-                built.append(turn)
-                current = turn
-            case "assistant_message":
-                guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let turn = turnForWork()
-                turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-            case "model_response", "tool_call", "tool_result", "verification", "memory_recalled", "memory_captured", "history_compacted":
-                // Fold the work exactly as the live stream does (handleStep reads {kind, data}), so the
-                // rebuilt feed and ledger match a turn watched live.
-                handleStep(turnForWork(), ["kind": kind, "data": data])
-            case "error":
-                // The live stream surfaces this as the turn's failure text; replay must too, or a
-                // failed turn reads as a silent empty turn on reopen.
-                let turn = turnForWork()
-                turn.failure = (data["message"] as? String) ?? "Something went wrong."
-            default:
-                break
-            }
-        }
-
-        // A replayed turn is settled: clear any transient thinking and mark every step done.
-        for turn in built {
-            turn.finished = true
-            turn.running = false
-            turn.thinking = ""
-            turn.steps = turn.steps.map { var step = $0; step.running = false; return step }
-        }
-        turns = built
-    }
-
-    private func resumeReady() {
-        let waiters = readyWaiters
-        readyWaiters = []
-        for waiter in waiters { waiter.resume() }
-    }
-
-    private func awaitReady() async {
-        if ready { return }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            readyWaiters.append(continuation)
-        }
-    }
 }
