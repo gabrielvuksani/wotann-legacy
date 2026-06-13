@@ -59,11 +59,11 @@ final class ThreadViewModel: Identifiable {
     var memoryScanning = false
     var memoryScanStatus: String?
 
-    private let client: DaemonClient
+    let client: DaemonClient
     /// Set while a turn is revising the open artifact (it called update_artifact), so the done handler
     /// knows to reload the Canvas. Cleared after the reload. Avoids a needless refetch on normal turns.
-    private var pendingArtifactReload = false
-    private var turns: [String: AgentTurn] = [:]
+    var pendingArtifactReload = false
+    var turns: [String: AgentTurn] = [:]
     private var postedNotificationKeys: Set<String> = []
     /// Frames that arrived for a turn we have not registered yet. Events stream over SSE the instant the
     /// turn starts, which can beat the chat.send response that hands us the turnId; buffering here and
@@ -98,56 +98,6 @@ final class ThreadViewModel: Identifiable {
         self.isNew = isNew
     }
 
-    // Change this conversation's access level. Reflected immediately, then persisted; the next turn
-    // reads it from the session log and honors it (filtered tools, gated consent).
-    func setAccess(_ level: AccessLevel) {
-        guard level != accessLevel else { return }
-        accessLevel = level
-        Task { [weak self] in
-            guard let self else { return }
-            try? await self.client.setAccess(sessionId: self.sessionId, level: level.rawValue)
-        }
-    }
-
-    // Change this conversation's model and reasoning effort, optionally pinning a provider (a pick
-    // from a non-active group in the grouped pill). Reflected immediately, then persisted; the next
-    // turn reads all three from the session log and runs on them.
-    func setModel(_ modelId: String, effort: String?, provider providerKind: String? = nil) {
-        guard modelId != model || effort != self.effort || providerKind != provider else { return }
-        model = modelId
-        self.effort = effort
-        provider = providerKind
-        Task { [weak self] in
-            guard let self else { return }
-            try? await self.client.setModel(
-                sessionId: self.sessionId, model: modelId, effort: effort, provider: providerKind
-            )
-        }
-    }
-
-    // Load the model catalog once, so the composer's model pill has something to offer.
-    func loadModels() {
-        Task { [weak self] in
-            guard let self else { return }
-            guard let catalog = try? await self.client.listModels() else { return }
-            self.availableModels = catalog.models
-            self.modelGroups = catalog.groups
-            self.defaultModelId = catalog.defaultId
-        }
-    }
-
-    // File this conversation under a project (or pass nil to make it loose again). Reflected
-    // immediately, then persisted; the next turn reads it from the log and composes that project's
-    // instructions. Also covers moving a chat between projects mid-conversation.
-    func setProject(_ id: String?) {
-        guard id != projectId else { return }
-        projectId = id
-        Task { [weak self] in
-            guard let self else { return }
-            try? await self.client.assignSession(sessionId: self.sessionId, projectId: id)
-        }
-    }
-
     func scanMemory() {
         guard !entries.isEmpty, !memoryScanning else { return }
         memoryScanning = true
@@ -160,15 +110,6 @@ final class ThreadViewModel: Identifiable {
                 return
             }
             self.memoryScanStatus = result.label
-        }
-    }
-
-    // Load the user's projects once, so the composer's project pill has something to offer.
-    func loadProjects() {
-        Task { [weak self] in
-            guard let self else { return }
-            guard let list = try? await self.client.listProjects() else { return }
-            self.availableProjects = list
         }
     }
 
@@ -200,70 +141,6 @@ final class ThreadViewModel: Identifiable {
         // No done frame can arrive on a cancelled stream, so reset the running UI here.
         isRunning = false
         for case let .agent(turn) in entries { turn.stage = nil }
-    }
-
-    // Load a past conversation so reopening shows not just what was said but what the agent DID: the
-    // full work-step feed (thinking, tool calls and their results, memory) rebuilt by folding the raw
-    // event log through the SAME handleStep the live stream uses, so a reopened turn matches a watched
-    // one. Mirrors iOS. (Live perception frames are not persisted - they regenerate - so a replayed
-    // turn has no Work Stage window, which is right since the window only shows while running.)
-    func loadHistory() {
-        Task { [weak self] in
-            guard let self else { return }
-            guard let events = try? await self.client.historyEvents(sessionId: self.sessionId), !events.isEmpty else { return }
-            var built: [ThreadEntry] = []
-            var current: AgentTurn?
-
-            // The agent turn that work folds into. macOS keeps the user bubble and the agent turn as
-            // separate entries, so a fresh agent turn starts after each user message (current = nil) or
-            // when the log opens with the agent acting before any message. Annotated @MainActor: a nested
-            // func does not inherit the enclosing Task closure's main-actor isolation, but it touches
-            // main-actor state (the AgentTurn init and the turns map).
-            @MainActor func turnForWork() -> AgentTurn {
-                if let current { return current }
-                let turn = AgentTurn(turnId: "past-\(UUID().uuidString)")
-                self.turns[turn.turnId] = turn // handleStep looks the turn up by id
-                built.append(.agent(turn))
-                current = turn
-                return turn
-            }
-
-            for event in events {
-                let data = event.data
-                switch event.kind {
-                case "user_message":
-                    guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                    built.append(.user(UUID(), event.seq, text)) // keep the seq so fork/edit work on reopen
-                    current = nil
-                case "assistant_message":
-                    guard let text = (data["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                    let turn = turnForWork()
-                    turn.answer = turn.answer.isEmpty ? text : turn.answer + "\n\n" + text
-                case "model_response", "tool_call", "tool_result", "verification", "memory_recalled", "memory_captured", "history_compacted":
-                    // Fold the work exactly as the live stream does (handleStep reads {kind, data} by id).
-                    let turn = turnForWork()
-                    self.handleStep(turnId: turn.turnId, data: ["kind": event.kind, "data": data])
-                case "error":
-                    // The live stream surfaces this as the turn's failure text; replay must too, or
-                    // a failed turn reads as a silent empty turn on reopen.
-                    let turn = turnForWork()
-                    turn.failure = (data["message"] as? String) ?? "Something went wrong."
-                default:
-                    break
-                }
-            }
-
-            // A replayed turn is settled: finish it and settle any step left as running.
-            for case let .agent(turn) in built {
-                turn.finished = true
-                turn.settleRunningSteps()
-            }
-            // handleStep may have flipped these on for a past update_artifact step; a reopened thread is
-            // not actively revising, so clear them (no live "done" arrives during replay to clear them).
-            self.pendingArtifactReload = false
-            self.artifactRevising = false
-            self.entries = built + self.entries
-        }
     }
 
     func send(_ text: String) {
@@ -362,89 +239,6 @@ final class ThreadViewModel: Identifiable {
             if ok, self.question?.id == pending.id {
                 self.question = nil
             }
-        }
-    }
-
-    // A title for an artifact promoted from this conversation: the conversation's title, or a plain
-    // fallback for an untitled new chat.
-    private func artifactTitle() -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespaces)
-        return (trimmed.isEmpty || trimmed == "New conversation") ? "Document" : trimmed
-    }
-
-    // Promote a turn's answer into a retained, editable artifact and open it in the Canvas. Persists it
-    // (so it shows on the artifacts page) under this conversation and its project; reuses the turn's
-    // existing artifact if it was promoted before, so reopening never creates a duplicate.
-    func promoteToCanvas(_ turn: AgentTurn) {
-        Task { [weak self] in
-            guard let self else { return }
-            if let existing = turn.artifactId, let loaded = (try? await self.client.getArtifact(id: existing)) ?? nil {
-                self.openArtifact = loaded
-                return
-            }
-            guard let saved = (try? await self.client.upsertArtifact(
-                id: nil, title: self.artifactTitle(), content: turn.answer,
-                sessionId: self.sessionId, projectId: self.projectId)) ?? nil else { return }
-            turn.artifactId = saved.id
-            self.openArtifact = saved
-        }
-    }
-
-    // Save an edit to the open artifact (debounced from the Canvas editor). Records a version on the
-    // daemon; a no-op edit is skipped. Updates the open state with the saved version count.
-    func saveArtifactEdit(_ content: String) {
-        guard let art = openArtifact, content != art.content else { return }
-        artifactSaving = true
-        Task { [weak self] in
-            guard let self else { return }
-            // Preserve the artifact's OWN filing (art.projectId), not the session's, so a "Save to
-            // project" choice sticks instead of being re-synced to the conversation's project on edit.
-            if let saved = (try? await self.client.upsertArtifact(
-                id: art.id, title: art.title, content: content,
-                sessionId: self.sessionId, projectId: art.projectId)) ?? nil {
-                self.openArtifact = saved
-            }
-            self.artifactSaving = false
-        }
-    }
-
-    // Restore a previous version: write its content as the current content. Because applyPatch records
-    // the now-current content as a version first, a restore is itself undoable (it appears in history).
-    // Reseeds the editor via the reload token so the restored text shows without clobbering live typing.
-    func restoreArtifactVersion(_ content: String) {
-        guard let art = openArtifact, content != art.content else { return }
-        artifactSaving = true
-        Task { [weak self] in
-            guard let self else { return }
-            if let saved = (try? await self.client.upsertArtifact(
-                id: art.id, title: art.title, content: content,
-                sessionId: self.sessionId, projectId: art.projectId)) ?? nil {
-                self.openArtifact = saved
-                self.canvasReloadToken += 1
-            }
-            self.artifactSaving = false
-        }
-    }
-
-    // File the open artifact under a project (Magic 2's "Save to project"). A metadata-only change, so it
-    // does not add a version; updates the open state so the Canvas reflects the new filing immediately.
-    func saveArtifactToProject(_ projectId: String) {
-        guard let art = openArtifact else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            if let saved = (try? await self.client.upsertArtifact(
-                id: art.id, title: art.title, content: art.content,
-                sessionId: self.sessionId, projectId: projectId)) ?? nil {
-                self.openArtifact = saved
-            }
-        }
-    }
-
-    // Open an artifact by id (from the artifacts page) into the Canvas.
-    func loadArtifact(id: String) {
-        Task { [weak self] in
-            guard let self, let loaded = (try? await self.client.getArtifact(id: id)) ?? nil else { return }
-            self.openArtifact = loaded
         }
     }
 
@@ -570,7 +364,7 @@ final class ThreadViewModel: Identifiable {
     // Fold one streamed step frame into the turn's live work feed, so EVERY tool call, its result, and
     // the agent's thinking between actions is visible (the addictive "watch it work" feed). The daemon
     // already emits all of these tagged with the turnId; this surfaces them instead of only tool_call.
-    private func handleStep(turnId: String?, data: [String: Any]) {
+    func handleStep(turnId: String?, data: [String: Any]) {
         guard let turn = turn(turnId) else { return }
         let kind = data["kind"] as? String ?? ""
         let payload = data["data"] as? [String: Any] ?? [:]
@@ -705,20 +499,6 @@ final class ThreadViewModel: Identifiable {
             }
         default:
             break
-        }
-    }
-
-    // Re-fetch the open artifact after the agent revised it, then bump the reload token so the Canvas
-    // editor reseeds to the new content (the token, not a content-diff, so a user's own typing is safe).
-    private func reloadOpenArtifact() {
-        guard let open = openArtifact else { artifactRevising = false; return }
-        Task { [weak self] in
-            guard let self else { return }
-            if let loaded = (try? await self.client.getArtifact(id: open.id)) ?? nil {
-                self.openArtifact = loaded
-                self.canvasReloadToken += 1 // the Canvas reveals the new content (a token change, not a content diff)
-            }
-            self.artifactRevising = false // the working state ends; the reveal animation takes over
         }
     }
 
