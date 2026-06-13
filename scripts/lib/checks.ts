@@ -505,6 +505,8 @@ export function checkIosCompanionShortcutsContract(): CheckResult {
 export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const violations: string[] = [];
   const iosPairingPath = "apps/ios/Sources/Wotann/PairingView.swift";
+  const iosRootPath = "apps/ios/Sources/Wotann/RootView.swift";
+  const iosAccessGatePath = "apps/ios/Sources/Wotann/IPhoneAccessGateView.swift";
   const iosInfoPath = "apps/ios/Sources/Wotann/Info.plist";
   const iosMissionControlPath = "apps/ios/Sources/Wotann/MissionControlView.swift";
   const iosAccountPath = "apps/ios/Sources/Wotann/AccountScreen.swift";
@@ -513,15 +515,10 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const macOnboardingPath = "apps/macos/Sources/Wotann/OnboardingView.swift";
   const macAppModelPath = "apps/macos/Sources/Wotann/AppModel+Permissions.swift";
   const macInfoPath = "apps/macos/Resources/Info.plist";
-  const iosPairing = existsSync(join(PROJECT_ROOT, iosPairingPath)) ? readFileSync(join(PROJECT_ROOT, iosPairingPath), "utf8") : "";
-  const iosInfo = existsSync(join(PROJECT_ROOT, iosInfoPath)) ? readFileSync(join(PROJECT_ROOT, iosInfoPath), "utf8") : "";
-  const iosMissionControl = existsSync(join(PROJECT_ROOT, iosMissionControlPath)) ? readFileSync(join(PROJECT_ROOT, iosMissionControlPath), "utf8") : "";
-  const iosAccount = existsSync(join(PROJECT_ROOT, iosAccountPath)) ? readFileSync(join(PROJECT_ROOT, iosAccountPath), "utf8") : "";
-  const iosSettings = existsSync(join(PROJECT_ROOT, iosSettingsPath)) ? readFileSync(join(PROJECT_ROOT, iosSettingsPath), "utf8") : "";
-  const iosProject = existsSync(join(PROJECT_ROOT, iosProjectPath)) ? readFileSync(join(PROJECT_ROOT, iosProjectPath), "utf8") : "";
-  const macOnboarding = existsSync(join(PROJECT_ROOT, macOnboardingPath)) ? readFileSync(join(PROJECT_ROOT, macOnboardingPath), "utf8") : "";
-  const macAppModel = existsSync(join(PROJECT_ROOT, macAppModelPath)) ? readFileSync(join(PROJECT_ROOT, macAppModelPath), "utf8") : "";
-  const macInfo = existsSync(join(PROJECT_ROOT, macInfoPath)) ? readFileSync(join(PROJECT_ROOT, macInfoPath), "utf8") : "";
+  const read = (path: string) => existsSync(join(PROJECT_ROOT, path)) ? readFileSync(join(PROJECT_ROOT, path), "utf8") : "";
+  const iosPairing = read(iosPairingPath), iosRoot = read(iosRootPath), iosAccessGate = read(iosAccessGatePath);
+  const iosInfo = read(iosInfoPath), iosMissionControl = read(iosMissionControlPath), iosAccount = read(iosAccountPath), iosSettings = read(iosSettingsPath), iosProject = read(iosProjectPath);
+  const macOnboarding = read(macOnboardingPath), macAppModel = read(macAppModelPath), macInfo = read(macInfoPath);
 
   for (const required of ["Camera", "Photos", "Location", "Notifications", "Voice", "Calendar", "Reminders", "Mac link"]) {
     if (!iosPairing.includes(`title: "${required}"`)) violations.push(`${iosPairingPath}: iPhone onboarding must show ${required}`);
@@ -545,6 +542,10 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
     [iosSettingsPath, iosSettings],
   ] as const) {
     if (!source.includes("IPhoneAccessRepairCard()")) violations.push(`${path}: signed-in UI must keep missing iPhone permissions repairable`);
+  }
+  if (!iosRoot.includes("IPhoneAccessGateView")) violations.push(`${iosRootPath}: signed-in routing must keep iPhone permission onboarding visible after Mac readiness`);
+  for (const required of ["@AppStorage(\"wotann.iphonePermissionsOnboardingDone\")", "!permissionsOnboardingDone && !permissions.allReady", "IPhonePermissionCard(", "IPhonePermissionSummary.requestAll(location: app.locationTriggers, appLock: appLock)", "permissionsOnboardingDone = updated.allReady", "permissionsOnboardingDone = true"]) {
+    if (!iosAccessGate.includes(required)) violations.push(`${iosAccessGatePath}: access gate must preserve ${required}`);
   }
   for (const required of [
     "NSCameraUsageDescription",

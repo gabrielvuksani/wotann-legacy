@@ -16,7 +16,9 @@ struct RootView: View {
     var body: some View {
         Group {
             if app.isPaired, app.connection == .connected, app.auth?.ready == true {
-                WorkspaceShell()
+                IPhoneAccessGateView {
+                    WorkspaceShell()
+                }
             } else if app.isPaired, app.connection == .connected {
                 RemoteSetupView()
             } else {
