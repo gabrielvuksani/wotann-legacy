@@ -603,9 +603,11 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
 export function checkIosConversationPerformanceContract(): CheckResult {
   const violations: string[] = [];
   const viewPath = "apps/ios/Sources/Wotann/ThreadView.swift";
+  const stagePath = "apps/ios/Sources/Wotann/ThreadStage.swift";
   const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
   const modelPath = "apps/ios/Sources/Wotann/ThreadModel.swift";
   const view = existsSync(join(PROJECT_ROOT, viewPath)) ? readFileSync(join(PROJECT_ROOT, viewPath), "utf8") : "";
+  const stage = existsSync(join(PROJECT_ROOT, stagePath)) ? readFileSync(join(PROJECT_ROOT, stagePath), "utf8") : "";
   const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const model = existsSync(join(PROJECT_ROOT, modelPath)) ? readFileSync(join(PROJECT_ROOT, modelPath), "utf8") : "";
 
@@ -618,11 +620,11 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   if (!model.includes("var liveStageRevision = 0")) {
     violations.push(`${modelPath}: Turn must expose a coarse liveStageRevision signal`);
   }
-  if (!view.includes("_ = turn.liveStageRevision") || !view.includes("let state = turn.liveStageState")) {
-    violations.push(`${viewPath}: LiveStageSnapshot must observe liveStageRevision and read liveStageState`);
+  if (!stage.includes("_ = turn.liveStageRevision") || !stage.includes("let state = turn.liveStageState")) {
+    violations.push(`${stagePath}: LiveStageSnapshot must observe liveStageRevision and read liveStageState`);
   }
-  if (view.includes("Array(turn.steps.suffix(")) {
-    violations.push(`${viewPath}: LiveStageSnapshot must not rebuild directly from turn.steps`);
+  if (stage.includes("Array(turn.steps.suffix(")) {
+    violations.push(`${stagePath}: LiveStageSnapshot must not rebuild directly from turn.steps`);
   }
   const liveSignalStart = newConversation.indexOf("private var liveSignal: String");
   const liveSignalEnd = liveSignalStart >= 0 ? newConversation.indexOf("\n    }\n}", liveSignalStart) : -1;
