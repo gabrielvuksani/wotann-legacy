@@ -470,7 +470,7 @@ export function checkIosCompanionShortcutsContract(): CheckResult {
   const violations: string[] = [];
   const intentsPath = "apps/ios/Sources/Wotann/WotannIntents.swift";
   const intakePath = "apps/ios/Shared/SharedIntakeStore.swift";
-  const youPath = "apps/ios/Sources/Wotann/SecondaryScreens.swift";
+  const youPath = "apps/ios/Sources/Wotann/AccountScreen.swift";
   const intents = existsSync(join(PROJECT_ROOT, intentsPath)) ? readFileSync(join(PROJECT_ROOT, intentsPath), "utf8") : "";
   const intake = existsSync(join(PROJECT_ROOT, intakePath)) ? readFileSync(join(PROJECT_ROOT, intakePath), "utf8") : "";
   const you = existsSync(join(PROJECT_ROOT, youPath)) ? readFileSync(join(PROJECT_ROOT, youPath), "utf8") : "";
@@ -505,7 +505,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const iosPairingPath = "apps/ios/Sources/Wotann/PairingView.swift";
   const iosInfoPath = "apps/ios/Sources/Wotann/Info.plist";
   const iosMissionControlPath = "apps/ios/Sources/Wotann/MissionControlView.swift";
-  const iosSecondaryPath = "apps/ios/Sources/Wotann/SecondaryScreens.swift";
+  const iosAccountPath = "apps/ios/Sources/Wotann/AccountScreen.swift";
   const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
   const iosProjectPath = "apps/ios/project.yml";
   const macOnboardingPath = "apps/macos/Sources/Wotann/OnboardingView.swift";
@@ -514,7 +514,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const iosPairing = existsSync(join(PROJECT_ROOT, iosPairingPath)) ? readFileSync(join(PROJECT_ROOT, iosPairingPath), "utf8") : "";
   const iosInfo = existsSync(join(PROJECT_ROOT, iosInfoPath)) ? readFileSync(join(PROJECT_ROOT, iosInfoPath), "utf8") : "";
   const iosMissionControl = existsSync(join(PROJECT_ROOT, iosMissionControlPath)) ? readFileSync(join(PROJECT_ROOT, iosMissionControlPath), "utf8") : "";
-  const iosSecondary = existsSync(join(PROJECT_ROOT, iosSecondaryPath)) ? readFileSync(join(PROJECT_ROOT, iosSecondaryPath), "utf8") : "";
+  const iosAccount = existsSync(join(PROJECT_ROOT, iosAccountPath)) ? readFileSync(join(PROJECT_ROOT, iosAccountPath), "utf8") : "";
   const iosSettings = existsSync(join(PROJECT_ROOT, iosSettingsPath)) ? readFileSync(join(PROJECT_ROOT, iosSettingsPath), "utf8") : "";
   const iosProject = existsSync(join(PROJECT_ROOT, iosProjectPath)) ? readFileSync(join(PROJECT_ROOT, iosProjectPath), "utf8") : "";
   const macOnboarding = existsSync(join(PROJECT_ROOT, macOnboardingPath)) ? readFileSync(join(PROJECT_ROOT, macOnboardingPath), "utf8") : "";
@@ -539,7 +539,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   }
   for (const [path, source] of [
     [iosMissionControlPath, iosMissionControl],
-    [iosSecondaryPath, iosSecondary],
+    [iosAccountPath, iosAccount],
     [iosSettingsPath, iosSettings],
   ] as const) {
     if (!source.includes("IPhoneAccessRepairCard()")) violations.push(`${path}: signed-in UI must keep missing iPhone permissions repairable`);
