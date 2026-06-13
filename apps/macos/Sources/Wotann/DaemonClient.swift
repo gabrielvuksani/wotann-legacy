@@ -14,7 +14,7 @@ actor DaemonClient {
         self.session = URLSession(configuration: .default)
     }
 
-    private func rpc(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+    func rpc(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
         var req = URLRequest(url: baseURL.appendingPathComponent("rpc"))
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -187,195 +187,6 @@ actor DaemonClient {
         return raw.compactMap { BrowserHistoryEntry(json: $0) }
     }
 
-    // What the agent remembers about you, most recent first, for the Memory tab.
-    func listMemories(limit: Int = 300, kind: String? = nil, sourceKind: String? = nil) async throws -> [Memory] {
-        var params: [String: Any] = ["limit": limit]
-        if let kind { params["kind"] = kind }
-        if let sourceKind { params["sourceKind"] = sourceKind }
-        let r = try await rpc("memory.list", params)
-        let raw = r["memories"] as? [[String: Any]] ?? []
-        return raw.compactMap { Memory(json: $0) }
-    }
-
-    // Full-text memory search with the same provenance fields as memory.list.
-    func searchMemories(query: String, limit: Int = 100, kind: String? = nil, sourceKind: String? = nil) async throws -> [Memory] {
-        var params: [String: Any] = ["query": query, "limit": limit]
-        if let kind { params["kind"] = kind }
-        if let sourceKind { params["sourceKind"] = sourceKind }
-        let r = try await rpc("memory.search", params)
-        let raw = r["memories"] as? [[String: Any]] ?? []
-        return raw.compactMap { Memory(json: $0) }
-    }
-
-    // Memory candidates waiting for user approval when learning is set to Review.
-    func listMemorySuggestions(limit: Int = 100) async throws -> [Memory] {
-        let r = try await rpc("memory.suggestions", ["limit": limit])
-        let raw = r["suggestions"] as? [[String: Any]] ?? []
-        return raw.compactMap { Memory(json: $0) }
-    }
-
-    func memoryOverview() async throws -> MemoryOverview {
-        MemoryOverview(json: try await rpc("memory.overview", [:]))
-    }
-
-    func recentMemoryRecall(limit: Int = 40) async throws -> [MemoryRecall] {
-        let r = try await rpc("memory.recentRecall", ["limit": limit])
-        let raw = r["recall"] as? [[String: Any]] ?? []
-        return raw.compactMap { MemoryRecall(json: $0) }
-    }
-
-    func memoryRecallSummary(limit: Int = 200) async throws -> MemoryRecallSummary {
-        MemoryRecallSummary(json: try await rpc("memory.recallSummary", ["limit": limit]))
-    }
-
-    func memoryActivity(limit: Int = 60) async throws -> [MemoryActivity] {
-        let r = try await rpc("memory.activity", ["limit": limit])
-        let raw = r["activity"] as? [[String: Any]] ?? []
-        return raw.compactMap { MemoryActivity(json: $0) }
-    }
-
-    func scanSessionMemories(sessionId: String) async throws -> MemoryScanResult {
-        MemoryScanResult(json: try await rpc("memory.scanSession", ["sessionId": sessionId]))
-    }
-
-    func scanRecentMemories(limit: Int = 8) async throws -> MemoryScanResult {
-        MemoryScanResult(json: try await rpc("memory.scanRecent", ["limit": limit]))
-    }
-
-    func approveMemorySuggestion(id: String) async throws -> Memory? {
-        let r = try await rpc("memory.approveSuggestion", ["id": id])
-        guard (r["approved"] as? Bool) == true, let raw = r["memory"] as? [String: Any] else { return nil }
-        return Memory(json: raw)
-    }
-
-    @discardableResult
-    func dismissMemorySuggestion(id: String) async throws -> Bool {
-        let r = try await rpc("memory.dismissSuggestion", ["id": id])
-        return r["dismissed"] as? Bool ?? false
-    }
-
-    // Add an explicit manual memory. The daemon fixes provenance to "user".
-    func createMemory(kind: String, text: String) async throws -> Memory? {
-        let r = try await rpc("memory.create", ["kind": kind, "text": text])
-        guard (r["created"] as? Bool) == true, let raw = r["memory"] as? [String: Any] else { return nil }
-        return Memory(json: raw)
-    }
-
-    // Correct one memory's text/type from the review surface. Provenance stays on the daemon.
-    func updateMemory(id: String, kind: String, text: String) async throws -> Memory? {
-        let r = try await rpc("memory.update", ["id": id, "kind": kind, "text": text])
-        guard (r["updated"] as? Bool) == true, let raw = r["memory"] as? [String: Any] else { return nil }
-        return Memory(json: raw)
-    }
-
-    // Forget one memory by id. Returns whether it existed.
-    @discardableResult
-    func forgetMemory(id: String) async throws -> Bool {
-        let r = try await rpc("memory.forget", ["id": id])
-        return r["forgotten"] as? Bool ?? false
-    }
-
-    // Forget every memory with one provenance source. Returns how many records were removed.
-    @discardableResult
-    func forgetMemorySource(_ source: String) async throws -> Int {
-        let r = try await rpc("memory.forgetSource", ["source": source])
-        return r["forgotten"] as? Int ?? 0
-    }
-
-    // Create or edit an artifact, returning it with its id. Pass a nil id to create (the Canvas does
-    // this when you open a draft), or a known id to save an edit (which records a version). projectId
-    // groups the artifact under a project when the conversation is in one.
-    @discardableResult
-    func upsertArtifact(id: String?, title: String, content: String, sessionId: String, projectId: String?) async throws -> Artifact? {
-        var params: [String: Any] = ["title": title, "content": content, "sessionId": sessionId]
-        if let id { params["id"] = id }
-        if let projectId { params["projectId"] = projectId }
-        let r = try await rpc("artifacts.upsert", params)
-        guard let a = r["artifact"] as? [String: Any] else { return nil }
-        return Artifact(json: a)
-    }
-
-    // Fetch one artifact in full, to open it in the Canvas.
-    func getArtifact(id: String) async throws -> Artifact? {
-        let r = try await rpc("artifacts.get", ["id": id])
-        guard let a = r["artifact"] as? [String: Any] else { return nil }
-        return Artifact(json: a)
-    }
-
-    // The artifacts library, newest first, for the artifacts page.
-    func listArtifacts() async throws -> [ArtifactSummary] {
-        let r = try await rpc("artifacts.list", [:])
-        let raw = r["artifacts"] as? [[String: Any]] ?? []
-        return raw.compactMap { ArtifactSummary(json: $0) }
-    }
-
-    // Forget an artifact. Returns whether it existed.
-    @discardableResult
-    func deleteArtifact(id: String) async throws -> Bool {
-        let r = try await rpc("artifacts.delete", ["id": id])
-        return r["deleted"] as? Bool ?? false
-    }
-
-    // Saved repeatable workflows from prior conversations. Running one starts a normal conversation
-    // turn, so the same consent gates and access rules apply to any real-world action.
-    func listRecipes() async throws -> [RecipeSummary] {
-        let r = try await rpc("recipes.list", [:])
-        let raw = r["recipes"] as? [[String: Any]] ?? []
-        return raw.compactMap { RecipeSummary(json: $0) }
-    }
-
-    @discardableResult
-    func createRecipe(sessionId: String, name: String?) async throws -> RecipeSummary? {
-        var params: [String: Any] = ["sessionId": sessionId]
-        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            params["name"] = name
-        }
-        let r = try await rpc("recipes.create", params)
-        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
-        return RecipeSummary(json: recipe)
-    }
-
-    func runRecipe(id: String) async throws -> String? {
-        let r = try await rpc("recipes.run", ["id": id])
-        return r["sessionId"] as? String
-    }
-
-    func exportRecipe(id: String) async throws -> String? {
-        let r = try await rpc("recipes.export", ["id": id])
-        return r["shareText"] as? String
-    }
-
-    @discardableResult
-    func scheduleRecipe(id: String, cadence: String = "daily", mode: String = "prepare", triggerKind: String? = nil, triggerPath: String? = nil) async throws -> AutonomyGoal? {
-        var params: [String: Any] = ["id": id, "cadence": cadence, "mode": mode]
-        if let triggerKind {
-            params["trigger"] = goalTriggerPayload(kind: triggerKind, path: triggerPath)
-        }
-        let r = try await rpc("recipes.schedule", params)
-        guard let goal = r["goal"] as? [String: Any] else { return nil }
-        return AutonomyGoal(json: goal)
-    }
-
-    @discardableResult
-    func preapproveRecipe(id: String, enabled: Bool) async throws -> RecipeSummary? {
-        let r = try await rpc("recipes.preapprove", ["id": id, "enabled": enabled])
-        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
-        return RecipeSummary(json: recipe)
-    }
-
-    @discardableResult
-    func activateRecipe(id: String) async throws -> RecipeSummary? {
-        let r = try await rpc("recipes.activate", ["id": id])
-        guard let recipe = r["recipe"] as? [String: Any] else { return nil }
-        return RecipeSummary(json: recipe)
-    }
-
-    @discardableResult
-    func deleteRecipe(id: String) async throws -> Bool {
-        let r = try await rpc("recipes.delete", ["id": id])
-        return r["deleted"] as? Bool ?? false
-    }
-
     func autonomySettings() async throws -> AutonomySettings {
         let r = try await rpc("autonomy.settings", [:])
         guard let settings = r["settings"] as? [String: Any],
@@ -539,7 +350,7 @@ actor DaemonClient {
         return AutonomyGoal(json: goal)
     }
 
-    private func goalTriggerPayload(kind: String, path: String?) -> [String: Any] {
+    func goalTriggerPayload(kind: String, path: String?) -> [String: Any] {
         let clean = path?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if kind == "file_change", !clean.isEmpty { return ["kind": "file_change", "path": clean] }
         if kind == "app_event", !clean.isEmpty { return ["kind": "app_event", "event": clean] }
