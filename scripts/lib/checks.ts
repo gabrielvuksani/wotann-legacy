@@ -705,7 +705,7 @@ export function checkAutopilotBriefingContract(): CheckResult {
   const violations: string[] = [];
   const briefingPath = "src/autonomy/briefing.ts";
   const rpcPath = "src/rpc/methods/autonomy-briefing.ts";
-  const macModelsPath = "apps/macos/Sources/Wotann/Models.swift";
+  const macModelsPath = "apps/macos/Sources/Wotann/AutonomyModels.swift";
   const iosModelsPath = "apps/ios/Sources/Wotann/WireModels.swift";
   const macSettingsPath = "apps/macos/Sources/Wotann/SettingsView.swift";
   const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
