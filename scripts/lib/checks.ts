@@ -509,7 +509,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const iosSettingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
   const iosProjectPath = "apps/ios/project.yml";
   const macOnboardingPath = "apps/macos/Sources/Wotann/OnboardingView.swift";
-  const macAppModelPath = "apps/macos/Sources/Wotann/AppModel.swift";
+  const macAppModelPath = "apps/macos/Sources/Wotann/AppModel+Permissions.swift";
   const macInfoPath = "apps/macos/Resources/Info.plist";
   const iosPairing = existsSync(join(PROJECT_ROOT, iosPairingPath)) ? readFileSync(join(PROJECT_ROOT, iosPairingPath), "utf8") : "";
   const iosInfo = existsSync(join(PROJECT_ROOT, iosInfoPath)) ? readFileSync(join(PROJECT_ROOT, iosInfoPath), "utf8") : "";
