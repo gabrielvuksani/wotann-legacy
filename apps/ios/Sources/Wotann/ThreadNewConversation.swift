@@ -107,10 +107,10 @@ struct EmptyConversation: View {
                         RecentConversationPickups(sessions: recent, open: openSession)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: max(geo.size.height - 24, 320), alignment: .top)
+                .frame(maxWidth: .infinity, minHeight: max(geo.size.height - 24, 320), alignment: .bottom)
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
-                .padding(.bottom, 132)
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)

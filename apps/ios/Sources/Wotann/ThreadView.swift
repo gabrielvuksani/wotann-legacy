@@ -22,7 +22,6 @@ struct ThreadView: View {
                 ThreadFooter(model: model, composerDraft: $composerDraft)
                     .padding(.bottom, 4)
                     .background(Ink.paper)
-                    .ignoresSafeArea(edges: .bottom)
             }
             ThreadApprovalOverlay(model: model)
         }

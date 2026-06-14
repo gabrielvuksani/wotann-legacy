@@ -685,8 +685,8 @@ export function checkIosConversationFitContract(): CheckResult {
   if (!connPillBlock.includes(".lineLimit(2)") || !connPillBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
     violations.push(`${chromePath}: Mac connection pill must wrap long Mac names`);
   }
-  if (settings.includes(".padding(.bottom, 36)") || !settings.includes(".padding(.bottom, TabScrollMetrics.bottomTail)")) {
-    violations.push(`${settingsPath}: Settings scroll views must use the shared tab-safe bottom tail`);
+  if (thread.includes(".ignoresSafeArea(edges: .bottom)") || newConversation.includes(".padding(.bottom, 132)") || !newConversation.includes("alignment: .bottom") || settings.includes(".padding(.bottom, 36)") || !settings.includes(".padding(.bottom, TabScrollMetrics.bottomTail)")) {
+    violations.push(`${threadPath}/${newConversationPath}/${settingsPath}: conversation and Settings bottom chrome must respect safe areas`);
   }
 
   return { name: "ios-conversation-fit-contract", violations };
