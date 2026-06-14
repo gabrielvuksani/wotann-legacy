@@ -11,6 +11,7 @@ struct IPhoneAccessGateView<Content: View>: View {
     @AppStorage("wotann.iphonePermissionsOnboardingDone") private var permissionsOnboardingDone = false
     @State private var permissions = IPhonePermissionSummary.placeholder
     @State private var requesting = false
+    @State private var skippedForNow = false
 
     private let content: () -> Content
 
@@ -35,7 +36,7 @@ struct IPhoneAccessGateView<Content: View>: View {
     }
 
     private var shouldShowAccessGate: Bool {
-        !permissionsOnboardingDone && !permissions.allReady
+        !skippedForNow && !permissionsOnboardingDone && !permissions.allReady
     }
 
     private var accessGate: some View {
@@ -81,7 +82,7 @@ struct IPhoneAccessGateView<Content: View>: View {
                         .padding(.top, 22)
 
                         Button("Continue for now") {
-                            permissionsOnboardingDone = true
+                            skippedForNow = true
                         }
                         .buttonStyle(.plain)
                         .font(.system(size: 12.5, weight: .semibold))

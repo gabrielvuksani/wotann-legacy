@@ -498,10 +498,7 @@ export function checkIosCompanionShortcutsContract(): CheckResult {
   return { name: "ios-companion-shortcuts-contract", violations };
 }
 
-/**
- * D16: first-run native onboarding must front-load the painful permission prompts instead of letting
- * camera/photos/location/voice/notifications/computer-use failures leak into normal workflows later.
- */
+/** D16: first-run native onboarding fronts permission prompts and cannot mark deferred setup as done. */
 export function checkNativeOnboardingPermissionsContract(): CheckResult {
   const violations: string[] = [];
   const iosPairingPath = "apps/ios/Sources/Wotann/PairingView.swift";
@@ -544,9 +541,10 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
     if (!source.includes("IPhoneAccessRepairCard()")) violations.push(`${path}: signed-in UI must keep missing iPhone permissions repairable`);
   }
   if (!iosRoot.includes("IPhoneAccessGateView")) violations.push(`${iosRootPath}: signed-in routing must keep iPhone permission onboarding visible after Mac readiness`);
-  for (const required of ["@AppStorage(\"wotann.iphonePermissionsOnboardingDone\")", "!permissionsOnboardingDone && !permissions.allReady", "IPhonePermissionCard(", "IPhonePermissionSummary.requestAll(location: app.locationTriggers, appLock: appLock)", "permissionsOnboardingDone = updated.allReady", "permissionsOnboardingDone = true"]) {
+  for (const required of ["@State private var skippedForNow = false", "!skippedForNow && !permissionsOnboardingDone && !permissions.allReady", "skippedForNow = true", "IPhonePermissionCard(", "IPhonePermissionSummary.requestAll(location: app.locationTriggers, appLock: appLock)", "permissionsOnboardingDone = updated.allReady"]) {
     if (!iosAccessGate.includes(required)) violations.push(`${iosAccessGatePath}: access gate must preserve ${required}`);
   }
+  if (iosAccessGate.includes("Button(\"Continue for now\") {\n                            permissionsOnboardingDone = true")) violations.push(`${iosAccessGatePath}: Continue for now must not persist permission onboarding as complete`);
   for (const required of [
     "NSCameraUsageDescription",
     "NSCalendarsUsageDescription",
@@ -586,6 +584,8 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   ]) {
     if (!macAppModel.includes(required)) violations.push(`${macAppModelPath}: Mac onboarding requestAll must call ${required}`);
   }
+  for (const required of ["permissionsOnboardingDeferred", "func deferPermissionsOnboarding()", "guard auth?.ready == true, !permissionsOnboardingDeferred else { return false }"]) if (!macAppModel.includes(required)) violations.push(`${macAppModelPath}: Mac permission onboarding must preserve temporary deferral ${required}`);
+  if (macAppModel.includes("guard auth?.ready == true, !permissionsOnboardingDone else { return false }")) violations.push(`${macAppModelPath}: durable done flag must not hide missing Mac permissions`); if (!read("apps/macos/Sources/Wotann/RootView.swift").includes("!app.permissionsOnboardingDeferred")) violations.push("apps/macos/Sources/Wotann/RootView.swift: phone-link onboarding must honor only temporary deferral");
   for (const required of [
     "NSLocalNetworkUsageDescription",
     "NSAppleEventsUsageDescription",

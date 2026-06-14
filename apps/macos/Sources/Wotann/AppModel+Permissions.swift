@@ -50,7 +50,7 @@ extension AppModel {
     static var permissionsOnboardingDoneKey: String { "wotann.permissionsOnboardingDone" }
 
     var needsPermissionsOnboarding: Bool {
-        guard auth?.ready == true, !permissionsOnboardingDone else { return false }
+        guard auth?.ready == true, !permissionsOnboardingDeferred else { return false }
         return computerControlReady != true ||
             screenRecordingReady != true ||
             appAutomationReady != true ||
@@ -254,7 +254,12 @@ extension AppModel {
     }
 
     func finishPermissionsOnboarding() {
+        permissionsOnboardingDeferred = false
         permissionsOnboardingDone = true
         UserDefaults.standard.set(true, forKey: Self.permissionsOnboardingDoneKey)
+    }
+
+    func deferPermissionsOnboarding() {
+        permissionsOnboardingDeferred = true
     }
 }

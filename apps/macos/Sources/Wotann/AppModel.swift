@@ -99,9 +99,11 @@ final class AppModel {
     var notificationsReady: Bool?
     /// Whether Wotann may take voice dictation in the composer.
     var voiceInputReady: Bool?
-    /// Whether onboarding already asked for Mac permissions. Missing grants can still be offered later,
-    /// but first-run onboarding should not trap someone who chooses to continue.
+    /// Whether Mac permissions are fully done, and whether the user temporarily skipped the first-run
+    /// gate in this app run. Missing grants should not be treated as complete just because setup was
+    /// deferred.
     var permissionsOnboardingDone = UserDefaults.standard.bool(forKey: AppModel.permissionsOnboardingDoneKey)
+    var permissionsOnboardingDeferred = false
     /// True while the grant dialog is up and we are polling for the user to allow it.
     var requestingComputerControl = false
     var requestingScreenRecording = false

@@ -115,7 +115,7 @@ struct OnboardingView: View {
 
             if app.requestingMacPermissions {
                 progressPermissions
-                Button("Set up later") { app.finishPermissionsOnboarding() }
+                Button("Set up later") { app.deferPermissionsOnboarding() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.ink3)
@@ -141,7 +141,7 @@ struct OnboardingView: View {
                         .foregroundStyle(Theme.ink3)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 370)
-                    Button("Set up later") { app.finishPermissionsOnboarding() }
+                    Button("Set up later") { app.deferPermissionsOnboarding() }
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.ink3)

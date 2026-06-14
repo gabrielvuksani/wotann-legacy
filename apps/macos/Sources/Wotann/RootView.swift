@@ -41,7 +41,7 @@ struct RootView: View {
 
     private var needsPhoneLinkOnboarding: Bool {
         app.auth?.ready == true &&
-            !app.permissionsOnboardingDone &&
+            !app.permissionsOnboardingDeferred &&
             bridge.nodeID == nil &&
             bridge.unavailable == nil
     }
