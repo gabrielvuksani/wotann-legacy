@@ -22,7 +22,8 @@
     "dogfood:browser:model-admin": "bun run scripts/manual/browser-model-admin-dogfood.ts",
     "dogfood:desktop:window": "bun run scripts/manual/desktop-window-screenshot-dogfood.ts",
     "dogfood:desktop:plans": "bun run scripts/manual/desktop-native-plan-dogfood.ts",
-    "dogfood:desktop:model-plans": "bun run scripts/manual/desktop-model-native-plan-dogfood.ts"
+    "dogfood:desktop:model-plans": "bun run scripts/manual/desktop-model-native-plan-dogfood.ts",
+    "dogfood:memory": "bun run scripts/manual/memory-recall-dogfood.ts"
   },
   "dependencies": {
     "zod": "^3.23.8",
