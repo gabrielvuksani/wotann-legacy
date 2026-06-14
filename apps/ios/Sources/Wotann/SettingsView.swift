@@ -62,7 +62,7 @@ struct SettingsView: View {
                         settingsPage("Import chats") { chatImportControl }
                     }
                 }
-                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 36)
+                .padding(.horizontal, 18).padding(.top, 4).padding(.bottom, TabScrollMetrics.bottomTail)
             }
         }
         .background(Ink.paper)
@@ -102,7 +102,7 @@ struct SettingsView: View {
     func settingsPage<Content: View>(_ title: String, @ViewBuilder content: @escaping () -> Content) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12, content: content)
-                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 36)
+                .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, TabScrollMetrics.bottomTail)
         }
         .background(Ink.paper)
         .navigationTitle(title)

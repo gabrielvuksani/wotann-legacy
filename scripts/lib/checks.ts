@@ -598,11 +598,7 @@ export function checkNativeOnboardingPermissionsContract(): CheckResult {
   return { name: "native-onboarding-permissions-contract", violations };
 }
 
-/**
- * D18: the iOS conversation is keyboard-adjacent and stream-heavy. Live replies must not parse markdown
- * on token cadence, and the Watch card / scroll follower must observe a coarse live projection instead
- * of the full mutable step receipt array.
- */
+/** D18: iOS conversation live updates stay off token-level and row-level hot paths. */
 export function checkIosConversationPerformanceContract(): CheckResult {
   const violations: string[] = [];
   const viewPath = "apps/ios/Sources/Wotann/ThreadView.swift";
@@ -655,9 +651,11 @@ export function checkIosConversationFitContract(): CheckResult {
   const threadPath = "apps/ios/Sources/Wotann/ThreadView.swift";
   const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
   const chromePath = "apps/ios/Sources/Wotann/MissionControlChrome.swift";
+  const settingsPath = "apps/ios/Sources/Wotann/SettingsView.swift";
   const thread = existsSync(join(PROJECT_ROOT, threadPath)) ? readFileSync(join(PROJECT_ROOT, threadPath), "utf8") : "";
   const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const chrome = existsSync(join(PROJECT_ROOT, chromePath)) ? readFileSync(join(PROJECT_ROOT, chromePath), "utf8") : "";
+  const settings = existsSync(join(PROJECT_ROOT, settingsPath)) ? readFileSync(join(PROJECT_ROOT, settingsPath), "utf8") : "";
 
   const headerTitleStart = thread.indexOf("Text(headerTitle)");
   const headerTitleEnd = headerTitleStart >= 0 ? thread.indexOf("\n            }\n            HStack", headerTitleStart) : -1;
@@ -686,6 +684,9 @@ export function checkIosConversationFitContract(): CheckResult {
   const connPillBlock = connPillStart >= 0 ? chrome.slice(connPillStart) : "";
   if (!connPillBlock.includes(".lineLimit(2)") || !connPillBlock.includes(".fixedSize(horizontal: false, vertical: true)")) {
     violations.push(`${chromePath}: Mac connection pill must wrap long Mac names`);
+  }
+  if (settings.includes(".padding(.bottom, 36)") || !settings.includes(".padding(.bottom, TabScrollMetrics.bottomTail)")) {
+    violations.push(`${settingsPath}: Settings scroll views must use the shared tab-safe bottom tail`);
   }
 
   return { name: "ios-conversation-fit-contract", violations };
