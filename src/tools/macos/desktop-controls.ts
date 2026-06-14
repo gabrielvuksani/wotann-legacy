@@ -128,6 +128,11 @@ const PRIMARY_ACTION_PATTERNS = [
   /^(add|apply|continue|create|done|go|next|ok|open|reply|save|search|send|submit)$/i,
   /^(add|apply|create|reply|save|search|send|submit)\b/i,
 ];
+const TRANSIENT_COMMIT_PATTERNS = [
+  /^(done|ok|send|submit)$/i,
+  /^(send|submit)\b/i,
+];
+const FOLLOW_UP_WAIT_MS = 5_000;
 
 function isPrimaryClickControl(control: DesktopControlTarget): boolean {
   if (control.canSetValue) return false;
@@ -191,6 +196,33 @@ function keyStep(key: string): Json {
   return { action: "key", key };
 }
 
+function transientCommitAction(control: DesktopControlTarget): boolean {
+  const role = cleanRole(control.role);
+  if (!["button", "menubutton", "menuitem"].includes(role)) return false;
+  const name = control.name.trim();
+  return name.length > 0 && TRANSIENT_COMMIT_PATTERNS.some((pattern) => pattern.test(name));
+}
+
+function waitAbsentStep(control: DesktopControlTarget, app?: string): Json {
+  const step: Record<string, Json> = {
+    action: "wait",
+    role: control.role,
+    absent: true,
+    timeoutMs: FOLLOW_UP_WAIT_MS,
+  };
+  const title = control.name.trim();
+  if (title.length > 0) step["title"] = title;
+  if (app !== undefined && app.trim().length > 0) step["app"] = app.trim();
+  return step;
+}
+
+function planSteps(field: DesktopControlTarget, action: DesktopControlTarget | "return", app?: string): readonly Json[] {
+  if (action === "return") return [setValueStep(field, app), keyStep("return")];
+  const steps = [setValueStep(field, app), clickStep(action, app)];
+  if (transientCommitAction(action)) steps.push(waitAbsentStep(action, app));
+  return steps;
+}
+
 function planIntent(field: DesktopControlTarget, action: DesktopControlTarget | "return", app?: string): string {
   const appName = app !== undefined && app.trim().length > 0 ? ` in ${app.trim()}` : "";
   const fieldName = fieldPlanName(field);
@@ -239,7 +271,7 @@ export function suggestedControlPlans(
         intent,
         arguments: {
           intent,
-          steps: [setValueStep(field, app), clickStep(primary, app)],
+          steps: planSteps(field, primary, app),
         },
         missing: ["steps[0].value"],
         reason: hasReadableName
@@ -255,7 +287,7 @@ export function suggestedControlPlans(
         intent,
         arguments: {
           intent,
-          steps: [setValueStep(field, app), keyStep("return")],
+          steps: planSteps(field, "return", app),
         },
         missing: ["steps[0].value"],
         reason: "Visible search/find field with no readable submit button.",

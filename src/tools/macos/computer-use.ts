@@ -194,6 +194,10 @@ export function desktopElementMatches(el: { role: string; name: string }, target
   return true;
 }
 
+export function appNotRunning(result: CuResult, app: string | undefined): boolean {
+  return app !== undefined && result.error === `That app is not running: ${app}`;
+}
+
 function waitTargetLabel(target: DesktopWaitTarget): string {
   const parts = [
     target.role ? `role ${target.role}` : "",
@@ -317,7 +321,16 @@ export const desktopWaitFor = defineTool({
 
     for (;;) {
       const result = await runCu({ cmd: "ax_tree", app: args.app });
-      if (!result.ok) return failure(result, "Could not read the screen while waiting");
+      if (!result.ok) {
+        if (absent && args.app !== undefined && appNotRunning(result, args.app)) {
+          return {
+            ok: true,
+            content: `No longer found ${waitTargetLabel(args)} because ${args.app} is not running.`,
+            data: { app: args.app, absent: true },
+          };
+        }
+        return failure(result, "Could not read the screen while waiting");
+      }
 
       const match = findDesktopElement(result, args);
       const app = result.app ?? args.app ?? "the app";

@@ -123,6 +123,7 @@ describe("desktop_list_controls", () => {
           steps: [
             { action: "set_value", role: "AXTextField", title: "Subject", app: "Mail", value: "<value>" },
             { action: "click", role: "AXButton", title: "Send", app: "Mail" },
+            { action: "wait", role: "AXButton", title: "Send", app: "Mail", absent: true, timeoutMs: 5_000 },
           ],
         },
         missing: ["steps[0].value"],
@@ -177,6 +178,7 @@ describe("desktop_list_controls", () => {
           steps: [
             { action: "set_value", role: "AXTextField", app: "osascript", value: "<value>" },
             { action: "click", role: "AXButton", title: "Submit", app: "osascript" },
+            { action: "wait", role: "AXButton", title: "Submit", app: "osascript", absent: true, timeoutMs: 5_000 },
           ],
         },
         missing: ["steps[0].value"],

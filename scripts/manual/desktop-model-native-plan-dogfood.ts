@@ -147,6 +147,23 @@ function eventSummary(kind: string, data: Json): Json {
   return data;
 }
 
+function modelToolCalls(events: readonly { readonly kind: string; readonly data: Json }[]): readonly JsonObject[] {
+  return events
+    .filter((event) => event.kind === "model_response" && isJsonObject(event.data))
+    .flatMap((event) => jsonArray((event.data as JsonObject)["toolCalls"]))
+    .filter(isJsonObject);
+}
+
+function executeCallIncludesWait(call: JsonObject): boolean {
+  if (jsonString(call["name"]) !== "desktop_execute") return false;
+  const args = isJsonObject(call["arguments"]) ? call["arguments"] : {};
+  return jsonArray(args["steps"]).some((step) => isJsonObject(step) && jsonString(step["action"]) === "wait");
+}
+
+function usedFollowThroughWait(events: readonly { readonly kind: string; readonly data: Json }[]): boolean {
+  return modelToolCalls(events).some((call) => jsonString(call["name"]) === "desktop_wait_for" || executeCallIncludesWait(call));
+}
+
 async function dialogExit(
   dialog: ReturnType<typeof Bun.spawn>,
   timeoutMs: number,
@@ -223,7 +240,7 @@ async function main(): Promise<void> {
         "Controlled native desktop dogfood.",
         `A macOS osascript dialog titled "${title}" is open.`,
         `Use native desktop tools only. First call desktop_list_controls for app "${APP}".`,
-        "If it returns a suggested desktop_execute plan, reuse that plan shape.",
+        "If it returns a suggested desktop_execute plan, reuse that plan shape, including any follow-through wait or assert steps.",
         `Fill the editable field with exactly "${value}", click "${BUTTON_LABEL}", then answer with a short success receipt.`,
         "Do not use shell, browser, files, clipboard, or any app except osascript.",
       ].join("\n"),
@@ -246,6 +263,9 @@ async function main(): Promise<void> {
       .filter((name) => name.length > 0);
     const denied = events.filter((event) => event.kind === "approval" && isJsonObject(event.data) && (event.data as JsonObject)["decision"] === "deny");
     if (denied.length > 0) throw new Error(`A tool call was denied by the dogfood allowlist: ${JSON.stringify(denied, null, 2)}`);
+    if (!usedFollowThroughWait(events)) {
+      throw new Error(`The model completed without using a follow-through desktop wait.\n\nEvents: ${JSON.stringify(events, null, 2)}`);
+    }
 
     console.log(JSON.stringify({
       ok: true,
@@ -257,6 +277,7 @@ async function main(): Promise<void> {
       title,
       value,
       toolCalls,
+      followThroughWait: true,
       stageFrames: events.filter((event) => event.kind === "stage").length,
       turnSteps: result.steps,
       reply: result.reply,

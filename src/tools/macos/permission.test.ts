@@ -676,6 +676,27 @@ fi
     }
   });
 
+  test("desktop_wait_for treats the target app closing as a successful disappearance", async () => {
+    const previous = process.env["AGENT_CU_BIN"];
+    const dir = await mkdtemp(join(tmpdir(), "agentic-cu-wait-app-gone-"));
+    const bin = join(dir, "wotann-cu");
+    await writeFile(bin, `#!/bin/sh
+printf '%s\\n' '{"ok":false,"error":"That app is not running: osascript"}'
+`);
+    await chmod(bin, 0o755);
+    process.env["AGENT_CU_BIN"] = bin;
+    try {
+      const wait = await desktopWaitFor.invoke({ app: "osascript", title: "Submit", absent: true, timeoutMs: 300 }, { root: "/tmp" });
+      expect(wait.ok).toBe(true);
+      expect(wait.content).toContain('No longer found "Submit" because osascript is not running.');
+      expect(wait.data).toEqual({ app: "osascript", absent: true });
+    } finally {
+      if (previous === undefined) delete process.env["AGENT_CU_BIN"];
+      else process.env["AGENT_CU_BIN"] = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("desktop_wait_for reports timeout when an element never disappears", async () => {
     const previous = process.env["AGENT_CU_BIN"];
     const dir = await mkdtemp(join(tmpdir(), "agentic-cu-wait-timeout-"));

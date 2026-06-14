@@ -131,6 +131,33 @@ esac
     });
   });
 
+  test("treats app exit as success for absent wait steps inside desktop plans", async () => {
+    await withFakeSidecar(`#!/bin/sh
+case "$1" in
+  *'"cmd":"ax_tree"'*'"app":"osascript"'*)
+    printf '%s\\n' '{"ok":false,"error":"That app is not running: osascript"}'
+    ;;
+  *)
+    printf '%s\\n' '{"ok":false,"error":"unexpected command"}'
+    ;;
+esac
+`, async () => {
+      const result = await desktopExecute.invoke({
+        intent: "Wait for submitted dialog to close",
+        steps: [
+          { action: "wait", app: "osascript", role: "AXButton", title: "Submit", absent: true, timeoutMs: 300 },
+        ],
+      }, { root: "/tmp" });
+
+      expect(result.ok).toBe(true);
+      const data = result.data as { completedSteps: readonly { action: string; ok: boolean; detail?: string }[] };
+      expect(data.completedSteps).toEqual([
+        expect.objectContaining({ action: "wait", ok: true, app: "osascript" }),
+      ]);
+      expect(data.completedSteps[0]?.detail).toContain("osascript is not running");
+    });
+  });
+
   test("stops when a desktop assert fails after an action", async () => {
     await withFakeSidecar(`#!/bin/sh
 case "$1" in

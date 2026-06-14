@@ -4,6 +4,7 @@ import type { ToolContext } from "../types";
 import type { Json } from "../../shared/json";
 import { desktopStageFrame, type DesktopElement } from "../../stage/frame";
 import {
+  appNotRunning,
   desktopElementMatches,
   failure,
   formatScreen,
@@ -292,6 +293,13 @@ async function runWaitStep(step: Extract<DesktopPlanStep, { action: "wait" }>, c
   for (;;) {
     const result = await runCu({ cmd: "ax_tree", app: step.app });
     if (!result.ok) {
+      if (absent && appNotRunning(result, step.app)) {
+        return {
+          ok: true,
+          content: `${stepIntent(step)}. Evidence: ${step.app} is not running.`,
+          app: step.app,
+        };
+      }
       const failed = failure(result, "Could not read the screen while waiting");
       return { ok: false, content: failed.content, app: result.app ?? step.app };
     }

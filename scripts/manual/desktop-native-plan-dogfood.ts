@@ -71,6 +71,10 @@ function fillMissingValue(step: Json, value: string): Json {
   };
 }
 
+function stepAction(step: Json): string {
+  return isJsonObject(step) ? jsonString(step["action"]) : "";
+}
+
 function dialogScript(pageTitle: string): string {
   return `display dialog "${FIELD_LABEL}" default answer "" buttons {"${BUTTON_LABEL}"} default button "${BUTTON_LABEL}" with title "${pageTitle}"`;
 }
@@ -116,6 +120,9 @@ async function main(): Promise<void> {
     const args = requireObject(plan["arguments"], "suggested plan arguments");
     const rawSteps = jsonArray(args["steps"]);
     if (rawSteps.length === 0) throw new Error(`Suggested plan had no steps: ${JSON.stringify(plan, null, 2)}`);
+    if (!rawSteps.some((step) => stepAction(step) === "wait")) {
+      throw new Error(`Suggested plan did not include the follow-through wait step: ${JSON.stringify(plan, null, 2)}`);
+    }
 
     const filledSteps: readonly Json[] = [
       ...rawSteps.map((step) => fillMissingValue(step, value)),
@@ -130,6 +137,10 @@ async function main(): Promise<void> {
 
     const executeData = requireObject(executeResult.data, "desktop_execute data");
     const completedSteps = jsonArray(executeData["completedSteps"]);
+    const completedActions = completedSteps.map(stepAction);
+    if (!completedActions.includes("wait")) {
+      throw new Error(`desktop_execute completed without a wait receipt: ${JSON.stringify(executeData, null, 2)}`);
+    }
     const exitCode = await dialog.exited;
     dialogCompleted = true;
     const stdout = await streamText(readableStream(dialog.stdout));
@@ -143,6 +154,7 @@ async function main(): Promise<void> {
       plan: jsonString(plan["title"]),
       missingFilled: value,
       completedSteps: completedSteps.length,
+      completedActions,
       stageFrames: frames.length,
       dialogOutput: stdout,
     }, null, 2));
