@@ -21,7 +21,7 @@ extension SettingsView {
             )
             StepperRow(
                 symbol: "moon",
-                title: "Scheduled effort",
+                title: "Max steps per run",
                 value: "\(app.autonomySettings.nightBudget) steps",
                 range: 1...200,
                 binding: Binding(

@@ -638,8 +638,14 @@ private struct AccessShieldIcon: View {
                 Image(systemName: "checkmark.shield.fill")
                     .font(.system(size: 16, weight: .medium))
             default:
-                Image(systemName: "exclamationmark.shield.fill")
-                    .font(.system(size: 17, weight: .medium))
+                ZStack {
+                    Image(systemName: "shield.fill")
+                        .font(.system(size: 18, weight: .medium))
+                    Text("!")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(Ink.card)
+                        .offset(y: -0.5)
+                }
             }
         }
         .foregroundStyle(tint)

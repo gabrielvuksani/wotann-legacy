@@ -31,7 +31,7 @@ extension SettingsView {
                     get: { app.autonomySettings.nightBudget },
                     set: { app.updateAutonomySettings(nightBudget: $0) }
                 ), in: 1...200) {
-                    SettingTitle(symbol: "moon", title: "Scheduled effort", value: "\(app.autonomySettings.nightBudget) steps")
+                    SettingTitle(symbol: "moon", title: "Max steps per run", value: "\(app.autonomySettings.nightBudget) steps")
                 }
                 Stepper(value: Binding(
                     get: { app.autonomySettings.autopilotDailyLimit },

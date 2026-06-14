@@ -608,16 +608,21 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   const viewPath = "apps/ios/Sources/Wotann/ThreadView.swift";
   const stagePath = "apps/ios/Sources/Wotann/ThreadStage.swift";
   const messagesPath = "apps/ios/Sources/Wotann/ThreadMessages.swift";
+  const composerPath = "apps/ios/Sources/Wotann/ThreadComposer.swift";
   const newConversationPath = "apps/ios/Sources/Wotann/ThreadNewConversation.swift";
   const turnModelPath = "apps/ios/Sources/Wotann/ThreadTurnModels.swift";
   const view = existsSync(join(PROJECT_ROOT, viewPath)) ? readFileSync(join(PROJECT_ROOT, viewPath), "utf8") : "";
   const stage = existsSync(join(PROJECT_ROOT, stagePath)) ? readFileSync(join(PROJECT_ROOT, stagePath), "utf8") : "";
   const messages = existsSync(join(PROJECT_ROOT, messagesPath)) ? readFileSync(join(PROJECT_ROOT, messagesPath), "utf8") : "";
+  const composer = existsSync(join(PROJECT_ROOT, composerPath)) ? readFileSync(join(PROJECT_ROOT, composerPath), "utf8") : "";
   const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const turnModel = existsSync(join(PROJECT_ROOT, turnModelPath)) ? readFileSync(join(PROJECT_ROOT, turnModelPath), "utf8") : "";
 
   if (!view.includes("let latestTurnId = model.latest?.id") || view.includes("turn.id == model.latest?.id")) {
     violations.push(`${viewPath}: ThreadConversation must snapshot latestTurnId instead of reading model.latest inside each row`);
+  }
+  if (!composer.includes('Image(systemName: "shield.fill")') || composer.includes("questionmark.shield") || composer.includes("exclamationmark.shield")) {
+    violations.push(`${composerPath}: Ask-first access icon must use a stable shield base, not a missing compound shield symbol`);
   }
   if (!messages.includes("if live {\n            Text(text).textSelection(.disabled)") || !messages.includes("if !live { parsed = Self.render(text) }")) {
     violations.push(`${messagesPath}: ThreadAnswer must render live text plainly and parse markdown only after settling`);
@@ -644,11 +649,7 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   return { name: "ios-conversation-performance-contract", violations };
 }
 
-/**
- * D19: iOS conversation chrome should prefer wrapping and scaling over truncation for user-visible titles,
- * project names, and Mac names. This keeps the new-conversation header and mission-control context honest
- * when real device/project names are long.
- */
+/** D19: iOS conversation chrome should wrap/scale user-visible names instead of truncating. */
 export function checkIosConversationFitContract(): CheckResult {
   const violations: string[] = [];
   const threadPath = "apps/ios/Sources/Wotann/ThreadView.swift";
