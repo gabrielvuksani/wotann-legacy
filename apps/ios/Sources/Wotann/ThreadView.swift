@@ -226,6 +226,8 @@ private struct ThreadConversation: View {
                 openSession: { session in openSession?(session.id, session.title) }
             )
         } else {
+            let latestTurnId = model.latest?.id
+            let compactSettled = compactSettledThread
             ScrollViewReader { proxy in
                 GeometryReader { geo in
                     ScrollView {
@@ -237,7 +239,7 @@ private struct ThreadConversation: View {
                                     promote: { turn in model.promote(turn) },
                                     forkFrom: { seq in await openFork(seq) },
                                     editFrom: { seq, text in await openEdited(seq, text) },
-                                    followUp: turn.id == model.latest?.id ? { text in composerDraft = text } : nil
+                                    followUp: turn.id == latestTurnId ? { text in composerDraft = text } : nil
                                 )
                                 .id(turn.id)
                             }
@@ -245,30 +247,22 @@ private struct ThreadConversation: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 14)
-                        .padding(.bottom, conversationBottomPadding)
-                        .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: conversationAlignment)
+                        .padding(.bottom, compactSettled ? 12 : 4)
+                        .frame(maxWidth: .infinity, minHeight: max(geo.size.height, 0), alignment: compactSettled ? .top : .bottom)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .background {
                         ConversationScrollFollower(model: model) { animated in
-                            guard !compactSettledThread else { return }
+                            guard !compactSettled else { return }
                             scrollDown(proxy, animated: animated)
                         }
                     }
                     .onAppear {
-                        if !compactSettledThread { scrollDown(proxy, animated: false) }
+                        if !compactSettled { scrollDown(proxy, animated: false) }
                     }
                 }
             }
         }
-    }
-
-    private var conversationAlignment: Alignment {
-        compactSettledThread ? .top : .bottom
-    }
-
-    private var conversationBottomPadding: CGFloat {
-        compactSettledThread ? 12 : 4
     }
 
     private var compactSettledThread: Bool {

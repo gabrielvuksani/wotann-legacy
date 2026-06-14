@@ -616,6 +616,9 @@ export function checkIosConversationPerformanceContract(): CheckResult {
   const newConversation = existsSync(join(PROJECT_ROOT, newConversationPath)) ? readFileSync(join(PROJECT_ROOT, newConversationPath), "utf8") : "";
   const turnModel = existsSync(join(PROJECT_ROOT, turnModelPath)) ? readFileSync(join(PROJECT_ROOT, turnModelPath), "utf8") : "";
 
+  if (!view.includes("let latestTurnId = model.latest?.id") || view.includes("turn.id == model.latest?.id")) {
+    violations.push(`${viewPath}: ThreadConversation must snapshot latestTurnId instead of reading model.latest inside each row`);
+  }
   if (!messages.includes("if live {\n            Text(text).textSelection(.disabled)") || !messages.includes("if !live { parsed = Self.render(text) }")) {
     violations.push(`${messagesPath}: ThreadAnswer must render live text plainly and parse markdown only after settling`);
   }
