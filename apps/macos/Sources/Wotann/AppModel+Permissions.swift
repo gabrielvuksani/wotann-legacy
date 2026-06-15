@@ -87,13 +87,11 @@ extension AppModel {
     }
 
     var appAutomationPermissionNote: String {
-        guard !appAutomationItems.isEmpty else { return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music" }
         let denied = appAutomationItems.filter { $0.status == "denied" }.map(\.name)
         if !denied.isEmpty { return "Denied: \(denied.prefix(2).joined(separator: ", "))" }
         let allowedCount = appAutomationItems.filter(\.ready).count
-        if allowedCount == appAutomationItems.count { return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music" }
         if allowedCount > 0 { return "\(allowedCount) of \(appAutomationItems.count) Apple apps allowed" }
-        return "Finder selection, Calendar triggers, Reminders, Notes, Mail, Music"
+        return "Granted per app the first time Wotann uses it"
     }
 
     // Check whether the Mac has granted the Accessibility permission computer-use needs, without
@@ -122,8 +120,13 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             guard let result = try? await client.automationPermission(prompt: false) else { return }
-            self.appAutomationReady = result.available ? result.trusted : nil
-            self.appAutomationItems = result.items
+            // Apple Events consent is granted lazily, per target app, on first real use; there is no
+            // non-prompting way to read "allowed" the way Accessibility and Screen Recording can. So a
+            // quiet check can confirm the helper is available but must NEVER downgrade automation to
+            // "not ready" - that false reset on every scene-active pass was the onboarding bounce-loop.
+            // Automation is ready on demand: ready unless a real request pass recorded an explicit
+            // denial. Keep any per-app statuses from that request pass; the prompt-free probe has none.
+            self.appAutomationReady = result.available ? !self.appAutomationItems.contains { $0.status == "denied" } : nil
         }
     }
 
@@ -201,8 +204,11 @@ extension AppModel {
         Task { [weak self] in
             guard let self else { return }
             if let result = try? await client.automationPermission(prompt: true) {
-                self.appAutomationReady = result.available ? result.trusted : nil
                 self.appAutomationItems = result.items
+                // Ready unless the user explicitly denied an app. Apps that were never prompted or are
+                // not installed (status "failed"/"not_checked") grant on demand later and must not block
+                // setup, so we gate on denials, not on every Apple app being allowed up front.
+                self.appAutomationReady = result.available ? !result.items.contains { $0.status == "denied" } : nil
             }
             self.requestingAppAutomation = false
         }
