@@ -25,7 +25,8 @@
     "dogfood:desktop:model-plans": "bun run scripts/manual/desktop-model-native-plan-dogfood.ts",
     "dogfood:memory": "bun run scripts/manual/memory-recall-dogfood.ts",
     "dogfood:intake": "bun run scripts/manual/intake-result-dogfood.ts",
-    "dogfood:autonomy": "bun run scripts/manual/autonomy-overnight-dogfood.ts"
+    "dogfood:autonomy": "bun run scripts/manual/autonomy-overnight-dogfood.ts",
+    "dogfood:research": "bun run scripts/manual/research-turn-dogfood.ts"
   },
   "dependencies": {
     "zod": "^3.23.8",
