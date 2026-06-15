@@ -2,6 +2,43 @@
 
 These checks require Gabriel's machine, phone, or another human. Do not mark the related tasks done from unit tests alone.
 
+## SESSION 30 B2 - THE DEVICE-DOGFOOD KIT (run in order; ~30-45 min)
+
+The whole hook is built and the keyless pipelines are proven by `bun run dogfood:memory | intake | autonomy | research`. What is NOT proven is the same code on real hardware. The packaged Mac app on this machine is stale to everything shipped since ~June 10, so step 1 gates the rest. Run these in order; after each, paste the listed evidence back and the next session fixes whatever surfaces, then stops.
+
+### 1. Packaged rebuild + one-time TCC re-grant (the unlock for everything below)
+
+1. `cd apps/macos && bash package.sh` (builds the Rust bridge + bundles the current app).
+2. Quit any old Wotann, install the freshly built `.app` from `apps/macos/dist`, and launch it.
+3. When prompted, grant Accessibility, Automation, and Screen Recording. If not prompted, add them by hand in System Settings -> Privacy & Security.
+4. Evidence to report: the app's health/permissions surface, plus `cu.permission { prompt: false }` -> `available:true, trusted:true`, and `cu.screen.permission` -> granted.
+
+### 2. The three never-tapped native-UI sessions (S27/S28/S29 shipped, never touched on device)
+
+Open the rebuilt Mac app and the phone app and actually tap through, watching for anything that looks wrong, laggy, or empty:
+- S27/S28: the six-subpage Settings, the theme packs (Nightfall/Clay/Graphite/Moss) on both platforms, the Memory browse/search/forget screen, the capabilities "What Wotann can do" surface.
+- S29: the iPhone access-repair cards (You/Account/Settings), Mission Control project-name wrapping, the conversation title/project/Mac fit, the closed-lid Settings guidance.
+- Evidence to report: one screenshot per surface, and a one-line "felt right / felt off because X" for each.
+
+### 3. One real Away-Mode turn (its chat engine has NEVER spoken to a live gateway)
+
+1. Configure one portable provider (NVIDIA or OpenAI API key) in the app so its key syncs to the phone (AwayCredentialsStore auto-syncs after a connect handshake).
+2. Make the Mac unreachable (quit the app / drop it off the network).
+3. On the phone, with Away Mode on, send a chat turn (e.g. "what's on my plate tomorrow?") and then a Mac-needing ask (e.g. "open my notes").
+4. Evidence to report: the away turn returns a real streamed reply (proves the phone SSE client reached the gateway), the Mac-needing ask is parked and badged, and on reconnect the parked item auto-runs on the Mac.
+
+### 4. One real computer-use turn on a real app (current build)
+
+Use the #46 dogfood below, but on the freshly-rebuilt app: ask Wotann to open TextEdit, write `Wotann CU smoke test`, then close without saving. Report the same #46 pass evidence (read-before-act, a successful native click/type/key, honest receipt).
+
+### 5. The wake-beacon on a real sleeping Mac (#172 R3)
+
+1. Ensure Stay-Available is on (AC power; a display or HDMI dummy plug if the lid is shut) and let the Mac sleep.
+2. From the phone on the same network, trigger a reconnect (open the app) so WakeTouch fires its SYN at the daemon's Bonjour wake beacon.
+3. Evidence to report: whether the Mac wakes and the phone reconnects (this one needs a real sleep proxy / network and is the least certain - report exactly what happens).
+
+After all five: paste the evidence, the next session triages what broke, fixes it, re-proves with the relevant `dogfood:*` harness where possible, and stops.
+
 ## #46 Deep Desktop Computer-Use Dogfood
 
 Goal: prove the rung-3 `desktop_*` tools can read and act in a real Mac app with user consent.
