@@ -302,8 +302,11 @@ describe("MCP config discovery tools", () => {
 
     const opts = {
       scope: "user" as const,
+      includeImportable: true,
       userConfigs: [{ path, label: "codex", displayPath: "~/.codex/config.toml", format: "toml" as const }],
     };
+    // Another tool's config (Codex) is only surfaced when the user opts to import it; not by default.
+    expect(await discoverMcpServers(root, { ...opts, includeImportable: false })).toHaveLength(0);
     const servers = await discoverMcpServers(root, opts);
     expect(servers).toContainEqual(expect.objectContaining({
       id: "user/codex/github",

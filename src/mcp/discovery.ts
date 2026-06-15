@@ -68,6 +68,11 @@ export interface McpDiscoveryOptions {
   readonly limit?: number;
   readonly scope?: McpScope;
   readonly userConfigs?: readonly UserMcpConfig[];
+  /**
+   * Include MCP servers that belong to OTHER agent tools (Cursor, Claude, Claude Desktop, Codex).
+   * Off by default: those are never "configured" in Wotann until the user explicitly imports them.
+   */
+  readonly includeImportable?: boolean;
 }
 
 type McpReadOptions = Omit<McpDiscoveryOptions, "query" | "limit">;
@@ -91,6 +96,11 @@ const DEFAULT_USER_CONFIGS: readonly { readonly label: string; readonly rel: str
   { label: "claude-desktop", rel: "Library/Application Support/Claude/claude_desktop_config.json", format: "json" },
   { label: "codex", rel: ".codex/config.toml", format: "toml" },
 ];
+
+// Configs that belong to OTHER agent tools. Auto-surfacing these as "configured" was wrong - the user
+// never chose them for Wotann. They are now opt-in: listed only when an import is explicitly requested
+// (includeImportable). The user's own Wotann config and any WOTANN_MCP_* paths stay on by default.
+const IMPORTABLE_LABELS: ReadonlySet<string> = new Set(["cursor", "claude", "claude-desktop", "codex"]);
 
 function labelSlug(label: string): string {
   const slug = label
@@ -156,12 +166,18 @@ function userSource(input: UserMcpConfig, index: number): McpSearchSource {
 
 function searchSources(root: string, opts: McpDiscoveryOptions): readonly McpSearchSource[] {
   const scope = opts.scope ?? "all";
+  // Other tools' configs (Cursor/Claude/Claude Desktop/Codex) are only surfaced on an explicit import;
+  // by default Wotann lists just the servers the user set up for Wotann itself, so nothing shows uninvited.
+  const keep = (label: string | undefined): boolean =>
+    opts.includeImportable === true || label === undefined || !IMPORTABLE_LABELS.has(label);
   const sources: McpSearchSource[] = [];
   if (scope === "workspace" || scope === "all") {
-    sources.push(...WORKSPACE_CONFIGS.map((spec) => workspaceSource(root, spec.rel, spec.label, spec.format)));
+    sources.push(
+      ...WORKSPACE_CONFIGS.filter((spec) => keep(spec.label)).map((spec) => workspaceSource(root, spec.rel, spec.label, spec.format)),
+    );
   }
   if (scope === "user" || scope === "all") {
-    const userConfigs = opts.userConfigs ?? defaultUserConfigs();
+    const userConfigs = (opts.userConfigs ?? defaultUserConfigs()).filter((config) => keep(config.label));
     sources.push(...userConfigs.map(userSource));
   }
   return sources;
