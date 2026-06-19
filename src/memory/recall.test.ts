@@ -2,7 +2,7 @@ import { test, expect, describe } from "bun:test";
 
 import { buildMemoryContext, selectPromptMemories } from "./recall";
 import { openMemoryStore } from "./store";
-import type { MemoryRecord } from "./types";
+import type { MemoryRecord, MemoryStore } from "./types";
 
 function rec(partial: Partial<MemoryRecord> & { text: string }): MemoryRecord {
   return {
@@ -55,17 +55,17 @@ describe("memory/recall buildMemoryContext", () => {
 });
 
 describe("memory/recall selectPromptMemories", () => {
-  test("tags profile entries as ambient and search hits as recall, with one shared count set", () => {
+  test("tags the always-on core as ambient and search hits as recall, with one shared count set", () => {
     const store = openMemoryStore(":memory:");
     try {
-      store.remember({ kind: "preference", text: "You take your coffee black", source: "seed" });
+      store.remember({ kind: "profile", text: "Your name is Gabriel", source: "seed" });
       store.remember({ kind: "fact", text: "Your passport renewal is due before the Italy trip", source: "seed" });
       const selection = selectPromptMemories(store, "when do I need to renew my passport for Italy?");
       expect(selection.profileCount).toBe(1);
       expect(selection.relevantCount).toBe(1);
       expect(selection.totalCount).toBe(2);
       const origins = new Map(selection.visible.map((memory) => [memory.text, memory.origin]));
-      expect(origins.get("You take your coffee black")).toBe("profile");
+      expect(origins.get("Your name is Gabriel")).toBe("profile");
       expect(origins.get("Your passport renewal is due before the Italy trip")).toBe("recall");
     } finally {
       store.close();
@@ -81,11 +81,63 @@ describe("memory/recall selectPromptMemories", () => {
   test("a profile-kind record never doubles as a recall hit", () => {
     const store = openMemoryStore(":memory:");
     try {
-      store.remember({ kind: "preference", text: "You love espresso in the morning", source: "seed" });
-      const selection = selectPromptMemories(store, "espresso");
+      store.remember({ kind: "profile", text: "Your name is Gabriel", source: "seed" });
+      const selection = selectPromptMemories(store, "Gabriel");
       expect(selection.profileCount).toBe(1);
       expect(selection.relevantCount).toBe(0);
-      expect(selection.visible.filter((memory) => memory.text.includes("espresso"))).toHaveLength(1);
+      expect(selection.visible.filter((memory) => memory.text.includes("Gabriel"))).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("memory/recall profile salience gating (greeting vs relevant)", () => {
+  // Mirror what the shell does on every turn (brain.ts): select for THIS message,
+  // then render the exact memory block the model will see.
+  function blockFor(store: MemoryStore, userText: string): string {
+    const selection = selectPromptMemories(store, userText);
+    return buildMemoryContext(selection.profile, selection.recalled);
+  }
+
+  function seedBrain(): MemoryStore {
+    const store = openMemoryStore(":memory:");
+    store.remember({ kind: "profile", text: "Your name is Gabriel", source: "seed" });
+    store.remember({ kind: "preference", text: "You take your coffee black", source: "seed" });
+    return store;
+  }
+
+  test("a plain greeting keeps the always-on core but surfaces no unrelated preference", () => {
+    const store = seedBrain();
+    try {
+      const block = blockFor(store, "hello");
+      expect(block).toContain("Your name is Gabriel"); // the minimal core is always present
+      expect(block.toLowerCase()).not.toContain("coffee"); // the bug: do not recite "coffee black" on hello
+    } finally {
+      store.close();
+    }
+  });
+
+  test("a message about the preference surfaces it through the relevance-gated recall path", () => {
+    const store = seedBrain();
+    try {
+      const selection = selectPromptMemories(store, "what kind of coffee do I drink?");
+      // The salient preference rides in as a *recall* hit now, not as an always-on profile fact.
+      expect(selection.recalled.some((r) => r.text.toLowerCase().includes("coffee"))).toBe(true);
+      expect(buildMemoryContext(selection.profile, selection.recalled).toLowerCase()).toContain("coffee");
+    } finally {
+      store.close();
+    }
+  });
+
+  test("the always-on core is stable identity only; preferences are gated by salience", () => {
+    const store = seedBrain();
+    try {
+      const greeting = selectPromptMemories(store, "hello");
+      expect(greeting.profile.every((r) => r.kind === "profile")).toBe(true); // core excludes preferences
+      expect(greeting.profile.some((r) => r.text.includes("Gabriel"))).toBe(true);
+      const greetingAll = [...greeting.profile, ...greeting.recalled];
+      expect(greetingAll.some((r) => r.text.toLowerCase().includes("coffee"))).toBe(false);
     } finally {
       store.close();
     }

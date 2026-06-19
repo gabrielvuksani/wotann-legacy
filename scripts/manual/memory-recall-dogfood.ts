@@ -182,14 +182,27 @@ function runScenarios(store: MemoryStore): void {
     record("precision", "unrelated query leaks no private facts", q, "no passport / penicillin / accountant in results", hits, clean);
   }
 
-  // 6. Production path - profile always loads: the "what I know about you" block
-  //    is present even when the message is unrelated to any stored fact.
+  // 6. Production path - minimal-core gating: a plain greeting carries only the always-on
+  //    core (stable identity), while a non-core profile fact (the coffee preference) rides in
+  //    ONLY when the message makes it salient - never on "hello". This is the fix for the
+  //    "it mentions I take my coffee black when I just say hello" complaint.
   {
-    const q = "what should I cook for dinner tonight";
-    const sel = selectPromptMemories(store, q);
-    const hasName = sel.profile.some((r) => r.text.includes("Gabriel"));
-    const onlyProfileKinds = sel.profile.every((r) => r.kind === "profile" || r.kind === "preference");
-    record("profile-always-on", "selectPromptMemories always loads the profile block", q, "profile block carries the always-on facts", sel.visible, hasName && onlyProfileKinds && sel.profileCount >= 5);
+    const greeting = selectPromptMemories(store, "hello");
+    const coreHasName = greeting.profile.some((r) => r.text.includes("Gabriel"));
+    const coreIsIdentityOnly = greeting.profile.every((r) => r.kind === "profile");
+    const greetingLeaksNoCoffee = noneInclude(greeting.visible, "coffee");
+
+    const drink = selectPromptMemories(store, "what do I usually like to drink, my coffee order");
+    const coffeeSalientNow = drink.recalled.some((r) => r.text.toLowerCase().includes("coffee"));
+
+    record(
+      "profile-minimal-core",
+      "greeting carries only the always-on core; preferences surface only when salient",
+      "hello  ->  what do I usually like to drink",
+      "name always present, no coffee on hello, coffee recalled when the message is about it",
+      greeting.visible,
+      coreHasName && coreIsIdentityOnly && greetingLeaksNoCoffee && coffeeSalientNow,
+    );
   }
 
   // 7. Production path - recall merge: a relevant fact is added as origin "recall"

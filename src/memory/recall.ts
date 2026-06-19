@@ -10,6 +10,13 @@ const USAGE_NOTE =
 
 const DEFAULT_VISIBLE_LIMIT = 8;
 
+// The always-on core is stable identity only (the `profile` kind: name, where you live) - a
+// small, capped set that rides every turn. The softer "what I know about you" facts (the
+// `preference` kind) are NOT always-on; they surface only when *this* message makes them
+// salient, through the same `store.search()` relevance gate `recalled` already uses. Without
+// this split a plain "hello" recites "you take your coffee black" every turn.
+const CORE_PROFILE_LIMIT = 6;
+
 /** Where a prompt memory came from: the always-on profile block or message-relevant recall. */
 export type PromptMemoryOrigin = "profile" | "recall";
 
@@ -18,7 +25,9 @@ export interface PromptMemory extends MemoryRecord {
 }
 
 export interface PromptMemorySelection {
+  /** The minimal always-on core: stable identity (the `profile` kind), capped small. */
   readonly profile: readonly MemoryRecord[];
+  /** Memories matched to *this* message - including salient preferences gated in by relevance. */
   readonly recalled: readonly MemoryRecord[];
   readonly profileCount: number;
   readonly relevantCount: number;
@@ -38,9 +47,10 @@ const EMPTY_SELECTION: PromptMemorySelection = {
 
 /**
  * One selection pass shared by the system prompt and the `memory_recalled` receipt, so what
- * the model sees and what the user is told never diverge. Profile entries are ambient
- * ("always loaded"); recalled entries matched *this* message and are the ones worth
- * announcing in the live work feed.
+ * the model sees and what the user is told never diverge. The `profile` field is the minimal
+ * always-on core (stable identity, the `profile` kind); softer profile facts (preferences) and
+ * everything else ride in through `recalled` only when *this* message makes them salient, and
+ * those are the ones worth announcing in the live work feed.
  */
 export function selectPromptMemories(
   store: MemoryStore | undefined,
@@ -49,21 +59,24 @@ export function selectPromptMemories(
   queryWordVectors?: ReadonlyMap<string, Float32Array>,
 ): PromptMemorySelection {
   if (store === undefined) return EMPTY_SELECTION;
-  const profile = store.profile();
-  const profileIds = new Set(profile.map((record) => record.id));
+  // The always-on core is stable identity only; preferences are gated by salience below.
+  const core = store.profile().filter((record) => record.kind === "profile").slice(0, CORE_PROFILE_LIMIT);
+  const coreIds = new Set(core.map((record) => record.id));
+  // Excluding only the core (not the whole profile block) is what lets a salient preference -
+  // "coffee black" on "what do I usually drink?" - flow back in as a relevance-gated recall hit.
   const recalled = store
     .search(userText, undefined, queryWordVectors !== undefined ? { queryWordVectors } : undefined)
-    .filter((record) => !profileIds.has(record.id));
+    .filter((record) => !coreIds.has(record.id));
   const visible: PromptMemory[] = [
-    ...profile.map((record): PromptMemory => ({ ...record, origin: "profile" })),
+    ...core.map((record): PromptMemory => ({ ...record, origin: "profile" })),
     ...recalled.map((record): PromptMemory => ({ ...record, origin: "recall" })),
   ].slice(0, visibleLimit);
   return {
-    profile,
+    profile: core,
     recalled,
-    profileCount: profile.length,
+    profileCount: core.length,
     relevantCount: recalled.length,
-    totalCount: profile.length + recalled.length,
+    totalCount: core.length + recalled.length,
     visible,
   };
 }
