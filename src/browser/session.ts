@@ -8,6 +8,7 @@ import { allowsRequest, isAllowed, webHost } from "./allowlist";
 import { blockedRequestsList, recordBlockedRequest } from "./blocked";
 import { resolvesToInternal, systemDnsLookup } from "./ssrf-dns";
 import { installEgressGuard, refreshEgressGuards } from "./egress-refresh";
+import { installAntiDetection } from "./anti-detection";
 import { keyStroke, SUPPORTED_KEYS } from "./keys";
 import type { BrowserScreenshotOptions } from "./screenshot";
 import { captureBrowserScreenshot } from "./screenshot-capture";
@@ -196,6 +197,9 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     // Page-layer egress guard for the channels Fetch can't reach: WebSocket (allowlist parity) and
     // WebRTC (disabled). Injected at document-start so it runs before any page script.
     await installEgressGuard(c, sessionId, allowlist, guardScripts);
+    // Anti-detection fingerprint shim (navigator.webdriver=false, plugins, window.chrome). Static, so it
+    // needs no tracking and survives egress-guard refreshes; strictly subordinate to the egress allowlist.
+    await installAntiDetection(c, sessionId);
     await trySend(c, "Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId); // nested frames
   }
 
