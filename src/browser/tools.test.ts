@@ -221,6 +221,7 @@ describe("browser/tools", () => {
       "browse_upload_file",
       "browse_download_file",
       "browse_fill_form",
+      "browse_fill_credentials",
       "browse_execute",
       "browse_press",
       "browse_scroll",

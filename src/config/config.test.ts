@@ -76,6 +76,7 @@ describe("config/loadConfig provider resolution (subscription-first)", () => {
     expect(cfg.bridgePairingCodePath).toBe("/workspace/.agent/bridge.pairing-code");
     expect(cfg.bridgeNodePath).toBe("/workspace/.agent/bridge.node");
     expect(cfg.memoryPrivacyPath).toBe("/workspace/.agent/memory-privacy.json");
+    expect(cfg.credentialsPath).toBe("/workspace/.agent/credentials.json");
     expect(cfg.journalHourLocal).toBe(6);
     expect(cfg.nightBudget).toBe(40);
     expect(cfg.autopilotDailyLimit).toBe(6);

@@ -14,6 +14,8 @@ export interface AppConfig {
   readonly provider: ProviderConfig | null;
   /** JSON document for the user's explicit provider choice (owner-only; holds the API key). */
   readonly providerChoicePath: string;
+  /** Owner-only credential vault (0o600; holds stored login secrets at rest). Mirrors provider.json. */
+  readonly credentialsPath: string;
   readonly workspaceRoot: string;
   readonly sessionsDir: string;
   /** JSON document of the user's projects (a context: name, color, instructions, optional folder). */
@@ -284,6 +286,7 @@ export function loadConfig(env: Env, cwd: string): AppConfig {
     bridgeNodePath: env["AGENT_BRIDGE_NODE_PATH"] ?? join(home, "bridge.node"),
     tokenPath: join(home, "token"),
     providerChoicePath: join(home, "provider.json"),
+    credentialsPath: join(home, "credentials.json"),
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
     historyMaxChars: historyMaxChars ? Number(historyMaxChars) : 48_000,
     memoryEnabled: env["AGENT_MEMORY"] !== "off",

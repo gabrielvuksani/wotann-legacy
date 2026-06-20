@@ -23,6 +23,7 @@ import type { Json } from "../shared/json";
 import type { ModelProvider } from "../providers/types";
 import type { ToolResult } from "../tools/types";
 import { conversationFromEvents } from "./history";
+import { credentialResolver } from "./resolve-credential";
 import { runReadOnlySubagents } from "./subagents";
 import { toToolSchemas } from "./tool-schema";
 import { retriesFor, backoffMs, MAX_RESET_WAIT_MS } from "./retry";
@@ -261,6 +262,10 @@ export async function runTurn(
     });
     return granted;
   };
+  // Resolve a stored login for the LIVE page origin, daemon-internal; handed to the browser fill tool via
+  // ToolContext.resolveCredential. The vault does the security work (https + exact-or-subdomain on the
+  // real origin); the secret it returns is typed server-side and never logged or shown to the model.
+  const resolveCredential = credentialResolver(services.credentialStore);
   // The Canvas's revise tool is offered ONLY when a document is open this turn (the app passes its id);
   // otherwise the model never sees it, so it can't try to edit a document that isn't there.
   const artifactOpen = activeArtifactId !== undefined && services.loadArtifact !== undefined;
@@ -517,6 +522,7 @@ export async function runTurn(
       browser,
       allowlist: services.browserAllowlist,
       confirmSiteAccess,
+      ...(resolveCredential !== undefined ? { resolveCredential } : {}),
       // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry
       // only - routed to the `stage` event, never persisted (the frame is regenerable).
       onStage: (frame) => services.onEvent?.("stage", frame as unknown as Json),

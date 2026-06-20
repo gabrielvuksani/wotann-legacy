@@ -16,6 +16,7 @@ import {
 } from "./memory";
 import { createBrowserSession, browserTools, createBrowserPool } from "./browser";
 import type { BrowserSession } from "./browser";
+import { createCredentialStore } from "./secrets";
 import { mergeAllowlists, readBrowserAllowlistSync } from "./browser/allowlist-store";
 import { loadPersona } from "./persona";
 import { createPowerController } from "./power/stay-available";
@@ -133,6 +134,9 @@ export function buildServices(opts: BuildOptions): RuntimeServices {
     power: createPowerController({ statePath: config.powerPath }),
     memoryPrivacyPath: config.memoryPrivacyPath,
     providerChoicePath: config.providerChoicePath,
+    // The owner-only credential vault: the credentials.* RPC methods read/write it, and the driver
+    // exposes its origin-scoped resolveForOrigin to the browser fill tool. Lazy (no I/O until called).
+    credentialStore: createCredentialStore(config.credentialsPath),
     personaPath: config.personaPath,
     // Read the open document's current content for the prompt, and persist the agent's revision (which
     // records a version automatically via applyPatch). The driver only calls these when a document is

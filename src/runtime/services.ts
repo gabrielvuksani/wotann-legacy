@@ -10,6 +10,7 @@ import type { MemoryPrivacySettings } from "../memory/privacy";
 import type { CapturedMemory, MemoryExtractionInput } from "../memory/capture";
 import type { BrowserSession } from "../browser/session";
 import type { BridgeManager } from "../bridge/manager";
+import type { CredentialStore } from "../secrets";
 
 /**
  * Everything the driver needs, injected. Nothing here names a provider brand;
@@ -53,6 +54,14 @@ export interface RuntimeServices {
   readonly autonomyPath?: string;
   /** Daemon-owned phone bridge manager. Daemon only; absent when the bridge is not configured. */
   readonly bridge?: BridgeManager;
+  /**
+   * The owner-only credential vault (a local 0o600 file in the daemon home). The `credentials.*` RPC
+   * methods read/write it (add/list-redacted/remove), and the driver exposes its origin-scoped
+   * `resolveForOrigin` to the browser fill tool via `ToolContext.resolveCredential`. The secret only
+   * ever leaves this store inside the daemon (to type a login server-side); it never crosses to the
+   * model, a log, or egress. Daemon only; absent leaves the credentials methods/fill tool inert.
+   */
+  readonly credentialStore?: CredentialStore;
   /** JSON document of persona overrides. Daemon only. */
   readonly personaPath?: string;
   /**

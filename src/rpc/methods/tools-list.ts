@@ -66,6 +66,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_upload_file: { label: "Upload a page file", description: "Attach files from the working folder to a web file picker on the current page state." },
   browse_download_file: { label: "Download a page file", description: "Click a page control, wait for the browser download to finish, and save the file into the working folder." },
   browse_fill_form: { label: "Fill a web form", description: "Fill several fields in one confirmed step; private fields stay hidden and require explicit approval." },
+  browse_fill_credentials: { label: "Fill a saved login", description: "Fill one of your saved logins into the matching site's form. The secret is never shown to the agent and only fills on the exact site it was saved for, over https." },
   browse_execute: { label: "Run a web plan", description: "Run confirmed page actions, wait for content or redirects, extract/check page evidence, return step and blocked-site receipts, verify the result, roll back on failure, and require explicit approval for private fields." },
   browse_press: { label: "Press a key on a page", description: "Press a key, like Enter, on the current page state." },
   browse_scroll: { label: "Scroll a page", description: "Scroll the open page to load or reveal more content." },

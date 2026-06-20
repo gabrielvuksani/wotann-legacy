@@ -83,7 +83,10 @@ export function browserExtractExpression(kind: BrowserExtractKind, limit: number
       const options = isSelect
         ? Array.from(f.options).slice(0, 20).map((o) => clean(o.label || o.textContent || o.value)).filter(Boolean).join(" / ")
         : "";
-      return { label: label(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")), options };
+      // Identify a field by its label (aria-label/<label>/placeholder/name), NEVER by its current value:
+      // el.value reads a password input's cleartext, which would let the model read back a secret typed
+      // server-side by browse_fill_credentials. Mirrors the "forms" path, which already uses fieldLabel.
+      return { label: fieldLabel(f), tag: f.tagName.toLowerCase(), type: clean(f.getAttribute("type")), options };
     }));
     if (${JSON.stringify(kind)} === "forms") {
       const forms = Array.from(document.querySelectorAll("form"));

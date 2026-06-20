@@ -3,7 +3,7 @@
 
 export const GENERATED_STATS = {
   engineProtocol: 105,
-  rpcMethodCount: 95,
+  rpcMethodCount: 98,
   rpcMethods: [
     "activity.recent",
     "approvals.pending",
@@ -32,6 +32,9 @@ export const GENERATED_STATS = {
     "chat.cancel",
     "chat.edit",
     "chat.send",
+    "credentials.add",
+    "credentials.list",
+    "credentials.remove",
     "cu.automationPermission",
     "cu.permission",
     "cu.screenPermission",
@@ -101,7 +104,7 @@ export const GENERATED_STATS = {
     "sessions.list",
     "tools.list",
   ],
-  toolCount: 75,
+  toolCount: 76,
   tools: [
     "add_calendar_event",
     "add_reminder",
@@ -113,6 +116,7 @@ export const GENERATED_STATS = {
     "browse_download_file",
     "browse_execute",
     "browse_extract",
+    "browse_fill_credentials",
     "browse_fill_form",
     "browse_find_text",
     "browse_get_text",

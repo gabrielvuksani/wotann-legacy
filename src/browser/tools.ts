@@ -27,8 +27,10 @@ import { browseHover } from "./hover-tool";
 import { browseUploadFile } from "./upload-tool";
 import { browseDownloadFile } from "./download-tool";
 import { browseExecute } from "./execute-tool";
+import { browseFillCredentials } from "./credential-fill";
 import { blockedNavigationResult, isBlockedNavigation } from "./blocked-navigation";
 
+export { browseFillCredentials } from "./credential-fill";
 export { browseSelect } from "./select-tool";
 export { browseHover } from "./hover-tool";
 export { browseUploadFile } from "./upload-tool";
@@ -358,6 +360,7 @@ export function browserTools(): readonly RegisteredTool[] {
     browseUploadFile,
     browseDownloadFile,
     browseFillForm,
+    browseFillCredentials,
     browseExecute,
     browsePress,
     browseScroll,

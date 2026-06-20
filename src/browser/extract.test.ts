@@ -129,6 +129,31 @@ test("browserExtractExpression groups forms without leaking hidden fields", () =
   });
 });
 
+test("browse_extract fields never surfaces a field's typed VALUE (credential-fill secret containment)", () => {
+  // A password input whose only label is a <label> element (no aria-label) must be identified by that
+  // label - NEVER by its current value. Before the fix, label() fell back to el.value, so a credential
+  // typed server-side by browse_fill_credentials could be read straight back out via browse_extract.
+  const pwLabel = new FakeElement("label", { text: "Password" });
+  const pw = new FakeElement("input", { type: "password", value: "S3cr3t-Vault-Value" });
+  pw.labels = [pwLabel];
+  const bare = new FakeElement("input", { type: "text", value: "also-not-leaked" }); // no label at all
+
+  const document = {
+    querySelectorAll(selector: string): FakeElement[] {
+      return [pw, bare].filter((el) => matches(el, selector));
+    },
+  };
+
+  const expression = browserExtractExpression("fields", 10);
+  const result = new Function("document", "HTMLSelectElement", `return ${expression}`)(document, FakeSelectElement) as Record<string, string>[];
+  const joined = JSON.stringify(result);
+
+  expect(joined).not.toContain("S3cr3t-Vault-Value");
+  expect(joined).not.toContain("also-not-leaked");
+  // The password field is still identified, by its label rather than its value.
+  expect(result.find((r) => r["type"] === "password")?.["label"]).toBe("Password");
+});
+
 test("browse_extract accepts forms as a first-class extraction kind", async () => {
   const browser = {
     async extract(kind: string) {

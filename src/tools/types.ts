@@ -80,6 +80,22 @@ export interface ToolContext {
    * cannot secretly gain filesystem, browser, desktop, memory, or approval powers.
    */
   readonly runSubagents?: (input: RunSubagentsInput) => Promise<readonly SubagentResult[]>;
+  /**
+   * Resolve a stored login for the LIVE page origin - daemon-internal, used ONLY by
+   * `browse_fill_credentials`. The driver binds it to the credential vault. It returns the secret so the
+   * tool can type it server-side; the secret MUST NOT be placed in any tool result, log, activity row,
+   * or other model-visible surface. `originUrl` is the browser-authoritative current origin (never a
+   * model claim); `id`/`domain` are optional disambiguators that can only NARROW, never override, the
+   * origin match. Absent off the daemon or when the vault is unwired, so the tool reports it cannot fill.
+   */
+  readonly resolveCredential?: (input: {
+    readonly originUrl: string;
+    readonly id?: string;
+    readonly domain?: string;
+  }) => Promise<
+    | { readonly ok: true; readonly id: string; readonly domain: string; readonly username: string; readonly secret: string }
+    | { readonly ok: false; readonly reason: string }
+  >;
 }
 
 /** What an author provides to define a tool. `schema` validates the model's arguments. */
