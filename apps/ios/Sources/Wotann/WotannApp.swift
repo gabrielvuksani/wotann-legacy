@@ -23,9 +23,9 @@ struct WotannApp: App {
                 // Dark by default; follows the You > Appearance setting. Set at the window root so it themes
                 // the whole app, the secondary tabs, and the full-screen thread cover alike.
                 .preferredColorScheme(app.colorScheme)
-                // A pack switch re-identifies the root so every Ink token and display font re-resolves
-                // against the new palette; rare enough that a full rebuild is the simple, correct move.
-                .id(app.themePack)
+                // No root .id() on the pack: the Ink tokens and display font observe CurrentTheme.shared
+                // (Theme.swift), so a pack switch re-skins the tree in place and keeps the NavigationStack,
+                // its path, and scroll position. Re-identifying here would rebuild that state away (bug #3).
                 .task {
                     appLock.refreshAvailability()
                     app.loadShortcutHandoff()

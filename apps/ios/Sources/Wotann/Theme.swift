@@ -91,45 +91,62 @@ enum ThemePack: String, CaseIterable, Identifiable {
     }
 }
 
-// The active pack. Views read it indirectly through every Ink token; switching writes the default,
-// updates this global, and the app root re-identifies (WotannApp `.id`) so everything re-resolves.
-enum CurrentTheme {
+// The active pack, as an observable singleton: the one value SwiftUI watches to re-skin in place.
+// AppModel.themePack is the user-facing source of truth and mirrors every change here. The Ink tokens
+// (computed, below) and Font.display read `shared.pack` DURING a view's body, so the Observation
+// framework records each dependent view and re-renders exactly those on a switch - every color and the
+// display face update while the NavigationStack, its path, and scroll position survive. That replaces
+// the old WotannApp `.id(themePack)` rebuild, which re-resolved the tokens only by tearing the tree down.
+//
+// Deliberately NOT @MainActor: the token helpers that read `shared.pack` are nonisolated synchronous
+// functions called from body, and an actor-isolated singleton could not be read from them. Every read
+// (body) and write (the @MainActor AppModel) happens on the main thread in practice, so this is safe.
+@Observable
+final class CurrentTheme {
+    static let shared = CurrentTheme()
     static let storageKey = "theme.pack"
-    static var pack: ThemePack = {
-        guard let raw = UserDefaults.standard.string(forKey: storageKey),
-              let saved = ThemePack(rawValue: raw) else { return .nightfall }
-        return saved
-    }()
+
+    var pack: ThemePack
+
+    private init() {
+        guard let raw = UserDefaults.standard.string(forKey: CurrentTheme.storageKey),
+              let saved = ThemePack(rawValue: raw) else { pack = .nightfall; return }
+        pack = saved
+    }
 }
 
+// Computed (not stored) so every access re-reads the active pack: accessing a token inside a view's
+// body is what registers that view with the Observation framework, so a pack switch re-renders it with
+// the new palette in place. The palette values and token names are unchanged - this is the reactivity
+// mechanism only. (scrim is the one exception: appearance-only, no pack dependency, so it stays cached.)
 enum Ink {
-    static let paper  = token(\.paper)    // the canvas / background
-    static let raised = token(\.raised)   // a step up from paper
-    static let card   = token(\.card)     // the touchable surface
-    static let sunk   = token(\.sunk)     // an inset (chips, fields, window chrome)
-    static let screen = token(\.screen)   // the brightest lit surface (a watched page, a window's content)
-    static let ink    = token(\.ink)      // primary text and solid buttons
-    static let ink2   = token(\.ink2)     // secondary text
-    static let ink3   = token(\.ink3)     // tertiary text and placeholders
-    static let onInk  = token(\.onInk)    // text on an ink surface (ink inverts, so this does too)
-    static let clay   = token(\.accent)   // the one accent, spent reluctantly (named for the original pack)
-    static let clayInk = token(\.accentInk) // accent text on an accent tint
-    static let ok     = token(\.ok)       // free / safe
-    static let warm   = token(\.warm)     // in-progress timers
+    static var paper:   Color { token(\.paper) }     // the canvas / background
+    static var raised:  Color { token(\.raised) }    // a step up from paper
+    static var card:    Color { token(\.card) }      // the touchable surface
+    static var sunk:    Color { token(\.sunk) }      // an inset (chips, fields, window chrome)
+    static var screen:  Color { token(\.screen) }    // the brightest lit surface (a watched page, a window's content)
+    static var ink:     Color { token(\.ink) }       // primary text and solid buttons
+    static var ink2:    Color { token(\.ink2) }      // secondary text
+    static var ink3:    Color { token(\.ink3) }      // tertiary text and placeholders
+    static var onInk:   Color { token(\.onInk) }     // text on an ink surface (ink inverts, so this does too)
+    static var clay:    Color { token(\.accent) }    // the one accent, spent reluctantly (named for the original pack)
+    static var clayInk: Color { token(\.accentInk) } // accent text on an accent tint
+    static var ok:      Color { token(\.ok) }        // free / safe
+    static var warm:    Color { token(\.warm) }      // in-progress timers
 
     // The inner core of the accent cursor: it tracks the surface (near-white on light, near-black on
     // dark), so the cursor reads as a ring rather than a filled bullseye in either appearance.
-    static let glint = token(\.glint)
+    static var glint: Color { token(\.glint) }
 
     // The little element-icon tile in a perceived row: a flat, recessed surface that adapts.
-    static let tile = token(\.tile)
+    static var tile: Color { token(\.tile) }
 
     // Opacity-based tokens: ink-colored hairlines, accent-colored washes - derived from the active
     // pack so every theme's dividers and target fills stay in its own family.
-    static let hair     = inkLine(light: 0.07, dark: 0.085)  // the lightest divider
-    static let hair2    = inkLine(light: 0.13, dark: 0.16)   // a firmer divider / border
-    static let clayTint = accentWash(light: 0.09, dark: 0.15) // the cursor's wash, target fills
-    static let clayLine = accentWash(light: 0.32, dark: 0.42) // an accent border on a target / needs-you
+    static var hair:     Color { inkLine(light: 0.07, dark: 0.085) }   // the lightest divider
+    static var hair2:    Color { inkLine(light: 0.13, dark: 0.16) }    // a firmer divider / border
+    static var clayTint: Color { accentWash(light: 0.09, dark: 0.15) } // the cursor's wash, target fills
+    static var clayLine: Color { accentWash(light: 0.32, dark: 0.42) } // an accent border on a target / needs-you
 
     // The modal scrim: a light dim on paper, a heavier dim on dark, so a sheet reads over either ground.
     static let scrim = Color(uiColor: UIColor { trait in
@@ -151,12 +168,15 @@ enum Tactile {
     }
 }
 
-// Build a color that resolves from the ACTIVE pack's palette for the current appearance: the heart
-// of the theme system. The provider closure runs at resolve time, so a pack switch (which forces a
-// root re-identify) re-reads CurrentTheme.pack everywhere with zero call-site changes.
+// Build a color that resolves from the ACTIVE pack's palette for the current appearance: the heart of
+// the theme system. The pack is read HERE - synchronously, while a view's body runs and accesses the
+// token - so the Observation framework ties that view to CurrentTheme and re-renders it on a switch.
+// The captured pack then feeds the dynamic UIColor, whose closure still runs at resolve time to pick
+// light vs dark from the trait, so appearance switching keeps working untouched. Zero call-site changes.
 private func token(_ keyPath: KeyPath<PackColors, UInt>) -> Color {
-    Color(uiColor: UIColor { trait in
-        let colors = trait.userInterfaceStyle == .dark ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+    let pack = CurrentTheme.shared.pack
+    return Color(uiColor: UIColor { trait in
+        let colors = trait.userInterfaceStyle == .dark ? pack.dark : pack.light
         return UIColor(rgb: colors[keyPath: keyPath])
     })
 }
@@ -164,18 +184,20 @@ private func token(_ keyPath: KeyPath<PackColors, UInt>) -> Color {
 // An ink-colored hairline at an opacity, from the active pack, so a divider always reads as part of
 // that pack's family against the surface it sits on.
 private func inkLine(light: Double, dark: Double) -> Color {
-    Color(uiColor: UIColor { trait in
+    let pack = CurrentTheme.shared.pack
+    return Color(uiColor: UIColor { trait in
         let dark_ = trait.userInterfaceStyle == .dark
-        let colors = dark_ ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+        let colors = dark_ ? pack.dark : pack.light
         return UIColor(rgb: colors.ink).withAlphaComponent(dark_ ? dark : light)
     })
 }
 
 // The pack's accent at an opacity: the cursor wash, a target fill, an accent border.
 private func accentWash(light: Double, dark: Double) -> Color {
-    Color(uiColor: UIColor { trait in
+    let pack = CurrentTheme.shared.pack
+    return Color(uiColor: UIColor { trait in
         let dark_ = trait.userInterfaceStyle == .dark
-        let colors = dark_ ? CurrentTheme.pack.dark : CurrentTheme.pack.light
+        let colors = dark_ ? pack.dark : pack.light
         return UIColor(rgb: colors.accent).withAlphaComponent(dark_ ? dark : light)
     })
 }
@@ -212,9 +234,11 @@ extension Color {
 
 extension Font {
     // The active pack's display face at a size and weight: headlines, the brand, the Ledger verbs.
-    // Serif only when the Clay pack asks for it - the default identity speaks SF.
+    // Serif only when the Clay pack asks for it - the default identity speaks SF. Reading the pack as
+    // this Font is built inside a view's body is what lets the face switch in place: the body re-renders
+    // (Observation) and recomputes the font, since a Font - unlike a dynamic color - is not trait-resolved.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: CurrentTheme.pack.display)
+        .system(size: size, weight: weight, design: CurrentTheme.shared.pack.display)
     }
     // SF Mono, for the Ledger's targets and any verbatim payload (a command, a url).
     static func monoUI(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
