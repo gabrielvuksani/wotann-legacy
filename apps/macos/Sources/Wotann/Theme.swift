@@ -176,51 +176,90 @@ enum ThemePack: String, CaseIterable, Identifiable {
     }
 }
 
-// Build a color that resolves from the ACTIVE pack's palette for the current appearance. The
-// provider closure runs at resolve time, so a pack switch (which re-identifies the root and
-// re-applies the window background) re-reads ThemePack.current with zero call-site changes.
+// The active pack, as an observable singleton: the one value SwiftUI watches to re-skin in place.
+// The @AppStorage(ThemePack.storageKey) in RootContainer is the user-facing source of truth and mirrors
+// every change here (WotannApp's onChange). The Theme tokens (computed, below) and Theme.display read
+// `shared.pack` DURING a view's body, so the Observation framework records each dependent view and
+// re-renders exactly those on a switch - every color and the display face update in place while the
+// sidebar selection, the detail navigation, and scroll position survive. That replaces the old
+// WotannApp `.id(themePackRaw)` rebuild, which re-resolved the tokens only by tearing the tree down.
+//
+// nonisolated(unsafe), not @MainActor (the convention for the app's other @Observable singletons): the
+// token helpers below are nonisolated synchronous functions called from body, and a main-actor-isolated
+// singleton could not be read from them without isolating the whole Theme token surface and its call
+// sites too. Every read (body) and write (WotannApp's @MainActor onChange) happens on the main thread,
+// and the NSColor resolve closure reads only the captured value-type `pack`, never the singleton - so
+// the unchecked promise holds.
+@Observable
+final class CurrentTheme {
+    nonisolated(unsafe) static let shared = CurrentTheme()
+
+    var pack: ThemePack
+
+    private init() {
+        guard let raw = UserDefaults.standard.string(forKey: ThemePack.storageKey),
+              let saved = ThemePack(rawValue: raw) else { pack = .nightfall; return }
+        pack = saved
+    }
+}
+
+// Build a color that resolves from the ACTIVE pack's palette for the current appearance: the heart of
+// the theme system. The pack is read HERE - synchronously, while a view's body runs and accesses the
+// token - so the Observation framework ties that view to CurrentTheme and re-renders it on a switch.
+// The captured pack then feeds the dynamic NSColor, whose closure still runs at resolve time to pick
+// light vs dark from the appearance, so appearance switching keeps working untouched. Zero call-site changes.
 private func packColor(_ keyPath: KeyPath<MacPackColors, UInt32>, opacity: Double = 1) -> Color {
-    Color(nsColor: NSColor(name: nil) { appearance in
-        let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
+    let pack = CurrentTheme.shared.pack
+    return Color(nsColor: NSColor(name: nil) { appearance in
+        let colors = appearance.isDark ? pack.dark : pack.light
         return NSColor(hex: colors[keyPath: keyPath], opacity: opacity)
     })
 }
 
-// An ink-colored hairline at an opacity, from the active pack, so dividers stay in its family.
+// An ink-colored hairline at an opacity, from the active pack, so dividers stay in its family. Reads the
+// pack synchronously (body time) for the same in-place reactivity, then captures it for the resolve closure.
 private func packInkLine(_ opacity: Double) -> Color {
-    Color(nsColor: NSColor(name: nil) { appearance in
-        let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
+    let pack = CurrentTheme.shared.pack
+    return Color(nsColor: NSColor(name: nil) { appearance in
+        let colors = appearance.isDark ? pack.dark : pack.light
         return NSColor(hex: colors.ink, opacity: opacity)
     })
 }
 
-// The same identity vocabulary as before; every token now resolves from the active pack. Clay
-// reproduces the original values exactly, so nothing shifts for anyone who picks it.
+// The same identity vocabulary as before; every token now resolves from the active pack. Computed
+// (not stored) so each access re-reads CurrentTheme.shared.pack: accessing a token inside a view's
+// body is what registers that view with the Observation framework, so a pack switch re-renders it
+// with the new palette in place. The palette values and token names are unchanged - this is the
+// reactivity mechanism only. Clay reproduces the original values exactly, so nothing shifts for it.
 enum Theme {
-    static let paper = packColor(\.paper)
-    static let surface = packColor(\.surface)
-    static let surface2 = packColor(\.surface2)
-    static let ink = packColor(\.ink)
-    static let ink2 = packColor(\.ink2)
-    static let ink3 = packColor(\.ink3)
-    static let onInk = packColor(\.onInk)
-    static let hair = packInkLine(0.12)
-    static let hair2 = packInkLine(0.18)
-    static let accent = packColor(\.accent)
-    static let onAccent = packColor(\.onAccent)
-    static let accentSoft = packColor(\.accent, opacity: 0.14)
-    static let working = packColor(\.working)
-    static let ok = packColor(\.ok)
+    static var paper: Color { packColor(\.paper) }
+    static var surface: Color { packColor(\.surface) }
+    static var surface2: Color { packColor(\.surface2) }
+    static var ink: Color { packColor(\.ink) }
+    static var ink2: Color { packColor(\.ink2) }
+    static var ink3: Color { packColor(\.ink3) }
+    static var onInk: Color { packColor(\.onInk) }
+    static var hair: Color { packInkLine(0.12) }
+    static var hair2: Color { packInkLine(0.18) }
+    static var accent: Color { packColor(\.accent) }
+    static var onAccent: Color { packColor(\.onAccent) }
+    static var accentSoft: Color { packColor(\.accent, opacity: 0.14) }
+    static var working: Color { packColor(\.working) }
+    static var ok: Color { packColor(\.ok) }
     // A muted brick red for a failed step in the work feed, kept in the warm family (not a bright system red).
-    static let danger = packColor(\.danger)
+    static var danger: Color { packColor(\.danger) }
+    // The window's paper as an imperative NSColor for the NSWindow background, which is not a SwiftUI
+    // surface: MacAppearance.apply pushes it on every pack/appearance change, so it reads ThemePack.current
+    // (UserDefaults, the @AppStorage source of truth) at resolve time rather than observing the singleton.
     static let paperNSColor = NSColor(name: nil) { appearance in
         let colors = appearance.isDark ? ThemePack.current.dark : ThemePack.current.light
         return NSColor(hex: colors.paper)
     }
 
-    // The active pack's display face: the sidebar wordmark and any editorial headline.
+    // The active pack's display face: the sidebar wordmark and any editorial headline. Reads the pack
+    // during body (like the color tokens) so the per-pack display face also updates in place on a switch.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: ThemePack.current.display)
+        .system(size: size, weight: weight, design: CurrentTheme.shared.pack.display)
     }
 
     enum Radius {

@@ -44,11 +44,16 @@ struct RootContainer: View {
             }
         }
         .preferredColorScheme(appearance.scheme)
-        // A pack switch re-identifies the root so every Theme token and display font re-resolves;
-        // re-applying the appearance repaints the window background in the new pack's paper.
-        .id(themePackRaw)
+        // No root .id() on the pack: the Theme tokens and Theme.display observe CurrentTheme.shared
+        // (Theme.swift), so a pack switch re-skins the tree in place and keeps the sidebar selection,
+        // the detail navigation, and scroll position. Re-identifying here would rebuild that state away.
         .onChange(of: appearanceRaw) { _, raw in MacAppearance.apply(rawValue: raw) }
-        .onChange(of: themePackRaw) { _, _ in MacAppearance.apply(rawValue: appearanceRaw) }
+        .onChange(of: themePackRaw) { _, raw in
+            // Mirror the @AppStorage source of truth into the observable so the reactive tokens re-skin
+            // in place, then nudge the imperative NSWindow background (not a SwiftUI-reactive surface).
+            CurrentTheme.shared.pack = ThemePack(rawValue: raw) ?? .nightfall
+            MacAppearance.apply(rawValue: appearanceRaw)
+        }
         .task {
             MacAppearance.apply(rawValue: appearanceRaw)
             await host.start()
