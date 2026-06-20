@@ -51,11 +51,15 @@ describe("access/human-loop policy", () => {
     expect(humanLoopClass("run_command")).toBe("shell_escape");
   });
 
-  test("maps access levels to the human-loop requirement without changing full-access semantics", () => {
+  test("maps access levels to the human-loop requirement, freeing web navigation under full", () => {
     expect(humanLoopRequirement("ask", "files_write", "caution")).toBe("per_action");
     expect(humanLoopRequirement("read", "files_write", "caution")).toBe("not_available");
     expect(humanLoopRequirement("full", "files_write", "caution")).toBe("session_preapproved");
-    expect(humanLoopRequirement("full", "open_website", "caution")).toBe("per_action");
+    // Web navigation is free under full (the autonomy grant); ask/read still prompt per new site.
+    expect(humanLoopRequirement("full", "open_website", "caution")).toBe("session_preapproved");
+    expect(humanLoopRequirement("ask", "open_website", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("read", "open_website", "caution")).toBe("per_action");
+    // Opening OS handlers and MCP escapes stay per-action prompts at every level.
     expect(humanLoopRequirement("full", "mcp_server_tools_probe", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "mcp_server_tool_call", "caution")).toBe("per_action");
     expect(humanLoopRequirement("full", "files_read", "safe")).toBe("none");

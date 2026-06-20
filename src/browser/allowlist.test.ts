@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { isAllowed, isAllowedSocket, allowsRequest, webHost, normalizeUrl } from "./allowlist";
+import { isAllowed, isAllowedSocket, allowsRequest, webHost, normalizeUrl, isStaticAssetCdnHost, isInternalHost } from "./allowlist";
 
 const LIST = ["example.com", "wikipedia.org"];
 
@@ -124,5 +124,87 @@ describe("browser/allowlist SSRF guard (internal targets are never reachable)", 
     expect(isAllowed("https://example.com/", ["example.com"])).toBe(true);
     expect(isAllowed("http://8.8.8.8/", ["8.8.8.8"])).toBe(true); // a public IP literal is fine
     expect(isAllowed("http://172.32.0.1/", ["172.32.0.1"])).toBe(true); // 172.32 is outside 172.16/12
+  });
+});
+
+// Free egress is the full/autopilot autonomy grant: any PUBLIC web host may be reached without the
+// host being on the session allowlist - but the SSRF/internal floor still wins, unconditionally.
+describe("browser/allowlist free egress (full / autopilot: any public host)", () => {
+  test("permits a brand-new public host with no allowlist entry (http + ws)", () => {
+    expect(isAllowed("https://brand-new-site.example/page", [], true)).toBe(true);
+    expect(allowsRequest("https://some-api.thirdparty.test/v1?q=hi", [], true)).toBe(true);
+    expect(allowsRequest("http://another.public.test/app.js", [], true)).toBe(true);
+    expect(isAllowedSocket("wss://realtime.thirdparty.test/feed", [], true)).toBe(true);
+    expect(allowsRequest("wss://realtime.thirdparty.test/feed", [], true)).toBe(true);
+  });
+
+  test("STILL denies internal/SSRF targets even under free egress (the hard floor at every level)", () => {
+    for (const url of [
+      "http://127.0.0.1:7777/rpc",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://192.168.1.5/admin",
+      "http://10.0.0.5/",
+      "http://[::1]/",
+      "http://localhost:3000/",
+    ]) {
+      expect(isAllowed(url, [], true)).toBe(false);
+      expect(allowsRequest(url, [], true)).toBe(false);
+    }
+    expect(isAllowedSocket("ws://127.0.0.1:7777/", [], true)).toBe(false);
+    expect(isAllowedSocket("wss://169.254.169.254/", [], true)).toBe(false);
+    expect(allowsRequest("wss://192.168.1.5/socket", [], true)).toBe(false);
+  });
+
+  test("the SSRF floor catches the trailing-dot FQDN form of localhost (no loopback via ws under free egress)", () => {
+    // Chrome resolves "localhost." (and "127.0.0.1." etc) to loopback; the floor must treat the trailing-
+    // dot FQDN form as internal at EVERY gate. The ws page-guard has no DNS backstop, so this is the floor.
+    expect(isInternalHost("localhost.")).toBe(true);
+    expect(isInternalHost("LOCALHOST.")).toBe(true);
+    expect(isInternalHost("foo.localhost.")).toBe(true);
+    expect(isAllowed("http://localhost.:7777/", [], true)).toBe(false);
+    expect(isAllowedSocket("ws://localhost.:7777/", [], true)).toBe(false);
+    expect(allowsRequest("ws://localhost.:7777/", [], true)).toBe(false);
+    expect(allowsRequest("http://localhost.:7777/rpc", [], true)).toBe(false);
+  });
+
+  test("free egress is still http(s)/ws(s) only - file:/data:/ftp: stay refused", () => {
+    expect(allowsRequest("file:///etc/passwd", [], true)).toBe(false);
+    expect(allowsRequest("ftp://example.com/x", [], true)).toBe(false);
+    expect(isAllowed("file:///etc/passwd", [], true)).toBe(false);
+    // page-internal schemes still pass (no remote egress)
+    expect(allowsRequest("data:image/png;base64,AAAA", [], true)).toBe(true);
+    expect(allowsRequest("about:blank", [], true)).toBe(true);
+  });
+});
+
+// The gated (ask/read) default-deny path keeps a tiny curated set of well-known static-asset CDNs so an
+// already-allowed page's fonts/CSS/JS render. A GET to these trusted hosts carries no exfil a GET does
+// not; it is HTTP-subresource only (never WebSockets) and never rescues an internal target.
+describe("browser/allowlist static-asset CDN (gated subresource exception)", () => {
+  test("a static-CDN subresource of an allowed page is permitted under default-deny", () => {
+    for (const host of ["fonts.googleapis.com", "fonts.gstatic.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"]) {
+      expect(allowsRequest(`https://${host}/asset.css`, ["example.com"])).toBe(true);
+      expect(isStaticAssetCdnHost(host)).toBe(true);
+    }
+  });
+
+  test("an arbitrary non-CDN third-party host is still denied under default-deny (the exfil vector)", () => {
+    expect(allowsRequest("https://tracker.evil.test/pixel?d=secret", ["example.com"])).toBe(false);
+    expect(allowsRequest("http://collect.analytics.test/beacon", ["example.com"])).toBe(false);
+    expect(isStaticAssetCdnHost("tracker.evil.test")).toBe(false);
+  });
+
+  test("the CDN exception is HTTP-GET only, never WebSockets (a bidirectional channel)", () => {
+    expect(allowsRequest("wss://cdn.jsdelivr.net/socket", ["example.com"])).toBe(false);
+    expect(isAllowedSocket("wss://cdn.jsdelivr.net/socket", ["example.com"])).toBe(false);
+  });
+
+  test("the navigation gate (isAllowed) stays strict - CDN is a subresource-only exception", () => {
+    expect(isAllowed("https://cdn.jsdelivr.net/npm/x", ["example.com"])).toBe(false);
+  });
+
+  test("an internal host is never rescued by the CDN exception (SSRF floor wins)", () => {
+    expect(allowsRequest("http://127.0.0.1/fonts.css", ["example.com"])).toBe(false);
+    expect(allowsRequest("http://169.254.169.254/style.css", ["example.com"])).toBe(false);
   });
 });

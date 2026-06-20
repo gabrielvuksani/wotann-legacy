@@ -21,17 +21,22 @@ function call(id: string, name: string, args: Json = {}): ModelResponse {
 
 function fakeBrowser(readUrls: string[], grantedHosts: string[]): BrowserSession {
   const allowlist: string[] = [];
+  let freeEgress = false;
   return {
     async read(url: string) {
       readUrls.push(url);
       return { url, title: "Runtime Page", state: "page-read", snapshot: '- RootWebArea "Runtime Page"', text: "runtime page" };
     },
     allows(url: string) {
-      return isAllowed(url, allowlist);
+      // Mirrors the real session: under free egress any non-internal host is reachable.
+      return isAllowed(url, allowlist, freeEgress);
     },
     allow(host: string) {
       grantedHosts.push(host);
       allowlist.push(host);
+    },
+    setEgressMode(free: boolean) {
+      freeEgress = free;
     },
   } as unknown as BrowserSession;
 }
@@ -83,8 +88,41 @@ describe("runtime/driver high-stakes human loop", () => {
     expect((approval?.data as { humanLoopReason?: string })?.humanLoopReason).toBe("credential file operation");
   });
 
-  test("full access still asks before opening an off-allowlist website", async () => {
+  test("full access frees web navigation: a new public site opens with no consent prompt", async () => {
     await appendEvent(dir, "turnFullSite", { kind: ACCESS_SET, data: { level: "full" } });
+    const approvals: string[] = [];
+    const readUrls: string[] = [];
+    const grantedHosts: string[] = [];
+    const provider = scriptedProvider([
+      call("c1", "browse_read", { url: "https://example.com/" }),
+      { content: "Read the page.", toolCalls: [] },
+    ]);
+    const services: RuntimeServices = {
+      provider,
+      registry: createRegistry(browserTools()),
+      sessionsDir: dir,
+      workspaceRoot: ws,
+      browser: fakeBrowser(readUrls, grantedHosts),
+      approve: (c) => {
+        approvals.push(c.name);
+        return false;
+      },
+    };
+
+    const result = await runTurn(services, "turnFullSite", "read example.com");
+
+    expect(result.ok).toBe(true);
+    // The consent gate was never consulted, and no open_website approval was recorded - free egress.
+    expect(approvals).toEqual([]);
+    expect(readUrls).toEqual(["https://example.com/"]);
+    const events = await readEvents(dir, "turnFullSite");
+    expect(events.find((e) => e.kind === "approval" && (e.data as { name?: string }).name === "open_website")).toBeUndefined();
+    const toolResult = events.find((e) => e.kind === "tool_result" && (e.data as { id?: string }).id === "c1");
+    expect((toolResult?.data as { ok?: boolean }).ok).toBe(true);
+  });
+
+  test("ask access still prompts before opening a new site, and declining stops the read", async () => {
+    await appendEvent(dir, "turnAskSite", { kind: ACCESS_SET, data: { level: "ask" } });
     const approvals: string[] = [];
     const readUrls: string[] = [];
     const grantedHosts: string[] = [];
@@ -104,13 +142,13 @@ describe("runtime/driver high-stakes human loop", () => {
       },
     };
 
-    const result = await runTurn(services, "turnFullSite", "read example.com");
+    const result = await runTurn(services, "turnAskSite", "read example.com");
 
     expect(result.ok).toBe(true);
     expect(approvals).toEqual(["open_website"]);
     expect(readUrls).toEqual([]);
     expect(grantedHosts).toEqual([]);
-    const events = await readEvents(dir, "turnFullSite");
+    const events = await readEvents(dir, "turnAskSite");
     const approval = events.find((e) => e.kind === "approval" && (e.data as { name?: string }).name === "open_website");
     expect(approval?.data).toMatchObject({
       name: "open_website",
@@ -119,6 +157,6 @@ describe("runtime/driver high-stakes human loop", () => {
       decision: "deny",
     });
     const toolResult = events.find((e) => e.kind === "tool_result" && (e.data as { id?: string }).id === "c1");
-    expect((toolResult?.data as { ok?: boolean; content?: string }).ok).toBe(false);
+    expect((toolResult?.data as { ok?: boolean }).ok).toBe(false);
   });
 });

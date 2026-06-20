@@ -48,7 +48,9 @@ export function normalizeUrl(raw: string): string {
  * request-interception layer, left as a follow-up; the literal-IP gate closes the direct path.
  */
 export function isInternalHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets if a parser left them
+  // strip IPv6 brackets if a parser left them, and any trailing dot(s) - the FQDN root form "localhost."
+  // (and "127.0.0.1.") resolves to loopback but would otherwise dodge the exact/suffix matches below.
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (h === "localhost" || h === "localhost.localdomain" || h.endsWith(".localhost")) return true;
   return isPrivateIPv4(h) || isInternalIPv6(h);
 }
@@ -77,12 +79,17 @@ function isInternalIPv6(host: string): boolean {
   return mapped !== null && isPrivateIPv4(mapped[1]!);
 }
 
-/** Whether the agent may navigate to `url` given the allowlist. Default-deny, and internal targets are
- * refused even when allowlisted (the SSRF guard). */
-export function isAllowed(url: string, allowlist: readonly string[]): boolean {
+/**
+ * Whether the agent may navigate to `url`. The SSRF/internal floor is checked FIRST and is
+ * unconditional - loopback, the daemon, cloud metadata, and private/LAN/CGNAT are refused at every
+ * access level, even when allowlisted or under free egress. With `freeEgress` (the full/autopilot
+ * autonomy grant) any PUBLIC host is permitted; otherwise it is default-deny against the allowlist.
+ */
+export function isAllowed(url: string, allowlist: readonly string[], freeEgress = false): boolean {
   const host = webHost(url);
   if (host === null) return false;
-  if (isInternalHost(host)) return false; // never reach loopback / private / metadata, allowlisted or not
+  if (isInternalHost(host)) return false; // never reach loopback / private / metadata, at every level
+  if (freeEgress) return true; // full/autopilot: web read egress is free (any public host)
   return allowlist.some((entry) => matchesHost(host, entry));
 }
 
@@ -93,10 +100,11 @@ export function isAllowed(url: string, allowlist: readonly string[]): boolean {
  */
 const INTERNAL_SCHEMES: readonly string[] = ["about:", "blob:", "data:"];
 
-/** Whether a WebSocket (`ws:`/`wss:`) URL targets an allowlisted host - the same default-deny rule
- * as http(s). CDP Fetch doesn't reliably pause WebSocket upgrades, so the page-layer egress guard
+/** Whether a WebSocket (`ws:`/`wss:`) URL may open. Same shape as `isAllowed`: the SSRF/internal floor
+ * is unconditional at every level, `freeEgress` permits any public host, otherwise default-deny against
+ * the allowlist. CDP Fetch doesn't reliably pause WebSocket upgrades, so the page-layer egress guard
  * (`egress-guard.ts`) enforces this too; keeping it here gives parity if Fetch *does* see the upgrade. */
-export function isAllowedSocket(url: string, allowlist: readonly string[]): boolean {
+export function isAllowedSocket(url: string, allowlist: readonly string[], freeEgress = false): boolean {
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();
@@ -104,8 +112,31 @@ export function isAllowedSocket(url: string, allowlist: readonly string[]): bool
     return false;
   }
   if (host.length === 0) return false;
-  if (isInternalHost(host)) return false; // same SSRF guard as http(s)
+  if (isInternalHost(host)) return false; // same SSRF floor as http(s), at every level
+  if (freeEgress) return true; // full/autopilot: a public socket host follows the same free-egress rule
   return allowlist.some((entry) => matchesHost(host, entry));
+}
+
+/**
+ * A small curated set of well-known static-asset CDNs (web fonts, CSS, JS). Under the gated (ask/read)
+ * default-deny, an already-allowed page's subresources on these hosts are permitted so the page renders
+ * instead of breaking. These are major, trusted, static-asset hosts: a GET to one carries no exfil risk
+ * a GET does not (an attacker cannot read the request back out of Cloudflare/Google/jsDelivr/unpkg).
+ * Scope is deliberately narrow - HTTP(S) GET subresources only, never WebSockets, never the navigation
+ * gate, and never an internal target. Under free egress this set is moot (all public hosts are allowed).
+ */
+export const STATIC_ASSET_CDN_HOSTS: readonly string[] = [
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+  "cdnjs.cloudflare.com",
+  "cdn.jsdelivr.net",
+  "unpkg.com",
+];
+
+/** Whether `host` is one of the curated static-asset CDNs (exact host or a subdomain of one). */
+export function isStaticAssetCdnHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return STATIC_ASSET_CDN_HOSTS.some((entry) => h === entry || h.endsWith(`.${entry}`));
 }
 
 /**
@@ -116,8 +147,15 @@ export function isAllowedSocket(url: string, allowlist: readonly string[]): bool
  * data-exfiltration channel a prompt-injected page would otherwise reach through an `<img>`, `fetch`,
  * XHR, beacon, or socket to a third-party host.
  */
-export function allowsRequest(url: string, allowlist: readonly string[]): boolean {
-  if (url.startsWith("http://") || url.startsWith("https://")) return isAllowed(url, allowlist);
-  if (url.startsWith("ws://") || url.startsWith("wss://")) return isAllowedSocket(url, allowlist);
+export function allowsRequest(url: string, allowlist: readonly string[], freeEgress = false): boolean {
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    if (isAllowed(url, allowlist, freeEgress)) return true;
+    // isAllowed denied: either an internal host (SSRF, refused at every level) or, in gated mode, an
+    // off-list host. Permit the latter ONLY when it is a well-known static-asset CDN, so an allowed
+    // page's fonts/CSS/JS load. Internal hosts never qualify; free egress already settled above.
+    const host = webHost(url);
+    return !freeEgress && host !== null && !isInternalHost(host) && isStaticAssetCdnHost(host);
+  }
+  if (url.startsWith("ws://") || url.startsWith("wss://")) return isAllowedSocket(url, allowlist, freeEgress);
   return INTERNAL_SCHEMES.some((scheme) => url.startsWith(scheme));
 }

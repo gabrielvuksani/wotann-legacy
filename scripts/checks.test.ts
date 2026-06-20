@@ -82,7 +82,7 @@ describe("immune system / checks satisfiable now", () => {
     expect(checkPersonaFallback().violations).toEqual([]);
   });
 
-  test("personal/computer actions remain behind the always-prompt policy", () => {
+  test("egress policy: web is free under full, but OS handlers, ask/read sites, SSRF, and credentials still gate", () => {
     expect(checkAlwaysPromptPolicy().violations).toEqual([]);
   });
 

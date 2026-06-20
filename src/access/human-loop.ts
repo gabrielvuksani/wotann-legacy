@@ -94,9 +94,9 @@ const TOOL_CLASSES: Readonly<Record<string, ToolHumanLoopClass>> = {
 };
 
 export const FULL_ACCESS_HUMAN_LOOP_NOTE =
-  "Full access is a session-level approval for routine actions. Still ask the user before new off-list " +
-  "website access, credentials, money, legal/medical/financial decisions, sending external messages, " +
-  "deleting data, or anything hard to undo.";
+  "Full access is a session-level approval for routine actions, including reading any public website. " +
+  "Still ask the user before entering credentials, money, legal/medical/financial decisions, sending " +
+  "external messages, deleting data, or anything hard to undo.";
 
 export function humanLoopClass(name: string): ToolHumanLoopClass | "unknown" {
   return TOOL_CLASSES[name] ?? "unknown";
@@ -272,16 +272,18 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
 }
 
 export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  // open_item and finder_open_selection hand files, apps, or URLs to system default handlers. Like
-  // open_website they stay per-action prompts at every access level, so full/autopilot cannot silently
-  // launch or open anything.
+  // open_item and finder_open_selection hand files, apps, or URLs to system default handlers (out of the
+  // sandbox, onto the OS); the MCP escapes shell out to external tools. They stay per-action prompts at
+  // every access level, so full/autopilot cannot silently launch or open anything.
   if (
-    name === "open_website" ||
     name === "open_item" ||
     name === "finder_open_selection" ||
     name === "mcp_server_tools_probe" ||
     name === "mcp_server_tool_call"
   ) return "per_action";
+  // Web egress is the autonomy grant: full frees navigation (session-level), while ask/read still
+  // prompt per new site. The SSRF floor and credential/sensitive-write gates apply independently.
+  if (name === "open_website") return level === "full" ? "session_preapproved" : "per_action";
   if (level === "read") return risk === "safe" ? "none" : "not_available";
   if (risk === "safe") return "none";
   return level === "full" ? "session_preapproved" : "per_action";

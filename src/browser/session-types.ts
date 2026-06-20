@@ -137,6 +137,13 @@ export interface BrowserSession {
   allow(host: string): void;
   /** Replace the session's allowed hosts after Settings/RPC changes. */
   setAllowlist(hosts: readonly string[]): void;
+  /**
+   * Set this conversation's egress mode. Free egress (full/autopilot) permits any PUBLIC host without
+   * a per-site prompt; gated (ask/read, the default) keeps default-deny against the allowlist plus the
+   * curated static-asset CDNs. The SSRF/internal-host floor holds in BOTH modes. Optional so lightweight
+   * test doubles can omit it; the real session implements it and starts gated until the shell sets it.
+   */
+  setEgressMode?(free: boolean): void;
   /** Stop the browser (kills the Chrome subprocess). */
   close(): Promise<void>;
 }

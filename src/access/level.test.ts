@@ -75,15 +75,27 @@ describe("access/level", () => {
       expect(consulted).toBe(false);
     });
 
-    test("full still prompts before widening browser site access", async () => {
+    test("full frees web navigation: open_website auto-approves with no prompt (the autonomy grant)", async () => {
       const seen: string[] = [];
       const base = (c: ToolCall) => {
         seen.push(c.name);
         return false;
       };
       const approve = approverFor("full", base);
-      expect(await approve(call("open_website", { host: "example.com" }), "caution")).toBe(false);
-      expect(seen).toEqual(["open_website"]);
+      // A brand-new public host navigation is allowed without ever consulting the consent gate.
+      expect(await approve(call("open_website", { host: "brand-new-site.example" }), "caution")).toBe(true);
+      expect(seen).toEqual([]);
+    });
+
+    test("ask STILL prompts before opening a new site (the consent levels are unchanged)", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      expect(await approverFor("ask", base)(call("open_website", { host: "brand-new-site.example" }), "caution")).toBe(false);
+      expect(await approverFor("read", base)(call("open_website", { host: "brand-new-site.example" }), "caution")).toBe(false);
+      expect(seen).toEqual(["open_website", "open_website"]);
     });
 
     test("full still prompts before opening anything on the machine (open_item)", async () => {
@@ -125,7 +137,7 @@ describe("access/level", () => {
       expect(seen).toEqual(["browse_type"]);
     });
 
-    test("autopilot auto-approves routine work but keeps site access and high-stakes writes gated", async () => {
+    test("autopilot frees web navigation and routine work but keeps high-stakes writes gated", async () => {
       const seen: string[] = [];
       const approve = approverFor("autopilot", (c) => {
         seen.push(c.name);
@@ -133,14 +145,16 @@ describe("access/level", () => {
       });
 
       expect(await approve(call("files_write", { path: "notes.txt", content: "draft" }), "caution")).toBe(true);
-      expect(await approve(call("open_website", { host: "example.com" }), "caution")).toBe(false);
+      // Web navigation is now free under autopilot too (no prompt) ...
+      expect(await approve(call("open_website", { host: "brand-new-site.example" }), "caution")).toBe(true);
+      // ... but a sensitive/credential browser write still routes to the human loop.
       expect(
         await approve(
           call("browse_type", { role: "textbox", name: "Password", text: "secret", pageState: "p1", sensitive: true }),
           "caution",
         ),
       ).toBe(false);
-      expect(seen).toEqual(["open_website", "browse_type"]);
+      expect(seen).toEqual(["browse_type"]);
     });
 
     test("autopilot can auto-approve a narrow browser commit from a preapproved recipe", async () => {

@@ -206,6 +206,10 @@ export async function runTurn(
   // source of truth for all three.
   const priorEvents = await readEvents(services.sessionsDir, sessionId);
   const access = accessOfSession(priorEvents);
+  // Web read egress is free under full/autopilot (the autonomy grant) and gated under ask/read. This
+  // flag is threaded into the conversation's browser session below; the SSRF/internal-host floor and the
+  // credential/sensitive-write gates are independent of it and hold at every level.
+  const freeEgress = access === "full" || access === "autopilot";
   // The conversation's chosen model + reasoning effort (also a projection over its log). Null means
   // none chosen, so the provider's configured default is used - this turn looks exactly like today.
   const selection = modelOfSession(priorEvents);
@@ -501,12 +505,16 @@ export async function runTurn(
   const executeTool = async (toolCall: ToolCall): Promise<ToolResult> => {
     const tool = services.registry.get(toolCall.name);
     if (!tool) return { ok: false, content: `unknown tool: ${toolCall.name}` };
+    // Set this conversation's egress mode on its browser before the tool runs: full/autopilot navigate
+    // the public web freely; ask/read stay gated (setEgressMode is a no-op when the mode is unchanged).
+    const browser = services.browserFor?.(sessionId) ?? services.browser;
+    browser?.setEgressMode?.(freeEgress);
     return tool.invoke(toolCall.arguments, {
       root: fileRoot,
       memory: services.memory,
       memoryPrivacy,
       sessionId,
-      browser: services.browserFor?.(sessionId) ?? services.browser,
+      browser,
       allowlist: services.browserAllowlist,
       confirmSiteAccess,
       // Stream the agent's perception + action (the Work Stage) to watching clients. Telemetry

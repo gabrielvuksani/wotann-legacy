@@ -26,20 +26,23 @@ export interface ApprovalPolicyScope {
 }
 
 /**
- * The dedicated browser egress boundary. This is a pseudo-tool used by the runtime when a page is off
- * the current allowlist; it is intentionally stronger than ordinary Full access and always routes through
- * the real consent gate before the host is added to the session allowlist.
+ * The dedicated browser egress boundary - the pseudo-tool the runtime uses when a page is off the
+ * current allowlist. Under `ask`/`read` it still routes through the real consent gate before a host is
+ * added to the session allowlist. Under `full`/`autopilot` it auto-approves: web navigation and read
+ * egress are FREE (the autonomy grant). The SSRF/internal-host floor and the request-layer firewall
+ * still hold regardless, and sensitive WRITES (credentials, payments, uploads) still gate everywhere.
  */
 const SITE_ACCESS = "open_website";
 
 /**
  * The containment-crossing actions that ALWAYS route through the real consent gate, even under Full
  * access and Autopilot, so a session-level approval never silently widens the blast radius and prompt
- * injection cannot quietly act. `open_website` is the browser egress boundary; `open_item` and
- * `finder_open_selection` hand files, apps, or URLs to system default handlers, so they carry the same
- * always-ask weight.
+ * injection cannot quietly act. `open_item` and `finder_open_selection` hand files, apps, or URLs to
+ * system default handlers (out of the sandbox, onto the OS), so they keep the always-ask weight.
+ * `open_website` is deliberately NOT here: web navigation is free under full/autopilot (it still prompts
+ * under ask/read via READ_LEVEL_PROMPT below), while the SSRF and credential floors hold at every level.
  */
-const ALWAYS_PROMPT: ReadonlySet<string> = new Set([SITE_ACCESS, "open_item", "finder_open_selection"]);
+const ALWAYS_PROMPT: ReadonlySet<string> = new Set(["open_item", "finder_open_selection"]);
 
 /**
  * Actions that cross a containment boundary out of the sandbox onto the wider world: opening something
@@ -169,18 +172,19 @@ export function renderAccessNote(level: AccessLevel): string | null {
   if (level === "full") {
     return (
       "This conversation has full access: routine work can proceed under session-level approval. " +
+      "You can open and read any public website without asking - web navigation and reading are free. " +
       "The structural sandbox still applies (a dedicated browser profile, path confinement, the local-only " +
-      "daemon), and new off-list websites still require explicit approval before the browser can open them. " +
-      "The user chose this, so move efficiently; still confirm in plain language before anything genuinely " +
-      `high-stakes or hard to undo. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
+      "daemon), and internal or loopback addresses are always refused. The user chose this, so move " +
+      "efficiently; still confirm in plain language before anything genuinely high-stakes or hard to undo. " +
+      `${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   if (level === "autopilot") {
     return (
       "This conversation was started by Autopilot from a standing goal or trigger. Work proactively " +
-      "within the standing goal, keep receipts, and stop cleanly when blocked. Routine actions may proceed " +
-      "under the configured autonomy policy, but new off-list websites, high-stakes, private, irreversible, " +
-      `or outside-scope actions must wait for review. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
+      "within the standing goal, keep receipts, and stop cleanly when blocked. Reading public websites is " +
+      "free, and routine actions may proceed under the configured autonomy policy, but high-stakes, private, " +
+      `irreversible, or outside-scope actions must wait for review. ${FULL_ACCESS_HUMAN_LOOP_NOTE}`
     );
   }
   return null;

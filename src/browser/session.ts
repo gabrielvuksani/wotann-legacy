@@ -94,6 +94,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   // Mutable: starts from config, grows when the user consents to a new site. The Fetch egress
   // handler reads it live, so a granted host is permitted on the very next request.
   const allowlist: string[] = [...(opts.allowlist ?? [])];
+  let freeEgress = false; // gated default; shell flips to free for full/autopilot via setEgressMode
   const downloadDir = opts.downloadDir ?? join(opts.userDataDir, "Downloads");
   // Per-session DNS-rebinding cache: host -> does it resolve to an internal address. Filled lazily by
   // the egress handler so each host is resolved at most once; bounded inside resolvesToInternal.
@@ -196,7 +197,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     await trySend(c, "Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] }, sessionId); // egress (HTTP)
     // Page-layer egress guard for the channels Fetch can't reach: WebSocket (allowlist parity) and
     // WebRTC (disabled). Injected at document-start so it runs before any page script.
-    await installEgressGuard(c, sessionId, allowlist, guardScripts);
+    await installEgressGuard(c, sessionId, allowlist, guardScripts, freeEgress);
     // Anti-detection fingerprint shim (navigator.webdriver=false, plugins, window.chrome). Static, so it
     // needs no tracking and survives egress-guard refreshes; strictly subordinate to the egress allowlist.
     await installAntiDetection(c, sessionId);
@@ -204,7 +205,7 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
   }
 
   function refreshPageEgressGuards(): void {
-    if (client !== null) void refreshEgressGuards(client, [...ready.keys()], allowlist, guardScripts);
+    if (client !== null) void refreshEgressGuards(client, [...ready.keys()], allowlist, guardScripts, freeEgress);
   }
 
   async function launch(): Promise<void> {
@@ -283,8 +284,8 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
           recordBlocked(url, reason);
           void c.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(swallow);
         };
-        // Gate 1 (synchronous): default-deny host allowlist + the literal internal-IP guard.
-        if (!allowsRequest(url, allowlist)) {
+        // Gate 1 (sync): free egress, else allowlist + static-asset CDNs; allowsRequest denies internal IPs.
+        if (!allowsRequest(url, allowlist, freeEgress)) {
           block();
           return;
         }
@@ -749,7 +750,13 @@ export function createBrowserSession(opts: BrowserOptions): BrowserSession {
     },
 
     allows(url: string): boolean {
-      return isAllowed(url, allowlist);
+      return isAllowed(url, allowlist, freeEgress);
+    },
+
+    setEgressMode(free: boolean): void {
+      if (free === freeEgress) return; // no-op when unchanged: avoid redundant page-guard refreshes
+      freeEgress = free;
+      void refreshPageEgressGuards(); // push the new mode onto any open page's WebSocket guard now
     },
 
     allow(host: string): void {

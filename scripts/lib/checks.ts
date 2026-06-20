@@ -5,6 +5,8 @@ import { GENERATED_STATS_FILE, generatedStats, renderGeneratedStats } from "./ge
 import { unclassifiedToolNames } from "../../src/access/human-loop";
 export { checkMacCapabilitiesSurfaceContract } from "./native-contracts";
 import { checkMacCapabilitiesSurfaceContract } from "./native-contracts";
+export { checkAlwaysPromptPolicy } from "./egress-policy-check";
+import { checkAlwaysPromptPolicy } from "./egress-policy-check";
 
 const SRC = join(PROJECT_ROOT, "src");
 const SCRIPTS = join(PROJECT_ROOT, "scripts");
@@ -245,32 +247,10 @@ export function checkPersonaFallback(): CheckResult {
   return { name: "persona-fallback", violations };
 }
 
-/**
- * D9: personal/computer actions that cross out of the sandbox stay in the access policy's
- * always-prompt set. This keeps newly-added native powers from quietly becoming auto-run at ask/read.
- */
-export function checkAlwaysPromptPolicy(): CheckResult {
-  const violations: string[] = [];
-  const required = [
-    "open_item",
-    "finder_open_selection",
-    "files_move",
-    "add_reminder",
-    "add_calendar_event",
-    "create_note",
-    "draft_email",
-    "show_notification",
-    "music_control",
-    "run_command",
-  ];
-  const path = "src/access/level.ts";
-  const full = join(PROJECT_ROOT, path);
-  const text = existsSync(full) ? readFileSync(full, "utf8") : "";
-  for (const name of required) {
-    if (!text.includes(`"${name}"`)) violations.push(`${path}: ${name} must be in ALWAYS_PROMPT`);
-  }
-  return { name: "always-prompt-policy", violations };
-}
+// D9 (the egress/consent policy, reworded for free web egress under full access) lives in its own module
+// to keep this file under the line budget. It machine-checks the NEW invariant and every security floor:
+// OS handlers always prompt, web egress is free under full but ask/read still prompt, the SSRF/internal
+// floor precedes any free-egress allowance, and credential/sensitive writes still gate. See checkAlwaysPromptPolicy.
 
 /**
  * D10: every persisted RPC method must be wired into the generated dispatcher. This catches the
