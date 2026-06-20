@@ -2,6 +2,32 @@
 
 These checks require Gabriel's machine, phone, or another human. Do not mark the related tasks done from unit tests alone.
 
+## SESSION 34 - THE DOGFOOD KIT (the 6 fixes shipped this session; ~20-30 min)
+
+Six changes shipped to `main` (e9e2dc5 -> 14c0f7f), each verified in code + audited; what is owed is the real-hardware feel. Rebuild the packaged Mac app first (and redeploy the iOS app), then run these. After each, note pass/fail + one line of "felt right/off".
+
+### 1. Memory salience (the "coffee black when I say hello" fix, `ba80b25`)
+- Say just "hello" (or "good morning"). PASS = it greets you back and does NOT recite unrelated stored facts (no "I know you take your coffee black", no profile dump).
+- Then ask something a stored preference is actually about (e.g. "what do I usually drink?"). PASS = the relevant fact surfaces. So: silent when irrelevant, present when relevant.
+
+### 2. Theme switch keeps your place (bug #3, iOS `f47614c` + macOS `14c0f7f`)
+- iOS: open a conversation or push into You > Settings, scroll partway, then You > Appearance and tap a different pack (e.g. Nightfall -> Clay). PASS = colors AND the display face change in place AND you stay on the same screen at the same scroll position (NOT kicked to home).
+- macOS: same idea - navigate into a detail/sidebar item, switch the pack in Settings. PASS = re-skins in place, sidebar/detail selection and scroll preserved.
+
+### 3. Browser anti-detection (the "instantly flagged as a bot" fix, `b922e6b`)
+- Ask Wotann to research something on a real site that runs a bot challenge (a news site, a store). PASS = it reads the page instead of being hard-bot-walled on sight. (Not a captcha solver - it just no longer announces itself as automation on allowed sites.)
+
+### 4. Real egress under Full access (`ad6b474`)
+- Set the conversation to Full access. Ask it to browse across a few different public sites for a research task. PASS = it navigates freely WITHOUT a per-domain "allow this site?" prompt each time.
+- Then point it at something that wants a login/password. PASS = it STILL asks before entering the credential (the credential gate holds even under Full). And it must never reach an internal/localhost address.
+
+### 5. Credential vault (`77b2d3e`, daemon-side; UI is a later follow-on)
+- Add a test login via the daemon RPC `credentials.add` (domain + username + a throwaway secret). Have Wotann fill it on that exact site (`browse_fill_credentials`). PASS = it fills, and the secret NEVER appears anywhere in the transcript/activity (you see "filled saved login for <domain>", secret hidden).
+- Try to make it fill on a lookalike (e.g. a `<domain>.evil.example` page) or over http. PASS = hard refusal.
+
+### Notes to capture
+For each: pass/fail, and "felt right" vs "felt off, because ___". The cut-list is the roadmap - anything that feels off becomes the next fix.
+
 ## SESSION 30 B2 - THE DEVICE-DOGFOOD KIT (run in order; ~30-45 min)
 
 The whole hook is built and the keyless pipelines are proven by `bun run dogfood:memory | intake | autonomy | research`. What is NOT proven is the same code on real hardware. The packaged Mac app on this machine is stale to everything shipped since ~June 10, so step 1 gates the rest. Run these in order; after each, paste the listed evidence back and the next session fixes whatever surfaces, then stops.
