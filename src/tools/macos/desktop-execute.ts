@@ -7,11 +7,11 @@ import {
   appNotRunning,
   desktopElementMatches,
   failure,
-  formatScreen,
   runCu,
   type CuResult,
   type DesktopWaitTarget,
 } from "./computer-use";
+import { formatScreen } from "./format-screen";
 import {
   controlTargets,
   suggestedControlPlans,

@@ -300,6 +300,27 @@ func closeWindow(app requestedApp: String?, title requestedTitle: String?) -> [S
     ]
 }
 
+// A macOS Open/Save dialog raised by a SANDBOXED app (TextEdit, Pages, most App Store apps) is hosted in
+// a SEPARATE system process (com.apple.appkit.xpc.openAndSavePanelService), so it is invisible to the
+// target app's own Accessibility tree - the agent reads the app and sees no dialog, then flails. Detect a
+// live panel-service window so `readTree` can surface it. Best-effort: if the service is absent or its
+// bundle id ever changes, this returns nil and the tree read is exactly as before (no regression).
+private func openSavePanelWindow() -> (appName: String, kind: String, window: AXUIElement)? {
+    let services = NSWorkspace.shared.runningApplications.filter { app in
+        guard !app.isTerminated else { return false }
+        return (app.bundleIdentifier ?? "").localizedCaseInsensitiveContains("openandsavepanelservice")
+    }
+    for service in services {
+        let element = AXUIElementCreateApplication(service.processIdentifier)
+        let windows = (attribute(element, kAXWindowsAttribute as String) as? [AXUIElement]) ?? []
+        if let window = windows.first(where: { (frame(of: $0)?.isEmpty == false) }) {
+            let kind = label(of: window).localizedCaseInsensitiveContains("save") ? "Save" : "Open"
+            return (service.localizedName ?? "Open and Save Panel Service", kind, window)
+        }
+    }
+    return nil
+}
+
 // Read the target app's accessibility tree into a flat, depth-tagged list of meaningful elements.
 func readTree(app named: String?) -> [String: Any] {
     guard accessibilityTrusted(prompt: true) else {
@@ -315,7 +336,24 @@ func readTree(app named: String?) -> [String: Any] {
         walk(root, depth: 0, seen: &seen, into: &elements)
         if elements.count >= maxNodes { break }
     }
-    return ["ok": true, "app": name, "elements": elements]
+    var result: [String: Any] = ["ok": true, "app": name, "elements": elements]
+    // Surface a system Open/Save dialog blocking the app (it lives in a separate process, so it is not in
+    // the tree above). Its buttons (Cancel, Open, Save, New Folder) are listed so the agent can see the
+    // real blocker; the global Escape key dismisses it and Command-N opens a fresh document, both of which
+    // cross the process boundary even though Accessibility clicks targeted at the app cannot.
+    if let panel = openSavePanelWindow() {
+        var panelElements: [[String: Any]] = []
+        var panelSeen = Set<CFHashCode>()
+        walk(panel.window, depth: 0, seen: &panelSeen, into: &panelElements)
+        result["blockingDialog"] = [
+            "kind": panel.kind,
+            "note": "A macOS \(panel.kind) dialog is open in front of \(name), in a separate system process, "
+                + "so it is not in elements and an Accessibility click on \(name) cannot reach it. Press the Escape "
+                + "key to dismiss it (then Command-N for a new document), or press its Cancel button.",
+            "elements": panelElements,
+        ]
+    }
+    return result
 }
 
 private func walk(_ element: AXUIElement, depth: Int, seen: inout Set<CFHashCode>, into elements: inout [[String: Any]]) {

@@ -5,6 +5,7 @@ import { defineTool } from "../define";
 import type { ToolContext } from "../types";
 import { desktopStageFrame, type DesktopElement } from "../../stage/frame";
 import type { Json } from "../../shared/json";
+import { formatScreen } from "./format-screen";
 
 // Deep computer-use, rung 3 (#46): drive any app's native UI through the Accessibility API and
 // synthesized input. The daemon spawns the Swift sidecar (wotann-cu) per command - the desktop analogue
@@ -50,6 +51,13 @@ export interface CuResult {
   readonly focused?: boolean;
   readonly closedRequested?: boolean;
   readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
+  /** A system Open/Save dialog (hosted in a separate process) blocking the app: invisible to `elements`,
+   * dismissed by the global Escape key rather than an Accessibility click on the app. */
+  readonly blockingDialog?: {
+    readonly kind?: string;
+    readonly note?: string;
+    readonly elements?: ReadonlyArray<{ role: string; name: string; depth: number; x?: number; y?: number }>;
+  };
   readonly acted?: string;
   readonly needsPermission?: string;
   /** Whether the Accessibility grant is in place (from the ax_status / ax_prompt commands). */
@@ -134,19 +142,6 @@ export async function requestScreenPermission(prompt: boolean): Promise<{ availa
   if (!existsSync(sidecarPath())) return { available: false, trusted: false };
   const result = await runCu({ cmd: prompt ? "screen_prompt" : "screen_status" });
   return { available: true, trusted: result.ok && result.trusted === true };
-}
-
-// Turn the sidecar's flat element list into a readable, indented outline (role + name), capped so a busy
-// app does not flood the turn. The model reads this the way it reads the browser's accessibility outline.
-export function formatScreen(result: CuResult): string {
-  const elements = result.elements ?? [];
-  if (elements.length === 0) return `No readable elements in ${result.app ?? "the app"}.`;
-  const lines = elements.slice(0, 120).map((el) => {
-    const indent = "  ".repeat(Math.min(el.depth, 8));
-    const name = el.name ? ` "${el.name}"` : "";
-    return `${indent}${el.role}${name}`;
-  });
-  return `Screen of ${result.app ?? "the app"}:\n${lines.join("\n")}`;
 }
 
 function sleep(ms: number): Promise<void> {
