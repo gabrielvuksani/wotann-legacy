@@ -347,9 +347,10 @@ func readTree(app named: String?) -> [String: Any] {
         walk(panel.window, depth: 0, seen: &panelSeen, into: &panelElements)
         result["blockingDialog"] = [
             "kind": panel.kind,
-            "note": "A macOS \(panel.kind) dialog is open in front of \(name), in a separate system process, "
-                + "so it is not in elements and an Accessibility click on \(name) cannot reach it. Press the Escape "
-                + "key to dismiss it (then Command-N for a new document), or press its Cancel button.",
+            "note": "A macOS \(panel.kind) dialog is open in front of \(name), in a separate system process, so "
+                + "it is not in elements. Dismiss it by clicking its Cancel button (desktop_click role AXButton "
+                + "title Cancel) - Wotann presses it directly even though it is a separate process, which is more "
+                + "reliable than the Escape key here. Then activate \(name) and press Command-N for a new document.",
             "elements": panelElements,
         ]
     }
@@ -410,6 +411,32 @@ func clickElement(role wantedRole: String?, title wantedTitle: String?, app name
         if matches.count >= 12 { break }
     }
     if matches.isEmpty {
+        // The element is not in the app's own tree. A sandboxed app's Open/Save dialog lives in a separate
+        // process, so its Cancel/Open/Save buttons never appear under the app - but they ARE pressable via
+        // Accessibility, which works cross-process AND without the dialog being frontmost (unlike a
+        // synthesized Escape key, which depends on focus and is unreliable here). Fall through to it.
+        if let panel = openSavePanelWindow() {
+            var panelMatches: [AXUIElement] = []
+            var panelSeen = Set<CFHashCode>()
+            findAll(panel.window, role: wantedRole, title: wantedTitle, depth: 0, seen: &panelSeen, into: &panelMatches)
+            if panelMatches.count == 1 {
+                let found = panelMatches[0]
+                var target: [String: Any] = ["role": role(of: found), "name": label(of: found)]
+                if let box = frame(of: found) { target["x"] = Int(box.midX); target["y"] = Int(box.midY) }
+                if AXUIElementPerformAction(found, kAXPressAction as CFString) == .success {
+                    return ["ok": true, "acted": "pressed", "app": "the \(panel.kind) dialog", "target": target]
+                }
+                return ["ok": false, "error": "Found \"\(label(of: found))\" in the \(panel.kind) dialog but could not press it."]
+            }
+            if panelMatches.count > 1 {
+                let choices = panelMatches.prefix(6).map { "\(role(of: $0)) \"\(label(of: $0))\"" }
+                return [
+                    "ok": false,
+                    "ambiguous": true,
+                    "error": "That matches \(panelMatches.count) controls in the \(panel.kind) dialog: \(choices.joined(separator: ", ")). Say which one by its role and exact title.",
+                ]
+            }
+        }
         return ["ok": false, "error": "Could not find that element in \(name)."]
     }
     if matches.count > 1 {
