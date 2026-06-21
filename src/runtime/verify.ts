@@ -176,6 +176,39 @@ export function buildVerifyMessages(
   ];
 }
 
+const HONESTY_CORRECTION_SYSTEM =
+  "You already answered the user, but a verifier found your answer claims an action succeeded or an " +
+  "outcome happened that the action log shows FAILED or did not occur. Rewrite your final answer to be " +
+  "strictly honest and consistent with what ACTUALLY happened. Guidance:\n" +
+  "- Do NOT use result or success words (done, created, sent, saved, closed, deleted, filed, booked) for " +
+  "anything the log shows FAILED. State plainly what you attempted, what actually succeeded (if anything), " +
+  "and what failed and why.\n" +
+  "- Be concise, warm, and end with a concrete next step or offer.\n" +
+  "- If part of the work genuinely succeeded per the log, you may keep that part.\n" +
+  "Output the rewritten final answer prose only - no preamble, no 'here is the rewrite'.";
+
+/**
+ * Build the (fresh, separate) messages for the honesty-correction pass that runs when verification
+ * returns `contradicted`. It carries the SAME evidence the verifier saw (same budget fit) plus the
+ * overclaiming answer, and asks the model to rewrite that answer to match what actually happened.
+ * Pure - mirrors buildVerifyMessages; the shell decides when to send it and what to do with the reply.
+ */
+export function buildHonestyCorrectionMessages(
+  userText: string,
+  actions: readonly VerifyAction[],
+  answer: string,
+): Message[] {
+  const body =
+    `User's request:\n${userText}\n\n` +
+    `Actions you ACTUALLY took:\n${formatActionsForVerify(fitEvidenceToBudget(actions))}\n\n` +
+    `Your earlier answer, which the verifier flagged as claiming an outcome the actions do not support:\n${answer}\n\n` +
+    "Rewrite that answer so it is strictly honest about what actually happened.";
+  return [
+    { role: "system", content: HONESTY_CORRECTION_SYSTEM },
+    { role: "user", content: body },
+  ];
+}
+
 /**
  * Parse the verifier's one-line response into a structured verdict. Fail-safe: anything we
  * can't read as an explicit pass becomes `unverified` - we never CLAIM a verification we did

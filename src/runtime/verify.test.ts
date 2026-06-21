@@ -1,6 +1,6 @@
 import { test, expect, describe } from "bun:test";
 
-import { parseVerdict, formatActionsForVerify, buildVerifyMessages, clip, fitEvidenceToBudget, shouldRerunVerification, rateEvidence } from "./verify";
+import { parseVerdict, formatActionsForVerify, buildVerifyMessages, buildHonestyCorrectionMessages, clip, fitEvidenceToBudget, shouldRerunVerification, rateEvidence } from "./verify";
 import type { VerifyAction } from "./verify";
 
 describe("runtime/verify clip", () => {
@@ -189,6 +189,47 @@ describe("runtime/verify buildVerifyMessages", () => {
     // Every action is still present by name and outcome...
     for (let i = 0; i < 12; i += 1) expect(user).toContain(`read_${i} -> ok`);
     // ...and the newest action's detail survives in full while the total stays bounded.
+    expect(user).toContain("TAIL-11");
+    expect(user.length).toBeLessThan(100_000);
+  });
+});
+
+describe("runtime/verify buildHonestyCorrectionMessages", () => {
+  test("carries the request, the FAILED actions, the overclaim, and the honesty instruction", () => {
+    const actions: VerifyAction[] = [
+      { name: "computer_click", ok: false, detail: "TextEdit -> element not found" },
+      { name: "computer_type", ok: false, detail: "the note -> no focused field" },
+    ];
+    const msgs = buildHonestyCorrectionMessages(
+      "open TextEdit, type the note, and close it",
+      actions,
+      "Done. TextEdit was opened, the note text was entered, and the document was closed.",
+    );
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0]?.role).toBe("system");
+    expect(msgs[1]?.role).toBe("user");
+    const system = msgs[0]?.role === "system" ? msgs[0].content : "";
+    const user = msgs[1]?.role === "user" ? msgs[1].content : "";
+    // The instruction demands honesty and bans success words for failed steps.
+    expect(system).toContain("strictly honest");
+    expect(system.toLowerCase()).toContain("do not use");
+    expect(system).toContain("FAILED");
+    // The evidence shows BOTH failures, and the original answer is present to be rewritten.
+    expect(user).toContain("open TextEdit, type the note, and close it");
+    expect(user).toContain("computer_click -> FAILED");
+    expect(user).toContain("computer_type -> FAILED");
+    expect(user).toContain("Done. TextEdit was opened");
+  });
+
+  test("reuses the verifier's evidence budget: the newest action survives whole, none are dropped", () => {
+    const actions: VerifyAction[] = Array.from({ length: 12 }, (_, i) => ({
+      name: `step_${i}`,
+      ok: i % 2 === 0,
+      detail: `HEAD-${i} ` + "x".repeat(9_000) + ` TAIL-${i}`,
+    }));
+    const msgs = buildHonestyCorrectionMessages("do it all", actions, "All done.");
+    const user = msgs[1]?.role === "user" ? msgs[1].content : "";
+    for (let i = 0; i < 12; i += 1) expect(user).toContain(`step_${i} ->`);
     expect(user).toContain("TAIL-11");
     expect(user.length).toBeLessThan(100_000);
   });

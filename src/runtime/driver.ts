@@ -30,6 +30,7 @@ import { retriesFor, backoffMs, MAX_RESET_WAIT_MS } from "./retry";
 import { providerErrorPayload, publicModelErrorReply } from "./model-errors";
 import { buildVerifyMessages, parseVerdict, rateEvidence, shouldRerunVerification, clip } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
+import { resolveHonestReply } from "./honesty-correction";
 import type { RuntimeServices } from "./services";
 import {
   IMAGE_DEPENDENT_TOOLS,
@@ -775,10 +776,12 @@ export async function runTurn(
       case "respond": {
         await log("assistant_message", { text: step.text });
         const verdict = await runVerification(step.text);
-        // A contradicted answer is proven unreliable; extracting "facts" from it would
-        // launder a hallucination into durable memory.
+        // A contradicted answer overclaimed an outcome the action log shows FAILED: rewrite it honestly so
+        // a false "Done" is never the reply (other verdicts pass through unchanged; the verdict still rides
+        // along for the "Evidence conflict" badge). A contradicted turn is unreliable, so memory is skipped.
+        const reply = await resolveHonestReply(verdict, step.text, { provider: turnProvider, userText, actions, modelOpts, log, ...(services.signal ? { signal: services.signal } : {}) });
         if (verdict?.verdict !== "contradicted") await captureMemories(step.text);
-        return { ok: true, reply: step.text, steps, ...(verdict ? { verdict } : {}) };
+        return { ok: true, reply, steps, ...(verdict ? { verdict } : {}) };
       }
 
       case "done": {

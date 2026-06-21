@@ -62,11 +62,12 @@ describe("runtime/driver verification retry", () => {
     expect(events.find((e) => e.kind === "verification_retry")?.data).toEqual({ reason: "unverified" });
   });
 
-  test("does not rerun a hard contradiction", async () => {
+  test("does not rerun a hard contradiction, but does correct it once", async () => {
     const provider = scriptedProvider([
       call("c1", "files_search", { query: "notes" }),
-      { content: "Found notes.", toolCalls: [] },
+      { content: "Done - found and saved your notes.", toolCalls: [] },
       { content: "VERDICT: contradicted | CONFIDENCE: high | NOTE: claimed success after failure", toolCalls: [] },
+      { content: "I searched, but could not confirm the save - nothing was written. Want me to retry?", toolCalls: [] },
     ]);
 
     const result = await runTurn(services(provider), "turnVerifyContradicted", "find notes");
@@ -77,11 +78,16 @@ describe("runtime/driver verification retry", () => {
       confidence: "high",
       note: "claimed success after failure",
     });
-    expect(provider.calls).toHaveLength(3);
+    // The verifier ran ONCE (no rerun); the 4th call is the one-shot honesty correction, whose
+    // rewrite - not the original overclaim - is what the user is shown.
+    expect(provider.calls).toHaveLength(4);
+    expect(result.reply).toBe("I searched, but could not confirm the save - nothing was written. Want me to retry?");
+    expect(result.reply).not.toContain("Done -");
 
     const events = await readEvents(dir, "turnVerifyContradicted");
     expect(events.filter((e) => e.kind === "verification")).toHaveLength(1);
     expect((events.find((e) => e.kind === "verification")?.data as { evidenceGrade?: unknown })?.evidenceGrade).toBe("conflict");
     expect(events.some((e) => e.kind === "verification_retry")).toBe(false);
+    expect(events.filter((e) => e.kind === "honesty_correction")).toHaveLength(1);
   });
 });
