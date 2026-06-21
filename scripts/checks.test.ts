@@ -82,7 +82,7 @@ describe("immune system / checks satisfiable now", () => {
     expect(checkPersonaFallback().violations).toEqual([]);
   });
 
-  test("egress policy: web is free under full, but OS handlers, ask/read sites, SSRF, and credentials still gate", () => {
+  test("egress policy: web and routine opens are free under full, but URL opens, ask/read sites, SSRF, and credentials still gate", () => {
     expect(checkAlwaysPromptPolicy().violations).toEqual([]);
   });
 

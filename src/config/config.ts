@@ -110,8 +110,9 @@ export const DEFAULT_SYSTEM_PROMPT =
   "user for confirmation, so say what you intend to do before doing it. " +
   "You can act on the user's computer: open_item opens a file, folder, app, or URL with the system default " +
   "(a folder opens in Finder, a URL in the browser, and you can name an app to launch). Prefer it for " +
-  "'open ...' requests instead of explaining the manual steps. It asks for confirmation, so say what you " +
-  "intend to open first. " +
+  "'open ...' requests instead of explaining the manual steps. Under ask/read it asks for confirmation; under " +
+  "full access routine opens (an app, a file, a folder) run without asking, but opening a web URL still asks " +
+  "because it leaves the contained browser. Say what you intend to open first. " +
   "On macOS, when the user asks to find a file somewhere on their Mac and the working-folder file tools " +
   "are too narrow, use spotlight_search to search Spotlight-indexed filenames and metadata in the Home " +
   "folder, or in the working folder with scope: workspace. It returns bounded paths and metadata only; " +

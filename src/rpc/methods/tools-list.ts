@@ -74,7 +74,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   browse_undo: { label: "Return web page state", description: "Go back to the page URL from before the last browser action; this does not delete server-side changes." },
 
   // Desktop - act on the wider machine and other apps' screens (macOS).
-  open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer." },
+  open_item: { label: "Open something", description: "Open a file, folder, app, or web address on your computer. A web address always asks first; opening an app, file, or folder follows the conversation's access level." },
   desktop_list_windows: { label: "List app windows", description: "Show running Mac apps and windows so Wotann can pick the right desktop target." },
   desktop_context: { label: "Check current Mac context", description: "Show the frontmost Mac app, focused window, and nearby open apps before choosing what to do." },
   desktop_focus_window: { label: "Focus an app window", description: "Bring a running Mac app or one of its windows forward before acting on it." },
@@ -98,7 +98,7 @@ const TOOL_COPY: Readonly<Record<string, ToolCopy>> = {
   clipboard_write: { label: "Copy to your clipboard", description: "Put text on your clipboard so you can paste it." },
   reveal_in_finder: { label: "Show a file in Finder", description: "Open a Finder window with a file or folder highlighted." },
   finder_selection: { label: "Read Finder selection", description: "Read the files and folders currently selected in Finder with exact reveal/open follow-up arguments, without opening them." },
-  finder_open_selection: { label: "Open Finder selection", description: "Open the current Finder selection with the default Mac app after confirmation." },
+  finder_open_selection: { label: "Open Finder selection", description: "Open the current Finder selection with the default Mac app; asks first unless the conversation has full access." },
   spotlight_search: { label: "Search your Mac", description: "Use Spotlight to find likely files in your Home folder or the working folder, with exact reveal/open follow-up arguments and without opening them." },
   show_notification: { label: "Show a notification", description: "Put a native notification on your Mac." },
   music_control: { label: "Control Music", description: "Play, pause, or skip tracks in the Music app." },

@@ -167,14 +167,24 @@ describe("access/human-loop policy", () => {
     expect(FULL_ACCESS_HUMAN_LOOP_NOTE).toContain("deleting data");
   });
 
-  test("open_item always prompts, even at full access", () => {
-    expect(humanLoopRequirement("full", "open_item", "caution")).toBe("per_action");
+  test("under full, opening an app or a file/folder runs without a prompt; a URL still asks", () => {
+    // App launch and file/folder open are routine under full (session-level), the dogfood fix.
+    expect(humanLoopRequirement("full", "open_item", "caution")).toBe("session_preapproved");
+    expect(humanLoopRequirement("full", "open_item", "caution", "~/Desktop")).toBe("session_preapproved");
+    expect(humanLoopRequirement("full", "open_item", "caution", "/Applications/Calculator.app")).toBe("session_preapproved");
+    // A web URL leaves the contained browser, so it still asks even under full.
+    expect(humanLoopRequirement("full", "open_item", "caution", "https://example.com")).toBe("per_action");
+    expect(humanLoopRequirement("full", "open_item", "caution", "mailto:a@b.c")).toBe("per_action");
+    // ask/read are unchanged: every open_item still prompts, whatever the target.
     expect(humanLoopRequirement("ask", "open_item", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("ask", "open_item", "caution", "https://example.com")).toBe("per_action");
+    expect(humanLoopRequirement("read", "open_item", "caution", "~/Desktop")).toBe("per_action");
   });
 
-  test("finder_open_selection always prompts, even at full access", () => {
-    expect(humanLoopRequirement("full", "finder_open_selection", "caution")).toBe("per_action");
+  test("under full, finder_open_selection runs without a prompt (user-picked files, never a URL)", () => {
+    expect(humanLoopRequirement("full", "finder_open_selection", "caution")).toBe("session_preapproved");
     expect(humanLoopRequirement("ask", "finder_open_selection", "caution")).toBe("per_action");
+    expect(humanLoopRequirement("read", "finder_open_selection", "caution")).toBe("per_action");
   });
 
   test("an outbound curl/wget file upload is high-stakes", () => {

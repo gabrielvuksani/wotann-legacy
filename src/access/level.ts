@@ -2,6 +2,7 @@ import type { Json } from "../shared/json";
 import type { Risk, ToolCall } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
 import { FULL_ACCESS_HUMAN_LOOP_NOTE, highStakesHumanLoopReason, preapprovedRecipeAutoApprovalReason } from "./human-loop";
+import { openItemTarget, targetIsWebUrl } from "./open-target";
 
 /**
  * How much a conversation may do on its own:
@@ -35,20 +36,25 @@ export interface ApprovalPolicyScope {
 const SITE_ACCESS = "open_website";
 
 /**
- * The containment-crossing actions that ALWAYS route through the real consent gate, even under Full
- * access and Autopilot, so a session-level approval never silently widens the blast radius and prompt
- * injection cannot quietly act. `open_item` and `finder_open_selection` hand files, apps, or URLs to
- * system default handlers (out of the sandbox, onto the OS), so they keep the always-ask weight.
- * `open_website` is deliberately NOT here: web navigation is free under full/autopilot (it still prompts
- * under ask/read via READ_LEVEL_PROMPT below), while the SSRF and credential floors hold at every level.
+ * The one open that still crosses a containment boundary even under Full access and Autopilot: an
+ * `open_item` whose target is a URL. `open <url>` hands the address to the user's REAL default browser,
+ * which BYPASSES Wotann's contained-Chrome default-deny egress allowlist (the #1 moat), so it keeps
+ * asking - exactly as credentials and money still gate under full. Everything else open_item does
+ * (launch an app, open a file or folder) and `finder_open_selection` (open user-picked Finder files,
+ * never a URL) is routine work that auto-approves under full; both still prompt under ask/read via
+ * READ_LEVEL_PROMPT below. `open_website` is likewise free under full/autopilot (still prompting under
+ * ask/read), while the SSRF and credential floors hold at every level. Mirrors the egress asymmetry:
+ * free the routine, gate only the containment escape.
  */
-const ALWAYS_PROMPT: ReadonlySet<string> = new Set(["open_item", "finder_open_selection"]);
+function openEscapesContainmentUnderFull(call: ToolCall): boolean {
+  return call.name === "open_item" && targetIsWebUrl(openItemTarget(call));
+}
 
 /**
- * Actions that cross a containment boundary out of the sandbox onto the wider world: opening something
- * on the machine, moving files, shell/app actions, and the site-access pseudo-tool above.
- * Read-only conversations can still widen only the browser allowlist through consent; Full/Autopilot are
- * session-level approvals for routine work, except SITE_ACCESS and high-stakes backstops below.
+ * Actions that still prompt under ask and read: widening the browser to a new site, opening something on
+ * the machine, moving files, personal-app writes, and shell. A read conversation defers these to the base
+ * approver (so it can be widened with a prompt); Full/Autopilot treat them as routine and auto-approve,
+ * except the URL-open containment escape above and the high-stakes backstops below.
  */
 const READ_LEVEL_PROMPT: ReadonlySet<string> = new Set([
   SITE_ACCESS,
@@ -66,10 +72,6 @@ const READ_LEVEL_PROMPT: ReadonlySet<string> = new Set([
 
 function promptsAtReadLevel(name: string): boolean {
   return READ_LEVEL_PROMPT.has(name);
-}
-
-function alwaysPromptsAtEveryAccessLevel(name: string): boolean {
-  return ALWAYS_PROMPT.has(name);
 }
 
 const LEVELS: readonly AccessLevel[] = ["ask", "read", "full", "autopilot"];
@@ -132,9 +134,10 @@ export function toolAllowed(level: AccessLevel, risk: Risk): boolean {
  * actions: the user has granted the conversation enough autonomy for ordinary work, so those calls do not
  * prompt (the structural sandbox still applies - a dedicated browser profile, path confinement, the
  * loopback-only daemon, the AGENT_SHELL kill switch). High-stakes calls still route to the real consent
- * gate. `read` allows only safe tools and denies in-sandbox writes, but still defers opening a website to
- * the base approver so a read conversation can be widened with a prompt. `ask` (the default) defers every
- * decision to the base approver.
+ * gate, and opening a web URL with open_item still prompts even under full (it hands the address to the
+ * real browser, escaping the contained-Chrome egress allowlist). `read` allows only safe tools and denies
+ * in-sandbox writes, but still defers opening a website to the base approver so a read conversation can be
+ * widened with a prompt. `ask` (the default) defers every decision to the base approver.
  */
 export function approverFor(
   level: AccessLevel,
@@ -143,7 +146,7 @@ export function approverFor(
 ): (call: ToolCall, risk: Risk) => boolean | Promise<boolean> {
   if (level === "full" || level === "autopilot") {
     return (call, risk) => {
-      if (alwaysPromptsAtEveryAccessLevel(call.name)) return base(call, risk);
+      if (openEscapesContainmentUnderFull(call)) return base(call, risk);
       if (highStakesHumanLoopReason(call) === null) return true;
       if (
         level === "autopilot" &&

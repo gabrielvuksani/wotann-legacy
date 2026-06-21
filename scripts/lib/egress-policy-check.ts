@@ -27,13 +27,18 @@ function deniesInternalBeforeFreeEgress(text: string, fnName: string): boolean {
 }
 
 /**
- * D9: the egress/consent policy. Reworded with the "free web egress under full access" change, this
- * machine-checks the NEW invariant and its hard security floors together (the discipline is to move the
- * guard with the behavior, never to delete it):
- *  - OS-handler escapes (open_item, finder_open_selection) ALWAYS prompt, even under full/autopilot.
- *  - Web egress is FREE under full/autopilot (open_website is NOT in the every-level always-prompt set),
- *    but ask/read STILL prompt for a new site (open_website stays in the read-level prompt set), and the
- *    personal/computer write tools still prompt at read level.
+ * D9: the egress/consent policy. Reworded again with the "free routine opens under full access" change
+ * (mirroring the earlier free-web-egress change), this machine-checks the NEW invariants and their hard
+ * security floors together - the discipline is to move the guard WITH the behavior, never to delete it:
+ *  - open_item / finder_open_selection STILL prompt under ask and read (they stay in READ_LEVEL_PROMPT).
+ *  - Under full/autopilot the one open that still prompts is the containment escape: an open_item whose
+ *    target is a web URL (it hands the address to the real default browser, leaving the contained-Chrome
+ *    egress allowlist). That exception MUST exist (openEscapesContainmentUnderFull, via targetIsWebUrl),
+ *    be scoped to open_item (never open_website / finder_open_selection), and be wired into approverFor's
+ *    full path. Launching apps and opening files/folders auto-approve under full.
+ *  - Web egress is FREE under full/autopilot (open_website is not force-prompted at full), but ask/read
+ *    STILL prompt for a new site (open_website stays in READ_LEVEL_PROMPT), and the personal/computer
+ *    write tools still prompt at read level.
  *  - The SSRF/internal-host floor ALWAYS holds: the host gates deny isInternalHost before any freeEgress
  *    allowance, so "full egress" is the public web, never loopback / metadata / the private LAN.
  *  - Credential / sensitive WRITES still gate even under full (the high-stakes classifier is intact).
@@ -47,20 +52,37 @@ export function checkAlwaysPromptPolicy(): { readonly name: string; readonly vio
   const level = readSrc(levelPath);
   const allowlist = readSrc(allowlistPath);
   const humanLoop = readSrc(humanLoopPath);
+  const readPrompt = setLiteralBody(level, "READ_LEVEL_PROMPT");
 
-  // 1) OS-handler escapes always prompt (out of the sandbox, onto the OS) - even under full/autopilot.
-  const alwaysPrompt = setLiteralBody(level, "ALWAYS_PROMPT");
+  // 1) OS-handler opens still prompt under ask and read (they stay in the read-level prompt set).
   for (const name of ["open_item", "finder_open_selection"]) {
-    if (!alwaysPrompt.includes(`"${name}"`)) {
-      violations.push(`${levelPath}: ${name} must stay in ALWAYS_PROMPT (OS handlers always prompt)`);
+    if (!readPrompt.includes(`"${name}"`)) {
+      violations.push(`${levelPath}: ${name} must stay in READ_LEVEL_PROMPT (ask/read still prompt to open)`);
     }
   }
-  // 2a) Web egress is free under full/autopilot: open_website must NOT be in the every-level prompt set.
-  if (alwaysPrompt.includes("open_website") || alwaysPrompt.includes("SITE_ACCESS")) {
-    violations.push(`${levelPath}: open_website must NOT be in ALWAYS_PROMPT (web navigation is free under full/autopilot)`);
+  // 2) The URL containment escape exists, detects the URL via targetIsWebUrl, is scoped to open_item
+  //    (never open_website / finder_open_selection), and is wired into approverFor's full/autopilot path.
+  const predicate = level.match(/function openEscapesContainmentUnderFull\([^)]*\)\s*:\s*boolean\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+  if (predicate === "") {
+    violations.push(`${levelPath}: openEscapesContainmentUnderFull(call) must exist (the URL containment escape)`);
+  } else {
+    if (!predicate.includes("targetIsWebUrl")) {
+      violations.push(`${levelPath}: openEscapesContainmentUnderFull must detect a URL target via targetIsWebUrl`);
+    }
+    if (!predicate.includes('"open_item"')) {
+      violations.push(`${levelPath}: openEscapesContainmentUnderFull must be scoped to open_item`);
+    }
+    if (predicate.includes("open_website") || predicate.includes("finder_open_selection")) {
+      violations.push(`${levelPath}: openEscapesContainmentUnderFull must NOT gate open_website or finder_open_selection (routine/free under full)`);
+    }
   }
-  // 2b) ask/read still prompt for a new site, and the personal/computer write tools still prompt at read.
-  const readPrompt = setLiteralBody(level, "READ_LEVEL_PROMPT");
+  const approverAt = level.indexOf("export function approverFor");
+  const approverEnd = level.indexOf("export function renderAccessNote");
+  const approverSrc = approverAt >= 0 && approverEnd > approverAt ? level.slice(approverAt, approverEnd) : "";
+  if (!approverSrc.includes("openEscapesContainmentUnderFull(")) {
+    violations.push(`${levelPath}: approverFor's full/autopilot path must route the URL escape through openEscapesContainmentUnderFull`);
+  }
+  // 3) ask/read still prompt for a new site, and the personal/computer write tools still prompt at read.
   if (!readPrompt.includes("SITE_ACCESS") && !readPrompt.includes("open_website")) {
     violations.push(`${levelPath}: open_website must stay in READ_LEVEL_PROMPT (ask/read still prompt for new sites)`);
   }
@@ -69,13 +91,13 @@ export function checkAlwaysPromptPolicy(): { readonly name: string; readonly vio
       violations.push(`${levelPath}: ${name} must stay in READ_LEVEL_PROMPT`);
     }
   }
-  // 3) SSRF/internal floor holds at every level: internal denial precedes any free-egress allowance.
+  // 4) SSRF/internal floor holds at every level: internal denial precedes any free-egress allowance.
   for (const fn of ["isAllowed", "isAllowedSocket"]) {
     if (!deniesInternalBeforeFreeEgress(allowlist, fn)) {
       violations.push(`${allowlistPath}: ${fn} must deny isInternalHost before any freeEgress allowance (SSRF floor)`);
     }
   }
-  // 4) Credential / sensitive writes still gate even under full (the safety crux).
+  // 5) Credential / sensitive writes still gate even under full (the safety crux).
   for (const needle of ['"private browser value"', '"credential file operation"', '"external browser commit"']) {
     if (!humanLoop.includes(needle)) {
       violations.push(`${humanLoopPath}: highStakesHumanLoopReason must keep gating ${needle}`);

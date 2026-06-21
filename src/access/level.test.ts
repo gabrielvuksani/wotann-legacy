@@ -98,7 +98,32 @@ describe("access/level", () => {
       expect(seen).toEqual(["open_website", "open_website"]);
     });
 
-    test("full still prompts before opening anything on the machine (open_item)", async () => {
+    test("full auto-approves launching an app without a prompt (the dogfood bug: open TextEdit)", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      const approve = approverFor("full", base);
+      // The exact shapes behind "Open TextEdit in TextEdit" - launching an app is routine under full.
+      expect(await approve(call("open_item", { app: "TextEdit" }), "caution")).toBe(true);
+      expect(await approve(call("open_item", { target: "TextEdit", app: "TextEdit" }), "caution")).toBe(true);
+      expect(seen).toEqual([]);
+    });
+
+    test("full auto-approves opening a file or folder path without a prompt", async () => {
+      const seen: string[] = [];
+      const base = (c: ToolCall) => {
+        seen.push(c.name);
+        return false;
+      };
+      const approve = approverFor("full", base);
+      expect(await approve(call("open_item", { target: "~/Desktop" }), "caution")).toBe(true);
+      expect(await approve(call("open_item", { target: "/Users/x/notes.txt" }), "caution")).toBe(true);
+      expect(seen).toEqual([]);
+    });
+
+    test("full STILL prompts to open a web URL: open_item hands it to the real browser, escaping containment", async () => {
       const seen: string[] = [];
       const base = (c: ToolCall) => {
         seen.push(c.name);
@@ -106,18 +131,49 @@ describe("access/level", () => {
       };
       const approve = approverFor("full", base);
       expect(await approve(call("open_item", { target: "https://example.com" }), "caution")).toBe(false);
+      expect(await approve(call("open_item", { target: "http://x" }), "caution")).toBe(false);
+      expect(await approve(call("open_item", { target: "mailto:a@b.c" }), "caution")).toBe(false);
+      // Even with an app named, a URL target still leaves the contained browser, so it still asks.
+      expect(await approve(call("open_item", { target: "https://example.com", app: "Safari" }), "caution")).toBe(false);
+      expect(seen).toEqual(["open_item", "open_item", "open_item", "open_item"]);
+    });
+
+    test("full auto-approves finder_open_selection (user-picked Finder files, never a URL)", async () => {
+      const seen: string[] = [];
+      const approve = approverFor("full", (c) => {
+        seen.push(c.name);
+        return false;
+      });
+      expect(await approve(call("finder_open_selection", {}), "caution")).toBe(true);
+      expect(seen).toEqual([]);
+    });
+
+    test("autopilot mirrors full for opens: app/file auto-approve, a URL still prompts", async () => {
+      const seen: string[] = [];
+      const approve = approverFor("autopilot", (c) => {
+        seen.push(c.name);
+        return false;
+      });
+      expect(await approve(call("open_item", { target: "/Applications/Calculator.app" }), "caution")).toBe(true);
+      expect(await approve(call("open_item", { app: "TextEdit" }), "caution")).toBe(true);
+      expect(await approve(call("finder_open_selection", {}), "caution")).toBe(true);
+      expect(await approve(call("open_item", { target: "https://example.com" }), "caution")).toBe(false);
       expect(seen).toEqual(["open_item"]);
     });
 
-    test("autopilot still prompts before opening anything on the machine (open_item)", async () => {
-      const seen: string[] = [];
-      const base = (c: ToolCall) => {
-        seen.push(c.name);
-        return false;
-      };
-      const approve = approverFor("autopilot", base);
-      expect(await approve(call("open_item", { target: "/Applications/Calculator.app" }), "caution")).toBe(false);
-      expect(seen).toEqual(["open_item"]);
+    test("ask and read still prompt for every open_item (app, file, AND url) and finder_open_selection", async () => {
+      for (const level of ["ask", "read"] as const) {
+        const seen: string[] = [];
+        const approve = approverFor(level, (c) => {
+          seen.push(c.name);
+          return true;
+        });
+        expect(await approve(call("open_item", { app: "TextEdit" }), "caution")).toBe(true);
+        expect(await approve(call("open_item", { target: "~/Desktop" }), "caution")).toBe(true);
+        expect(await approve(call("open_item", { target: "https://example.com" }), "caution")).toBe(true);
+        expect(await approve(call("finder_open_selection", {}), "caution")).toBe(true);
+        expect(seen).toEqual(["open_item", "open_item", "open_item", "finder_open_selection"]);
+      }
     });
 
     test("full still prompts for high-stakes browser writes", async () => {

@@ -36,15 +36,19 @@ export function describeOpen(target: string | undefined, app: string | undefined
  * Open a file, folder, app, or URL on the user's computer with the system's default handler - the
  * first verb that acts on the wider machine, not just the workspace. A folder opens in Finder, a
  * file in its usual app, a URL in the browser; `app` launches (or opens the target with) a named
- * application. It is `caution` AND always asks before running (see access/level): nothing on the
- * machine opens without a yes, at any access level, so prompt injection can't quietly launch things.
+ * application. It is `caution`: under ask/read it asks before running; under full access routine opens
+ * (an app, a file, a folder) run under the session grant, but a URL target still asks (it hands the
+ * address to the real default browser, leaving Wotann's contained-browser egress allowlist). See
+ * access/level.
  */
 export const systemOpen = defineTool({
   name: "open_item",
   description:
     "Open a file, folder, app, or URL on the user's computer with the system default: a folder opens in " +
     "Finder, a file in its usual app, a URL in the browser. Optionally name an app to launch, or to open the " +
-    "target with. It acts on the machine, so it always asks for confirmation - say what you intend to open first.",
+    "target with. Under ask/read it asks for confirmation; under full access routine opens (an app, a file, a " +
+    "folder) run without asking, but opening a web URL still asks because it leaves the contained browser. Say " +
+    "what you intend to open first.",
   risk: "caution",
   schema: z.object({
     target: z.string().min(1).optional(),

@@ -1,5 +1,6 @@
 import type { Risk, ToolCall } from "../core/types";
 import type { Json } from "../shared/json";
+import { targetIsWebUrl } from "./open-target";
 
 export type ToolHumanLoopClass =
   | "read"
@@ -272,16 +273,24 @@ export function preapprovedRecipeAutoApprovalReason(call: ToolCall): string | nu
   return reason;
 }
 
-export function humanLoopRequirement(level: "ask" | "read" | "full", name: string, risk: Risk): HumanLoopRequirement {
-  // open_item and finder_open_selection hand files, apps, or URLs to system default handlers (out of the
-  // sandbox, onto the OS); the MCP escapes shell out to external tools. They stay per-action prompts at
-  // every access level, so full/autopilot cannot silently launch or open anything.
-  if (
-    name === "open_item" ||
-    name === "finder_open_selection" ||
-    name === "mcp_server_tools_probe" ||
-    name === "mcp_server_tool_call"
-  ) return "per_action";
+export function humanLoopRequirement(
+  level: "ask" | "read" | "full",
+  name: string,
+  risk: Risk,
+  target?: string,
+): HumanLoopRequirement {
+  // Opening on the machine is routine under full, with one exception: an open_item whose target is a web
+  // URL hands it to the real default browser, escaping the contained-browser egress allowlist, so it
+  // still asks even under full. Launching an app or opening a file/folder, and finder_open_selection
+  // (user-picked Finder files, never a URL), auto-approve under full; ask/read still prompt for both.
+  // This mirrors the authoritative gate (openEscapesContainmentUnderFull in access/level.ts).
+  if (name === "open_item") {
+    if (targetIsWebUrl(target)) return "per_action";
+    return level === "full" ? "session_preapproved" : "per_action";
+  }
+  if (name === "finder_open_selection") return level === "full" ? "session_preapproved" : "per_action";
+  // The MCP escapes shell out to external tools, so they stay per-action prompts at every access level.
+  if (name === "mcp_server_tools_probe" || name === "mcp_server_tool_call") return "per_action";
   // Web egress is the autonomy grant: full frees navigation (session-level), while ask/read still
   // prompt per new site. The SSRF floor and credential/sensitive-write gates apply independently.
   if (name === "open_website") return level === "full" ? "session_preapproved" : "per_action";
