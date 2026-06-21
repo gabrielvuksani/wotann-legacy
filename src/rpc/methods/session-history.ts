@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineMethod } from "../method";
 import { compactHistoryEvents } from "../../sessions/history-compaction";
+import { applyHonestyCorrections } from "../../sessions/corrected";
 import { readEvents } from "../../sessions/store";
 
 /** Return a session's append-only event log, or a compact replay projection for native clients. */
@@ -13,7 +14,10 @@ export const method = defineMethod({
   }),
   async handle(params, ctx) {
     const events = await readEvents(ctx.services.sessionsDir, params.sessionId);
-    const projected = compactHistoryEvents(events, {
+    // A reopened conversation must render a contradicted turn's HONEST rewrite, not the overclaim the
+    // model logged before verification - fold the correction in before any compaction projection.
+    const corrected = applyHonestyCorrections(events);
+    const projected = compactHistoryEvents(corrected, {
       compact: params.compact,
       keepRecentUnits: params.keepRecentUnits,
     });

@@ -1,5 +1,6 @@
 import type { Json } from "../shared/json";
 import type { CompletionOptions, ModelProvider } from "../providers/types";
+import { ASSISTANT_MESSAGE_CORRECTED } from "../sessions/corrected";
 import { buildHonestyCorrectionMessages } from "./verify";
 import type { Verdict, VerifyAction } from "./verify";
 
@@ -84,4 +85,30 @@ export async function resolveHonestReply(
 ): Promise<string> {
   if (verdict?.verdict !== "contradicted") return answer;
   return runHonestyCorrection({ ...deps, answer });
+}
+
+/** Where a committed correction is published: the durable log, and any live stream client. */
+export interface HonestyCorrectionSinks {
+  readonly log: (kind: string, data: Json) => Promise<void>;
+  readonly onEvent?: (kind: string, data: Json) => void;
+}
+
+/**
+ * Make the honest rewrite the AUTHORITATIVE assistant message, durably and live. Called ONLY on a
+ * contradicted turn, AFTER `resolveHonestReply` produced `reply`. The driver already logged the model's
+ * raw `assistant_message` (the overclaim) before verification, so the durable record survives a crash
+ * mid-verify and the per-turn event ORDER never changes; this APPENDS a superseding event rather than
+ * rewriting that one. Two effects:
+ *   1. durable: log `assistant_message_corrected` so every read-back path (history replay, thread reload,
+ *      memory) folds in the honest text via applyHonestyCorrections instead of replaying the overclaim;
+ *   2. live: emit a `delta_reset` (same shape the model-retry path uses) so a client discards the
+ *      overclaim it already streamed - the corrected reply then reaches it over the existing done event.
+ */
+export async function commitHonestyCorrection(
+  reply: string,
+  streamedOverclaim: string,
+  sinks: HonestyCorrectionSinks,
+): Promise<void> {
+  await sinks.log(ASSISTANT_MESSAGE_CORRECTED, { text: reply });
+  sinks.onEvent?.("delta_reset", { reason: "honesty_correction", chars: streamedOverclaim.length });
 }

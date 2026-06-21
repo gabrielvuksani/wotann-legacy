@@ -68,4 +68,22 @@ describe("rpc/session.history", () => {
     expect(JSON.stringify(events)).toContain("screenshot 4");
     expect(JSON.stringify(events)).toContain("Clicked Continue.");
   });
+
+  test("reopening a contradicted turn serves the corrected text, not the overclaim", async () => {
+    await appendEvent(dir, "c", { kind: "user_message", data: { text: "save the note" } });
+    await appendEvent(dir, "c", { kind: "assistant_message", data: { text: "Done - the note was saved." } });
+    await appendEvent(dir, "c", { kind: "verification", data: { verdict: "contradicted" } });
+    await appendEvent(dir, "c", { kind: "honesty_correction", data: { ok: true } });
+    await appendEvent(dir, "c", { kind: "assistant_message_corrected", data: { text: "I could not save the note; the write failed." } });
+
+    const res = await dispatch({ id: "h", method: "session.history", params: { sessionId: "c" } }, ctx());
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    const events = (res.result as { events: Array<{ kind: string; data: Record<string, unknown> }> }).events;
+    const assistant = events.find((e) => e.kind === "assistant_message");
+    expect(assistant?.data["text"]).toBe("I could not save the note; the write failed.");
+    // The reload view shows one honest message, not the overclaim plus a trailing fix-up.
+    expect(events.some((e) => e.kind === "assistant_message_corrected")).toBe(false);
+    expect(JSON.stringify(events)).not.toContain("Done - the note was saved.");
+  });
 });

@@ -305,6 +305,13 @@ final class ThreadViewModel: Identifiable {
                    let reply = data["reply"] as? String, !reply.isEmpty {
                     turn.failure = reply
                 }
+                // A contradicted turn retracts its streamed overclaim via delta_reset (the answer is cleared)
+                // and returns the honest rewrite as the reply with ok still true. Surface that reply as the
+                // answer so the live thread shows the correction, matching reload and history replay.
+                if (data["verdict"] as? [String: Any])?["verdict"] as? String == "contradicted",
+                   let reply = data["reply"] as? String, !reply.isEmpty {
+                    turn.answer = reply
+                }
                 if !turn.stopped {
                     let body = turn.failure ?? (turn.answer.isEmpty ? "Ready for your next step." : shortFeedText(turn.answer))
                     postNotificationOnce(

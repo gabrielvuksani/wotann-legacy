@@ -2,6 +2,7 @@ import type { Message } from "../core/types";
 import type { SessionEvent } from "../sessions/types";
 import { eventText } from "../sessions/payload";
 import { isConsequential } from "../sessions/activity";
+import { applyHonestyCorrections } from "../sessions/corrected";
 
 /**
  * Rebuild the conversation transcript from a session's append-only log, so a new turn starts
@@ -29,6 +30,9 @@ export function conversationFromEvents(
   opts?: { readonly maxChars?: number },
 ): Message[] {
   const messages: Message[] = [];
+  // A contradicted turn rewrote its answer honestly; replay the HONEST text, never the overclaim the
+  // model logged before verification - otherwise the next turn reads "Done ..." back and compounds it.
+  const projected = applyHonestyCorrections(events);
   // call id -> tool name + arguments, learned from each tool_call, so a tool_result (which carries
   // only the id) can be matched to its tool and tested for consequence or a read reference.
   const toolCalls = new Map<string, { readonly name: string; readonly args: Record<string, unknown> }>();
@@ -36,7 +40,7 @@ export function conversationFromEvents(
   let actions: string[] = [];
   let reads: string[] = [];
 
-  for (const event of events) {
+  for (const event of projected) {
     if (event.kind === "tool_call") {
       const { id, name, args } = readToolCall(event.data);
       if (id !== null && name !== null) toolCalls.set(id, { name, args });

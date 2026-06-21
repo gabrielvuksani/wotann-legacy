@@ -319,6 +319,11 @@ final class ThreadModel: Identifiable {
             if turn.answer.isEmpty, (data["stopped"] as? Bool) == true { turn.answer = "Stopped." }
             if turn.answer.isEmpty, (data["ok"] as? Bool) == false,
                let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
+            // A contradicted turn streams an overclaim, retracts it via delta_reset (the answer is cleared),
+            // and returns the honest rewrite as the reply while ok stays true. Surface that reply so the live
+            // thread shows the correction in step with reload and history replay - never a blank or a false Done.
+            if (data["verdict"] as? [String: Any])?["verdict"] as? String == "contradicted",
+               let reply = data["reply"] as? String, !reply.isEmpty { turn.answer = reply }
             scheduleTitleRefresh()
             // If this turn revised the open Canvas doc, reload it so the Canvas reseeds to the new version.
             if reloadArtifactId != nil { Task { [weak self] in await self?.reloadOpenArtifact() } }

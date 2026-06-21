@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 
 import { deriveFromSession } from "./derived";
 import { eventText } from "./payload";
+import { applyHonestyCorrections } from "./corrected";
 import { projectOfSession } from "../projects/assignment";
 import { accessOfSession } from "../access/level";
 import type { AccessLevel } from "../access/level";
@@ -105,7 +106,9 @@ export function summarizeEvents(id: string, events: readonly SessionEvent[]): Se
   let preview = "";
   let messageCount = 0;
   let lastClient: { readonly surface: string; readonly deviceName?: string } | null = null;
-  for (const event of events) {
+  // Preview the HONEST rewrite of a contradicted turn, never the overclaim - the projection only rewrites
+  // answer text, so the user-message-derived title, count, and client stay identical to the raw log.
+  for (const event of applyHonestyCorrections(events)) {
     const text = eventText(event.data);
     if (text === null) continue;
     if (event.kind === "user_message") {

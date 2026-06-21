@@ -10,6 +10,7 @@ import { openMemoryStore } from "../memory";
 import { readEvents, latestSessionId } from "../sessions/store";
 import { formatActivity } from "../sessions/activity";
 import { printStep, PRINTED_STEP_KINDS } from "./render";
+import { correctionNotice } from "./correction-notice";
 import { cliApprove, confirmYesNo } from "./consent";
 import { runRepl } from "./repl";
 import type { ModelProvider } from "../providers/types";
@@ -115,6 +116,7 @@ async function runLocalMessage(configInput: AppConfig, sessionId: string, messag
 
   let eventCount = 0;
   let streamedChars = 0;
+  let streamedText = ""; // the full draft streamed live, so a contradicted turn can be told from a normal one
   let midLine = false; // true when streamed answer text left the cursor mid-line
   const onEvent = (kind: string, data: Json): void => {
     eventCount += 1;
@@ -128,6 +130,7 @@ async function runLocalMessage(configInput: AppConfig, sessionId: string, messag
   const onDelta = (text: string): void => {
     if (streamedChars === 0) process.stdout.write("\n"); // separate the answer from the step trace
     streamedChars += text.length;
+    streamedText += text;
     process.stdout.write(text);
     midLine = !text.endsWith("\n");
   };
@@ -170,8 +173,11 @@ async function runLocalMessage(configInput: AppConfig, sessionId: string, messag
     if (result.stopped) {
       console.log("\n⏹  Stopped. The agent halted between steps; cleaning up.");
     } else if (streamedChars > 0) {
-      // The answer streamed live - it's already on screen; just close the line.
-      process.stdout.write("\n");
+      // The answer streamed live - it's already on screen; just close the line. But if the verifier caught
+      // a contradiction, the streamed draft was an overclaim the turn walked back: print the honest rewrite
+      // so the terminal never ends on a false "Done" (a terminal cannot un-print the draft above).
+      const corrected = correctionNotice(streamedText, result);
+      process.stdout.write(corrected !== null ? `\n\n[revised for accuracy]\n${corrected}\n` : "\n");
     } else {
       console.log(`\n${result.reply || "(no reply)"}`);
     }

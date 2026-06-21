@@ -1,4 +1,5 @@
 import type { SessionEvent } from "../sessions/types";
+import { applyHonestyCorrections } from "../sessions/corrected";
 
 export interface MemoryScanTurn {
   readonly userSeq: number;
@@ -20,7 +21,8 @@ function textData(event: SessionEvent): string | null {
 export function memoryScanTurns(events: readonly SessionEvent[]): readonly MemoryScanTurn[] {
   const turns: MemoryScanTurn[] = [];
   let pendingUser: { readonly seq: number; readonly text: string } | null = null;
-  for (const event of events) {
+  // Ground memory on a contradicted turn's HONEST rewrite, never the overclaim the model first produced.
+  for (const event of applyHonestyCorrections(events)) {
     if (event.kind === "user_message") {
       const text = textData(event);
       if (text !== null) pendingUser = { seq: event.seq, text };
