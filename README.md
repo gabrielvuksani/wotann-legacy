@@ -1,4 +1,6 @@
-# agentic-agent
+# Wotann legacy
+
+> **No longer developed.** This is an earlier version of Wotann, kept for reference. It gets no new features and no fixes.
 
 A personal AI agent that runs on your own computer and your own devices, and does
 things for you. It is meant for everyone, not only developers. The architecture is
